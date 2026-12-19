@@ -17,7 +17,7 @@ import {
   Droplets, Archive, Smartphone, ArrowDownToLine, Fuel, Truck, Users, TrendingUp, Car, Wrench,
   Hexagon, Calculator, BookOpen, GitBranch as JournalIcon, Landmark, BarChart2, FileText,
   Upload, Store, Sparkles, Briefcase, Calendar, FolderOpen, AlertOctagon, CalendarCheck, Settings,
-  Building2, GraduationCap, CalendarDays, Award, Scale, Gavel, FileSearch, MapPin as PinIcon, Globe, HardHat,
+  Building2, Search, GraduationCap, CalendarDays, Award, Scale, Gavel, FileSearch, MapPin as PinIcon, Globe, HardHat,
   ShoppingCart, Package, CalendarClock, ClipboardCheck, FileCheck,
   PartyPopper, FilePlus, LayoutTemplate, CreditCard,
   Stethoscope, ListPlus, ArrowRightLeft, FileClock,
@@ -1588,6 +1588,7 @@ export const INSURANCE_BROKERAGE_SECTIONS: ModuleSections = {
       { id: 'complaints', label: 'Complaints', icon: MessageSquare, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
       { id: 'representatives', label: 'Representatives', icon: Users, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
       { id: 'quotes', label: 'Quotes', icon: Scale, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
+      { id: 'client360', label: 'Find a client', icon: Search, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
     ] },
     { label: 'Money', sections: [
       { id: 'commission', label: 'Commission', icon: Receipt, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },

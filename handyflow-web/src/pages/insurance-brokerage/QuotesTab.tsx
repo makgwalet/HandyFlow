@@ -61,9 +61,9 @@ export default function QuotesTab() {
   )
 }
 
-function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+export function RequestDialog({ clientId, onClose, onSaved }: { clientId?: string; onClose: () => void; onSaved: () => void }) {
   const { clients } = useLookups()
-  const [f, setF] = useState({ clientId: "", lineOfBusiness: "", description: "" }), [err, setErr] = useState("")
+  const [f, setF] = useState({ clientId: clientId ?? "", lineOfBusiness: "", description: "" }), [err, setErr] = useState("")
   const save = useMutation({
     mutationFn: () => apiClient.post(`${BASE}/quote-requests`, { clientId: f.clientId, lineOfBusiness: f.lineOfBusiness, description: f.description.trim() }),
     onSuccess: () => { toast.success("Saved"); onSaved(); onClose() },
@@ -73,7 +73,7 @@ function RequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
   return (
     <Dialog title="Request quotes" onClose={onClose} width={500}
       footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || save.isPending} onClick={() => { setErr(""); save.mutate() }}>{save.isPending ? "Saving…" : "Save"}</Btn></>}>
-      <Pick label="Client" value={f.clientId} onChange={v => setF({ ...f, clientId: v })} blank="Choose a client" options={clients.map(c => [c.id, c.clientName] as const)} />
+      <Pick label="Client" value={f.clientId} onChange={v => setF({ ...f, clientId: v })} blank="Choose a client" options={clients.filter(c => !clientId || c.id === clientId).map(c => [c.id, c.clientName] as const)} />
       <Pick label="Type of cover" value={f.lineOfBusiness} onChange={v => setF({ ...f, lineOfBusiness: v })} blank="Choose a type of cover" options={LINES.map(([c, l]) => [c, l] as const)} />
       <Input label="What is to be insured" value={f.description} onChange={v => setF({ ...f, description: v })} />
       <div style={muted}>Do not record identity numbers here.</div>

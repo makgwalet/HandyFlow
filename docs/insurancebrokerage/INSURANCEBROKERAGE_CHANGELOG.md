@@ -1,5 +1,13 @@
 # Insurance Brokerage changelog
 
+## 0858 — Client 360 page and client search (no migration)
+
+- New "Find a client" section: type at least two letters of a client or contact name and open a one-page summary of that client. Only clients the person's adviser and branch access allows are searchable and openable; one they cannot see is "not found".
+- The page shows the latest ten policies, quote requests, claims, complaints and fees as already recorded, then the stage, segments and contact notes, the onboarding checklist, the people around the client, and the change history. It adds up, scores and calculates nothing: the one line at the top only counts the rows shown that are not finished, and says "latest" because only ten of each are shown.
+- Quick actions, as chosen by the owner: Request quotes and Record a fee open the same forms the other screens use, already set to this client. Contact notes are added in the notes block on the page. Policies, claims and complaints are changed on their own screens.
+- One new read-only server endpoint (`GET /clients/{id}/overview`); it writes nothing, records no history and needs only a read role. The other blocks reuse the existing endpoints, so every existing rule and limit still applies.
+- Checks: 96 wiring tests (one new covering access-first, read-only and the controller); 12 of 12 server breakages caught; web 189 tests in the brokerage folder (9 new), 17 of 18 web breakages caught (the other changes nothing); the six summary queries run on a scratch database; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0857 — Product list and quotes (V1393)
 
 - New "Quotes" section. Staff keep a product list per insurer (name, type of cover, note; nothing is priced), raise a quote request for a client (type of cover and what is to be insured), type in each quote an insurer sends, and compare them side by side.

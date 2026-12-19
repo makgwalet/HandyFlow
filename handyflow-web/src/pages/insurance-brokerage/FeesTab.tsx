@@ -55,12 +55,12 @@ export default function FeesTab() {
   )
 }
 
-function FeeDialog({ f: fee, onClose, onSaved }: { f: F | null; onClose: () => void; onSaved: () => void }) {
+export function FeeDialog({ f: fee, clientId, onClose, onSaved }: { f: F | null; clientId?: string; onClose: () => void; onSaved: () => void }) {
   const today = todayIso()
   const { clients } = useLookups()
   const [f, setF] = useState<FeeForm>(fee
     ? { clientId: fee.clientId, policyId: "", feeTypeId: "", amount: String(fee.amount), chargedOn: fee.chargedOn, reference: fee.reference ?? "", note: fee.note ?? "" }
-    : { clientId: "", policyId: "", feeTypeId: "", amount: "", chargedOn: today, reference: "", note: "" })
+    : { clientId: clientId ?? "", policyId: "", feeTypeId: "", amount: "", chargedOn: today, reference: "", note: "" })
   const [err, setErr] = useState("")
   const types = useQuery({ queryKey: ["ib-labels"], enabled: !fee, queryFn: async () => (await apiClient.get(`${BASE}/client-labels`)).data as Label[] })
   const policies = useQuery({ queryKey: ["ib-fee-policies", f.clientId], enabled: !fee && !!f.clientId, queryFn: async () => (await apiClient.get(`${BASE}/clients/${f.clientId}/fee-policies`)).data as { id: string; policyNumber: string | null }[] })
@@ -76,7 +76,7 @@ function FeeDialog({ f: fee, onClose, onSaved }: { f: F | null; onClose: () => v
     <Dialog title={fee ? "Edit fee" : "Record a fee"} onClose={onClose} width={540}
       footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || save.isPending} onClick={() => { setErr(""); save.mutate() }}>{save.isPending ? "Saving…" : "Save"}</Btn></>}>
       {!fee && <>
-        <Pick label="Client" value={f.clientId} onChange={set("clientId")} blank="Choose a client" options={clients.map(c => [c.id, c.clientName] as const)} />
+        <Pick label="Client" value={f.clientId} onChange={set("clientId")} blank="Choose a client" options={clients.filter(c => !clientId || c.id === clientId).map(c => [c.id, c.clientName] as const)} />
         <Pick label="Policy (optional)" value={f.policyId} onChange={set("policyId")} blank="Not tied to a policy" options={(policies.data ?? []).map(p => [p.id, p.policyNumber ?? "Bound"] as const)} />
         {types.isSuccess && feeTypes.length === 0
           ? <div style={muted}>No fee types are set up yet. An admin can add them under "Stages and segments" on the Clients tab.</div>

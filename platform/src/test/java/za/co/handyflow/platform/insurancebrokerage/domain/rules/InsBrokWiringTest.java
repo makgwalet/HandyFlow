@@ -1069,4 +1069,29 @@ class InsBrokWiringTest {
         assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(4);
         assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(9);
     }
+
+    @Test
+    void theClientSummaryOnlyReadsAndChecksAccessBeforeAnything() throws IOException {
+        String f = "application/internal/InsBrokClientOverviewService.java";
+        String m = method(f, "public Map<String, Object> overview(");
+        assertThat(m.indexOf("access.requireClient(tenantId, clientId);")).isGreaterThanOrEqualTo(0);
+        assertThat(m.indexOf("access.requireClient(tenantId, clientId);") < m.indexOf("jdbc.queryForList")).isTrue();
+        assertThat(m).contains("AND deleted_at IS NULL").contains("throw new ResourceNotFoundException(\"InsBrokClient\"");
+        String all = src(f);
+        for (String write : new String[]{"jdbc.update(", "INSERT ", "UPDATE ", "DELETE ", "history.record(", "@Transactional(readOnly = true)"}) {
+            assertThat(count(all, write)).as(write).isEqualTo("@Transactional(readOnly = true)".equals(write) ? 1 : 0);
+        }
+        assertThat(count(m, "queryForList(")).isEqualTo(6);
+        assertThat(count(m, "JOIN ")).isEqualTo(2);
+        assertThat(count(m, ", insbrok_")).isEqualTo(0);
+        assertThat(count(m, "tenant_id = ? AND")).isEqualTo(6);
+        assertThat(count(m, "LIMIT \" + LATEST")).isEqualTo(5);
+        for (String banned : new String[]{"SUM(", "sum(", "AVG(", "commission", "balance"}) assertThat(all.contains(banned)).as(banned).isFalse();
+        String ctl = src("api/InsBrokClientOverviewController.java");
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(1);
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(1);
+        assertThat(count(ctl, "Mapping(")).isEqualTo(2);
+        assertThat(count(ctl, "@GetMapping(")).isEqualTo(1);
+        assertThat(ctl.contains("@PostMapping") || ctl.contains("@PutMapping") || ctl.contains("@DeleteMapping")).isFalse();
+    }
 }
