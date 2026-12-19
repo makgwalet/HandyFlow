@@ -330,22 +330,8 @@ public class TasksService {
      */
     private List<TaskResponse> loadAllTasksForBoard(UUID boardId) {
         List<Task> tasks = taskRepo.findByBoardIdAndDeletedAtIsNullOrderBySortOrderAscCreatedAtAsc(boardId);
-
-        // FIX: pre-load all columns and comment counts in batch — eliminates N+1
-        // One name lookup per distinct assignee, not one per task.
-        Map<UUID, String> userNames = userNames(tasks.stream().map(Task::getAssigneeId).filter(java.util.Objects::nonNull).toList());
-        Map<UUID, String> columnNames = columnRepo.findByBoardIdOrderBySortOrderAsc(boardId)
-                .stream().collect(Collectors.toMap(TaskColumn::getId, TaskColumn::getName));
-        Map<UUID, Integer> commentCounts = commentRepo.countByTaskIds(
-                tasks.stream().map(Task::getId).toList());
-        Map<UUID, BigDecimal> loggedHours = timeLogRepo.sumHoursByTaskIds(
-                tasks.stream().map(Task::getId).toList());
-        Map<UUID, TaskChecklistItemRepository.ChecklistProgress> checklistProgress = checklistRepo.countProgressByTaskIds(
-                tasks.stream().map(Task::getId).toList());
-
-        return tasks.stream()
-                .map(t -> toTaskResponseBatched(t, columnNames, userNames, commentCounts, loggedHours, checklistProgress))
-                .toList();
+        // One shared mapper, so the board list, the export and every other list build the same card (names, counts, hours, checklist, tags, repeats).
+        return toTaskResponses(tasks);
     }
 
     // ── Export ────────────────────────────────────────────────────────────────
