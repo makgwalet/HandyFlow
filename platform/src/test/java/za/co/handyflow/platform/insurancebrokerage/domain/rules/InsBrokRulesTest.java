@@ -813,4 +813,118 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.LABEL_KINDS.contains("BRANCH")).isTrue();
         InsBrokRules.requireLabel("BRANCH", "Cape Town");
     }
+
+    private static final java.time.LocalDate T0 = java.time.LocalDate.of(2026, 12, 19);
+
+    @Test
+    void aRepresentativeNeedsANameARoleAndAStartDate() {
+        java.time.LocalDate st = T0.minusYears(2);
+        assertThat(InsBrokRules.representativeProblem("Thandi Dlamini", "Adviser", null, st, null)).isNull();
+        assertThat(InsBrokRules.representativeProblem("Th", "Ad", "REF 1", st, st)).isNull();
+        assertThat(InsBrokRules.representativeProblem(" ", "Adviser", null, st, null)).isEqualTo("Enter the person's name");
+        assertThat(InsBrokRules.representativeProblem("T", "Adviser", null, st, null)).isEqualTo("Enter the person's name");
+        assertThat(InsBrokRules.representativeProblem("n".repeat(121), "Adviser", null, st, null)).isEqualTo("The name is too long");
+        assertThat(InsBrokRules.representativeProblem("n".repeat(120), "Adviser", null, st, null)).isNull();
+        assertThat(InsBrokRules.representativeProblem("Thandi", "A", null, st, null)).isEqualTo("Enter the role");
+        assertThat(InsBrokRules.representativeProblem("Thandi", "r".repeat(81), null, st, null)).isEqualTo("The role is too long");
+        assertThat(InsBrokRules.representativeProblem("Thandi", "Adviser", "r".repeat(61), st, null)).isEqualTo("The reference is too long");
+        assertThat(InsBrokRules.representativeProblem("Thandi", "Adviser", "r".repeat(60), st, null)).isNull();
+        assertThat(InsBrokRules.representativeProblem("Thandi", "Adviser", null, null, null)).isEqualTo("Enter the start date");
+        assertThat(InsBrokRules.representativeProblem("Thandi", "Adviser", null, st, st.minusDays(1))).isEqualTo("The end date cannot be before the start date");
+    }
+
+    @Test
+    void aRepresentativeRefusesIdentityNumbersInAnyTypedField() {
+        java.time.LocalDate st = T0.minusYears(2);
+        String id = "Do not put identity numbers on a representative";
+        assertThat(InsBrokRules.representativeProblem("8001015009087", "Adviser", null, st, null)).isEqualTo(id);
+        assertThat(InsBrokRules.representativeProblem("Thandi", "8001015009087", null, st, null)).isEqualTo(id);
+        assertThat(InsBrokRules.representativeProblem("Thandi", "Adviser", "800101 5009 087", st, null)).isEqualTo(id);
+        try { InsBrokRules.requireRepresentative(" ", "Adviser", null, st, null); throw new AssertionError("accepted"); }
+        catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    @Test
+    void aRepresentativeCanBeSuspendedReinstatedOrEndedAndEndedIsFinal() {
+        assertThat(InsBrokRules.repMoveAllowed("ACTIVE", "SUSPENDED")).isTrue();
+        assertThat(InsBrokRules.repMoveAllowed("ACTIVE", "ENDED")).isTrue();
+        assertThat(InsBrokRules.repMoveAllowed("SUSPENDED", "ACTIVE")).isTrue();
+        assertThat(InsBrokRules.repMoveAllowed("SUSPENDED", "ENDED")).isTrue();
+        assertThat(InsBrokRules.repMoveAllowed("ACTIVE", "ACTIVE")).isFalse();
+        assertThat(InsBrokRules.repMoveAllowed("SUSPENDED", "SUSPENDED")).isFalse();
+        assertThat(InsBrokRules.repMoveAllowed("ENDED", "ACTIVE")).isFalse();
+        assertThat(InsBrokRules.repMoveAllowed("ENDED", "SUSPENDED")).isFalse();
+        assertThat(InsBrokRules.repMoveAllowed(null, "ACTIVE")).isFalse();
+        try { InsBrokRules.requireRepMove("ENDED", "ACTIVE", T0.minusYears(1), null, T0); throw new AssertionError("accepted"); }
+        catch (IllegalStateException expected) { /* refused */ }
+    }
+
+    @Test
+    void endingNeedsAnEndDateNotBeforeTheStartAndNotInTheFuture() {
+        java.time.LocalDate st = T0.minusYears(1);
+        InsBrokRules.requireRepMove("ACTIVE", "ENDED", st, st, T0);
+        InsBrokRules.requireRepMove("ACTIVE", "ENDED", st, T0, T0);
+        InsBrokRules.requireRepMove("ACTIVE", "SUSPENDED", st, null, T0);
+        InsBrokRules.requireRepMove("SUSPENDED", "ACTIVE", st, null, T0);
+        java.time.LocalDate[] bad = {null, st.minusDays(1), T0.plusDays(1)};
+        for (java.time.LocalDate b : bad) {
+            try { InsBrokRules.requireRepMove("ACTIVE", "ENDED", st, b, T0); throw new AssertionError("accepted " + b); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+    }
+
+    @Test
+    void aTrainingEntryNeedsAnActivityADateNotInTheFutureAndPositiveHours() {
+        java.math.BigDecimal h = new java.math.BigDecimal("2.5");
+        assertThat(InsBrokRules.trainingProblem("Product update", null, T0, h, T0)).isNull();
+        assertThat(InsBrokRules.trainingProblem("Product update", "Provider", T0.minusDays(9), InsBrokRules.TRAINING_HOURS_MAX, T0)).isNull();
+        assertThat(InsBrokRules.trainingProblem("ab", null, T0, h, T0)).isEqualTo("Say what the training was in a few words");
+        assertThat(InsBrokRules.trainingProblem("a".repeat(201), null, T0, h, T0)).isEqualTo("The activity is too long");
+        assertThat(InsBrokRules.trainingProblem("a".repeat(200), null, T0, h, T0)).isNull();
+        assertThat(InsBrokRules.trainingProblem("Product update", "p".repeat(121), T0, h, T0)).isEqualTo("The provider is too long");
+        assertThat(InsBrokRules.trainingProblem("Product update", null, null, h, T0)).isEqualTo("Enter the date it was completed");
+        assertThat(InsBrokRules.trainingProblem("Product update", null, T0.plusDays(1), h, T0)).isEqualTo("The date completed cannot be in the future");
+        assertThat(InsBrokRules.trainingProblem("Product update", null, T0, null, T0)).isEqualTo("Enter the hours");
+        assertThat(InsBrokRules.trainingProblem("Product update", null, T0, java.math.BigDecimal.ZERO, T0)).isEqualTo("Enter the hours");
+        assertThat(InsBrokRules.trainingProblem("Product update", null, T0, InsBrokRules.TRAINING_HOURS_MAX.add(java.math.BigDecimal.ONE), T0)).isEqualTo("The hours are too many");
+        assertThat(InsBrokRules.trainingProblem("8001015009087", null, T0, h, T0)).isEqualTo("Do not put identity numbers in a training entry");
+        assertThat(InsBrokRules.trainingProblem("Product update", "8001015009087", T0, h, T0)).isEqualTo("Do not put identity numbers in a training entry");
+        try { InsBrokRules.requireTraining("ab", null, T0, h, T0); throw new AssertionError("accepted"); }
+        catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    @Test
+    void aVoidReasonAndTheGovernanceSettingsAreChecked() {
+        InsBrokRules.requireVoidReason("Wrong person");
+        InsBrokRules.requireVoidReason("r".repeat(500));
+        for (String bad : new String[]{null, "ab", "r".repeat(501), "8001015009087"}) {
+            try { InsBrokRules.requireVoidReason(bad); throw new AssertionError("accepted " + bad); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        InsBrokRules.requireExpiryWindow(14);
+        InsBrokRules.requireExpiryWindow(365);
+        for (int bad : new int[]{13, 366, 0, -5}) {
+            try { InsBrokRules.requireExpiryWindow(bad); throw new AssertionError("accepted " + bad); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        assertThat(InsBrokRules.EXPIRY_WINDOW_DEFAULT).isEqualTo(60);
+        InsBrokRules.requireYearlyHoursNote(null);
+        InsBrokRules.requireYearlyHoursNote(new java.math.BigDecimal("0.5"));
+        InsBrokRules.requireYearlyHoursNote(InsBrokRules.TRAINING_HOURS_MAX);
+        for (java.math.BigDecimal bad : new java.math.BigDecimal[]{java.math.BigDecimal.ZERO, new java.math.BigDecimal("-1"), InsBrokRules.TRAINING_HOURS_MAX.add(java.math.BigDecimal.ONE)}) {
+            try { InsBrokRules.requireYearlyHoursNote(bad); throw new AssertionError("accepted " + bad); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+    }
+
+    @Test
+    void anEndDateIsFlaggedOnlyWhilePassedOrWithinTheWindowAndNeverOnceEnded() {
+        assertThat(InsBrokRules.repExpiryState("ACTIVE", null, T0, 60)).isEqualTo("");
+        assertThat(InsBrokRules.repExpiryState("ACTIVE", T0.plusDays(61), T0, 60)).isEqualTo("");
+        assertThat(InsBrokRules.repExpiryState("ACTIVE", T0.plusDays(60), T0, 60)).isEqualTo("SOON");
+        assertThat(InsBrokRules.repExpiryState("SUSPENDED", T0, T0, 60)).isEqualTo("SOON");
+        assertThat(InsBrokRules.repExpiryState("ACTIVE", T0.minusDays(1), T0, 60)).isEqualTo("PASSED");
+        assertThat(InsBrokRules.repExpiryState("ENDED", T0.minusDays(1), T0, 60)).isEqualTo("");
+        assertThat(InsBrokRules.repExpiryState("ENDED", T0.plusDays(5), T0, 60)).isEqualTo("");
+    }
 }

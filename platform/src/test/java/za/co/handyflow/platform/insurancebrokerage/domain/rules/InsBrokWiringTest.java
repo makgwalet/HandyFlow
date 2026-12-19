@@ -936,4 +936,67 @@ class InsBrokWiringTest {
         String list = method(f, "public List<Map<String, Object>> list(");
         assertThat(list.indexOf("args.add(insurerId)") < list.indexOf("args.addAll(scopeArgs)")).isTrue();
     }
+
+    @Test
+    void representativesAndTrainingAreOnlyARecordWithNoRegulatorChecksOrReminders() throws IOException {
+        String f = "application/internal/InsBrokGovernanceService.java";
+        String s = src(f);
+        for (String banned : new String[]{"UPDATE insbrok_policies", "InsBrokCommissionInvoiceService", "AccountingFacade", "DELETE FROM insbrok_representatives", "DELETE FROM insbrok_training",
+                "mail", "Mail", "notify", "Notification", "http", "FSCA", "FAIS"}) {
+            assertThat(s.contains(banned)).as(banned).isFalse();
+        }
+        for (String other : new String[]{"InsBrokNotificationScheduler.java", "InsBrokPolicyService.java", "InsBrokClientService.java"}) {
+            assertThat(src("application/internal/" + other).contains("insbrok_representatives")).as(other).isFalse();
+            assertThat(src("application/internal/" + other).contains("insbrok_training")).as(other).isFalse();
+        }
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V1392__insbrok_representatives_and_training.sql"));
+        assertThat(sql.toUpperCase().contains("INSERT INTO")).isFalse();
+        assertThat(sql).contains("CHECK (hours > 0)").contains("expiry_window_days INT NOT NULL DEFAULT 60");
+    }
+
+    @Test
+    void representativesMoveByTheRulesAndEndedOnesAreFinal() throws IOException {
+        String f = "application/internal/InsBrokGovernanceService.java";
+        String u = method(f, "public void update(");
+        assertThat(u).contains("if (\"ENDED\".equals(String.valueOf(r.get(\"status\")))) throw new IllegalStateException").contains("AND status <> 'ENDED'").contains("InsBrokRules.requireRepresentative(").contains("requireCompanyUser(tenantId, userId)");
+        String m = method(f, "public void move(");
+        assertThat(m).contains("InsBrokRules.requireRepMove(from, status,").contains("AND status = ?").contains("CASE WHEN ? = 'ENDED' THEN ? ELSE end_date END");
+        assertThat(method(f, "public UUID create(")).contains("InsBrokRules.requireRepresentative(").contains("requireCompanyUser(tenantId, userId)");
+        assertThat(method(f, "private void requireCompanyUser(")).contains("if (userId == null) return;").contains("FROM users WHERE id = ? AND tenant_id = ?")
+                .contains("if (n == null || n == 0) throw new IllegalArgumentException(\"Choose a person from your company\")");
+        assertThat(method(f, "private Map<String, Object> require(")).contains("WHERE tenant_id = ? AND id = ?").contains("throw new ResourceNotFoundException");
+    }
+
+    @Test
+    void trainingIsAddOnlyVoidedWithAReasonAndLeftOutOfTheHours() throws IOException {
+        String f = "application/internal/InsBrokGovernanceService.java";
+        String a = method(f, "public UUID addTraining(");
+        assertThat(a).contains("if (\"ENDED\".equals(String.valueOf(r.get(\"status\")))) throw new IllegalStateException").contains("InsBrokRules.requireTraining(");
+        String v = method(f, "public void voidTraining(");
+        assertThat(v).contains("InsBrokRules.requireVoidReason(reason)").contains("AND status = 'RECORDED'").contains("if (n == 0) throw new IllegalStateException(\"That entry is already voided\")");
+        assertThat(src(f).contains("UPDATE insbrok_training SET activity") || src(f).contains("UPDATE insbrok_training SET hours")).isFalse();
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("t.status = 'RECORDED'").contains("EXTRACT(YEAR FROM t.completed_on) = ?").contains("InsBrokRules.repExpiryState(");
+        assertThat(method(f, "public List<Map<String, Object>> training(")).contains("require(tenantId, representativeId)");
+    }
+
+    @Test
+    void theHistoryKeepsNoNamesReferencesOrReasonsAndSettingsAreAdminOnly() throws IOException {
+        String f = "application/internal/InsBrokGovernanceService.java";
+        String s = src(f);
+        int idx = 0, seen = 0;
+        while ((idx = s.indexOf("history.record(", idx)) >= 0) {
+            String tail = s.substring(idx, s.indexOf(");", idx));
+            for (String banned : new String[]{"name", "Name", "reference", "reason", "activity", "provider", "role"}) assertThat(tail.contains(banned)).as(banned).isFalse();
+            idx++; seen++;
+        }
+        assertThat(seen).isEqualTo(6);
+        assertThat(method(f, "public void saveSettings(")).contains("InsBrokAccessService.requireAdmin(").contains("InsBrokRules.requireExpiryWindow(days)").contains("InsBrokRules.requireYearlyHoursNote(yearlyHoursNote)").contains("ON CONFLICT (tenant_id)");
+        String ctl = src("api/InsBrokGovernanceController.java");
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(5);
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(3);
+        int put = ctl.indexOf("@PutMapping(\"/governance-settings\")");
+        assertThat(put > 0).isTrue();
+        assertThat(ctl.substring(put, put + 120)).contains("hasAuthority('INSURANCEBROKERAGE_ADMIN')").doesNotContain("MANAGE");
+    }
 }

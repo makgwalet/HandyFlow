@@ -690,4 +690,87 @@ public final class InsBrokRules {
         if (adviserLimit != null && !adviserLimit.equals(clientAdviser)) return false;
         return branchLimit == null || branchLimit.equals(clientBranch);
     }
+
+    // ---- representatives and training ----
+
+    public static final java.math.BigDecimal TRAINING_HOURS_MAX = new java.math.BigDecimal("1000");
+    public static final int EXPIRY_WINDOW_DEFAULT = 60, EXPIRY_WINDOW_MIN = 14, EXPIRY_WINDOW_MAX = 365;
+
+    /** The problem with a representative's details, or null. Nothing is checked against any regulator; the reference is whatever staff type. */
+    public static String representativeProblem(String name, String roleTitle, String reference, java.time.LocalDate start, java.time.LocalDate end) {
+        String n = name == null ? "" : name.trim();
+        if (n.length() < 2) return "Enter the person's name";
+        if (n.length() > 120) return "The name is too long";
+        String r = roleTitle == null ? "" : roleTitle.trim();
+        if (r.length() < 2) return "Enter the role";
+        if (r.length() > 80) return "The role is too long";
+        if (reference != null && reference.trim().length() > 60) return "The reference is too long";
+        if (start == null) return "Enter the start date";
+        if (end != null && end.isBefore(start)) return "The end date cannot be before the start date";
+        if (looksLikeIdNumber(n) || looksLikeIdNumber(r) || looksLikeIdNumber(reference)) return "Do not put identity numbers on a representative";
+        return null;
+    }
+
+    public static void requireRepresentative(String name, String roleTitle, String reference, java.time.LocalDate start, java.time.LocalDate end) {
+        String problem = representativeProblem(name, roleTitle, reference, start, end);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    /** Active and suspended can swap; either can end. Ended is final. */
+    public static boolean repMoveAllowed(String from, String to) {
+        if ("ACTIVE".equals(from)) return "SUSPENDED".equals(to) || "ENDED".equals(to);
+        if ("SUSPENDED".equals(from)) return "ACTIVE".equals(to) || "ENDED".equals(to);
+        return false;
+    }
+
+    /** Checks a move; ending needs an end date that is not before the start and not in the future. */
+    public static void requireRepMove(String from, String to, java.time.LocalDate start, java.time.LocalDate endDate, java.time.LocalDate today) {
+        if (!repMoveAllowed(from, to)) throw new IllegalStateException("A representative cannot go from " + String.valueOf(from).toLowerCase() + " to " + String.valueOf(to).toLowerCase());
+        if ("ENDED".equals(to)) {
+            if (endDate == null) throw new IllegalArgumentException("Enter the end date");
+            if (endDate.isBefore(start)) throw new IllegalArgumentException("The end date cannot be before the start date");
+            if (endDate.isAfter(today)) throw new IllegalArgumentException("The end date cannot be in the future");
+        }
+    }
+
+    /** The problem with a training entry, or null. Hours are whatever staff enter; no target or pass mark exists. */
+    public static String trainingProblem(String activity, String provider, java.time.LocalDate completedOn, java.math.BigDecimal hours, java.time.LocalDate today) {
+        String a = activity == null ? "" : activity.trim();
+        if (a.length() < 3) return "Say what the training was in a few words";
+        if (a.length() > 200) return "The activity is too long";
+        if (provider != null && provider.trim().length() > 120) return "The provider is too long";
+        if (completedOn == null) return "Enter the date it was completed";
+        if (completedOn.isAfter(today)) return "The date completed cannot be in the future";
+        if (hours == null || hours.signum() <= 0) return "Enter the hours";
+        if (hours.compareTo(TRAINING_HOURS_MAX) > 0) return "The hours are too many";
+        if (looksLikeIdNumber(a) || looksLikeIdNumber(provider)) return "Do not put identity numbers in a training entry";
+        return null;
+    }
+
+    public static void requireTraining(String activity, String provider, java.time.LocalDate completedOn, java.math.BigDecimal hours, java.time.LocalDate today) {
+        String problem = trainingProblem(activity, provider, completedOn, hours, today);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    public static void requireVoidReason(String reason) {
+        String r = reason == null ? "" : reason.trim();
+        if (r.length() < 3) throw new IllegalArgumentException("Say why in a few words");
+        if (r.length() > 500) throw new IllegalArgumentException("The reason is too long");
+        if (looksLikeIdNumber(r)) throw new IllegalArgumentException("Do not put identity numbers in a reason");
+    }
+
+    public static void requireExpiryWindow(int days) {
+        if (days < EXPIRY_WINDOW_MIN || days > EXPIRY_WINDOW_MAX) throw new IllegalArgumentException("Choose between " + EXPIRY_WINDOW_MIN + " and " + EXPIRY_WINDOW_MAX + " days");
+    }
+
+    public static void requireYearlyHoursNote(java.math.BigDecimal hours) {
+        if (hours != null && (hours.signum() <= 0 || hours.compareTo(TRAINING_HOURS_MAX) > 0)) throw new IllegalArgumentException("Enter hours above zero, or leave it empty");
+    }
+
+    /** "ENDED" once an active or suspended representative's end date has passed, "SOON" within the window, otherwise empty. Ended ones are not flagged. */
+    public static String repExpiryState(String status, java.time.LocalDate end, java.time.LocalDate today, int windowDays) {
+        if (end == null || "ENDED".equals(status)) return "";
+        if (end.isBefore(today)) return "PASSED";
+        return java.time.temporal.ChronoUnit.DAYS.between(today, end) <= windowDays ? "SOON" : "";
+    }
 }

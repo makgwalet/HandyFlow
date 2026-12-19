@@ -1,5 +1,16 @@
 # Insurance Brokerage changelog
 
+## 0856 — Representatives and training record (V1392)
+
+- New "Representatives" section: a record of the people who act for the brokerage (name, optional linked user, role, a licence or registration reference typed by staff, start and optional end date) and of the training each one logs (activity, provider, date, hours).
+- A record only. Nothing is checked against any regulator, no standard is named, there are no targets or pass marks, and no reminders or emails are sent. The reference is kept exactly as typed.
+- Status: Active, Suspended (can be reinstated) or Ended. Ending needs an end date (not before the start, not in the future) and is final: an ended representative cannot be edited, reinstated or given more training.
+- Training entries are add-only. A wrong one is voided with a reason; it stays on the list and is left out of the hours. The list shows each person's hours for this calendar year.
+- End dates that have passed, or fall within the company's window (default 60 days, 14 to 365), are marked on the list. An admin sets the window and may set a yearly hours figure, which is shown beside each person's total as a note only, never a target.
+- Names, roles, references, activities, providers and reasons refuse 13 digits in a row (identity-number shape). The change history keeps only that something was added, edited, ended, or voided, never a name, reference, activity or reason.
+- Not tied to clients, so adviser and branch access do not apply. Managers add and change; anyone with a brokerage role can read; only admins change the settings.
+- Checks: 78 rule and 89 wiring tests, 29 breakages caught (one assertion tightened); web 162 tests, 22 web breakages caught; V1392 run twice on a scratch database and the yearly-hours total, ended-once guard and void guard checked as SQL; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0855 — Branches and the see-all permission (V1391)
 
 - New permission INSURANCEBROKERAGE_VIEW_ALL: lets a manager see every client while adviser or branch access is on, without being a full admin. No role is given it by this patch; an owner grants it by role. A role needs a fresh sign-in after it is granted.
