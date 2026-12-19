@@ -188,4 +188,50 @@ class InsBrokRulesTest {
         assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireAgreement(null, d("10"), null, null));
         assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireAgreement(null, d("10"), D2, D1));
     }
+
+    private static InsBrokRules.MatchCandidate mc(UUID id, String pol, String outstanding) {
+        return new InsBrokRules.MatchCandidate(id, pol, d(outstanding));
+    }
+
+    @Test
+    void aStatementLineIsSuggestedOnlyWhenThePolicyNumberIsClear() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        var one = java.util.List.of(mc(a, "POL-1", "100"), mc(b, "POL-2", "50"));
+        assertThat(InsBrokRules.suggestMatch("POL-1", d("100"), one)).isEqualTo(a);
+        assertThat(InsBrokRules.suggestMatch("  pol-2 ", d("40"), one)).isEqualTo(b);
+        assertThat(InsBrokRules.suggestMatch("POL-9", d("100"), one)).isNull();
+        assertThat(InsBrokRules.suggestMatch(null, d("100"), one)).isNull();
+        assertThat(InsBrokRules.suggestMatch("  ", d("100"), one)).isNull();
+    }
+
+    @Test
+    void aSharedPolicyNumberIsSuggestedOnlyWhenOneAmountFits() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        var two = java.util.List.of(mc(a, "POL-1", "100"), mc(b, "POL-1", "60"));
+        assertThat(InsBrokRules.suggestMatch("POL-1", d("60"), two)).isEqualTo(b);
+        assertThat(InsBrokRules.suggestMatch("POL-1", d("75"), two)).isNull();
+        var same = java.util.List.of(mc(a, "POL-1", "100"), mc(b, "POL-1", "100"));
+        assertThat(InsBrokRules.suggestMatch("POL-1", d("100"), same)).isNull();
+    }
+
+    @Test
+    void theDifferenceIsReceivedMinusExpected() {
+        assertThat(InsBrokRules.difference(d("100"), d("90")).compareTo(d("-10"))).isEqualTo(0);
+        assertThat(InsBrokRules.difference(d("100"), d("110")).compareTo(d("10"))).isEqualTo(0);
+        assertThat(InsBrokRules.difference(null, d("5")).compareTo(d("5"))).isEqualTo(0);
+        assertThat(InsBrokRules.difference(d("100"), null).compareTo(d("-100"))).isEqualTo(0);
+    }
+
+    @Test
+    void aStatementAndItsLinesAreChecked() {
+        InsBrokRules.requireStatement("STM-1", D1, null, null);
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatement(" ", D1, null, null));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatement("S", null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatement("S", D1, D2, D1));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatement("x".repeat(61), D1, null, null));
+        InsBrokRules.requireStatementLine("POL-1", "Premium", d("10"));
+        InsBrokRules.requireStatementLine(null, null, d("-10"));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatementLine("POL", null, d("0")));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatementLine("POL", null, null));
+    }
 }

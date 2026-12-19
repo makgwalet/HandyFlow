@@ -169,4 +169,61 @@ class InsBrokWiringTest {
         String s = src("application/internal/InsBrokExpectedCommissionService.java");
         assertThat(s).doesNotContain("AccountingFacade").doesNotContain("journal");
     }
+
+    private static final String STM = "application/internal/InsBrokStatementService.java";
+
+    @Test
+    void everyChangeToAStatementRequiresItToBeOpen() throws IOException {
+        for (String sig : new String[] {"public UUID addLine(", "public void deleteLine(", "public void match(", "public void unmatch(", "public void close("}) {
+            assertThat(method(STM, sig)).as(sig).contains("requireOpen(");
+        }
+        assertThat(method(STM, "private UUID requireOpen(")).contains("IllegalStateException");
+    }
+
+    @Test
+    void aMatchMustBeThisInsurersOpenExpectedCommission() throws IOException {
+        String m = method(STM, "public void match(");
+        assertThat(m).contains("insurer_id = ?").contains("status = 'EXPECTED'").contains("tenant_id = ?");
+        assertThat(m).contains("matched_by");
+    }
+
+    @Test
+    void theSystemOnlySuggestsAndNeverMatchesByItself() throws IOException {
+        String d = method(STM, "public Map<String, Object> detail(");
+        assertThat(d).contains("suggestedExpectedId").contains("InsBrokRules.suggestMatch(");
+        assertThat(d).doesNotContain("UPDATE");
+    }
+
+    @Test
+    void statementsAreTenantScopedAndPostNothingToAccounting() throws IOException {
+        String s = src(STM);
+        assertThat(s).doesNotContain("AccountingFacade").doesNotContain("journal");
+        assertThat(s.split("tenant_id = \\?", -1).length - 1).isGreaterThanOrEqualTo(10);
+        assertThat(method(STM, "public UUID create(")).contains("insurerService.findActive(").contains("InsBrokRules.requireStatement(");
+    }
+
+    @Test
+    void statementWritesNeedManageOrAdmin() throws IOException {
+        String c = src("api/InsBrokStatementController.java");
+        int writes = 0, at = 0;
+        while ((at = c.indexOf("@PostMapping", at)) > -1 || false) {
+            assertThat(c.substring(at, at + 200)).contains("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')");
+            writes++;
+            at += 10;
+        }
+        int del = c.indexOf("@DeleteMapping");
+        assertThat(c.substring(del, del + 160)).contains("INSURANCEBROKERAGE_MANAGE");
+        assertThat(writes).isEqualTo(5);
+    }
+
+    @Test
+    void theExpectedListShowsWhatWasReceived() throws IOException {
+        assertThat(method("application/internal/InsBrokExpectedCommissionService.java", "public List<Map<String, Object>> list(")).contains("AS received");
+    }
+
+    @Test
+    void theStatementMigrationForbidsZeroLinesAndDuplicateReferences() throws IOException {
+        String s = Files.readString(Path.of("src/main/resources/db/migration/V1375__insbrok_statements.sql"));
+        assertThat(s).contains("CHECK (amount <> 0)").contains("uq_insbrok_statement_ref").contains("lower(reference)").contains("IF NOT EXISTS");
+    }
 }

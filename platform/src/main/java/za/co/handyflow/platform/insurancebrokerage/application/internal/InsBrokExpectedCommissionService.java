@@ -63,7 +63,8 @@ public class InsBrokExpectedCommissionService {
     public List<Map<String, Object>> list(TenantId tenantId, UUID insurerId) {
         String sql = "SELECT e.id, e.policy_id AS \"policyId\", p.policy_number AS \"policyNumber\", e.insurer_id AS \"insurerId\", "
                 + "i.name AS \"insurerName\", e.term_start AS \"termStart\", e.term_end AS \"termEnd\", e.premium, "
-                + "e.rate_pct AS \"ratePct\", e.rate_source AS \"rateSource\", e.amount, e.status "
+                + "e.rate_pct AS \"ratePct\", e.rate_source AS \"rateSource\", e.amount, e.status, "
+                + "COALESCE((SELECT SUM(l.amount) FROM insbrok_statement_lines l WHERE l.tenant_id = e.tenant_id AND l.expected_id = e.id), 0) AS received "
                 + "FROM insbrok_expected_commissions e JOIN insbrok_policies p ON p.id = e.policy_id AND p.tenant_id = e.tenant_id "
                 + "JOIN insbrok_insurers i ON i.id = e.insurer_id AND i.tenant_id = e.tenant_id WHERE e.tenant_id = ? "
                 + (insurerId == null ? "" : "AND e.insurer_id = ? ") + "ORDER BY e.created_at DESC LIMIT 500";

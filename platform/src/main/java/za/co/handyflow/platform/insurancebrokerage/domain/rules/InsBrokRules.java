@@ -148,6 +148,53 @@ public final class InsBrokRules {
         return premium.multiply(ratePct).divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
     }
 
+    // ---- insurer statements ----
+
+    /** An expected commission a statement line could be matched to; outstanding is what is still unpaid on it. */
+    public record MatchCandidate(UUID id, String policyNumber, BigDecimal outstanding) {}
+
+    public static String normalisePolicyNumber(String s) {
+        return s == null ? "" : s.trim().replaceAll("\\s+", " ").toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * Suggests one expected commission for a statement line, by policy number. Only a single clear answer is suggested; when
+     * several policies share the number, or none does, nothing is suggested and a person chooses. If more than one candidate
+     * has the same number, the one whose outstanding amount equals the line is preferred, otherwise nothing is suggested.
+     */
+    public static UUID suggestMatch(String linePolicyNumber, BigDecimal lineAmount, List<MatchCandidate> candidates) {
+        String key = normalisePolicyNumber(linePolicyNumber);
+        if (key.isEmpty()) return null;
+        List<MatchCandidate> same = candidates.stream().filter(c -> key.equals(normalisePolicyNumber(c.policyNumber()))).toList();
+        if (same.size() == 1) return same.get(0).id();
+        if (same.size() > 1 && lineAmount != null) {
+            List<MatchCandidate> exact = same.stream().filter(c -> c.outstanding() != null && c.outstanding().compareTo(lineAmount) == 0).toList();
+            if (exact.size() == 1) return exact.get(0).id();
+        }
+        return null;
+    }
+
+    /** Received minus expected: positive means the insurer paid more than expected, negative means less. */
+    public static BigDecimal difference(BigDecimal expected, BigDecimal received) {
+        BigDecimal e = expected == null ? BigDecimal.ZERO : expected, r = received == null ? BigDecimal.ZERO : received;
+        return r.subtract(e);
+    }
+
+    public static void requireStatement(String reference, LocalDate statementDate, LocalDate periodFrom, LocalDate periodTo) {
+        if (reference == null || reference.isBlank()) throw new IllegalArgumentException("Enter the statement reference");
+        if (reference.trim().length() > 60) throw new IllegalArgumentException("The reference is too long");
+        if (statementDate == null) throw new IllegalArgumentException("Enter the statement date");
+        if (periodFrom != null && periodTo != null && periodTo.isBefore(periodFrom)) {
+            throw new IllegalArgumentException("The period end cannot be before the period start");
+        }
+    }
+
+    public static void requireStatementLine(String policyNumber, String description, BigDecimal amount) {
+        if (amount == null || amount.signum() == 0) throw new IllegalArgumentException("Enter an amount, not zero. A charge back is a negative amount");
+        if (policyNumber != null && policyNumber.trim().length() > 60) throw new IllegalArgumentException("The policy number is too long");
+        if (description != null && description.trim().length() > 200) throw new IllegalArgumentException("The description is too long");
+    }
+
     private static boolean negative(BigDecimal v) {
         return v != null && v.signum() < 0;
     }

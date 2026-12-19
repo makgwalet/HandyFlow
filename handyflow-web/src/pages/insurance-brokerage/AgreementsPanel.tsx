@@ -10,9 +10,10 @@ import { LINES } from "../insurance/insurance.logic"
 import { Input, Pick, money } from "../insurance/parts"
 import { BASE, useLookups } from "./lookups"
 import { agreementProblem } from "./commission.logic"
+import { differenceLabel } from "./statements.logic"
 
 interface Agreement { id: string; insurerName: string; lineOfBusiness: string | null; ratePct: number; effectiveFrom: string; effectiveTo: string | null; active: boolean }
-interface Expected { id: string; policyNumber: string | null; insurerName: string; amount: number; ratePct: number; rateSource: string; status: string }
+interface Expected { id: string; policyNumber: string | null; insurerName: string; amount: number; received: number; ratePct: number; rateSource: string; status: string }
 const SOURCE: Record<string, string> = { POLICY: "Policy", AGREEMENT: "Agreement", CLIENT_DEFAULT: "Client default" }
 
 export default function AgreementsPanel() {
@@ -68,10 +69,10 @@ export default function AgreementsPanel() {
       <div style={{ ...card, padding: 0, overflowX: "auto" }}>
         {expected.isError ? <Empty>Could not load the expected commission.</Empty> : ex.length === 0 ? <Empty>Nothing expected yet.</Empty> : (
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><th style={th}>Policy</th><th style={th}>Insurer</th><th style={th}>Rate</th><th style={th}>Source</th><th style={th}>Expected</th><th style={th}>Status</th></tr></thead>
+            <thead><tr><th style={th}>Policy</th><th style={th}>Insurer</th><th style={th}>Rate</th><th style={th}>Source</th><th style={th}>Expected</th><th style={th}>Received</th><th style={th}>Difference</th><th style={th}>Status</th></tr></thead>
             <tbody>{ex.map(e => (
               <tr key={e.id}><td style={td}>{e.policyNumber ?? "—"}</td><td style={td}>{e.insurerName}</td><td style={td}>{e.ratePct}%</td>
-                <td style={td}>{SOURCE[e.rateSource] ?? e.rateSource}</td><td style={td}>{money(e.amount)}</td><td style={td}>{e.status === "VOID" ? "Void" : "Expected"}</td></tr>))}</tbody>
+                <td style={td}>{SOURCE[e.rateSource] ?? e.rateSource}</td><td style={td}>{money(e.amount)}</td><td style={td}>{money(e.received)}</td><td style={td}>{e.status === "VOID" ? "—" : differenceLabel(e.amount, e.received)}</td><td style={td}>{e.status === "VOID" ? "Void" : "Expected"}</td></tr>))}</tbody>
           </table>)}
       </div>
     </div>

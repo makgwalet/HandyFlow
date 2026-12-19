@@ -1,5 +1,19 @@
 # Insurance Brokerage changelog
 
+## 0838 — Insurer statements and matching (V1375)
+
+Your decisions: lines typed by hand; the system suggests a match by policy number and a person confirms; records only, nothing posts to the ledger.
+
+- New tables `insbrok_statements` (unique reference per insurer, ignoring case) and `insbrok_statement_lines` (amount never zero; a negative line is a charge back).
+- A statement is open until someone closes it. Closing locks it: lines cannot be added, removed, matched or unmatched afterwards. There is no reopen. Lines left unmatched stay on record as unmatched.
+- Suggestions: a line is suggested against one expected commission only when its policy number (ignoring case and spaces) points to exactly one open expected commission for that insurer, or, if several share the number, when exactly one has an outstanding amount equal to the line. Otherwise nothing is suggested. The system never matches by itself.
+- A person confirms a match. The expected commission must belong to the statement's insurer and not be void. Several lines may be matched to one expected commission (part payments).
+- Differences are shown, not corrected: the expected-commission table now has Received and Difference (paid more, short by, or matches).
+- Endpoints under `/api/v1/insurance-brokerage/statements`: list, add, read with lines and suggestions, open expected for an insurer, add line, remove line, match, unmatch, close. Reading needs any brokerage role; changing needs manage or admin.
+- Web: a Statements section on the Commission screen.
+- Not built: CSV upload, clawback of commission when a policy is cancelled or lapses (BRK-04), splits, any ledger entry for receipts.
+- Tests: 25 rule, 27 wiring, 16 web. Not run: Maven, a browser.
+
 ## 0837 — Insurer commission agreements and expected commission (V1374)
 
 Your decisions: agreements by insurer, cover type and dates; expected commission is a record with no ledger entry; the client commission invoice becomes optional per company (on by default); insurer statements and matching are not in this round.
