@@ -603,4 +603,59 @@ class InsBrokRulesTest {
         try { InsBrokRules.requireEndorsementMove("CONFIRMED", "DECLINED", null, "Changed my mind"); throw new AssertionError("accepted"); }
         catch (IllegalStateException expected) { /* refused */ }
     }
+
+    @Test
+    void aClaimNeedsADatePastOrTodayADescriptionAndASaneAmount() {
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 19);
+        assertThat(InsBrokRules.claimProblem(today, "Rear-ended at a robot", null, today)).isNull();
+        assertThat(InsBrokRules.claimProblem(today.minusDays(3), "abc", java.math.BigDecimal.ZERO, today)).isNull();
+        assertThat(InsBrokRules.claimProblem(null, "Rear-ended", null, today)).isEqualTo("Enter the date it happened");
+        assertThat(InsBrokRules.claimProblem(today.plusDays(1), "Rear-ended", null, today)).isEqualTo("The date it happened cannot be in the future");
+        assertThat(InsBrokRules.claimProblem(today, "ab", null, today)).isEqualTo("Describe what happened in a few words");
+        assertThat(InsBrokRules.claimProblem(today, null, null, today)).isEqualTo("Describe what happened in a few words");
+        assertThat(InsBrokRules.claimProblem(today, "x".repeat(1001), null, today)).isEqualTo("The description is too long");
+        assertThat(InsBrokRules.claimProblem(today, "x".repeat(1000), null, today)).isNull();
+        assertThat(InsBrokRules.claimProblem(today, "id 8001015009087", null, today)).isEqualTo("Do not put identity numbers in a description");
+        assertThat(InsBrokRules.claimProblem(today, "Rear-ended", new java.math.BigDecimal("-1"), today)).isEqualTo("Enter an amount of zero or more");
+        assertThat(InsBrokRules.claimProblem(today, "Rear-ended", new java.math.BigDecimal("10000000001"), today)).isEqualTo("Enter an amount of zero or more");
+        assertThat(InsBrokRules.claimProblem(today, "Rear-ended", new java.math.BigDecimal("10000000000"), today)).isNull();
+        try { InsBrokRules.requireClaim(today, "no", null, today); throw new AssertionError("accepted"); }
+        catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    @Test
+    void aClaimMovesForwardOnlyAndAClosedClaimIsFinal() {
+        String[][] allowed = {{"REPORTED", "SENT"}, {"REPORTED", "CLOSED"}, {"SENT", "ASSESSMENT"}, {"SENT", "SETTLED"}, {"SENT", "REJECTED"}, {"SENT", "CLOSED"},
+                {"ASSESSMENT", "SETTLED"}, {"ASSESSMENT", "REJECTED"}, {"ASSESSMENT", "CLOSED"}, {"SETTLED", "CLOSED"}, {"REJECTED", "CLOSED"}};
+        for (String[] a : allowed) assertThat(InsBrokRules.claimMoveAllowed(a[0], a[1])).as(a[0] + ">" + a[1]).isTrue();
+        String[][] refused = {{"REPORTED", "ASSESSMENT"}, {"REPORTED", "SETTLED"}, {"REPORTED", "REJECTED"}, {"SENT", "REPORTED"}, {"SENT", "SENT"}, {"ASSESSMENT", "SENT"},
+                {"SETTLED", "REJECTED"}, {"SETTLED", "SETTLED"}, {"REJECTED", "SETTLED"}, {"CLOSED", "REPORTED"}, {"CLOSED", "CLOSED"}, {"CLOSED", "SENT"}};
+        for (String[] r : refused) assertThat(InsBrokRules.claimMoveAllowed(r[0], r[1])).as(r[0] + ">" + r[1]).isFalse();
+        assertThat(InsBrokRules.claimMoveAllowed(null, "SENT")).isFalse();
+        assertThat(InsBrokRules.claimMoveAllowed("SENT", null)).isFalse();
+    }
+
+    @Test
+    void settlingNeedsAnAmountAndRejectingOrWithdrawingNeedsANote() {
+        java.math.BigDecimal amt = new java.math.BigDecimal("4500.00");
+        InsBrokRules.requireClaimMove("REPORTED", "SENT", null, null, null);
+        InsBrokRules.requireClaimMove("SENT", "ASSESSMENT", "CLM-1", null, null);
+        InsBrokRules.requireClaimMove("ASSESSMENT", "SETTLED", null, amt, null);
+        InsBrokRules.requireClaimMove("ASSESSMENT", "SETTLED", null, java.math.BigDecimal.ZERO, null);
+        InsBrokRules.requireClaimMove("ASSESSMENT", "REJECTED", null, null, "Outside the cover");
+        InsBrokRules.requireClaimMove("SETTLED", "CLOSED", null, null, null);
+        InsBrokRules.requireClaimMove("REJECTED", "CLOSED", null, null, null);
+        InsBrokRules.requireClaimMove("REPORTED", "CLOSED", null, null, "Client withdrew it");
+        Object[][] bad = {{"ASSESSMENT", "SETTLED", null, null, null}, {"ASSESSMENT", "SETTLED", null, new java.math.BigDecimal("-1"), null},
+                {"ASSESSMENT", "SETTLED", null, new java.math.BigDecimal("10000000001"), null}, {"ASSESSMENT", "REJECTED", null, null, null},
+                {"ASSESSMENT", "REJECTED", null, null, "no"}, {"REPORTED", "CLOSED", null, null, null}, {"SENT", "CLOSED", null, null, "no"},
+                {"SENT", "ASSESSMENT", "r".repeat(61), null, null}, {"SENT", "REJECTED", null, null, "x".repeat(501)}, {"SENT", "REJECTED", null, null, "id 8001015009087"}};
+        for (Object[] b : bad) {
+            try { InsBrokRules.requireClaimMove((String) b[0], (String) b[1], (String) b[2], (java.math.BigDecimal) b[3], (String) b[4]); throw new AssertionError("accepted " + b[0] + ">" + b[1] + " " + b[4]); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        InsBrokRules.requireClaimMove("SENT", "ASSESSMENT", "r".repeat(60), null, null);
+        try { InsBrokRules.requireClaimMove("CLOSED", "SENT", null, null, null); throw new AssertionError("accepted"); }
+        catch (IllegalStateException expected) { /* refused */ }
+    }
 }

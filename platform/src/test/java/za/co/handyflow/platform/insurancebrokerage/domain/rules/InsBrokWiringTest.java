@@ -748,4 +748,45 @@ class InsBrokWiringTest {
         assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
         assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(4);
     }
+
+    @Test
+    void claimsAreOnlyANoteAndPostNothing() throws IOException {
+        String f = "application/internal/InsBrokClaimService.java";
+        String s = src(f);
+        for (String banned : new String[]{"UPDATE insbrok_policies", "InsBrokCommissionInvoiceService", "InsBrokPolicyService", "AccountingFacade", "insbrok_expected_commission", "DELETE FROM insbrok_claims"}) {
+            assertThat(s.contains(banned)).as(banned).isFalse();
+        }
+        for (String other : new String[]{"InsBrokPolicyService.java", "InsBrokCommissionInvoiceService.java", "InsBrokExpectedCommissionService.java"}) {
+            assertThat(src("application/internal/" + other).contains("insbrok_claims")).isFalse();
+        }
+        assertThat(Files.readString(Path.of("src/main/resources/db/migration/V1388__insbrok_claims.sql")).toUpperCase().contains("INSERT INTO")).isFalse();
+    }
+
+    @Test
+    void claimsAreEditedOnlyWhileReportedAndMoveOnlyByTheRules() throws IOException {
+        String f = "application/internal/InsBrokClaimService.java";
+        String u = method(f, "public void update(");
+        assertThat(u).contains("if (!\"REPORTED\".equals(String.valueOf(k.get(\"status\")))) throw new IllegalStateException").contains("AND status = 'REPORTED'").contains("InsBrokRules.requireClaim(");
+        String m = method(f, "public void move(");
+        assertThat(m).contains("InsBrokRules.requireClaimMove(from, status, insurerReference, amountSettled, note)").contains("AND status = ?").contains("WHEN ? = 'SETTLED' THEN ?");
+        String c = method(f, "public UUID create(");
+        assertThat(c).contains("InsBrokRules.requireClaim(").contains("access.requireClient(tenantId, clientId)").contains("\"QUOTE\".equals(");
+    }
+
+    @Test
+    void claimsFollowAdviserAccessAndTheHistoryKeepsNoPersonalText() throws IOException {
+        String f = "application/internal/InsBrokClaimService.java";
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?");
+        assertThat(method(f, "public List<Map<String, Object>> policyOptions(")).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?").contains("p.status <> 'QUOTE'");
+        assertThat(method(f, "private Map<String, Object> require(")).contains("access.requireClient(tenantId, (UUID) rows.get(0).get(\"client_id\"))");
+        for (String sig : new String[]{"public UUID create(", "public void update(", "public void move("}) {
+            String m = method(f, sig);
+            String tail = m.substring(m.indexOf("history.record("));
+            tail = tail.substring(0, tail.indexOf(");"));
+            for (String banned : new String[]{"description", "note", "insurerReference", "amount"}) assertThat(tail.contains(banned)).as(sig + " " + banned).isFalse();
+        }
+        String ctl = src("api/InsBrokClaimController.java");
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(4);
+    }
 }

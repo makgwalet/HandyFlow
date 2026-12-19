@@ -542,4 +542,51 @@ public final class InsBrokRules {
             if (looksLikeIdNumber(r)) throw new IllegalArgumentException("Do not put identity numbers in a reason");
         }
     }
+
+    // ---- claims assistance ----
+
+    public static final java.math.BigDecimal CLAIM_AMOUNT_MAX = new java.math.BigDecimal("10000000000");
+
+    /** The problem with a claim's details, or null. */
+    public static String claimProblem(java.time.LocalDate incidentDate, String description, java.math.BigDecimal amountClaimed, java.time.LocalDate today) {
+        if (incidentDate == null) return "Enter the date it happened";
+        if (incidentDate.isAfter(today)) return "The date it happened cannot be in the future";
+        String d = description == null ? "" : description.trim();
+        if (d.length() < 3) return "Describe what happened in a few words";
+        if (d.length() > 1000) return "The description is too long";
+        if (looksLikeIdNumber(d)) return "Do not put identity numbers in a description";
+        if (amountClaimed != null && (amountClaimed.signum() < 0 || amountClaimed.compareTo(CLAIM_AMOUNT_MAX) > 0)) return "Enter an amount of zero or more";
+        return null;
+    }
+
+    public static void requireClaim(java.time.LocalDate incidentDate, String description, java.math.BigDecimal amountClaimed, java.time.LocalDate today) {
+        String problem = claimProblem(incidentDate, description, amountClaimed, today);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    /** Reported, sent to the insurer, in assessment, then settled or rejected, then closed. It can be closed early (withdrawn); steps never go back. */
+    public static boolean claimMoveAllowed(String from, String to) {
+        if (from == null || to == null) return false;
+        switch (from) {
+            case "REPORTED": return "SENT".equals(to) || "CLOSED".equals(to);
+            case "SENT": return "ASSESSMENT".equals(to) || "SETTLED".equals(to) || "REJECTED".equals(to) || "CLOSED".equals(to);
+            case "ASSESSMENT": return "SETTLED".equals(to) || "REJECTED".equals(to) || "CLOSED".equals(to);
+            case "SETTLED": case "REJECTED": return "CLOSED".equals(to);
+            default: return false;
+        }
+    }
+
+    /** Checks a move: the order, the amount when settling, and a note when rejecting or closing a claim that was not settled or rejected. */
+    public static void requireClaimMove(String from, String to, String insurerReference, java.math.BigDecimal amountSettled, String note) {
+        if (!claimMoveAllowed(from, to)) throw new IllegalStateException("A claim cannot go from " + from.toLowerCase() + " to " + String.valueOf(to).toLowerCase());
+        if (insurerReference != null && insurerReference.trim().length() > 60) throw new IllegalArgumentException("The insurer's reference is too long");
+        String n = note == null ? "" : note.trim();
+        if (n.length() > 500) throw new IllegalArgumentException("The note is too long");
+        if (looksLikeIdNumber(n)) throw new IllegalArgumentException("Do not put identity numbers in a note");
+        if ("SETTLED".equals(to) && (amountSettled == null || amountSettled.signum() < 0 || amountSettled.compareTo(CLAIM_AMOUNT_MAX) > 0)) {
+            throw new IllegalArgumentException("Enter the amount settled");
+        }
+        boolean needsNote = "REJECTED".equals(to) || ("CLOSED".equals(to) && !"SETTLED".equals(from) && !"REJECTED".equals(from));
+        if (needsNote && n.length() < 3) throw new IllegalArgumentException("Say why in a few words");
+    }
 }

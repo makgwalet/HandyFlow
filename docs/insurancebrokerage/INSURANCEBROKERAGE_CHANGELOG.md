@@ -1,5 +1,15 @@
 # Insurance Brokerage changelog
 
+## 0852 — Claims assistance log (V1388)
+
+- New "Claims" section: a log of claims the brokerage helps clients with. The brokerage does not decide a claim; the log records what was reported and what the insurer said.
+- Steps: Reported, Sent to insurer, In assessment, Settled, Rejected, Closed. Steps only go forward. Settled needs the amount settled; Rejected needs a note; closing a claim that was never settled or rejected (withdrawn) needs a note. An insurer claim reference can be added at any step.
+- A claim can be edited only while it is just Reported; a Closed claim is final. A claim can be logged against any policy that is not a quote.
+- Amounts (claimed, settled) are notes only: no ledger entry, no payment, no effect on commission or expected commission, and no change to the policy.
+- Descriptions and notes refuse 13 digits in a row (identity-number shape). The change history on the policy keeps the new status only, never the description, note, reference or amounts.
+- Adviser access applies through the policy's client.
+- Checks: 59 rule and 77 wiring tests, 18 breakages caught; web 118 tests, 15 web breakages caught (one boundary test added after a breakage got through); V1388 run twice on a scratch database and the list, adviser, option and status-guard SQL checked; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0851 — Endorsements (V1387)
 
 - New "Endorsements" section: mid-term changes to a policy kept as a record. Kinds: add an asset, remove an asset, change the cover, change details, other. Each has an effective date, a short description and an optional premium change (a note of what the insurer quoted, negative for a reduction).
