@@ -629,4 +629,44 @@ class InsBrokWiringTest {
             assertThat(src(f).contains("insbrok_client_comms")).isFalse();
         }
     }
+
+    @Test
+    void renewalOutcomesAreOnlyAddedAndOnceForEachExpiryDate() throws IOException {
+        String mig = Files.readString(Path.of("src/main/resources/db/migration/V1385__insbrok_renewals.sql"));
+        assertThat(mig).contains("UNIQUE (policy_id, expiry_date)").contains("renewal_lookahead_days INTEGER NOT NULL DEFAULT 90");
+        String f = "application/internal/InsBrokRenewalService.java";
+        String s = src(f);
+        assertThat(s.contains("UPDATE insbrok_renewal_outcomes")).isFalse();
+        assertThat(s.contains("DELETE FROM insbrok_renewal_outcomes")).isFalse();
+        String m = method(f, "public UUID recordOutcome(");
+        assertThat(m).contains("access.requireClient(").contains("InsBrokRules.requireRenewalOutcome(").contains("if (already != null && already > 0) throw");
+        assertThat(m).contains("\"ACTIVE\".equals(status) || \"EXPIRED\".equals(status)");
+    }
+
+    @Test
+    void recordingAnOutcomeChangesNoPolicyAndTheHistoryKeepsNoNote() throws IOException {
+        String f = "application/internal/InsBrokRenewalService.java";
+        String s = src(f);
+        assertThat(s.contains("UPDATE insbrok_policies")).isFalse();
+        assertThat(s.contains("InsBrokCommissionInvoiceService")).isFalse();
+        assertThat(s.contains("AccountingFacade")).isFalse();
+        String m = method(f, "public UUID recordOutcome(");
+        int h = m.indexOf("history.record(");
+        assertThat(h > 0).isTrue();
+        assertThat(m.substring(h)).contains("\"RENEWAL_OUTCOME\"").doesNotContain("note");
+    }
+
+    @Test
+    void theRenewalListUsesTheLookaheadAdviserAccessAndOnlyOpenWorkWhenAsked() throws IOException {
+        String f = "application/internal/InsBrokRenewalService.java";
+        String m = method(f, "public List<Map<String, Object>> list(");
+        assertThat(m).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?").contains("lookaheadDays(tenantId)")
+                .contains("RENEWAL_GRACE_DAYS").contains("AND o.id IS NULL").contains("p.status IN ('ACTIVE','EXPIRED')");
+        assertThat(method(f, "public void setLookaheadDays(")).contains("InsBrokRules.requireLookahead(days)");
+        String ctl = src("api/InsBrokRenewalController.java");
+        int i = ctl.indexOf("@PutMapping(\"/renewal-settings\")");
+        assertThat(i > 0).isTrue();
+        assertThat(ctl.substring(i, i + 120)).contains("INSURANCEBROKERAGE_ADMIN").doesNotContain("MANAGE");
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
+    }
 }

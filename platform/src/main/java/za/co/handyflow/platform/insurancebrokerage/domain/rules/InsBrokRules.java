@@ -425,4 +425,41 @@ public final class InsBrokRules {
         String problem = commProblem(occurredOn, channel, summary, followUpOn, today);
         if (problem != null) throw new IllegalArgumentException(problem);
     }
+
+    // ---- the renewals work list ----
+
+    public static final java.util.Set<String> RENEWAL_OUTCOMES = java.util.Set.of("RENEWED", "MOVED", "DECLINED", "LAPSED");
+    public static final int RENEWAL_LOOKAHEAD_MIN = 14, RENEWAL_LOOKAHEAD_MAX = 365, RENEWAL_LOOKAHEAD_DEFAULT = 90;
+    /** How long after expiry a policy that was never dealt with stays on the list. */
+    public static final int RENEWAL_GRACE_DAYS = 60;
+
+    public static void requireLookahead(Integer days) {
+        if (days == null || days < RENEWAL_LOOKAHEAD_MIN || days > RENEWAL_LOOKAHEAD_MAX) {
+            throw new IllegalArgumentException("Choose between " + RENEWAL_LOOKAHEAD_MIN + " and " + RENEWAL_LOOKAHEAD_MAX + " days");
+        }
+    }
+
+    /** The problem with a renewal outcome, or null. Anything other than renewed needs a reason. */
+    public static String renewalOutcomeProblem(String outcome, String note) {
+        if (outcome == null || !RENEWAL_OUTCOMES.contains(outcome)) return "Choose what happened at renewal";
+        String n = note == null ? "" : note.trim();
+        if (n.length() > 500) return "The note is too long";
+        if (!"RENEWED".equals(outcome) && n.length() < 3) return "Say why in a few words";
+        if (looksLikeIdNumber(n)) return "Do not put identity numbers in a note";
+        return null;
+    }
+
+    public static void requireRenewalOutcome(String outcome, String note) {
+        String problem = renewalOutcomeProblem(outcome, note);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    /** Where a policy stands on the list: DONE once an outcome is recorded, else by days left to expiry. */
+    public static String renewalState(long daysLeft, boolean outcomeRecorded) {
+        if (outcomeRecorded) return "DONE";
+        if (daysLeft < 0) return "OVERDUE";
+        if (daysLeft <= 7) return "URGENT";
+        if (daysLeft <= 30) return "DUE_SOON";
+        return "UPCOMING";
+    }
 }

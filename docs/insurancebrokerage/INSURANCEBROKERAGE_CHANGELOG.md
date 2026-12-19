@@ -1,5 +1,14 @@
 # Insurance Brokerage changelog
 
+## 0849 — Renewals work list (V1385)
+
+- New "Renewals" section: active policies expiring within a look-ahead, plus policies that expired in the last 60 days with no outcome recorded. Soonest first, with Overdue, Due within a week, Due within 30 days and Coming up. "Only what is still open" is on by default.
+- Look-ahead is a per-company setting, default 90 days, between 14 and 365; admins set it ("How far ahead").
+- Staff record what happened: Renewed, Moved to another insurer, Client declined, Lapsed. Anything other than renewed needs a reason. Once per policy per expiry date, never edited. Notes holding 13 digits in a row (identity-number shape) are refused.
+- Recording an outcome changes no policy, raises no invoice and posts nothing; renewing is still done on the policy. The change history keeps the outcome, never the note.
+- Adviser access applies: with it on, an adviser sees only their own clients' renewals.
+- Checks: 51 rule and 69 wiring tests, 11 breakages caught; web 74 tests, 13 web breakages caught (one equivalent change excluded); V1385 run twice on a scratch database and the list query checked on sample data (window, status, adviser, open-only, duplicate refused); tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0848 — Client stages, segments and contact notes (V1384)
 
 - Admins name the stages a client moves through and the segments clients are grouped by (button "Stages and segments" on the Clients tab). Nothing is pre-filled. Retiring a name stops it being offered; clients that carry it keep it.

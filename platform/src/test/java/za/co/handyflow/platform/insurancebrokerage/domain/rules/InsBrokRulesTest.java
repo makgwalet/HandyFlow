@@ -471,4 +471,46 @@ class InsBrokRulesTest {
         try { InsBrokRules.requireComm(d, "CALL", "no", null, today); throw new AssertionError("accepted"); }
         catch (IllegalArgumentException expected) { /* refused */ }
     }
+
+    @Test
+    void theRenewalLookaheadStaysWithinItsLimits() {
+        InsBrokRules.requireLookahead(14);
+        InsBrokRules.requireLookahead(90);
+        InsBrokRules.requireLookahead(365);
+        for (Integer bad : new Integer[]{null, 13, 366, 0, -5}) {
+            try { InsBrokRules.requireLookahead(bad); throw new AssertionError("accepted " + bad); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        assertThat(InsBrokRules.RENEWAL_LOOKAHEAD_DEFAULT).isEqualTo(90);
+    }
+
+    @Test
+    void aRenewalOutcomeNeedsAReasonUnlessRenewed() {
+        assertThat(InsBrokRules.renewalOutcomeProblem("RENEWED", null)).isNull();
+        assertThat(InsBrokRules.renewalOutcomeProblem("RENEWED", "")).isNull();
+        assertThat(InsBrokRules.renewalOutcomeProblem("MOVED", "Better price elsewhere")).isNull();
+        assertThat(InsBrokRules.renewalOutcomeProblem("DECLINED", "no")).isEqualTo("Say why in a few words");
+        assertThat(InsBrokRules.renewalOutcomeProblem("LAPSED", null)).isEqualTo("Say why in a few words");
+        assertThat(InsBrokRules.renewalOutcomeProblem("MOVED", "   ")).isEqualTo("Say why in a few words");
+        assertThat(InsBrokRules.renewalOutcomeProblem("OTHER", "x")).isEqualTo("Choose what happened at renewal");
+        assertThat(InsBrokRules.renewalOutcomeProblem(null, "x")).isEqualTo("Choose what happened at renewal");
+        assertThat(InsBrokRules.renewalOutcomeProblem("DECLINED", "x".repeat(501))).isEqualTo("The note is too long");
+        assertThat(InsBrokRules.renewalOutcomeProblem("DECLINED", "x".repeat(500))).isNull();
+        assertThat(InsBrokRules.renewalOutcomeProblem("RENEWED", "id 8001015009087")).isEqualTo("Do not put identity numbers in a note");
+        InsBrokRules.requireRenewalOutcome("RENEWED", null);
+        try { InsBrokRules.requireRenewalOutcome("LAPSED", ""); throw new AssertionError("accepted"); }
+        catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    @Test
+    void aRenewalIsOverdueUrgentSoonOrUpcomingUntilAnOutcomeIsRecorded() {
+        assertThat(InsBrokRules.renewalState(-1, false)).isEqualTo("OVERDUE");
+        assertThat(InsBrokRules.renewalState(0, false)).isEqualTo("URGENT");
+        assertThat(InsBrokRules.renewalState(7, false)).isEqualTo("URGENT");
+        assertThat(InsBrokRules.renewalState(8, false)).isEqualTo("DUE_SOON");
+        assertThat(InsBrokRules.renewalState(30, false)).isEqualTo("DUE_SOON");
+        assertThat(InsBrokRules.renewalState(31, false)).isEqualTo("UPCOMING");
+        assertThat(InsBrokRules.renewalState(-20, true)).isEqualTo("DONE");
+        assertThat(InsBrokRules.renewalState(60, true)).isEqualTo("DONE");
+    }
 }
