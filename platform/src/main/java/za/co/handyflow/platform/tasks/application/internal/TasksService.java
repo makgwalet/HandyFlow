@@ -1420,10 +1420,11 @@ public class TasksService {
                     default -> updateTask(tenantId, taskId, TasksBulkRules.toUpdate(req), actorId);
                 }
                 changed++;
+            } catch (ResourceNotFoundException e) {
+                // Caught first: it is a kind of HandyFlowException, so the broader catch below would otherwise hide it.
+                failed.add(new BulkTaskResponse.Failure(taskId, "Task not found"));
             } catch (HandyFlowException e) {
                 failed.add(new BulkTaskResponse.Failure(taskId, e.getMessage()));
-            } catch (ResourceNotFoundException e) {
-                failed.add(new BulkTaskResponse.Failure(taskId, "Task not found"));
             } catch (RuntimeException e) {
                 log.warn("Bulk change failed for task={}: {}", taskId, e.toString());
                 failed.add(new BulkTaskResponse.Failure(taskId, "Could not change this task"));
