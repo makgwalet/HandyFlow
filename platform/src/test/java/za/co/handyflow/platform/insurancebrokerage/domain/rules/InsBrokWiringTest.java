@@ -703,4 +703,49 @@ class InsBrokWiringTest {
         String ctl = src("api/InsBrokLeadController.java");
         assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
     }
+
+    @Test
+    void endorsementsChangeNothingOnThePolicyAndAreNeverDeleted() throws IOException {
+        String f = "application/internal/InsBrokEndorsementService.java";
+        String s = src(f);
+        assertThat(s.contains("UPDATE insbrok_policies")).isFalse();
+        assertThat(s.contains("InsBrokCommissionInvoiceService")).isFalse();
+        assertThat(s.contains("InsBrokPolicyService")).isFalse();
+        assertThat(s.contains("AccountingFacade")).isFalse();
+        assertThat(s.contains("DELETE FROM insbrok_endorsements")).isFalse();
+        for (String other : new String[]{"InsBrokPolicyService.java", "InsBrokCommissionInvoiceService.java", "InsBrokExpectedCommissionService.java"}) {
+            assertThat(src("application/internal/" + other).contains("insbrok_endorsements")).isFalse();
+        }
+    }
+
+    @Test
+    void endorsementsAreEditedOnlyWhileRequestedAndMoveOnlyByTheRules() throws IOException {
+        String f = "application/internal/InsBrokEndorsementService.java";
+        String u = method(f, "public void update(");
+        assertThat(u).contains("if (!\"REQUESTED\".equals(String.valueOf(e.get(\"status\")))) throw new IllegalStateException").contains("AND status = 'REQUESTED'").contains("InsBrokRules.requireEndorsement(");
+        String m = method(f, "public void move(");
+        assertThat(m).contains("InsBrokRules.requireEndorsementMove(from, status, insurerReference, reason)").contains("AND status = ?");
+        String c = method(f, "public UUID create(");
+        assertThat(c).contains("InsBrokRules.requireEndorsement(").contains("access.requireClient(tenantId, clientId)").contains("\"ACTIVE\".equals(status) || \"BOUND\".equals(status)");
+    }
+
+    @Test
+    void endorsementsFollowAdviserAccessAndTheHistoryKeepsNoText() throws IOException {
+        String f = "application/internal/InsBrokEndorsementService.java";
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?");
+        assertThat(method(f, "public List<Map<String, Object>> policyOptions(")).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?").contains("p.status IN ('ACTIVE','BOUND')");
+        assertThat(method(f, "private Map<String, Object> require(")).contains("access.requireClient(tenantId, (UUID) rows.get(0).get(\"client_id\"))");
+        for (String sig : new String[]{"public UUID create(", "public void update(", "public void move("}) {
+            String m = method(f, sig);
+            String tail = m.substring(m.indexOf("history.record("));
+            tail = tail.substring(0, tail.indexOf(");"));
+            assertThat(tail.contains("description")).isFalse();
+            assertThat(tail.contains("reason")).isFalse();
+            assertThat(tail.contains("insurerReference")).isFalse();
+        }
+        assertThat(Files.readString(Path.of("src/main/resources/db/migration/V1387__insbrok_endorsements.sql")).toUpperCase().contains("INSERT INTO")).isFalse();
+        String ctl = src("api/InsBrokEndorsementController.java");
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(4);
+    }
 }

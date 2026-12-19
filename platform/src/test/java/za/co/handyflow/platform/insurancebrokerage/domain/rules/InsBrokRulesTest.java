@@ -553,4 +553,54 @@ class InsBrokRulesTest {
         }
         assertThat(InsBrokRules.LABEL_KINDS.contains("LEAD_STAGE")).isTrue();
     }
+
+    @Test
+    void anEndorsementNeedsATypeADateAndADescription() {
+        java.time.LocalDate d = java.time.LocalDate.of(2026, 12, 19);
+        assertThat(InsBrokRules.endorsementProblem("ADD_ASSET", d, "Add the second vehicle", new java.math.BigDecimal("-120.50"))).isNull();
+        assertThat(InsBrokRules.endorsementProblem("OTHER", d, "abc", null)).isNull();
+        assertThat(InsBrokRules.endorsementProblem("SWAP", d, "Add vehicle", null)).isEqualTo("Choose what kind of change this is");
+        assertThat(InsBrokRules.endorsementProblem(null, d, "Add vehicle", null)).isEqualTo("Choose what kind of change this is");
+        assertThat(InsBrokRules.endorsementProblem("OTHER", null, "Add vehicle", null)).isEqualTo("Enter the date the change takes effect");
+        assertThat(InsBrokRules.endorsementProblem("OTHER", d, "ab", null)).isEqualTo("Describe the change in a few words");
+        assertThat(InsBrokRules.endorsementProblem("OTHER", d, null, null)).isEqualTo("Describe the change in a few words");
+        assertThat(InsBrokRules.endorsementProblem("OTHER", d, "x".repeat(1001), null)).isEqualTo("The description is too long");
+        assertThat(InsBrokRules.endorsementProblem("OTHER", d, "x".repeat(1000), null)).isNull();
+        assertThat(InsBrokRules.endorsementProblem("OTHER", d, "id 8001015009087", null)).isEqualTo("Do not put identity numbers in a description");
+        assertThat(InsBrokRules.endorsementProblem("OTHER", d, "Add vehicle", new java.math.BigDecimal("-2000000000"))).isEqualTo("The premium change is too large");
+        assertThat(InsBrokRules.endorsementProblem("OTHER", d, "Add vehicle", new java.math.BigDecimal("1000000000"))).isNull();
+        try { InsBrokRules.requireEndorsement("OTHER", d, "no", null); throw new AssertionError("accepted"); }
+        catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    @Test
+    void anEndorsementMovesInOrderAndNeverBackwards() {
+        assertThat(InsBrokRules.endorsementMoveAllowed("REQUESTED", "SUBMITTED")).isTrue();
+        assertThat(InsBrokRules.endorsementMoveAllowed("REQUESTED", "DECLINED")).isTrue();
+        assertThat(InsBrokRules.endorsementMoveAllowed("SUBMITTED", "CONFIRMED")).isTrue();
+        assertThat(InsBrokRules.endorsementMoveAllowed("SUBMITTED", "DECLINED")).isTrue();
+        assertThat(InsBrokRules.endorsementMoveAllowed("REQUESTED", "CONFIRMED")).isFalse();
+        assertThat(InsBrokRules.endorsementMoveAllowed("SUBMITTED", "REQUESTED")).isFalse();
+        assertThat(InsBrokRules.endorsementMoveAllowed("SUBMITTED", "SUBMITTED")).isFalse();
+        for (String done : new String[]{"CONFIRMED", "DECLINED"}) {
+            for (String to : new String[]{"REQUESTED", "SUBMITTED", "CONFIRMED", "DECLINED"}) assertThat(InsBrokRules.endorsementMoveAllowed(done, to)).isFalse();
+        }
+    }
+
+    @Test
+    void confirmingNeedsTheInsurersReferenceAndDecliningNeedsAReason() {
+        InsBrokRules.requireEndorsementMove("REQUESTED", "SUBMITTED", null, null);
+        InsBrokRules.requireEndorsementMove("SUBMITTED", "CONFIRMED", "END-12345", null);
+        InsBrokRules.requireEndorsementMove("SUBMITTED", "DECLINED", null, "Insurer refused the cover");
+        String[][] bad = {{"SUBMITTED", "CONFIRMED", null, null}, {"SUBMITTED", "CONFIRMED", "ab", null}, {"SUBMITTED", "CONFIRMED", "r".repeat(61), null},
+                {"SUBMITTED", "DECLINED", null, null}, {"SUBMITTED", "DECLINED", null, "no"}, {"SUBMITTED", "DECLINED", null, "x".repeat(501)},
+                {"REQUESTED", "DECLINED", null, "id 8001015009087"}};
+        for (String[] b : bad) {
+            try { InsBrokRules.requireEndorsementMove(b[0], b[1], b[2], b[3]); throw new AssertionError("accepted " + String.join("/", String.valueOf(b[1]), String.valueOf(b[2]), String.valueOf(b[3]))); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        InsBrokRules.requireEndorsementMove("SUBMITTED", "CONFIRMED", "r".repeat(60), null);
+        try { InsBrokRules.requireEndorsementMove("CONFIRMED", "DECLINED", null, "Changed my mind"); throw new AssertionError("accepted"); }
+        catch (IllegalStateException expected) { /* refused */ }
+    }
 }

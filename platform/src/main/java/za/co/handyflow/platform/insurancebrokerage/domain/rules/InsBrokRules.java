@@ -499,4 +499,47 @@ public final class InsBrokRules {
     public static void requireOpenLead(String status) {
         if (!"OPEN".equals(status)) throw new IllegalStateException("This lead is already closed");
     }
+
+    // ---- endorsements ----
+
+    public static final java.util.Set<String> ENDORSEMENT_TYPES = java.util.Set.of("ADD_ASSET", "REMOVE_ASSET", "CHANGE_COVER", "CHANGE_DETAILS", "OTHER");
+
+    /** The problem with an endorsement's details, or null. */
+    public static String endorsementProblem(String type, java.time.LocalDate effectiveDate, String description, java.math.BigDecimal premiumChange) {
+        if (type == null || !ENDORSEMENT_TYPES.contains(type)) return "Choose what kind of change this is";
+        if (effectiveDate == null) return "Enter the date the change takes effect";
+        String d = description == null ? "" : description.trim();
+        if (d.length() < 3) return "Describe the change in a few words";
+        if (d.length() > 1000) return "The description is too long";
+        if (looksLikeIdNumber(d)) return "Do not put identity numbers in a description";
+        if (premiumChange != null && premiumChange.abs().compareTo(new java.math.BigDecimal("1000000000")) > 0) return "The premium change is too large";
+        return null;
+    }
+
+    public static void requireEndorsement(String type, java.time.LocalDate effectiveDate, String description, java.math.BigDecimal premiumChange) {
+        String problem = endorsementProblem(type, effectiveDate, description, premiumChange);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    /** Requested, then submitted to the insurer, then confirmed or declined. A request can also be declined before it is submitted. */
+    public static boolean endorsementMoveAllowed(String from, String to) {
+        if ("REQUESTED".equals(from)) return "SUBMITTED".equals(to) || "DECLINED".equals(to);
+        if ("SUBMITTED".equals(from)) return "CONFIRMED".equals(to) || "DECLINED".equals(to);
+        return false;
+    }
+
+    /** Checks a move: the order, the insurer's reference when confirming and a reason when declining. */
+    public static void requireEndorsementMove(String from, String to, String insurerReference, String reason) {
+        if (!endorsementMoveAllowed(from, to)) throw new IllegalStateException("An endorsement cannot go from " + from.toLowerCase() + " to " + String.valueOf(to).toLowerCase());
+        if ("CONFIRMED".equals(to)) {
+            String r = insurerReference == null ? "" : insurerReference.trim();
+            if (r.length() < 3 || r.length() > 60) throw new IllegalArgumentException("Enter the insurer's reference for this change");
+        }
+        if ("DECLINED".equals(to)) {
+            String r = reason == null ? "" : reason.trim();
+            if (r.length() < 3) throw new IllegalArgumentException("Say why in a few words");
+            if (r.length() > 500) throw new IllegalArgumentException("The reason is too long");
+            if (looksLikeIdNumber(r)) throw new IllegalArgumentException("Do not put identity numbers in a reason");
+        }
+    }
 }

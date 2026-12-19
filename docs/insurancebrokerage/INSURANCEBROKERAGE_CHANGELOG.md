@@ -1,5 +1,15 @@
 # Insurance Brokerage changelog
 
+## 0851 — Endorsements (V1387)
+
+- New "Endorsements" section: mid-term changes to a policy kept as a record. Kinds: add an asset, remove an asset, change the cover, change details, other. Each has an effective date, a short description and an optional premium change (a note of what the insurer quoted, negative for a reduction).
+- Steps: Requested, Sent to insurer, then Confirmed (needs the insurer's reference) or Declined (needs a reason). A request can be declined before it is sent. Steps only go forward. A request can be edited only while it is still Requested; Confirmed and Declined are final.
+- A change can only be recorded against an active or bound policy.
+- Recording or moving an endorsement changes nothing on the policy, raises no invoice, posts nothing and does not touch expected commission: staff update the policy separately.
+- Descriptions and reasons refuse 13 digits in a row (identity-number shape). The change history on the policy keeps the kind and the new status, never the description, reference or reason.
+- Adviser access applies through the policy's client.
+- Checks: 56 rule and 74 wiring tests, 15 breakages caught; web 102 tests, 11 web breakages caught; V1387 run twice on a scratch database and the list, adviser and status-guard SQL checked; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0850 — Leads and pipeline (V1386)
 
 - New "Leads" section: possible clients with name, type, contact details, where they came from, what they are interested in, an optional expected premium and a short note.
