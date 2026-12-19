@@ -1,5 +1,14 @@
 # Insurance Brokerage changelog
 
+## 0859 — Needs and advice records (V1394)
+
+- New "Needs and advice" block on the client page (Find a client). Staff record what was discussed with a client (needs analysis: date, needs discussed, cover considered) and the advice given (date, summary, the client's decision: Accepted, Declined or Put off for now). A policy can be linked. The person recording is the signed-in person.
+- A record only. Nothing is rated, suggested or checked, no product is picked for anyone, and no standard or legal compliance is claimed.
+- A saved record is never changed or removed. A correction is a new entry of the same kind that points at the original, with a note saying what it corrects; the original stays visible and shows "Corrected once". The database itself refuses UPDATE and DELETE on the table, so this holds even outside the application.
+- Because of that, removing a tenant's data later would have to disable the guard on purpose; it is not done by any screen.
+- Text refuses 13 digits in a row (identity-number shape). The change history keeps only that a record or a correction was added, never any text. Adviser and branch access apply through the client. Managers add; anyone with a brokerage role can read.
+- Checks: 91 rule and 96 wiring tests; 27 of 27 server breakages caught (one assertion tightened); 12 new web tests, 25 of 25 web breakages caught; V1394 run twice on a scratch database and the freeze trigger, kind and decision checks and the correction link checked as SQL; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0858 — Client 360 page and client search (no migration)
 
 - New "Find a client" section: type at least two letters of a client or contact name and open a one-page summary of that client. Only clients the person's adviser and branch access allows are searchable and openable; one they cannot see is "not found".

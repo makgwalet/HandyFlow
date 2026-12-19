@@ -11,6 +11,7 @@ import { BASE, useLookups } from "./lookups"
 import { OnboardingPanel } from "./OnboardingPanel"
 import { ClientProfilePanel } from "./ClientProfilePanel"
 import { PeoplePanel } from "./ClientRelations"
+import { AdvicePanel } from "./AdvicePanel"
 import HistoryDialog from "./HistoryDialog"
 import { RequestDialog } from "./QuotesTab"
 import { FeeDialog } from "./FeesTab"
@@ -75,7 +76,7 @@ export function Client360({ clientId, name, onClose }: { clientId: string; name:
           <div style={{ marginBottom: 12 }}>
             {canWrite && <><Btn small kind="primary" onClick={() => setQuick("quote")}>Request quotes</Btn>{" "}<Btn small onClick={() => setQuick("fee")}>Record a fee</Btn>{" "}</>}
             <Btn small onClick={() => setHistory(true)}>Change history</Btn>
-            <div style={muted}>Add a contact note below. Policies, claims and complaints are changed on their own screens.</div>
+            <div style={muted}>Add a contact note or a needs or advice record below. Policies, claims and complaints are changed on their own screens.</div>
           </div>
           <Block title="Policies" empty="No policies yet." rows={data.policies.length} note={cutNote(data.policies.length, LATEST, "policies")}
             head={["Policy", "Cover", "Insurer", "Expires", "Premium", "Status"]}>
@@ -98,6 +99,7 @@ export function Client360({ clientId, name, onClose }: { clientId: string; name:
             {data.fees.map(f => <tr key={f.id}><td style={td}>{f.feeTypeName}</td><td style={td}>{day(f.chargedOn)}</td><td style={{ ...td, textAlign: "right" }}>{money(f.amount)}</td><td style={td}><Pill tone="neutral">{labelOf(FEE_STATUSES, f.status)}</Pill></td></tr>)}
           </Block>
           <ClientProfilePanel clientId={clientId} />
+          <AdvicePanel clientId={clientId} />
           <OnboardingPanel clientId={clientId} />
           <PeoplePanel clientId={clientId} />
         </div>)}

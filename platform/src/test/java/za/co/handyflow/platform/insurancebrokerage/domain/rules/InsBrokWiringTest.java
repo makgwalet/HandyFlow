@@ -1094,4 +1094,35 @@ class InsBrokWiringTest {
         assertThat(count(ctl, "@GetMapping(")).isEqualTo(1);
         assertThat(ctl.contains("@PostMapping") || ctl.contains("@PutMapping") || ctl.contains("@DeleteMapping")).isFalse();
     }
+
+    @Test
+    void adviceRecordsAreOnlyEverAddedNeverChangedAndAlwaysAccessChecked() throws IOException {
+        String f = "application/internal/InsBrokAdviceService.java";
+        String all = src(f);
+        for (String change : new String[]{"jdbc.update(\"UPDATE", "DELETE ", "UPDATE insbrok_advice_records"}) assertThat(all.contains(change)).as(change).isFalse();
+        assertThat(count(all, "jdbc.update(")).isEqualTo(1);
+        assertThat(count(all, "INSERT INTO insbrok_advice_records")).isEqualTo(1);
+        String c = method(f, "public UUID create(");
+        assertThat(c.indexOf("InsBrokRules.requireAdvice(") < c.indexOf("access.requireClient(tenantId, clientId)")).isTrue();
+        assertThat(c.indexOf("access.requireClient(tenantId, clientId)") < c.indexOf("INSERT INTO")).isTrue();
+        assertThat(c).contains("correctionOfId != null, correctionNote").contains("if (userId == null) throw new IllegalArgumentException")
+                .contains("That policy does not belong to this client").contains("AND id = ? AND client_id = ?\", Integer.class, tenantId.getValue(), policyId, clientId").contains("!clientId.equals(o.get(0).get(\"client_id\"))")
+                .contains("A correction must be of the same kind as the record it corrects");
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.requireClient(tenantId, clientId);").contains("a.tenant_id = ? AND a.client_id = ?");
+        int idx = 0, seen = 0;
+        while ((idx = all.indexOf("history.record(", idx)) >= 0) {
+            String tail = all.substring(idx, all.indexOf(");", idx));
+            for (String banned : new String[]{"needs", "cover", "summary", "decision", "note", "Note"}) assertThat(tail.contains(banned)).as(banned).isFalse();
+            idx++; seen++;
+        }
+        assertThat(seen).isEqualTo(1);
+        String ctl = src("api/InsBrokAdviceController.java");
+        assertThat(count(ctl, "Mapping(")).isEqualTo(3);
+        assertThat(count(ctl, "@GetMapping(")).isEqualTo(1);
+        assertThat(count(ctl, "@PostMapping(")).isEqualTo(1);
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(2);
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(1);
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(1);
+        for (String banned : new String[]{"score", "suitab", "recommend", "compliant", "FAIS"}) assertThat(all.toLowerCase().contains(banned.toLowerCase())).as(banned).isFalse();
+    }
 }

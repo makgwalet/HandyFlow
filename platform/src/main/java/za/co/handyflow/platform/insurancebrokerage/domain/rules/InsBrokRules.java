@@ -870,4 +870,47 @@ public final class InsBrokRules {
     public static boolean quoteStillValid(LocalDate validUntil, LocalDate today) {
         return validUntil == null || !validUntil.isBefore(today);
     }
+
+    // ---- Needs analysis and advice records ----
+
+    public static final java.util.List<String> ADVICE_KINDS = java.util.List.of("NEEDS", "ADVICE");
+    public static final java.util.List<String> ADVICE_DECISIONS = java.util.List.of("ACCEPTED", "DECLINED", "DEFERRED");
+
+    /**
+     * Checks a needs or advice record. A needs record needs what was discussed; an advice record needs a summary and the client's decision and
+     * carries no needs text. A correction needs a note saying what it corrects. Notes refuse identity-number shapes.
+     */
+    public static String adviceProblem(String kind, java.time.LocalDate occurredOn, String needs, String cover, String summary, String decision,
+                                       boolean isCorrection, String correctionNote, java.time.LocalDate today) {
+        if (kind == null || !ADVICE_KINDS.contains(kind)) return "Choose needs analysis or advice";
+        if (occurredOn == null) return "Enter the date";
+        if (occurredOn.isAfter(today)) return "The date cannot be in the future";
+        boolean needsKind = "NEEDS".equals(kind);
+        if (needsKind) {
+            if (needs == null || needs.trim().length() < 3) return "Say what was discussed";
+            if (summary != null && !summary.isBlank()) return "A needs record holds no advice summary";
+            if (decision != null && !decision.isBlank()) return "A needs record holds no client decision";
+        } else {
+            if (summary == null || summary.trim().length() < 3) return "Say what advice was given";
+            if (decision == null || !ADVICE_DECISIONS.contains(decision)) return "Choose the client's decision";
+            if ((needs != null && !needs.isBlank()) || (cover != null && !cover.isBlank())) return "An advice record holds no needs text";
+        }
+        if (needs != null && needs.trim().length() > 2000) return "The needs text is too long";
+        if (cover != null && cover.trim().length() > 1000) return "The cover considered is too long";
+        if (summary != null && summary.trim().length() > 2000) return "The advice summary is too long";
+        if (isCorrection) {
+            if (correctionNote == null || correctionNote.trim().length() < 3) return "Say what this corrects";
+            if (correctionNote.trim().length() > 500) return "The correction note is too long";
+        } else if (correctionNote != null && !correctionNote.isBlank()) {
+            return "Only a correction carries a correction note";
+        }
+        if (looksLikeIdNumber(needs) || looksLikeIdNumber(cover) || looksLikeIdNumber(summary) || looksLikeIdNumber(correctionNote)) return "Do not put identity numbers in a record";
+        return null;
+    }
+
+    public static void requireAdvice(String kind, java.time.LocalDate occurredOn, String needs, String cover, String summary, String decision,
+                                     boolean isCorrection, String correctionNote, java.time.LocalDate today) {
+        String problem = adviceProblem(kind, occurredOn, needs, cover, summary, decision, isCorrection, correctionNote, today);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
 }

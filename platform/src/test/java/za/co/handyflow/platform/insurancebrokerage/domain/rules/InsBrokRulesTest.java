@@ -1038,4 +1038,74 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.quoteStillValid(T0.plusDays(1), T0)).isTrue();
         assertThat(InsBrokRules.quoteStillValid(T0.minusDays(1), T0)).isFalse();
     }
+
+    private static String advice(String kind, java.time.LocalDate on, String needs, String cover, String summary, String decision, boolean corr, String note) {
+        return InsBrokRules.adviceProblem(kind, on, needs, cover, summary, decision, corr, note, T0);
+    }
+
+    @Test
+    void aNeedsRecordNeedsWhatWasDiscussedAndHoldsNoAdvice() {
+        assertThat(advice("NEEDS", T0, "Fleet of three vans", "Comprehensive", null, null, false, null)).isNull();
+        assertThat(advice("NEEDS", T0, "Fleet of three vans", null, null, null, false, null)).isNull();
+        assertThat(advice("NEEDS", T0, "ab", null, null, null, false, null)).isEqualTo("Say what was discussed");
+        assertThat(advice("NEEDS", T0, null, null, null, null, false, null)).isEqualTo("Say what was discussed");
+        assertThat(advice("NEEDS", T0, "abc", null, null, null, false, null)).isNull();
+        assertThat(advice("NEEDS", T0, "Fleet", null, "Take cover A", null, false, null)).isEqualTo("A needs record holds no advice summary");
+        assertThat(advice("NEEDS", T0, "Fleet", null, null, "ACCEPTED", false, null)).isEqualTo("A needs record holds no client decision");
+    }
+
+    @Test
+    void anAdviceRecordNeedsASummaryAndADecisionAndHoldsNoNeeds() {
+        assertThat(advice("ADVICE", T0, null, null, "Recommended cover A", "ACCEPTED", false, null)).isNull();
+        for (String d : new String[]{"ACCEPTED", "DECLINED", "DEFERRED"}) assertThat(advice("ADVICE", T0, null, null, "Advice given", d, false, null)).isNull();
+        assertThat(advice("ADVICE", T0, null, null, "ab", "ACCEPTED", false, null)).isEqualTo("Say what advice was given");
+        assertThat(advice("ADVICE", T0, null, null, null, "ACCEPTED", false, null)).isEqualTo("Say what advice was given");
+        assertThat(advice("ADVICE", T0, null, null, "Advice given", null, false, null)).isEqualTo("Choose the client's decision");
+        assertThat(advice("ADVICE", T0, null, null, "Advice given", "MAYBE", false, null)).isEqualTo("Choose the client's decision");
+        assertThat(advice("ADVICE", T0, "Fleet", null, "Advice given", "ACCEPTED", false, null)).isEqualTo("An advice record holds no needs text");
+        assertThat(advice("ADVICE", T0, null, "Cover A", "Advice given", "ACCEPTED", false, null)).isEqualTo("An advice record holds no needs text");
+    }
+
+    @Test
+    void theKindAndDateAreChecked() {
+        assertThat(advice(null, T0, "Fleet", null, null, null, false, null)).isEqualTo("Choose needs analysis or advice");
+        assertThat(advice("OTHER", T0, "Fleet", null, null, null, false, null)).isEqualTo("Choose needs analysis or advice");
+        assertThat(advice("NEEDS", null, "Fleet", null, null, null, false, null)).isEqualTo("Enter the date");
+        assertThat(advice("NEEDS", T0.plusDays(1), "Fleet", null, null, null, false, null)).isEqualTo("The date cannot be in the future");
+        assertThat(advice("NEEDS", T0.minusYears(3), "Fleet", null, null, null, false, null)).isNull();
+    }
+
+    @Test
+    void textLengthsAreLimitedAndIdentityNumbersRefused() {
+        assertThat(advice("NEEDS", T0, "n".repeat(2000), "c".repeat(1000), null, null, false, null)).isNull();
+        assertThat(advice("NEEDS", T0, "n".repeat(2001), null, null, null, false, null)).isEqualTo("The needs text is too long");
+        assertThat(advice("NEEDS", T0, "Fleet", "c".repeat(1001), null, null, false, null)).isEqualTo("The cover considered is too long");
+        assertThat(advice("ADVICE", T0, null, null, "s".repeat(2000), "ACCEPTED", false, null)).isNull();
+        assertThat(advice("ADVICE", T0, null, null, "s".repeat(2001), "ACCEPTED", false, null)).isEqualTo("The advice summary is too long");
+        String id = "Id 8001015009087";
+        assertThat(advice("NEEDS", T0, id, null, null, null, false, null)).isEqualTo("Do not put identity numbers in a record");
+        assertThat(advice("NEEDS", T0, "Fleet", id, null, null, false, null)).isEqualTo("Do not put identity numbers in a record");
+        assertThat(advice("ADVICE", T0, null, null, id, "ACCEPTED", false, null)).isEqualTo("Do not put identity numbers in a record");
+        assertThat(advice("NEEDS", T0, "Fleet", null, null, null, true, id)).isEqualTo("Do not put identity numbers in a record");
+    }
+
+    @Test
+    void aCorrectionNeedsANoteAndOnlyACorrectionHasOne() {
+        assertThat(advice("NEEDS", T0, "Fleet of four", null, null, null, true, "Wrong number of vans")).isNull();
+        assertThat(advice("NEEDS", T0, "Fleet of four", null, null, null, true, "ab")).isEqualTo("Say what this corrects");
+        assertThat(advice("NEEDS", T0, "Fleet of four", null, null, null, true, null)).isEqualTo("Say what this corrects");
+        assertThat(advice("NEEDS", T0, "Fleet of four", null, null, null, true, "abc")).isNull();
+        assertThat(advice("NEEDS", T0, "Fleet of four", null, null, null, true, "n".repeat(500))).isNull();
+        assertThat(advice("NEEDS", T0, "Fleet of four", null, null, null, true, "n".repeat(501))).isEqualTo("The correction note is too long");
+        assertThat(advice("NEEDS", T0, "Fleet", null, null, null, false, "A note")).isEqualTo("Only a correction carries a correction note");
+        assertThat(advice("NEEDS", T0, "Fleet", null, null, null, false, "  ")).isNull();
+    }
+
+    @Test
+    void requireAdviceThrowsTheSameProblem() {
+        String msg = null;
+        try { InsBrokRules.requireAdvice("NEEDS", T0, "ab", null, null, null, false, null, T0); } catch (IllegalArgumentException e) { msg = e.getMessage(); }
+        assertThat(msg).isEqualTo("Say what was discussed");
+        InsBrokRules.requireAdvice("NEEDS", T0, "Fleet", null, null, null, false, null, T0);
+    }
 }
