@@ -423,4 +423,27 @@ class InsBrokWiringTest {
         String a = method("application/internal/InsBrokAccessService.java", "public void requireUnrestricted(");
         assertThat(a).contains("restrictedTo(tenantId) != null").contains("AccessDeniedException");
     }
+
+    @Test
+    void expiryReminderUsesStagesNamesTheClientAndAddsTheAdviser() throws IOException {
+        String f = "application/internal/InsBrokNotificationScheduler.java";
+        String send = method(f, "private void sendExpiringReminders(");
+        assertThat(send).contains("InsBrokRules.dueReminderStage(").contains("markExpiryReminderSent(stage)").contains("if (stage == null) continue;");
+        String n = src(f);
+        assertThat(n).contains("clientLabel(client)");
+        assertThat(n.contains("for client \" + policy.getClientId()")).isFalse();
+        String rec = method(f, "private List<Recipient> recipientsFor(");
+        assertThat(rec).contains("resolveTenantAdmins(").contains("client.getAdviserUserId()").contains("tenant_id = ?").contains("status = 'ACTIVE'");
+        assertThat(method(f, "private void notifyExpired(")).contains("recipientsFor(");
+        assertThat(method(f, "private static String clientLabel(")).contains("\"a client\"");
+    }
+
+    @Test
+    void reminderStageMigrationBackfillsAlreadyRemindedPoliciesOnly() throws IOException {
+        String s = Files.readString(Path.of("src/main/resources/db/migration/V1380__insbrok_expiry_reminder_stage.sql"));
+        assertThat(s).contains("expiry_reminder_stage INTEGER").contains("expiry_reminder_sent_at IS NOT NULL AND expiry_reminder_stage IS NULL");
+        assertThat(s.contains("DROP ")).isFalse();
+        assertThat(src("domain/model/InsBrokPolicy.java")).contains("this.expiryReminderStage = null");
+        assertThat(src("domain/repository/InsBrokPolicyRepository.java")).contains("p.expiryReminderStage > 7");
+    }
 }

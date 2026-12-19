@@ -1,5 +1,18 @@
 # Insurance Brokerage changelog
 
+## 0844 — Quieter, better-aimed expiry reminders (V1380)
+
+Owner decisions (2026-12-19): admins plus the client's adviser; reminders at 30, 14 and 7 days; show the client's name; keep marking EXPIRED the day after the end date.
+
+- A policy now gets at most three reminders (when it first comes within 30, 14 and 7 days of its end) instead of one every day for up to 30 days. A policy first noticed late gets one reminder for the stage it is in. Changing a policy's end date starts its reminders again.
+- The message names the client (name only, no ID number or contact detail) and says how many days are left. Before, it showed an internal client id.
+- Recipients: the same admin list as before, plus the client's adviser if there is one and they are active. The expired notice goes to the same people.
+- V1380 adds `expiry_reminder_stage` and marks policies already reminded under the old rule with their current stage, so the first sweep does not send them a second round. Safe to run twice.
+- Behaviour change: far fewer emails, and advisers now receive them. Adviser access (0842) is not needed for this.
+- Not changed: when EXPIRED is marked; the 10:30 schedule.
+- Tests: 2 rule tests and 2 wiring tests added (35 rule, 51 wiring in all); 7 breakages caught. V1380 run twice on a scratch Postgres with five test policies.
+- Not run: Maven or Spring tests, a real email send.
+
 ## 0843 — Adviser access reaches commission records
 
 Finishes the reach of the adviser switch from 0842. No migration. Nothing changes while the switch is off.

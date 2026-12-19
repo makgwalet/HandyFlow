@@ -307,4 +307,24 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.canSeeClient(true, false, me, null)).isFalse();    // no adviser yet: admins only
         assertThat(InsBrokRules.canSeeClient(true, false, null, other)).isTrue();  // no signed-in person (scheduled job)
     }
+
+    @Test
+    void expiryRemindersGoOutAt30And14And7Days() {
+        assertThat(InsBrokRules.dueReminderStage(31, null)).isNull();          // too early
+        assertThat(InsBrokRules.dueReminderStage(30, null)).isEqualTo(30);
+        assertThat(InsBrokRules.dueReminderStage(20, 30)).isNull();            // 30 already sent
+        assertThat(InsBrokRules.dueReminderStage(14, 30)).isEqualTo(14);
+        assertThat(InsBrokRules.dueReminderStage(10, 14)).isNull();
+        assertThat(InsBrokRules.dueReminderStage(7, 14)).isEqualTo(7);
+        assertThat(InsBrokRules.dueReminderStage(1, 7)).isNull();              // nothing after the last one
+        assertThat(InsBrokRules.dueReminderStage(0, 14)).isEqualTo(7);         // expires today
+        assertThat(InsBrokRules.dueReminderStage(-1, null)).isNull();          // already past
+    }
+
+    @Test
+    void aPolicyFirstSeenLateGetsOneReminderForItsStageNotAll() {
+        assertThat(InsBrokRules.dueReminderStage(5, null)).isEqualTo(7);
+        assertThat(InsBrokRules.dueReminderStage(12, null)).isEqualTo(14);
+        assertThat(InsBrokRules.dueReminderStage(15, null)).isEqualTo(30);
+    }
 }

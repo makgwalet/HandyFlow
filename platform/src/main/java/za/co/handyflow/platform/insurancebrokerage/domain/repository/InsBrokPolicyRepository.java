@@ -64,11 +64,9 @@ public interface InsBrokPolicyRepository extends JpaRepository<InsBrokPolicy, UU
     @Query("""
             SELECT p FROM InsBrokPolicy p WHERE p.status IN ('ACTIVE','LAPSED')
             AND p.expiryDate BETWEEN :today AND :warningDate
-            AND (p.expiryReminderSentAt IS NULL OR p.expiryReminderSentAt < :todayStart)
+            AND (p.expiryReminderStage IS NULL OR p.expiryReminderStage > 7)
             """)
-    List<InsBrokPolicy> findExpiringForReminder(@Param("today") LocalDate today,
-                                                 @Param("warningDate") LocalDate warningDate,
-                                                 @Param("todayStart") java.time.Instant todayStart);
+    List<InsBrokPolicy> findExpiringForReminder(@Param("today") LocalDate today, @Param("warningDate") LocalDate warningDate);
 
     @Query("SELECT p FROM InsBrokPolicy p WHERE p.status IN ('ACTIVE','LAPSED') AND p.expiryDate < :today")
     List<InsBrokPolicy> findPastExpiryNotRenewed(@Param("today") LocalDate today);

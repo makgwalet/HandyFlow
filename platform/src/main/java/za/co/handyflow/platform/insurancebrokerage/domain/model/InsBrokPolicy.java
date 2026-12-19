@@ -127,6 +127,10 @@ public class InsBrokPolicy {
     @Column(name = "expiry_reminder_sent_at")
     private Instant expiryReminderSentAt;
 
+    /** The tightest expiry reminder already sent: 30, 14 or 7 days before the end. Cleared when the end date changes. */
+    @Column(name = "expiry_reminder_stage")
+    private Integer expiryReminderStage;
+
     @Column(name = "notes", length = 2000)
     private String notes;
 
@@ -214,6 +218,7 @@ public class InsBrokPolicy {
         this.excessAmount = excessAmount;
         this.commissionRatePct = commissionRatePct;
         this.startDate = startDate;
+        if (!java.util.Objects.equals(this.expiryDate, expiryDate)) this.expiryReminderStage = null;
         this.expiryDate = expiryDate;
         this.notes = notes;
         this.updatedAt = Instant.now();
@@ -281,8 +286,9 @@ public class InsBrokPolicy {
         this.updatedAt = Instant.now();
     }
 
-    public void markExpiryReminderSent() {
+    public void markExpiryReminderSent(int stage) {
         this.expiryReminderSentAt = Instant.now();
+        this.expiryReminderStage = stage;
         this.updatedAt = Instant.now();
     }
 

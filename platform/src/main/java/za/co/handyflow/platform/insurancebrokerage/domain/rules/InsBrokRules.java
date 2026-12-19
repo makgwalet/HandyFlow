@@ -229,6 +229,20 @@ public final class InsBrokRules {
         return userId.equals(adviserUserId);
     }
 
+    /** Days before the end of a policy at which a reminder goes out, tightest last. */
+    public static final int[] REMINDER_STAGES = {30, 14, 7};
+
+    /**
+     * The reminder that is due now, or null when none is. A policy gets a reminder when it first comes within 30, then 14, then 7 days of
+     * its end; one already sent at that stage or a tighter one is not sent again. A policy first seen late gets one reminder for the
+     * stage it is in, not all of them. {@code lastStage} is the tightest stage already sent, or null.
+     */
+    public static Integer dueReminderStage(long daysLeft, Integer lastStage) {
+        if (daysLeft < 0 || daysLeft > REMINDER_STAGES[0]) return null;
+        int stage = daysLeft <= 7 ? 7 : daysLeft <= 14 ? 14 : 30;
+        return lastStage == null || stage < lastStage ? stage : null;
+    }
+
     // ---- change history ----
 
     /**

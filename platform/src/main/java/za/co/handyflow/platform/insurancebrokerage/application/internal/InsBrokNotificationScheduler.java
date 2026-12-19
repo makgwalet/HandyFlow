@@ -2,11 +2,15 @@ package za.co.handyflow.platform.insurancebrokerage.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokPolicy;
+import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokClient;
+import za.co.handyflow.platform.insurancebrokerage.domain.repository.InsBrokClientRepository;
 import za.co.handyflow.platform.insurancebrokerage.domain.repository.InsBrokPolicyRepository;
+import za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokRules;
 import za.co.handyflow.platform.notifications.application.NotificationRequest;
 import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
@@ -14,7 +18,7 @@ import za.co.handyflow.platform.notifications.application.internal.NotificationS
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.shared.TenantId;
 
-import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -22,8 +26,8 @@ import java.util.List;
 /**
  * Daily sweep, same two-notification shape {@code InsNotificationScheduler}
  * (internal `insurance` module, Increment 8a) already uses: policies
- * expiring within 30 days (reminded once/day via {@code
- * expiryReminderSentAt}), and policies past expiry with no renewal
+ * expiring within 30 days (reminded at 30, 14 and 7 days via {@code
+ * expiryReminderStage}), and policies past expiry with no renewal
  * (auto-marked EXPIRED). Follows {@code FacilityNotificationScheduler}/
  * {@code FmNotificationScheduler}'s own confirmed real
  * {@code NotificationService}/{@code NotificationRequest}/{@code
@@ -63,6 +67,8 @@ public class InsBrokNotificationScheduler {
     private final InsBrokPolicyRepository policyRepository;
     private final NotificationService notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
+    private final InsBrokClientRepository clientRepository;
+    private final JdbcTemplate jdbc;
 
     @Scheduled(cron = "0 30 10 * * *", zone = "Africa/Johannesburg") // 10:30 SAST daily — see class Javadoc re: placeholder status
     @Transactional
@@ -76,20 +82,24 @@ public class InsBrokNotificationScheduler {
     private void sendExpiringReminders() {
         LocalDate today = LocalDate.now(SAST);
         LocalDate warningDate = today.plusDays(EXPIRY_WARNING_DAYS);
-        Instant todayStart = today.atStartOfDay(SAST).toInstant();
 
-        List<InsBrokPolicy> expiring = policyRepository.findExpiringForReminder(today, warningDate, todayStart);
+        List<InsBrokPolicy> expiring = policyRepository.findExpiringForReminder(today, warningDate);
+        int sent = 0;
         for (InsBrokPolicy policy : expiring) {
+            long daysLeft = ChronoUnit.DAYS.between(today, policy.getExpiryDate());
+            Integer stage = InsBrokRules.dueReminderStage(daysLeft, policy.getExpiryReminderStage());
+            if (stage == null) continue;
             try {
-                notifyExpiring(policy);
-                policy.markExpiryReminderSent();
+                notifyExpiring(policy, daysLeft);
+                policy.markExpiryReminderSent(stage);
                 policyRepository.save(policy);
+                sent++;
             } catch (Exception e) {
                 log.error("[InsuranceBrokerage] Failed to send expiry reminder for policy={}: {}",
                         policy.getId(), e.getMessage(), e);
             }
         }
-        log.info("[InsuranceBrokerage] {} expiry reminder(s) sent", expiring.size());
+        log.info("[InsuranceBrokerage] {} expiry reminder(s) sent", sent);
     }
 
     private void markPastExpiryAsExpired() {
@@ -108,15 +118,16 @@ public class InsBrokNotificationScheduler {
         log.info("[InsuranceBrokerage] {} policy(ies) auto-marked EXPIRED", pastExpiry.size());
     }
 
-    private void notifyExpiring(InsBrokPolicy policy) {
+    private void notifyExpiring(InsBrokPolicy policy, long daysLeft) {
         TenantId tenantId = TenantId.of(policy.getTenantId());
-        List<Recipient> recipients = tenantAdminRecipients.resolveTenantAdmins(tenantId);
+        InsBrokClient client = clientRepository.findActiveById(policy.getTenantId(), policy.getClientId()).orElse(null);
+        List<Recipient> recipients = recipientsFor(tenantId, client);
         if (recipients.isEmpty()) return;
         notificationService.send(NotificationRequest.builder()
                 .tenantId(tenantId)
                 .type(NotificationType.INSURANCEBROKERAGE_POLICY_EXPIRING)
-                .title("Client policy expiring soon: " + safeNumber(policy))
-                .message("Policy " + safeNumber(policy) + " for client " + policy.getClientId()
+                .title("Client policy expires in " + daysLeft + (daysLeft == 1 ? " day: " : " days: ") + safeNumber(policy))
+                .message("Policy " + safeNumber(policy) + " for " + clientLabel(client)
                         + " expires on " + policy.getExpiryDate() + ".")
                 .actionUrl("/insurancebrokerage/policies/" + policy.getId())
                 .sourceModule("insurancebrokerage")
@@ -127,19 +138,43 @@ public class InsBrokNotificationScheduler {
 
     private void notifyExpired(InsBrokPolicy policy) {
         TenantId tenantId = TenantId.of(policy.getTenantId());
-        List<Recipient> recipients = tenantAdminRecipients.resolveTenantAdmins(tenantId);
+        InsBrokClient client = clientRepository.findActiveById(policy.getTenantId(), policy.getClientId()).orElse(null);
+        List<Recipient> recipients = recipientsFor(tenantId, client);
         if (recipients.isEmpty()) return;
         notificationService.send(NotificationRequest.builder()
                 .tenantId(tenantId)
                 .type(NotificationType.INSURANCEBROKERAGE_POLICY_EXPIRED)
                 .title("Client policy EXPIRED unrenewed: " + safeNumber(policy))
-                .message("Policy " + safeNumber(policy) + " for client " + policy.getClientId()
+                .message("Policy " + safeNumber(policy) + " for " + clientLabel(client)
                         + " expired on " + policy.getExpiryDate() + " with no renewal recorded.")
                 .actionUrl("/insurancebrokerage/policies/" + policy.getId())
                 .sourceModule("insurancebrokerage")
                 .sourceEntityId(policy.getId().toString())
                 .recipients(recipients)
                 .build());
+    }
+
+    /** The company's admins plus the client's adviser, each once. A client with no adviser (or an adviser who is switched off) gets admins only. */
+    private List<Recipient> recipientsFor(TenantId tenantId, InsBrokClient client) {
+        java.util.Map<Object, Recipient> byUser = new java.util.LinkedHashMap<>();
+        int anonymous = 0;
+        for (Recipient r : tenantAdminRecipients.resolveTenantAdmins(tenantId)) {
+            byUser.put(r.userId() != null ? r.userId() : "anon" + anonymous++, r);
+        }
+        if (client != null && client.getAdviserUserId() != null && !byUser.containsKey(client.getAdviserUserId())) {
+            List<Recipient> adviser = jdbc.query(
+                    "SELECT id, email, first_name, last_name, phone FROM users WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE' AND email IS NOT NULL",
+                    (rs, n) -> Recipient.user(java.util.UUID.fromString(rs.getString("id")),
+                            (rs.getString("first_name") + " " + rs.getString("last_name")).trim(), rs.getString("email"), rs.getString("phone")),
+                    client.getAdviserUserId(), tenantId.getValue());
+            adviser.forEach(r -> byUser.put(r.userId(), r));
+        }
+        return new java.util.ArrayList<>(byUser.values());
+    }
+
+    /** The client's name (never an id number or contact detail), or a plain word when it cannot be found. */
+    private static String clientLabel(InsBrokClient client) {
+        return client == null || client.getClientName() == null || client.getClientName().isBlank() ? "a client" : client.getClientName();
     }
 
     private String safeNumber(InsBrokPolicy policy) {
