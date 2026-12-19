@@ -296,4 +296,15 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.commissionInvoiceNumber(42)).isEqualTo("IB-CI-00042");
         assertThat(InsBrokRules.commissionInvoiceNumber(123456)).isEqualTo("IB-CI-123456");
     }
+
+    @Test
+    void adviserAccessLimitsOnlyWhenSwitchedOnAndNotAdmin() {
+        java.util.UUID me = java.util.UUID.randomUUID(), other = java.util.UUID.randomUUID();
+        assertThat(InsBrokRules.canSeeClient(false, false, me, other)).isTrue();   // switch off: no change
+        assertThat(InsBrokRules.canSeeClient(true, true, me, other)).isTrue();     // admin sees all
+        assertThat(InsBrokRules.canSeeClient(true, false, me, me)).isTrue();       // own client
+        assertThat(InsBrokRules.canSeeClient(true, false, me, other)).isFalse();   // someone else's
+        assertThat(InsBrokRules.canSeeClient(true, false, me, null)).isFalse();    // no adviser yet: admins only
+        assertThat(InsBrokRules.canSeeClient(true, false, null, other)).isTrue();  // no signed-in person (scheduled job)
+    }
 }

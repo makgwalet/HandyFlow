@@ -19,6 +19,12 @@ public interface InsBrokClientRepository extends JpaRepository<InsBrokClient, UU
     @Query("SELECT c FROM InsBrokClient c WHERE c.tenantId = :tenantId AND c.deletedAt IS NULL ORDER BY c.clientName ASC")
     List<InsBrokClient> findAllActiveList(@Param("tenantId") UUID tenantId);
 
+    @Query("SELECT c FROM InsBrokClient c WHERE c.tenantId = :tenantId AND c.adviserUserId = :adviserId AND c.deletedAt IS NULL ORDER BY c.clientName ASC")
+    Page<InsBrokClient> findAllActiveForAdviser(@Param("tenantId") UUID tenantId, @Param("adviserId") UUID adviserId, Pageable pageable);
+
+    @Query("SELECT c FROM InsBrokClient c WHERE c.tenantId = :tenantId AND c.adviserUserId = :adviserId AND c.deletedAt IS NULL ORDER BY c.clientName ASC")
+    List<InsBrokClient> findAllActiveListForAdviser(@Param("tenantId") UUID tenantId, @Param("adviserId") UUID adviserId);
+
     @Query("SELECT c FROM InsBrokClient c WHERE c.tenantId = :tenantId AND c.id = :id AND c.deletedAt IS NULL")
     Optional<InsBrokClient> findActiveById(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 }

@@ -9,12 +9,19 @@ import { Btn, Dialog, Empty, ErrorLine, Pill, SectionTitle, card, day, fail, mut
 import { ASSET_TYPES, LINES, clientProblem, clientRequest, emptyClient, labelOf, type ClientForm } from "../insurance/insurance.logic"
 import { ExpiryNote, Input, Pager, Pick, Row, StatusPill, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups, type BClient } from "./lookups"
+import { adviserLabel, type Person } from "./adviser.logic"
 
 const TYPES = [["COMMERCIAL", "Business"], ["INDIVIDUAL", "Individual"]] as const
 
 export default function ClientsTab() {
   const qc = useQueryClient()
   const canWrite = usePermissions(["INSURANCEBROKERAGE_MANAGE", "INSURANCEBROKERAGE_ADMIN"])
+  const isAdmin = usePermissions(["INSURANCEBROKERAGE_ADMIN"])
+  const people = useQuery({ queryKey: ["ib-people"], enabled: isAdmin, retry: false, queryFn: async (): Promise<Person[]> => {
+    const rows = (await apiClient.get("/api/v1/identity/users")).data as { id: string; firstName?: string; lastName?: string; email?: string }[]
+    return (Array.isArray(rows) ? rows : []).map(u => ({ id: u.id, name: `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() + (u.email ? ` · ${u.email}` : "") }))
+  } })
+  const [adviserFor, setAdviserFor] = useState<BClient | null>(null)
   const [page, setPage] = useState(0), [editing, setEditing] = useState<BClient | "new" | null>(null), [open, setOpen] = useState<BClient | null>(null)
   const { data, isLoading, isError } = useQuery({ queryKey: ["ib-clients", page], queryFn: async () => pageOf<BClient>(await apiClient.get(`${BASE}/clients`, { params: { page, size: 24 } })) })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["ib-clients"] }); qc.invalidateQueries({ queryKey: ["ib-clients-all"] }) }
@@ -29,20 +36,23 @@ export default function ClientsTab() {
       <div style={{ ...card, padding: 0, overflowX: "auto" }}>
         {isError ? <Empty>Could not load the clients. Please try again.</Empty> : isLoading ? <Empty>Loading…</Empty> : rows.length === 0 ? <Empty>No clients yet.</Empty> : (
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><th style={th}>Client</th><th style={th}>Contact</th><th style={{ ...th, textAlign: "right" }}>Usual commission</th><th style={th}>Status</th><th /></tr></thead>
+            <thead><tr><th style={th}>Client</th><th style={th}>Contact</th><th style={{ ...th, textAlign: "right" }}>Usual commission</th><th style={th}>Adviser</th><th style={th}>Status</th><th /></tr></thead>
             <tbody>{rows.map(c => (
               <tr key={c.id} onClick={() => setOpen(c)} style={{ cursor: "pointer", opacity: c.active ? 1 : 0.6 }}>
                 <td style={td}><b>{c.clientName}</b><div style={muted}>{labelOf(TYPES, c.clientType)}{c.registrationOrIdNumber ? ` · ${c.registrationOrIdNumber}` : ""}</div></td>
                 <td style={td}>{c.contactName ?? "—"}<div style={muted}>{[c.contactEmail, c.contactPhone].filter(Boolean).join(" · ")}</div></td>
                 <td style={{ ...td, textAlign: "right" }}>{c.defaultCommissionRatePct != null ? `${c.defaultCommissionRatePct}%` : "—"}</td>
+                <td style={td}>{adviserLabel(c.adviserUserId, people.data ?? [])}</td>
                 <td style={td}><Pill tone={c.active ? "success" : "neutral"}>{c.active ? "Active" : "Inactive"}</Pill></td>
                 <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }} onClick={e => e.stopPropagation()}>{canWrite && <>
                   <Btn small onClick={() => setEditing(c)}>Edit</Btn>{" "}
+                  {isAdmin && <><Btn small onClick={() => setAdviserFor(c)}>Adviser</Btn>{" "}</>}
                   <Btn small disabled={toggle.isPending} onClick={() => toggle.mutate(c)}>{c.active ? "Deactivate" : "Reactivate"}</Btn></>}</td>
               </tr>))}</tbody>
           </table>)}
       </div>
       <Pager page={page} pages={data?.totalPages ?? 0} onPage={setPage} />
+      {adviserFor && <AdviserDialog client={adviserFor} people={people.data ?? []} loadFailed={people.isError} onClose={() => setAdviserFor(null)} onSaved={refresh} />}
       {open && <ClientDetail client={open} onClose={() => setOpen(null)} />}
       {editing && <ClientDialog client={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={refresh} />}
     </div>
@@ -80,6 +90,23 @@ function ClientDetail({ client: c, onClose }: { client: BClient; onClose: () => 
           <thead><tr><th style={th}>Invoice</th><th style={th}>Date</th><th style={{ ...th, textAlign: "right" }}>Total</th><th style={{ ...th, textAlign: "right" }}>Balance</th></tr></thead>
           <tbody>{invoices.data!.content.map(i => (
             <tr key={i.id}><td style={td}>{i.invoiceNumber}</td><td style={td}>{day(i.invoiceDate)}</td><td style={{ ...td, textAlign: "right" }}>{money(i.total)}</td><td style={{ ...td, textAlign: "right" }}>{money(i.balance)}</td></tr>))}</tbody></table></div>)}
+    </Dialog>
+  )
+}
+
+function AdviserDialog({ client, people, loadFailed, onClose, onSaved }: { client: BClient; people: Person[]; loadFailed: boolean; onClose: () => void; onSaved: () => void }) {
+  const [who, setWho] = useState(client.adviserUserId ?? ""), [err, setErr] = useState("")
+  const save = useMutation({
+    mutationFn: () => apiClient.put(`${BASE}/clients/${client.id}/adviser`, { adviserUserId: who || null }),
+    onSuccess: () => { toast.success("Adviser saved"); onSaved(); onClose() },
+    onError: async e => setErr(await errorText(e, "Could not save the adviser")),
+  })
+  return (
+    <Dialog title={`Adviser for ${client.clientName}`} onClose={onClose} width={480}
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={loadFailed || save.isPending} onClick={() => { setErr(""); save.mutate() }}>{save.isPending ? "Saving…" : "Save"}</Btn></>}>
+      {loadFailed ? <div style={muted}>Could not load the people in your company. You may not have permission to see them.</div>
+        : <Pick label="Looks after this client" value={who} onChange={setWho} blank="No adviser" options={people.map(p => [p.id, p.name] as const)} />}
+      {err && <ErrorLine text={err} />}
     </Dialog>
   )
 }

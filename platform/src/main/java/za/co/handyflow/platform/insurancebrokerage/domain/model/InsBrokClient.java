@@ -72,6 +72,9 @@ public class InsBrokClient {
     @Column(name = "notes", length = 2000)
     private String notes;
 
+    @Column(name = "adviser_user_id")
+    private UUID adviserUserId;
+
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
@@ -117,6 +120,11 @@ public class InsBrokClient {
         this.address = address;
         this.defaultCommissionRatePct = defaultCommissionRatePct;
         this.notes = notes;
+        this.updatedAt = Instant.now();
+    }
+
+    public void assignAdviser(UUID adviserUserId) {
+        this.adviserUserId = adviserUserId;
         this.updatedAt = Instant.now();
     }
 

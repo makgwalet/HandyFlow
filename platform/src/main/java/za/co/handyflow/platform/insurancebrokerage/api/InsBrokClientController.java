@@ -15,6 +15,7 @@ import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.insurancebrokerage.application.internal.InsBrokClientService;
 import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokClient;
 import za.co.handyflow.platform.insurancebrokerage.dto.CreateInsBrokClientRequest;
+import za.co.handyflow.platform.insurancebrokerage.dto.InsBrokAdviserRequest;
 import za.co.handyflow.platform.insurancebrokerage.dto.InsBrokClientResponse;
 import za.co.handyflow.platform.insurancebrokerage.dto.UpdateInsBrokClientRequest;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -77,6 +78,16 @@ public class InsBrokClientController {
         return ResponseEntity.ok(ApiResponse.success("Client updated", toResponse(client)));
     }
 
+    @PutMapping("/{id}/adviser")
+    @PreAuthorize("hasAuthority('INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Sets or removes the adviser who looks after a client")
+    public ResponseEntity<ApiResponse<InsBrokClientResponse>> assignAdviser(@PathVariable UUID id,
+            @RequestBody InsBrokAdviserRequest req) {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok(ApiResponse.success("Adviser saved",
+                toResponse(clientService.assignAdviser(TenantContext.getTenantIdAsObject(), id, req.adviserUserId()))));
+    }
+
     @PostMapping("/{id}/deactivate")
     @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
     public ResponseEntity<ApiResponse<InsBrokClientResponse>> deactivate(@PathVariable UUID id) {
@@ -96,6 +107,6 @@ public class InsBrokClientController {
     private InsBrokClientResponse toResponse(InsBrokClient c) {
         return new InsBrokClientResponse(c.getId(), c.getClientName(), c.getClientType(), c.getRegistrationOrIdNumber(),
                 c.getContactName(), c.getContactEmail(), c.getContactPhone(), c.getAddress(),
-                c.getDefaultCommissionRatePct(), c.getNotes(), c.isActive(), c.getCreatedAt(), c.getUpdatedAt());
+                c.getDefaultCommissionRatePct(), c.getNotes(), c.getAdviserUserId(), c.isActive(), c.getCreatedAt(), c.getUpdatedAt());
     }
 }

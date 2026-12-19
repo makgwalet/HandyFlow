@@ -56,6 +56,7 @@ public class InsBrokCommissionInvoiceService {
     private final InsBrokCommissionInvoiceRepository repository;
     private final InsBrokClientService clientService;
     private final InsBrokNumberGenerator numberGenerator;
+    private final InsBrokAccessService access;
     private final AccountingFacade accountingFacade;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final InsBrokSettingsService settingsService;
@@ -68,12 +69,15 @@ public class InsBrokCommissionInvoiceService {
 
     @Transactional(readOnly = true)
     public Page<InsBrokCommissionInvoice> listForClient(TenantId tenantId, UUID clientId, Pageable pageable) {
+        access.requireClient(tenantId, clientId);
         return repository.findByClient(tenantId.getValue(), clientId, pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<InsBrokCommissionInvoice> listAll(TenantId tenantId, Pageable pageable) {
-        return repository.findAllForTenant(tenantId.getValue(), pageable);
+        UUID adviser = access.restrictedTo(tenantId);
+        return adviser == null ? repository.findAllForTenant(tenantId.getValue(), pageable)
+                : repository.findAllForAdviser(tenantId.getValue(), adviser, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -221,7 +225,9 @@ public class InsBrokCommissionInvoiceService {
     }
 
     private InsBrokCommissionInvoice findActive(TenantId tenantId, UUID id) {
-        return repository.findByTenantAndId(tenantId.getValue(), id)
+        InsBrokCommissionInvoice invoice = repository.findByTenantAndId(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("InsBrokCommissionInvoice", id.toString()));
+        access.requireClient(tenantId, invoice.getClientId());
+        return invoice;
     }
 }

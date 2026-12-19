@@ -18,6 +18,7 @@ public class InsBrokSettingsService {
 
     private final JdbcTemplate jdbc;
     private final InsBrokHistoryService history;
+    private final InsBrokAccessService access;
 
     @Transactional(readOnly = true)
     public BigDecimal vatRatePct(TenantId tenantId) {
@@ -34,20 +35,37 @@ public class InsBrokSettingsService {
         return rows.isEmpty() || rows.get(0);
     }
 
-    /** Saves the VAT rate and, when given, whether activating a policy raises a client commission invoice. */
+    /** Whether non-admins are limited to the clients they look after. Off unless an admin turns it on. */
+    @Transactional(readOnly = true)
+    public boolean adviserScopeOn(TenantId tenantId) {
+        return access.scopeOn(tenantId);
+    }
+
+    /** How many clients have no adviser yet: with adviser access on, only admins can see these. */
+    @Transactional(readOnly = true)
+    public int unassignedClients(TenantId tenantId) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM insbrok_clients WHERE tenant_id = ? AND deleted_at IS NULL AND adviser_user_id IS NULL",
+                Integer.class, tenantId.getValue());
+        return n == null ? 0 : n;
+    }
+
+    /** Saves the VAT rate and, when given, whether activating a policy raises a client commission invoice and whether adviser access is on. */
     @Transactional
-    public void update(TenantId tenantId, BigDecimal vatRatePct, Boolean clientInvoiceOnActivation, UUID userId) {
+    public void update(TenantId tenantId, BigDecimal vatRatePct, Boolean clientInvoiceOnActivation, Boolean adviserScopeOn, UUID userId) {
         InsBrokRules.requireVatRate(vatRatePct);
         boolean invoice = clientInvoiceOnActivation != null ? clientInvoiceOnActivation : clientInvoiceOnActivation(tenantId);
+        boolean scope = adviserScopeOn != null ? adviserScopeOn : adviserScopeOn(tenantId);
         java.util.Map<String, Object> before = new java.util.LinkedHashMap<>(), after = new java.util.LinkedHashMap<>();
         before.put("VAT rate", vatRatePct(tenantId));
         before.put("client invoice on activation", clientInvoiceOnActivation(tenantId));
+        before.put("adviser access", adviserScopeOn(tenantId));
         after.put("VAT rate", vatRatePct);
+        after.put("adviser access", scope);
         after.put("client invoice on activation", invoice);
         history.record(tenantId, "SETTINGS", tenantId.getValue(), "UPDATED", InsBrokRules.changeSummary(before, after, true));
-        jdbc.update("INSERT INTO insbrok_settings (tenant_id, vat_rate_pct, client_invoice_on_activation, updated_by, updated_at) "
-                + "VALUES (?, ?, ?, ?, now()) ON CONFLICT (tenant_id) DO UPDATE SET vat_rate_pct = EXCLUDED.vat_rate_pct, "
-                + "client_invoice_on_activation = EXCLUDED.client_invoice_on_activation, "
-                + "updated_by = EXCLUDED.updated_by, updated_at = now()", tenantId.getValue(), vatRatePct, invoice, userId);
+        jdbc.update("INSERT INTO insbrok_settings (tenant_id, vat_rate_pct, client_invoice_on_activation, adviser_scope_on, updated_by, updated_at) "
+                + "VALUES (?, ?, ?, ?, ?, now()) ON CONFLICT (tenant_id) DO UPDATE SET vat_rate_pct = EXCLUDED.vat_rate_pct, "
+                + "client_invoice_on_activation = EXCLUDED.client_invoice_on_activation, adviser_scope_on = EXCLUDED.adviser_scope_on, "
+                + "updated_by = EXCLUDED.updated_by, updated_at = now()", tenantId.getValue(), vatRatePct, invoice, scope, userId);
     }
 }

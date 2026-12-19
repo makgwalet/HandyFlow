@@ -9,17 +9,18 @@ import { Btn, ErrorLine, card, muted } from "../projects/tabs/pmKit"
 import { Input } from "../insurance/parts"
 import { BASE } from "./lookups"
 import { vatRateProblem } from "./commission.logic"
+import { adviserScopeNote } from "./adviser.logic"
 
 export default function VatSetting() {
   const qc = useQueryClient()
   const isAdmin = usePermissions(["INSURANCEBROKERAGE_ADMIN"])
-  const { data } = useQuery({ queryKey: ["ib-settings"], enabled: isAdmin, queryFn: async () => (await apiClient.get(`${BASE}/settings`)).data as { vatRatePct: number; clientInvoiceOnActivation: boolean } })
-  const [rate, setRate] = useState(""), [err, setErr] = useState(""), [invoiceOn, setInvoiceOn] = useState(true)
-  useEffect(() => { if (data) { setRate(String(data.vatRatePct)); setInvoiceOn(data.clientInvoiceOnActivation) } }, [data])
+  const { data } = useQuery({ queryKey: ["ib-settings"], enabled: isAdmin, queryFn: async () => (await apiClient.get(`${BASE}/settings`)).data as { vatRatePct: number; clientInvoiceOnActivation: boolean; adviserScopeOn: boolean; unassignedClients: number } })
+  const [rate, setRate] = useState(""), [err, setErr] = useState(""), [invoiceOn, setInvoiceOn] = useState(true), [scopeOn, setScopeOn] = useState(false)
+  useEffect(() => { if (data) { setRate(String(data.vatRatePct)); setInvoiceOn(data.clientInvoiceOnActivation); setScopeOn(data.adviserScopeOn) } }, [data])
   const save = useMutation({
-    mutationFn: () => apiClient.put(`${BASE}/settings`, { vatRatePct: Number(rate), clientInvoiceOnActivation: invoiceOn }),
-    onSuccess: () => { toast.success("VAT rate saved"); qc.invalidateQueries({ queryKey: ["ib-settings"] }) },
-    onError: async e => setErr(await errorText(e, "Could not save the VAT rate")),
+    mutationFn: () => apiClient.put(`${BASE}/settings`, { vatRatePct: Number(rate), clientInvoiceOnActivation: invoiceOn, adviserScopeOn: scopeOn }),
+    onSuccess: () => { toast.success("Settings saved"); qc.invalidateQueries({ queryKey: ["ib-settings"] }) },
+    onError: async e => setErr(await errorText(e, "Could not save the settings")),
   })
   if (!isAdmin) return null
   const problem = vatRateProblem(rate)
@@ -34,6 +35,10 @@ export default function VatSetting() {
       <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 12, fontSize: 13 }}>
         <input type="checkbox" checked={invoiceOn} onChange={e => setInvoiceOn(e.target.checked)} style={{ marginTop: 3 }} />
         <span>Raise a commission invoice to the client when a policy is activated or renewed. Turn this off if the insurer pays your commission. Expected commission is recorded either way.</span>
+      </label>
+      <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 12, fontSize: 13 }}>
+        <input type="checkbox" checked={scopeOn} onChange={e => setScopeOn(e.target.checked)} style={{ marginTop: 3 }} />
+        <span>Limit advisers to the clients they look after. {adviserScopeNote(scopeOn, data?.unassignedClients ?? 0)} Set each client's adviser on the Clients tab first.</span>
       </label>
       {problem && rate !== "" && <div style={muted}>{problem}</div>}
       {err && <ErrorLine text={err} />}

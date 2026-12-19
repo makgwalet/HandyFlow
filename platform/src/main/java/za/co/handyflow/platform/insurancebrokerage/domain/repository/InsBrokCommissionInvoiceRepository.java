@@ -15,6 +15,10 @@ public interface InsBrokCommissionInvoiceRepository extends JpaRepository<InsBro
     @Query("SELECT i FROM InsBrokCommissionInvoice i WHERE i.tenantId = :tenantId AND i.clientId = :clientId ORDER BY i.invoiceDate DESC")
     Page<InsBrokCommissionInvoice> findByClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId, Pageable pageable);
 
+    @Query("SELECT i FROM InsBrokCommissionInvoice i WHERE i.tenantId = :tenantId AND i.clientId IN "
+            + "(SELECT c.id FROM InsBrokClient c WHERE c.tenantId = :tenantId AND c.adviserUserId = :adviserId) ORDER BY i.invoiceDate DESC")
+    Page<InsBrokCommissionInvoice> findAllForAdviser(@Param("tenantId") UUID tenantId, @Param("adviserId") UUID adviserId, Pageable pageable);
+
     @Query("SELECT i FROM InsBrokCommissionInvoice i WHERE i.tenantId = :tenantId ORDER BY i.invoiceDate DESC")
     Page<InsBrokCommissionInvoice> findAllForTenant(@Param("tenantId") UUID tenantId, Pageable pageable);
 

@@ -219,6 +219,16 @@ public final class InsBrokRules {
         return "IB-CI-%05d".formatted(n);
     }
 
+    /**
+     * Whether a person may see a client's records. With the switch off everyone with a brokerage role sees everything. With it on, an
+     * admin sees everything and everyone else sees only the clients where they are the adviser. No signed-in person (a scheduled job)
+     * is never limited.
+     */
+    public static boolean canSeeClient(boolean scopeOn, boolean admin, java.util.UUID userId, java.util.UUID adviserUserId) {
+        if (!scopeOn || admin || userId == null) return true;
+        return userId.equals(adviserUserId);
+    }
+
     // ---- change history ----
 
     /**

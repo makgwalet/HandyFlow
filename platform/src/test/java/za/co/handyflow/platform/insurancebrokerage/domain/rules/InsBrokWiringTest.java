@@ -343,4 +343,58 @@ class InsBrokWiringTest {
         assertThat(s).contains("'IB_INV'").contains("GREATEST(").contains("GROUP BY tenant_id").contains("ON CONFLICT (tenant_id, sequence_name)");
         assertThat(s.contains("UPDATE insbrok_commission_invoices")).isFalse();
     }
+
+    @Test
+    void adviserAccessIsOffByDefaultAndMigrationOnlyAddsColumns() throws IOException {
+        String s = Files.readString(Path.of("src/main/resources/db/migration/V1379__insbrok_adviser_access.sql"));
+        assertThat(s).contains("adviser_user_id UUID").contains("adviser_scope_on BOOLEAN NOT NULL DEFAULT FALSE");
+        assertThat(s.contains("UPDATE ")).isFalse();
+        assertThat(s.contains("DROP ")).isFalse();
+    }
+
+    @Test
+    void everySingleRecordReadGoesThroughTheAccessCheck() throws IOException {
+        assertThat(method("application/internal/InsBrokPolicyService.java", "private InsBrokPolicy findActive(")).contains("access.requireClient(");
+        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "private InsBrokCommissionInvoice findActive(")).contains("access.requireClient(");
+        assertThat(method("application/internal/InsBrokPolicyService.java", "public Page<InsBrokPolicy> listForClient(")).contains("access.requireClient(");
+        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public Page<InsBrokCommissionInvoice> listForClient(")).contains("access.requireClient(");
+        assertThat(method("application/internal/InsBrokPolicyService.java", "private void requireOwnClientAndInsurer(")).contains("access.requireClient(");
+        for (String m : new String[]{"public InsBrokClient get(", "public InsBrokClient update(", "public InsBrokClient deactivate(", "public InsBrokClient reactivate("}) {
+            assertThat(method("application/internal/InsBrokClientService.java", m)).contains("access.requireClient(");
+        }
+    }
+
+    @Test
+    void listsSwitchToTheAdviserQueryWhenRestricted() throws IOException {
+        assertThat(method("application/internal/InsBrokClientService.java", "public Page<InsBrokClient> list(")).contains("restrictedTo(").contains("findAllActiveForAdviser(");
+        assertThat(method("application/internal/InsBrokClientService.java", "public List<InsBrokClient> listAll(")).contains("restrictedTo(").contains("findAllActiveListForAdviser(");
+        assertThat(method("application/internal/InsBrokPolicyService.java", "public Page<InsBrokPolicy> search(")).contains("restrictedTo(").contains("searchForAdviser(");
+        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public Page<InsBrokCommissionInvoice> listAll(")).contains("restrictedTo(").contains("findAllForAdviser(");
+    }
+
+    @Test
+    void accessServiceUnlimitsAdminsAndSwitchOffAndRefusesWithNotFound() throws IOException {
+        String a = src("application/internal/InsBrokAccessService.java");
+        assertThat(method("application/internal/InsBrokAccessService.java", "public UUID restrictedTo(")).contains("!scopeOn(tenantId) || isAdmin()");
+        assertThat(a).contains("\"INSURANCEBROKERAGE_ADMIN\"").contains("ResourceNotFoundException(\"InsBrokClient\"");
+        assertThat(a).contains("adviser_scope_on");
+    }
+
+    @Test
+    void adviserIsSetByAdminsOnlyChecksTheUserBelongsToTheCompanyAndIsRecorded() throws IOException {
+        String c = src("api/InsBrokClientController.java");
+        int at = c.indexOf("@PutMapping(\"/{id}/adviser\")");
+        assertThat(at).isGreaterThan(0);
+        assertThat(c.substring(at, at + 200)).contains("hasAuthority('INSURANCEBROKERAGE_ADMIN')");
+        String m = method("application/internal/InsBrokClientService.java", "public InsBrokClient assignAdviser(");
+        assertThat(m).contains("tenant_id = ?").contains("history.record(").contains("ADVISER_CHANGED");
+        assertThat(method("application/internal/InsBrokClientService.java", "public InsBrokClient create(")).contains("assignAdviser(InsBrokAccessService.currentUser())");
+    }
+
+    @Test
+    void adviserSwitchIsSavedAndRecordedWithTheOtherSettings() throws IOException {
+        String m = method("application/internal/InsBrokSettingsService.java", "public void update(");
+        assertThat(m).contains("adviser_scope_on").contains("\"adviser access\"");
+        assertThat(src("dto/InsBrokSettingsRequest.java")).contains("Boolean adviserScopeOn");
+    }
 }

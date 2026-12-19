@@ -1,5 +1,18 @@
 # Insurance Brokerage changelog
 
+## 0842 — Adviser on each client, optional adviser access (V1379)
+
+Owner decision (2026-12-19): an owner on each client, with an optional per-company switch.
+
+- Each client has an adviser (a user of this company). A client you add is given to you. Existing clients have none until an admin sets one (new Adviser button on the Clients tab; admins only; recorded in the history).
+- New setting "Limit advisers to the clients they look after" (admins, in the settings card). **Off by default, so nothing changes until it is turned on.**
+- When on: admins see everything. Everyone else sees only the clients where they are the adviser, and those clients' policies and commission invoices (lists, single records, adding a quote, and the actions on them). Anything else answers "not found". Clients with no adviser are visible to admins only; the settings card shows how many there are.
+- Because the module has three roles (read, manage, admin), "managers see everything" is not possible without a new permission: today **only admins see everything**. A separate "see all clients" permission would need new permission and role set-up; say if you want it.
+- Not limited yet: expected commission, clawbacks, insurer statements, the invoices-to-review list and the history. Anyone with the role still sees those. Branches and finer permissions are not built.
+- V1379 only adds two columns (adviser on clients; the switch, default off). Safe to run twice.
+- Tests: 1 rule test and 5 wiring tests added (33 rule, 47 wiring in all); 12 server breakages caught; web 4 tests added (27), 3 web breakages caught. V1379 run twice on a scratch Postgres.
+- Not run: Maven or Spring tests (including the new queries, which are only read, not run), a real browser.
+
 ## 0841 — One invoice number per company (V1378)
 
 Owner decision (2026-12-19): one running number per company, from now on.

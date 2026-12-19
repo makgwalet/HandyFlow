@@ -15,6 +15,7 @@ public record InsBrokClientResponse(
         String address,
         BigDecimal defaultCommissionRatePct,
         String notes,
+        UUID adviserUserId,
         boolean active,
         Instant createdAt,
         Instant updatedAt

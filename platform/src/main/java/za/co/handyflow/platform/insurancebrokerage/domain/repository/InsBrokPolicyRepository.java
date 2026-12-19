@@ -39,6 +39,20 @@ public interface InsBrokPolicyRepository extends JpaRepository<InsBrokPolicy, UU
                                 @Param("lineOfBusiness") String lineOfBusiness, @Param("search") String search,
                                 Pageable pageable);
 
+    /** The same search, limited to the clients one adviser looks after (used when adviser access is switched on). */
+    @Query("""
+            SELECT p FROM InsBrokPolicy p WHERE p.tenantId = :tenantId
+            AND p.clientId IN (SELECT c.id FROM InsBrokClient c WHERE c.tenantId = :tenantId AND c.adviserUserId = :adviserId)
+            AND (:status IS NULL OR p.status = :status)
+            AND (:lineOfBusiness IS NULL OR p.lineOfBusiness = :lineOfBusiness)
+            AND (:search IS NULL OR LOWER(p.policyNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+                 OR LOWER(p.assetReference) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY p.createdAt DESC
+            """)
+    Page<InsBrokPolicy> searchForAdviser(@Param("tenantId") UUID tenantId, @Param("adviserId") UUID adviserId,
+                                          @Param("status") String status, @Param("lineOfBusiness") String lineOfBusiness,
+                                          @Param("search") String search, Pageable pageable);
+
     /** The renewal chain for a given original policy, oldest first — same shape InsPolicyRepository already uses. */
     @Query("""
             SELECT p FROM InsBrokPolicy p WHERE p.tenantId = :tenantId

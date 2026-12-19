@@ -41,6 +41,7 @@ public class InsBrokPolicyService {
     private final InsBrokSettingsService settingsService;
     private final InsBrokHistoryService history;
     private final InsBrokExpectedCommissionService expectedCommissionService;
+    private final InsBrokAccessService access;
 
     @Transactional(readOnly = true)
     public InsBrokPolicy get(TenantId tenantId, UUID id) {
@@ -49,13 +50,16 @@ public class InsBrokPolicyService {
 
     @Transactional(readOnly = true)
     public Page<InsBrokPolicy> listForClient(TenantId tenantId, UUID clientId, Pageable pageable) {
+        access.requireClient(tenantId, clientId);
         return repository.findByClient(tenantId.getValue(), clientId, pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<InsBrokPolicy> search(TenantId tenantId, String status, String lineOfBusiness, String search,
                                        Pageable pageable) {
-        return repository.search(tenantId.getValue(), status, lineOfBusiness, search, pageable);
+        UUID adviser = access.restrictedTo(tenantId);
+        return adviser == null ? repository.search(tenantId.getValue(), status, lineOfBusiness, search, pageable)
+                : repository.searchForAdviser(tenantId.getValue(), adviser, status, lineOfBusiness, search, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -223,6 +227,7 @@ public class InsBrokPolicyService {
 
     /** A new quote's client and insurer must belong to this company, and be switched on (BRK-07). */
     private void requireOwnClientAndInsurer(TenantId tenantId, UUID clientId, UUID insurerId) {
+        access.requireClient(tenantId, clientId);
         if (!clientService.findActive(tenantId, clientId).isActive()) {
             throw new IllegalArgumentException("This client is switched off. Switch it on before adding a quote.");
         }
@@ -232,7 +237,9 @@ public class InsBrokPolicyService {
     }
 
     private InsBrokPolicy findActive(TenantId tenantId, UUID id) {
-        return repository.findByTenantAndId(tenantId.getValue(), id)
+        InsBrokPolicy policy = repository.findByTenantAndId(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("InsBrokPolicy", id.toString()));
+        access.requireClient(tenantId, policy.getClientId());
+        return policy;
     }
 }

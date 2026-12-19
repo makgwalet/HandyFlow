@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { list } from "../projects/tabs/pmKit"
 
-export interface BClient { id: string; clientName: string; clientType: string; registrationOrIdNumber: string | null; contactName: string | null; contactEmail: string | null; contactPhone: string | null; address: string | null; defaultCommissionRatePct: number | null; notes: string | null; active: boolean }
+export interface BClient { id: string; clientName: string; clientType: string; registrationOrIdNumber: string | null; contactName: string | null; contactEmail: string | null; contactPhone: string | null; address: string | null; defaultCommissionRatePct: number | null; notes: string | null; adviserUserId?: string | null; active: boolean }
 export interface BInsurer { id: string; name: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null; notes: string | null; active: boolean }
 export const BASE = "/api/v1/insurance-brokerage"
 

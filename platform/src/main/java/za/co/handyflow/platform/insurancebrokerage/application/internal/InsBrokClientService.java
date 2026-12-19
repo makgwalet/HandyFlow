@@ -21,19 +21,26 @@ public class InsBrokClientService {
 
     private final InsBrokClientRepository repository;
     private final InsBrokHistoryService history;
+    private final InsBrokAccessService access;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Transactional(readOnly = true)
     public Page<InsBrokClient> list(TenantId tenantId, Pageable pageable) {
-        return repository.findAllActive(tenantId.getValue(), pageable);
+        UUID adviser = access.restrictedTo(tenantId);
+        return adviser == null ? repository.findAllActive(tenantId.getValue(), pageable)
+                : repository.findAllActiveForAdviser(tenantId.getValue(), adviser, pageable);
     }
 
     @Transactional(readOnly = true)
     public List<InsBrokClient> listAll(TenantId tenantId) {
-        return repository.findAllActiveList(tenantId.getValue());
+        UUID adviser = access.restrictedTo(tenantId);
+        return adviser == null ? repository.findAllActiveList(tenantId.getValue())
+                : repository.findAllActiveListForAdviser(tenantId.getValue(), adviser);
     }
 
     @Transactional(readOnly = true)
     public InsBrokClient get(TenantId tenantId, UUID id) {
+        access.requireClient(tenantId, id);
         return findActive(tenantId, id);
     }
 
@@ -46,6 +53,8 @@ public class InsBrokClientService {
         InsBrokClient client = InsBrokClient.create(tenantId.getValue(), clientName, clientType,
                 registrationOrIdNumber, contactName, contactEmail, contactPhone, address,
                 defaultCommissionRatePct, notes);
+        // The person who adds a client looks after it, so they can still see it when adviser access is switched on.
+        client.assignAdviser(InsBrokAccessService.currentUser());
         InsBrokClient saved = repository.save(client);
         history.record(tenantId, "CLIENT", saved.getId(), "CREATED", "Client created");
         return saved;
@@ -57,6 +66,7 @@ public class InsBrokClientService {
                                  String contactPhone, String address, BigDecimal defaultCommissionRatePct,
                                  String notes) {
         InsBrokRules.requireClient(clientType, defaultCommissionRatePct);
+        access.requireClient(tenantId, id);
         InsBrokClient client = findActive(tenantId, id);
         java.util.Map<String, Object> before = snapshot(client);
         client.update(clientName, clientType, registrationOrIdNumber, contactName, contactEmail, contactPhone,
@@ -69,6 +79,7 @@ public class InsBrokClientService {
 
     @Transactional
     public InsBrokClient deactivate(TenantId tenantId, UUID id) {
+        access.requireClient(tenantId, id);
         InsBrokClient client = findActive(tenantId, id);
         client.deactivate();
         InsBrokClient saved = repository.save(client);
@@ -78,10 +89,26 @@ public class InsBrokClientService {
 
     @Transactional
     public InsBrokClient reactivate(TenantId tenantId, UUID id) {
+        access.requireClient(tenantId, id);
         InsBrokClient client = findActive(tenantId, id);
         client.reactivate();
         InsBrokClient saved = repository.save(client);
         history.record(tenantId, "CLIENT", saved.getId(), "REACTIVATED", "Client reactivated");
+        return saved;
+    }
+
+    /** Sets or removes the adviser. The adviser must be a user of this company. */
+    @Transactional
+    public InsBrokClient assignAdviser(TenantId tenantId, UUID id, UUID adviserUserId) {
+        InsBrokClient client = findActive(tenantId, id);
+        if (adviserUserId != null) {
+            Integer n = jdbc.queryForObject("SELECT count(*) FROM users WHERE id = ? AND tenant_id = ?", Integer.class,
+                    adviserUserId, tenantId.getValue());
+            if (n == null || n == 0) throw new IllegalArgumentException("That person is not a user of this company.");
+        }
+        client.assignAdviser(adviserUserId);
+        InsBrokClient saved = repository.save(client);
+        history.record(tenantId, "CLIENT", saved.getId(), "ADVISER_CHANGED", adviserUserId == null ? "Adviser removed" : "Adviser changed");
         return saved;
     }
 
