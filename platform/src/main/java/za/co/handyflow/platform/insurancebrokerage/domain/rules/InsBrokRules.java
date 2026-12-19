@@ -913,4 +913,70 @@ public final class InsBrokRules {
         String problem = adviceProblem(kind, occurredOn, needs, cover, summary, decision, isCorrection, correctionNote, today);
         if (problem != null) throw new IllegalArgumentException(problem);
     }
+
+    // ---- Income report (no costs, no profit figure) ----
+
+    /** What each fact in the income report is. Every one is a sum of amounts already recorded; none is calculated from a rate or a cost. */
+    public static final java.util.List<String> INCOME_KINDS = java.util.List.of(
+            "INSURER_COMMISSION", "INSURER_UNMATCHED", "CLIENT_COMMISSION_PAID", "FEE_CHARGED", "FEE_PAID", "FEE_WAIVED", "CLAWBACK", "EXPECTED", "EXPECTED_RECEIVED");
+    public static final java.util.List<String> INCOME_GROUPS = java.util.List.of("CLIENT", "INSURER", "ADVISER");
+    public static final int INCOME_MAX_DAYS = 3660;
+
+    /** One recorded sum for one client, insurer and adviser (any may be null: none). */
+    public record IncomeFact(java.util.UUID clientId, java.util.UUID insurerId, java.util.UUID adviserId, String kind, BigDecimal amount) {}
+
+    /** One line of a roll-up: who it is for (null = none) and a total for every kind, zero where nothing was recorded. */
+    public record IncomeRow(java.util.UUID key, java.util.Map<String, BigDecimal> totals) {}
+
+    public static String incomeRangeProblem(LocalDate from, LocalDate to) {
+        if (from == null || to == null) return "Choose the dates to report on";
+        if (to.isBefore(from)) return "The end date cannot be before the start date";
+        if (java.time.temporal.ChronoUnit.DAYS.between(from, to) >= INCOME_MAX_DAYS) return "Choose a range of ten years or less";
+        return null;
+    }
+
+    public static void requireIncomeRange(LocalDate from, LocalDate to) {
+        String problem = incomeRangeProblem(from, to);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    /** Adds the facts up by client, insurer or adviser. Every row carries every kind (zero when none), and rows are ordered by their largest total first. */
+    public static java.util.List<IncomeRow> incomeRollup(java.util.List<IncomeFact> facts, String group) {
+        if (group == null || !INCOME_GROUPS.contains(group)) throw new IllegalArgumentException("Group by client, insurer or adviser");
+        java.util.Map<java.util.UUID, java.util.Map<String, BigDecimal>> acc = new java.util.LinkedHashMap<>();
+        for (IncomeFact f : facts) {
+            if (f.amount() == null || !INCOME_KINDS.contains(f.kind())) continue;
+            java.util.UUID key = "CLIENT".equals(group) ? f.clientId() : "INSURER".equals(group) ? f.insurerId() : f.adviserId();
+            java.util.Map<String, BigDecimal> t = acc.computeIfAbsent(key, k -> zeroed());
+            t.merge(f.kind(), f.amount(), BigDecimal::add);
+        }
+        java.util.List<IncomeRow> rows = new java.util.ArrayList<>();
+        for (var e : acc.entrySet()) rows.add(new IncomeRow(e.getKey(), e.getValue()));
+        rows.sort((a, b) -> biggest(b.totals()).compareTo(biggest(a.totals())));
+        return rows;
+    }
+
+    /** The total of every kind over all facts. */
+    public static java.util.Map<String, BigDecimal> incomeTotals(java.util.List<IncomeFact> facts) {
+        java.util.Map<String, BigDecimal> t = zeroed();
+        for (IncomeFact f : facts) if (f.amount() != null && INCOME_KINDS.contains(f.kind())) t.merge(f.kind(), f.amount(), BigDecimal::add);
+        return t;
+    }
+
+    /** Expected commission less what was matched to it. It can be negative when more was received than expected. */
+    public static BigDecimal notYetReceived(java.util.Map<String, BigDecimal> totals) {
+        return totals.getOrDefault("EXPECTED", BigDecimal.ZERO).subtract(totals.getOrDefault("EXPECTED_RECEIVED", BigDecimal.ZERO));
+    }
+
+    private static java.util.Map<String, BigDecimal> zeroed() {
+        java.util.Map<String, BigDecimal> t = new java.util.LinkedHashMap<>();
+        for (String k : INCOME_KINDS) t.put(k, BigDecimal.ZERO);
+        return t;
+    }
+
+    private static BigDecimal biggest(java.util.Map<String, BigDecimal> totals) {
+        BigDecimal m = BigDecimal.ZERO;
+        for (BigDecimal v : totals.values()) if (v.abs().compareTo(m) > 0) m = v.abs();
+        return m;
+    }
 }

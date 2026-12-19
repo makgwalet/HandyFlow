@@ -1125,4 +1125,34 @@ class InsBrokWiringTest {
         assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(1);
         for (String banned : new String[]{"score", "suitab", "recommend", "compliant", "FAIS"}) assertThat(all.toLowerCase().contains(banned.toLowerCase())).as(banned).isFalse();
     }
+
+    @Test
+    void theIncomeReportOnlyReadsIsAdminOnlyAndHasNoCostOrProfit() throws IOException {
+        String f = "application/internal/InsBrokIncomeService.java";
+        String all = src(f);
+        for (String write : new String[]{"jdbc.update(", "INSERT ", "UPDATE ", "DELETE ", "history.record("}) assertThat(all.contains(write)).as(write).isFalse();
+        String r = method(f, "public Map<String, Object> report(");
+        assertThat(r.indexOf("InsBrokAccessService.requireSeesEverything(") >= 0).isTrue();
+        assertThat(r.indexOf("InsBrokAccessService.requireSeesEverything(") < r.indexOf("InsBrokRules.requireIncomeRange(from, to)")).isTrue();
+        assertThat(r.indexOf("InsBrokRules.requireIncomeRange(from, to)") < r.indexOf("facts(tenantId, from, to)")).isTrue();
+        assertThat(r).contains("incomeRollup(facts, \"CLIENT\")").contains("incomeRollup(facts, \"INSURER\")").contains("incomeRollup(facts, \"ADVISER\")");
+        String facts = method(f, "private List<IncomeFact> facts(");
+        assertThat(count(facts, "tenant_id = ? AND")).isEqualTo(7);
+        assertThat(count(facts, "e.status = 'EXPECTED' AND COALESCE(e.term_start, CAST(e.created_at AS date)) BETWEEN ? AND ?")).isEqualTo(2);
+        assertThat(count(facts, "feeSelect(\"")).isEqualTo(3);
+        assertThat(count(all, "fe.tenant_id = ? AND")).isEqualTo(1);
+        assertThat(count(facts, "UNION ALL")).isEqualTo(8);
+        assertThat(facts).contains("new Object[9 * 3]").contains("i < 9");
+        for (String kind : new String[]{"INSURER_COMMISSION", "INSURER_UNMATCHED", "CLIENT_COMMISSION_PAID", "FEE_CHARGED", "FEE_PAID", "FEE_WAIVED", "CLAWBACK", "EXPECTED", "EXPECTED_RECEIVED"}) {
+            assertThat(all.contains("'" + kind + "'") || all.contains("\"" + kind + "\"")).as(kind).isTrue();
+        }
+        assertThat(facts).contains("cb.status = 'ACTIVE'").contains("e.status = 'EXPECTED'").contains("fe.status = 'PAID' AND fe.paid_on BETWEEN").contains("fe.status = 'WAIVED' AND fe.charged_on BETWEEN").contains("l.expected_id IS NULL");
+        for (String banned : new String[]{"profit", "margin", "cost", "salary", "expense", "vat_amount", "rate_pct"}) assertThat(all.toLowerCase().contains(banned)).as(banned).isFalse();
+        String ctl = src("api/InsBrokIncomeController.java");
+        assertThat(count(ctl, "Mapping(")).isEqualTo(2);
+        assertThat(count(ctl, "@GetMapping(")).isEqualTo(1);
+        assertThat(ctl).contains("hasAnyAuthority('INSURANCEBROKERAGE_ADMIN','INSURANCEBROKERAGE_VIEW_ALL')").contains("featureGuard.requireModule(\"insurancebrokerage\")");
+        assertThat(ctl.contains("INSURANCEBROKERAGE_READ") || ctl.contains("INSURANCEBROKERAGE_MANAGE")).isFalse();
+        assertThat(method("application/internal/InsBrokAccessService.java", "public static void requireSeesEverything(")).contains("if (!seesEverything()) throw new org.springframework.security.access.AccessDeniedException(what)");
+    }
 }

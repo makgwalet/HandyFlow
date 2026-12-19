@@ -129,6 +129,11 @@ public class InsBrokAccessService {
         return has("INSURANCEBROKERAGE_ADMIN");
     }
 
+    /** Figures across every client are for admins and see-all holders only, whatever the adviser and branch switches are set to. */
+    public static void requireSeesEverything(String what) {
+        if (!seesEverything()) throw new org.springframework.security.access.AccessDeniedException(what);
+    }
+
     /** Whether the signed-in person sees every client: an admin, or anyone holding INSURANCEBROKERAGE_VIEW_ALL. */
     public static boolean seesEverything() {
         return has("INSURANCEBROKERAGE_ADMIN") || has("INSURANCEBROKERAGE_VIEW_ALL");

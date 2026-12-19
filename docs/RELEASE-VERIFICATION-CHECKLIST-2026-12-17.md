@@ -1,4 +1,4 @@
-# Verification checklist for patches 0654 to 0859
+# Verification checklist for patches 0654 to 0863
 
 What has been checked here and what has **not**. Most of the server Java from patch 0717 onward has never been compiled or run: the workspace that wrote it has no Spring, Lombok, JUnit or Mockito jars. It was syntax-checked and its pure rules were run in a stand-in harness. Passing the steps below is what turns "written" into "verified". Nothing here says the system is ready for production; that is your call after the steps, and after the device runs.
 

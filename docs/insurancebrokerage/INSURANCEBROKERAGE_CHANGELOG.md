@@ -1,5 +1,14 @@
 # Insurance Brokerage changelog
 
+## 0863 — Income report (no migration)
+
+- New "Income" section: sums of what has been recorded over a date range you choose (default: 1 January to today), grouped by insurer, client or adviser, with a total line.
+- Columns: commission the insurer paid (statement lines matched to a policy, less charge-back lines, by statement date); commission paid by clients on commission invoices (by the day recorded); fees charged, paid and waived; clawbacks still in force; and expected commission for terms starting in the range beside what has been matched to those records. Statement lines not yet matched to a policy are shown under "No client".
+- Income only, as chosen by the owner. No costs are recorded anywhere in this module, so there is no profit or margin figure, nothing is posted, and it is not a ledger. Clawbacks sit beside commission and are not taken off it. Nothing is calculated from a rate.
+- Only admins and people who hold INSURANCEBROKERAGE_VIEW_ALL can open it, whatever the adviser and branch switches are set to. A person with only the read, manage or branch-limited access gets a refusal, and the menu entry is hidden from them.
+- One read-only server endpoint; it writes nothing and records no history. Ranges over ten years are refused.
+- Checks: 101 rule and 97 wiring tests; 27 of 27 server breakages caught (one assertion tightened); web 211 tests in the brokerage folder (10 new), 20 of 20 web breakages caught (after tightening three); the nine summing queries run together on a scratch database with in-range, out-of-range, withdrawn, unmatched, waived and charge-back rows, and the figures checked by hand; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0859 — Needs and advice records (V1394)
 
 - New "Needs and advice" block on the client page (Find a client). Staff record what was discussed with a client (needs analysis: date, needs discussed, cover considered) and the advice given (date, summary, the client's decision: Accepted, Declined or Put off for now). A policy can be linked. The person recording is the signed-in person.

@@ -1108,4 +1108,89 @@ class InsBrokRulesTest {
         assertThat(msg).isEqualTo("Say what was discussed");
         InsBrokRules.requireAdvice("NEEDS", T0, "Fleet", null, null, null, false, null, T0);
     }
+
+    private static final java.util.UUID C1 = new java.util.UUID(0, 1), C2 = new java.util.UUID(0, 2), I1 = new java.util.UUID(1, 1), I2 = new java.util.UUID(1, 2), A1 = new java.util.UUID(2, 1);
+
+    private static InsBrokRules.IncomeFact fact(java.util.UUID c, java.util.UUID i, java.util.UUID a, String kind, String amount) {
+        return new InsBrokRules.IncomeFact(c, i, a, kind, new java.math.BigDecimal(amount));
+    }
+
+    @Test
+    void theIncomeRangeNeedsBothDatesInOrderWithinTenYears() {
+        assertThat(InsBrokRules.incomeRangeProblem(T0.minusDays(30), T0)).isNull();
+        assertThat(InsBrokRules.incomeRangeProblem(T0, T0)).isNull();
+        assertThat(InsBrokRules.incomeRangeProblem(null, T0)).isEqualTo("Choose the dates to report on");
+        assertThat(InsBrokRules.incomeRangeProblem(T0, null)).isEqualTo("Choose the dates to report on");
+        assertThat(InsBrokRules.incomeRangeProblem(T0, T0.minusDays(1))).isEqualTo("The end date cannot be before the start date");
+        assertThat(InsBrokRules.incomeRangeProblem(T0.minusDays(3659), T0)).isNull();
+        assertThat(InsBrokRules.incomeRangeProblem(T0.minusDays(3660), T0)).isEqualTo("Choose a range of ten years or less");
+        String msg = null;
+        try { InsBrokRules.requireIncomeRange(null, null); } catch (IllegalArgumentException e) { msg = e.getMessage(); }
+        assertThat(msg).isEqualTo("Choose the dates to report on");
+    }
+
+    @Test
+    void theRollupAddsEachKindByTheChosenGroupAndNothingElse() {
+        java.util.List<InsBrokRules.IncomeFact> facts = java.util.List.of(
+                fact(C1, I1, A1, "INSURER_COMMISSION", "100.00"), fact(C1, I2, A1, "INSURER_COMMISSION", "50.50"), fact(C2, I1, null, "INSURER_COMMISSION", "20.00"),
+                fact(C1, I1, A1, "FEE_CHARGED", "300.00"), fact(C1, I1, A1, "FEE_PAID", "120.00"), fact(C2, null, null, "FEE_WAIVED", "10.00"),
+                fact(C1, I1, A1, "CLAWBACK", "30.00"), fact(C1, I1, A1, "UNKNOWN_KIND", "999.00"));
+        java.util.List<InsBrokRules.IncomeRow> byClient = InsBrokRules.incomeRollup(facts, "CLIENT");
+        assertThat(byClient.size()).isEqualTo(2);
+        assertThat(byClient.get(0).key()).isEqualTo(C1);
+        assertThat(byClient.get(0).totals().get("INSURER_COMMISSION").toPlainString()).isEqualTo("150.50");
+        assertThat(byClient.get(0).totals().get("FEE_CHARGED").toPlainString()).isEqualTo("300.00");
+        assertThat(byClient.get(0).totals().get("FEE_PAID").toPlainString()).isEqualTo("120.00");
+        assertThat(byClient.get(0).totals().get("CLAWBACK").toPlainString()).isEqualTo("30.00");
+        assertThat(byClient.get(0).totals().get("FEE_WAIVED").signum()).isEqualTo(0);
+        assertThat(byClient.get(0).totals().containsKey("UNKNOWN_KIND")).isFalse();
+        assertThat(byClient.get(0).totals().size()).isEqualTo(InsBrokRules.INCOME_KINDS.size());
+        assertThat(byClient.get(1).key()).isEqualTo(C2);
+        assertThat(byClient.get(1).totals().get("INSURER_COMMISSION").toPlainString()).isEqualTo("20.00");
+        assertThat(byClient.get(1).totals().get("FEE_WAIVED").toPlainString()).isEqualTo("10.00");
+        java.util.List<InsBrokRules.IncomeRow> byInsurer = InsBrokRules.incomeRollup(facts, "INSURER");
+        assertThat(byInsurer.size()).isEqualTo(3);
+        assertThat(byInsurer.get(0).key()).isEqualTo(I1);
+        assertThat(byInsurer.get(0).totals().get("INSURER_COMMISSION").toPlainString()).isEqualTo("120.00");
+        boolean hasNone = false;
+        for (InsBrokRules.IncomeRow r : byInsurer) if (r.key() == null) hasNone = true;
+        assertThat(hasNone).isTrue();
+        java.util.List<InsBrokRules.IncomeRow> byAdviser = InsBrokRules.incomeRollup(facts, "ADVISER");
+        assertThat(byAdviser.size()).isEqualTo(2);
+        assertThat(byAdviser.get(0).key()).isEqualTo(A1);
+        assertThat(byAdviser.get(0).totals().get("INSURER_COMMISSION").toPlainString()).isEqualTo("150.50");
+        assertThat(byAdviser.get(1).key() == null).isTrue();
+    }
+
+    @Test
+    void theRollupRefusesAnUnknownGroupAndSkipsEmptyAmounts() {
+        String msg = null;
+        try { InsBrokRules.incomeRollup(java.util.List.of(), "BRANCH"); } catch (IllegalArgumentException e) { msg = e.getMessage(); }
+        assertThat(msg).isEqualTo("Group by client, insurer or adviser");
+        msg = null;
+        try { InsBrokRules.incomeRollup(java.util.List.of(), null); } catch (IllegalArgumentException e) { msg = e.getMessage(); }
+        assertThat(msg).isEqualTo("Group by client, insurer or adviser");
+        assertThat(InsBrokRules.incomeRollup(java.util.List.of(), "CLIENT").isEmpty()).isTrue();
+        assertThat(InsBrokRules.incomeRollup(java.util.List.of(new InsBrokRules.IncomeFact(C1, I1, A1, "FEE_PAID", null)), "CLIENT").isEmpty()).isTrue();
+    }
+
+    @Test
+    void theRollupOrdersBiggestFirstEvenWhenTheBiggestIsANegative() {
+        java.util.List<InsBrokRules.IncomeRow> rows = InsBrokRules.incomeRollup(java.util.List.of(
+                fact(C1, I1, A1, "FEE_PAID", "10.00"), fact(C2, I1, A1, "INSURER_COMMISSION", "-500.00")), "CLIENT");
+        assertThat(rows.get(0).key()).isEqualTo(C2);
+    }
+
+    @Test
+    void theTotalsAndTheNotYetReceivedFigureAreSimpleSums() {
+        java.util.List<InsBrokRules.IncomeFact> facts = java.util.List.of(
+                fact(C1, I1, A1, "EXPECTED", "1000.00"), fact(C2, I1, A1, "EXPECTED", "500.00"), fact(C1, I1, A1, "EXPECTED_RECEIVED", "400.00"), fact(C1, I1, A1, "FEE_PAID", "5.00"));
+        java.util.Map<String, java.math.BigDecimal> t = InsBrokRules.incomeTotals(facts);
+        assertThat(t.get("EXPECTED").toPlainString()).isEqualTo("1500.00");
+        assertThat(t.get("EXPECTED_RECEIVED").toPlainString()).isEqualTo("400.00");
+        assertThat(InsBrokRules.notYetReceived(t).toPlainString()).isEqualTo("1100.00");
+        assertThat(InsBrokRules.notYetReceived(InsBrokRules.incomeTotals(java.util.List.of(fact(C1, I1, A1, "EXPECTED_RECEIVED", "50.00")))).toPlainString()).isEqualTo("-50.00");
+        assertThat(InsBrokRules.incomeTotals(java.util.List.of()).get("FEE_PAID").signum()).isEqualTo(0);
+        assertThat(InsBrokRules.INCOME_KINDS.contains("PROFIT") || InsBrokRules.INCOME_KINDS.contains("MARGIN") || InsBrokRules.INCOME_KINDS.contains("COST")).isFalse();
+    }
 }
