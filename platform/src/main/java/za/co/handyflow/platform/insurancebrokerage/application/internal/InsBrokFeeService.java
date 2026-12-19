@@ -32,7 +32,6 @@ public class InsBrokFeeService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(TenantId tenantId, String status) {
-        UUID adviser = access.restrictedTo(tenantId);
         List<Object> args = new ArrayList<>();
         args.add(tenantId.getValue());
         String sql = "SELECT f.id, f.client_id AS \"clientId\", c.client_name AS \"clientName\", f.policy_id AS \"policyId\", p.policy_number AS \"policyNumber\", "
@@ -40,7 +39,7 @@ public class InsBrokFeeService {
                 + "FROM insbrok_client_fees f JOIN insbrok_clients c ON c.id = f.client_id AND c.tenant_id = f.tenant_id "
                 + "LEFT JOIN insbrok_policies p ON p.id = f.policy_id AND p.tenant_id = f.tenant_id WHERE f.tenant_id = ? ";
         if (status != null && !status.isBlank()) { sql += "AND f.status = ? "; args.add(status); }
-        if (adviser != null) { sql += "AND c.adviser_user_id = ? "; args.add(adviser); }
+        sql += access.clientScope(tenantId, "c", args);
         return jdbc.queryForList(sql + "ORDER BY f.charged_on DESC, f.created_at DESC LIMIT 500", args.toArray());
     }
 

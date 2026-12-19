@@ -75,6 +75,9 @@ public class InsBrokClient {
     @Column(name = "adviser_user_id")
     private UUID adviserUserId;
 
+    @Column(name = "branch_label_id")
+    private UUID branchLabelId;
+
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
@@ -120,6 +123,11 @@ public class InsBrokClient {
         this.address = address;
         this.defaultCommissionRatePct = defaultCommissionRatePct;
         this.notes = notes;
+        this.updatedAt = Instant.now();
+    }
+
+    public void assignBranch(UUID branchLabelId) {
+        this.branchLabelId = branchLabelId;
         this.updatedAt = Instant.now();
     }
 

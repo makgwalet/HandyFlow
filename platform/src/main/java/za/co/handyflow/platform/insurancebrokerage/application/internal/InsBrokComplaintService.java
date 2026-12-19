@@ -31,14 +31,13 @@ public class InsBrokComplaintService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(TenantId tenantId, String status) {
-        UUID adviser = access.restrictedTo(tenantId);
         List<Object> args = new ArrayList<>();
         args.add(tenantId.getValue());
         String sql = "SELECT k.id, k.client_id AS \"clientId\", c.client_name AS \"clientName\", k.received_on AS \"receivedOn\", k.subject, k.details, k.status, "
                 + "k.handler_user_id AS \"handlerUserId\", k.outcome_note AS \"outcomeNote\", k.resolved_on AS \"resolvedOn\", k.closed_on AS \"closedOn\" "
                 + "FROM insbrok_complaints k JOIN insbrok_clients c ON c.id = k.client_id AND c.tenant_id = k.tenant_id WHERE k.tenant_id = ? ";
         if (status != null && !status.isBlank()) { sql += "AND k.status = ? "; args.add(status); }
-        if (adviser != null) { sql += "AND c.adviser_user_id = ? "; args.add(adviser); }
+        sql += access.clientScope(tenantId, "c", args);
         List<Map<String, Object>> rows = jdbc.queryForList(sql + "ORDER BY k.received_on DESC, k.created_at DESC LIMIT 500", args.toArray());
         LocalDate today = LocalDate.now();
         for (Map<String, Object> r : rows) {

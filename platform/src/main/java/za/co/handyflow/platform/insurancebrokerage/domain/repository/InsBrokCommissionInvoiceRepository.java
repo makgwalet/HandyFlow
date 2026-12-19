@@ -16,8 +16,10 @@ public interface InsBrokCommissionInvoiceRepository extends JpaRepository<InsBro
     Page<InsBrokCommissionInvoice> findByClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId, Pageable pageable);
 
     @Query("SELECT i FROM InsBrokCommissionInvoice i WHERE i.tenantId = :tenantId AND i.clientId IN "
-            + "(SELECT c.id FROM InsBrokClient c WHERE c.tenantId = :tenantId AND c.adviserUserId = :adviserId) ORDER BY i.invoiceDate DESC")
-    Page<InsBrokCommissionInvoice> findAllForAdviser(@Param("tenantId") UUID tenantId, @Param("adviserId") UUID adviserId, Pageable pageable);
+            + "(SELECT c.id FROM InsBrokClient c WHERE c.tenantId = :tenantId AND (:useAdviser = false OR c.adviserUserId = :adviserId) "
+            + "AND (:useBranch = false OR c.branchLabelId = :branchId)) ORDER BY i.invoiceDate DESC")
+    Page<InsBrokCommissionInvoice> findAllInScope(@Param("tenantId") UUID tenantId, @Param("useAdviser") boolean useAdviser, @Param("adviserId") UUID adviserId,
+            @Param("useBranch") boolean useBranch, @Param("branchId") UUID branchId, Pageable pageable);
 
     @Query("SELECT i FROM InsBrokCommissionInvoice i WHERE i.tenantId = :tenantId ORDER BY i.invoiceDate DESC")
     Page<InsBrokCommissionInvoice> findAllForTenant(@Param("tenantId") UUID tenantId, Pageable pageable);

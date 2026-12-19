@@ -26,16 +26,16 @@ public class InsBrokClientService {
 
     @Transactional(readOnly = true)
     public Page<InsBrokClient> list(TenantId tenantId, Pageable pageable) {
-        UUID adviser = access.restrictedTo(tenantId);
-        return adviser == null ? repository.findAllActive(tenantId.getValue(), pageable)
-                : repository.findAllActiveForAdviser(tenantId.getValue(), adviser, pageable);
+        InsBrokAccessService.ClientScope s = access.scope(tenantId);
+        return !s.limited() ? repository.findAllActive(tenantId.getValue(), pageable)
+                : repository.findAllActiveInScope(tenantId.getValue(), s.useAdviser(), s.adviserParam(), s.useBranch(), s.branchParam(), pageable);
     }
 
     @Transactional(readOnly = true)
     public List<InsBrokClient> listAll(TenantId tenantId) {
-        UUID adviser = access.restrictedTo(tenantId);
-        return adviser == null ? repository.findAllActiveList(tenantId.getValue())
-                : repository.findAllActiveListForAdviser(tenantId.getValue(), adviser);
+        InsBrokAccessService.ClientScope s = access.scope(tenantId);
+        return !s.limited() ? repository.findAllActiveList(tenantId.getValue())
+                : repository.findAllActiveListInScope(tenantId.getValue(), s.useAdviser(), s.adviserParam(), s.useBranch(), s.branchParam());
     }
 
     @Transactional(readOnly = true)

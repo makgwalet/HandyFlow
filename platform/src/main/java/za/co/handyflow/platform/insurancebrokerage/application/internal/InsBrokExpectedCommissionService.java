@@ -27,9 +27,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InsBrokExpectedCommissionService {
 
-    /** Limits a query on expected commission (alias e) to the clients one adviser looks after; takes the company id and the adviser. */
-    private static final String CLIENT_SCOPE_POLICY = "AND p.client_id IN (SELECT c.id FROM insbrok_clients c WHERE c.tenant_id = ? AND c.adviser_user_id = ?) ";
-
     private final JdbcTemplate jdbc;
     private final InsBrokCommissionAgreementService agreementService;
     private final InsBrokClientService clientService;
@@ -66,7 +63,11 @@ public class InsBrokExpectedCommissionService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(TenantId tenantId, UUID insurerId) {
-        UUID adviser = access.restrictedTo(tenantId);
+        List<Object> args = new java.util.ArrayList<>(List.of(tenantId.getValue()));
+        if (insurerId != null) args.add(insurerId);
+        List<Object> scopeArgs = new java.util.ArrayList<>();
+        String scope = access.clientScope(tenantId, "c", scopeArgs);
+        if (!scope.isEmpty()) { args.add(tenantId.getValue()); args.addAll(scopeArgs); }
         String sql = "SELECT e.id, e.policy_id AS \"policyId\", p.policy_number AS \"policyNumber\", e.insurer_id AS \"insurerId\", "
                 + "i.name AS \"insurerName\", e.term_start AS \"termStart\", e.term_end AS \"termEnd\", e.premium, "
                 + "e.rate_pct AS \"ratePct\", e.rate_source AS \"rateSource\", e.amount, e.status, p.status AS \"policyStatus\", "
@@ -74,11 +75,8 @@ public class InsBrokExpectedCommissionService {
                 + "COALESCE((SELECT SUM(c.amount) FROM insbrok_clawbacks c WHERE c.tenant_id = e.tenant_id AND c.expected_id = e.id AND c.status = 'ACTIVE'), 0) AS \"clawedBack\" "
                 + "FROM insbrok_expected_commissions e JOIN insbrok_policies p ON p.id = e.policy_id AND p.tenant_id = e.tenant_id "
                 + "JOIN insbrok_insurers i ON i.id = e.insurer_id AND i.tenant_id = e.tenant_id WHERE e.tenant_id = ? "
-                + (insurerId == null ? "" : "AND e.insurer_id = ? ") + (adviser == null ? "" : CLIENT_SCOPE_POLICY)
+                + (insurerId == null ? "" : "AND e.insurer_id = ? ") + (scope.isEmpty() ? "" : "AND p.client_id IN (SELECT c.id FROM insbrok_clients c WHERE c.tenant_id = ? " + scope + ") ")
                 + "ORDER BY e.created_at DESC LIMIT 500";
-        List<Object> args = new java.util.ArrayList<>(List.of(tenantId.getValue()));
-        if (insurerId != null) args.add(insurerId);
-        if (adviser != null) { args.add(tenantId.getValue()); args.add(adviser); }
         return jdbc.queryForList(sql, args.toArray());
     }
 
@@ -123,14 +121,16 @@ public class InsBrokExpectedCommissionService {
     /** Ids of commission invoices whose policy has since been cancelled or has lapsed, so staff can review them. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> invoicesToReview(TenantId tenantId) {
-        UUID adviser = access.restrictedTo(tenantId);
+        List<Object> args = new java.util.ArrayList<>(List.of(tenantId.getValue()));
+        List<Object> scopeArgs = new java.util.ArrayList<>();
+        String scope = access.clientScope(tenantId, "c", scopeArgs);
+        if (!scope.isEmpty()) { args.add(tenantId.getValue()); args.addAll(scopeArgs); }
         String sql = "SELECT i.id AS \"invoiceId\", p.status AS \"policyStatus\" FROM insbrok_commission_invoices i "
                 + "JOIN insbrok_policies p ON p.id = i.policy_id AND p.tenant_id = i.tenant_id "
                 + "WHERE i.tenant_id = ? AND p.status IN ('CANCELLED', 'LAPSED') "
-                + (adviser == null ? "" : "AND i.client_id IN (SELECT c.id FROM insbrok_clients c WHERE c.tenant_id = ? AND c.adviser_user_id = ?) ")
+                + (scope.isEmpty() ? "" : "AND i.client_id IN (SELECT c.id FROM insbrok_clients c WHERE c.tenant_id = ? " + scope + ") ")
                 + "LIMIT 500";
-        return adviser == null ? jdbc.queryForList(sql, tenantId.getValue())
-                : jdbc.queryForList(sql, tenantId.getValue(), tenantId.getValue(), adviser);
+        return jdbc.queryForList(sql, args.toArray());
     }
 
     /** "Not found" when the expected commission belongs to a client the person may not see. */

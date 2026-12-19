@@ -11,16 +11,34 @@ import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
- * Decides which clients the signed-in person may see (audit BRK-12). Off by default: with the company switch off nothing is limited.
- * With it on, an admin sees every client and everyone else sees only the clients where they are the adviser. Something outside the
- * client's reach answers "not found", so a restricted person cannot tell it exists.
+ * Decides which clients the signed-in person may see (audit BRK-12). Two optional company switches, both off by default: adviser access
+ * (see only the clients you look after) and branch access (see only the clients in your branch). With both on, both limits apply. An admin
+ * and anyone holding INSURANCEBROKERAGE_VIEW_ALL see every client. Something outside the person's reach answers "not found", so they cannot
+ * tell it exists. A person with no branch, while branch access is on, sees no clients.
  */
 @Service
 @RequiredArgsConstructor
 public class InsBrokAccessService {
+
+    /** What a person is limited to: a null adviser or branch means that limit is not applied. */
+    public record ClientScope(UUID adviserId, UUID branchId) {
+        public boolean limited() {
+            return adviserId != null || branchId != null;
+        }
+
+        public boolean useAdviser() { return adviserId != null; }
+
+        public boolean useBranch() { return branchId != null; }
+
+        /** The value to pass for a limit that is off: a placeholder that the query's flag makes it ignore. */
+        public UUID adviserParam() { return adviserId != null ? adviserId : InsBrokRules.NO_BRANCH; }
+
+        public UUID branchParam() { return branchId != null ? branchId : InsBrokRules.NO_BRANCH; }
+    }
 
     private final JdbcTemplate jdbc;
 
@@ -31,22 +49,54 @@ public class InsBrokAccessService {
         return !rows.isEmpty() && rows.get(0);
     }
 
-    /** The adviser the lists must be limited to, or null when nothing is limited. */
+    @Transactional(readOnly = true)
+    public boolean branchScopeOn(TenantId tenantId) {
+        List<Boolean> rows = jdbc.queryForList(
+                "SELECT branch_scope_on FROM insbrok_settings WHERE tenant_id = ?", Boolean.class, tenantId.getValue());
+        return !rows.isEmpty() && rows.get(0);
+    }
+
+    /** The limits that apply to the signed-in person. Nothing is limited for admins, see-all holders or a job with no signed-in person. */
+    @Transactional(readOnly = true)
+    public ClientScope scope(TenantId tenantId) {
+        UUID user = currentUser();
+        if (user == null || seesEverything()) return new ClientScope(null, null);
+        UUID adviser = scopeOn(tenantId) ? user : null;
+        UUID branch = null;
+        if (branchScopeOn(tenantId)) {
+            List<UUID> mine = jdbc.queryForList("SELECT branch_label_id FROM insbrok_user_branches WHERE tenant_id = ? AND user_id = ?", UUID.class, tenantId.getValue(), user);
+            branch = mine.isEmpty() ? InsBrokRules.NO_BRANCH : mine.get(0);
+        }
+        return new ClientScope(adviser, branch);
+    }
+
+    /** The adviser the lists must be limited to, or null when adviser access does not apply. Leads are owned by a person, so they use this alone. */
     @Transactional(readOnly = true)
     public UUID restrictedTo(TenantId tenantId) {
-        if (!scopeOn(tenantId) || isAdmin()) return null;
-        return currentUser();
+        return scope(tenantId).adviserId();
+    }
+
+    /**
+     * Adds the limits on a client table (the given alias) to a query, with their values appended to args in order. Returns text that starts
+     * with a space and ends with one, or an empty string when the person is not limited.
+     */
+    @Transactional(readOnly = true)
+    public String clientScope(TenantId tenantId, String alias, List<Object> args) {
+        ClientScope s = scope(tenantId);
+        StringBuilder sql = new StringBuilder();
+        if (s.adviserId() != null) { sql.append(" AND ").append(alias).append(".adviser_user_id = ? "); args.add(s.adviserId()); }
+        if (s.branchId() != null) { sql.append(" AND ").append(alias).append(".branch_label_id = ? "); args.add(s.branchId()); }
+        return sql.toString();
     }
 
     /** Throws "not found" when the person may not see this client's records. */
     @Transactional(readOnly = true)
     public void requireClient(TenantId tenantId, UUID clientId) {
-        UUID adviser = restrictedTo(tenantId);
-        if (adviser == null) return;
-        List<UUID> rows = jdbc.queryForList(
-                "SELECT adviser_user_id FROM insbrok_clients WHERE tenant_id = ? AND id = ?", UUID.class, tenantId.getValue(), clientId);
-        UUID owner = rows.isEmpty() ? null : rows.get(0);
-        if (rows.isEmpty() || !InsBrokRules.canSeeClient(true, false, adviser, owner)) {
+        ClientScope s = scope(tenantId);
+        if (!s.limited()) return;
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT adviser_user_id, branch_label_id FROM insbrok_clients WHERE tenant_id = ? AND id = ?", tenantId.getValue(), clientId);
+        if (rows.isEmpty() || !InsBrokRules.withinScope(s.adviserId(), s.branchId(), (UUID) rows.get(0).get("adviser_user_id"), (UUID) rows.get(0).get("branch_label_id"))) {
             throw new ResourceNotFoundException("InsBrokClient", String.valueOf(clientId));
         }
     }
@@ -56,12 +106,12 @@ public class InsBrokAccessService {
         if (!isAdmin()) throw new org.springframework.security.access.AccessDeniedException(what);
     }
 
-    /** Insurer statements and matching cover every client, so while adviser access is on they are for admins only. */
+    /** Insurer statements and matching cover every client, so while adviser or branch access is on they are for admins and see-all holders only. */
     @Transactional(readOnly = true)
     public void requireUnrestricted(TenantId tenantId) {
-        if (restrictedTo(tenantId) != null) {
+        if (scope(tenantId).limited()) {
             throw new org.springframework.security.access.AccessDeniedException(
-                    "Insurer statements are for admins while adviser access is switched on.");
+                    "Insurer statements are for admins while adviser or branch access is switched on.");
         }
     }
 
@@ -76,7 +126,16 @@ public class InsBrokAccessService {
 
     /** Whether the signed-in person is a brokerage admin. */
     public static boolean isAdmin() {
+        return has("INSURANCEBROKERAGE_ADMIN");
+    }
+
+    /** Whether the signed-in person sees every client: an admin, or anyone holding INSURANCEBROKERAGE_VIEW_ALL. */
+    public static boolean seesEverything() {
+        return has("INSURANCEBROKERAGE_ADMIN") || has("INSURANCEBROKERAGE_VIEW_ALL");
+    }
+
+    private static boolean has(String authority) {
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        return auth != null && auth.getAuthorities().stream().anyMatch(a -> "INSURANCEBROKERAGE_ADMIN".equals(a.getAuthority()));
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> authority.equals(a.getAuthority()));
     }
 }

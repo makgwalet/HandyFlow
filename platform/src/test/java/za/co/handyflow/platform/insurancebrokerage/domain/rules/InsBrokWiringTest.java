@@ -366,18 +366,19 @@ class InsBrokWiringTest {
 
     @Test
     void listsSwitchToTheAdviserQueryWhenRestricted() throws IOException {
-        assertThat(method("application/internal/InsBrokClientService.java", "public Page<InsBrokClient> list(")).contains("restrictedTo(").contains("findAllActiveForAdviser(");
-        assertThat(method("application/internal/InsBrokClientService.java", "public List<InsBrokClient> listAll(")).contains("restrictedTo(").contains("findAllActiveListForAdviser(");
-        assertThat(method("application/internal/InsBrokPolicyService.java", "public Page<InsBrokPolicy> search(")).contains("restrictedTo(").contains("searchForAdviser(");
-        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public Page<InsBrokCommissionInvoice> listAll(")).contains("restrictedTo(").contains("findAllForAdviser(");
+        assertThat(method("application/internal/InsBrokClientService.java", "public Page<InsBrokClient> list(")).contains("access.scope(tenantId)").contains("findAllActiveInScope(");
+        assertThat(method("application/internal/InsBrokClientService.java", "public List<InsBrokClient> listAll(")).contains("access.scope(tenantId)").contains("findAllActiveListInScope(");
+        assertThat(method("application/internal/InsBrokPolicyService.java", "public Page<InsBrokPolicy> search(")).contains("access.scope(tenantId)").contains("searchInScope(");
+        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public Page<InsBrokCommissionInvoice> listAll(")).contains("access.scope(tenantId)").contains("findAllInScope(");
     }
 
     @Test
     void accessServiceUnlimitsAdminsAndSwitchOffAndRefusesWithNotFound() throws IOException {
         String a = src("application/internal/InsBrokAccessService.java");
-        assertThat(method("application/internal/InsBrokAccessService.java", "public UUID restrictedTo(")).contains("!scopeOn(tenantId) || isAdmin()");
-        assertThat(a).contains("\"INSURANCEBROKERAGE_ADMIN\"").contains("ResourceNotFoundException(\"InsBrokClient\"");
-        assertThat(a).contains("adviser_scope_on");
+        assertThat(method("application/internal/InsBrokAccessService.java", "public ClientScope scope(")).contains("if (user == null || seesEverything()) return new ClientScope(null, null)")
+                .contains("scopeOn(tenantId) ? user : null").contains("if (branchScopeOn(tenantId))").contains("InsBrokRules.NO_BRANCH");
+        assertThat(method("application/internal/InsBrokAccessService.java", "public static boolean seesEverything(")).contains("has(\"INSURANCEBROKERAGE_ADMIN\") || has(\"INSURANCEBROKERAGE_VIEW_ALL\")");
+        assertThat(a).contains("ResourceNotFoundException(\"InsBrokClient\"").contains("InsBrokRules.withinScope(").contains("adviser_scope_on").contains("branch_scope_on");
     }
 
     @Test
@@ -401,15 +402,15 @@ class InsBrokWiringTest {
     @Test
     void expectedCommissionAndClawbacksFollowTheClientAccess() throws IOException {
         String f = "application/internal/InsBrokExpectedCommissionService.java";
-        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("restrictedTo(").contains("CLIENT_SCOPE_POLICY");
-        assertThat(src(f)).contains("c.adviser_user_id = ?");
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.clientScope(tenantId, \"c\", scopeArgs)").contains("AND p.client_id IN (SELECT c.id FROM insbrok_clients c WHERE c.tenant_id = ? \" + scope");
+        assertThat(src(f).contains("CLIENT_SCOPE_POLICY") || src(f).contains("restrictedTo(")).isFalse();
         for (String m : new String[]{"public UUID addClawback(", "public List<Map<String, Object>> clawbacks("}) {
             assertThat(method(f, m)).contains("requireVisible(");
         }
         assertThat(method(f, "public void withdrawClawback(")).contains("requireVisible(");
         assertThat(method(f, "private void requireVisible(")).contains("access.requireClient(");
         String review = method(f, "public List<Map<String, Object>> invoicesToReview(");
-        assertThat(review).contains("restrictedTo(").contains("i.client_id IN").contains("c.adviser_user_id = ?");
+        assertThat(review).contains("access.clientScope(tenantId, \"c\", scopeArgs)").contains("i.client_id IN (SELECT c.id FROM insbrok_clients c WHERE c.tenant_id = ? \" + scope");
     }
 
     @Test
@@ -421,7 +422,7 @@ class InsBrokWiringTest {
             assertThat(method(f, m)).contains("access.requireUnrestricted(tenantId)");
         }
         String a = method("application/internal/InsBrokAccessService.java", "public void requireUnrestricted(");
-        assertThat(a).contains("restrictedTo(tenantId) != null").contains("AccessDeniedException");
+        assertThat(a).contains("scope(tenantId).limited()").contains("AccessDeniedException");
     }
 
     @Test
@@ -506,7 +507,7 @@ class InsBrokWiringTest {
         assertThat(method(f, "public void updateContact(")).contains("SET is_primary = FALSE").contains("id <> ?");
         assertThat(method(f, "public void addMember(")).contains("if (already != null && already > 0) throw").contains("already in this group");
         assertThat(method(f, "public void removeMember(")).contains("NOT EXISTS");
-        assertThat(method(f, "public List<Map<String, Object>> groupsForClient(")).contains("restrictedTo(").contains("adviser_user_id = ?");
+        assertThat(method(f, "public List<Map<String, Object>> groupsForClient(")).contains("access.clientScope(tenantId, \"c\", scopeArgs)").contains("OR (TRUE\" + scope + \")) ");
     }
 
     @Test
@@ -660,8 +661,10 @@ class InsBrokWiringTest {
     void theRenewalListUsesTheLookaheadAdviserAccessAndOnlyOpenWorkWhenAsked() throws IOException {
         String f = "application/internal/InsBrokRenewalService.java";
         String m = method(f, "public List<Map<String, Object>> list(");
-        assertThat(m).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?").contains("lookaheadDays(tenantId)")
+        assertThat(m).contains("access.clientScope(tenantId, \"c\", args)").contains("+ scope").contains("lookaheadDays(tenantId)")
                 .contains("RENEWAL_GRACE_DAYS").contains("AND o.id IS NULL").contains("p.status IN ('ACTIVE','EXPIRED')");
+        assertThat(m.indexOf("RENEWAL_GRACE_DAYS") < m.indexOf("access.clientScope(")).isTrue();
+        assertThat(m.indexOf("access.clientScope(") < m.indexOf("jdbc.queryForList(sql, args.toArray())")).isTrue();
         assertThat(method(f, "public void setLookaheadDays(")).contains("InsBrokRules.requireLookahead(days)");
         String ctl = src("api/InsBrokRenewalController.java");
         int i = ctl.indexOf("@PutMapping(\"/renewal-settings\")");
@@ -732,8 +735,8 @@ class InsBrokWiringTest {
     @Test
     void endorsementsFollowAdviserAccessAndTheHistoryKeepsNoText() throws IOException {
         String f = "application/internal/InsBrokEndorsementService.java";
-        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?");
-        assertThat(method(f, "public List<Map<String, Object>> policyOptions(")).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?").contains("p.status IN ('ACTIVE','BOUND')");
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.clientScope(tenantId, \"c\", args)").doesNotContain("restrictedTo(");
+        assertThat(method(f, "public List<Map<String, Object>> policyOptions(")).contains("access.clientScope(tenantId, \"c\", args)").doesNotContain("restrictedTo(").contains("p.status IN ('ACTIVE','BOUND')");
         assertThat(method(f, "private Map<String, Object> require(")).contains("access.requireClient(tenantId, (UUID) rows.get(0).get(\"client_id\"))");
         for (String sig : new String[]{"public UUID create(", "public void update(", "public void move("}) {
             String m = method(f, sig);
@@ -776,8 +779,8 @@ class InsBrokWiringTest {
     @Test
     void claimsFollowAdviserAccessAndTheHistoryKeepsNoPersonalText() throws IOException {
         String f = "application/internal/InsBrokClaimService.java";
-        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?");
-        assertThat(method(f, "public List<Map<String, Object>> policyOptions(")).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?").contains("p.status <> 'QUOTE'");
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.clientScope(tenantId, \"c\", args)").doesNotContain("restrictedTo(");
+        assertThat(method(f, "public List<Map<String, Object>> policyOptions(")).contains("access.clientScope(tenantId, \"c\", args)").doesNotContain("restrictedTo(").contains("p.status <> 'QUOTE'");
         assertThat(method(f, "private Map<String, Object> require(")).contains("access.requireClient(tenantId, (UUID) rows.get(0).get(\"client_id\"))");
         for (String sig : new String[]{"public UUID create(", "public void update(", "public void move("}) {
             String m = method(f, sig);
@@ -818,7 +821,7 @@ class InsBrokWiringTest {
     @Test
     void complaintsFollowAdviserAccessAndTheHistoryKeepsNoPersonalText() throws IOException {
         String f = "application/internal/InsBrokComplaintService.java";
-        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?").contains("complaintDaysOpen(");
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.clientScope(tenantId, \"c\", args)").doesNotContain("restrictedTo(").contains("complaintDaysOpen(");
         assertThat(method(f, "private Map<String, Object> require(")).contains("access.requireClient(tenantId, (UUID) rows.get(0).get(\"client_id\"))");
         for (String sig : new String[]{"public UUID create(", "public void update(", "public void setHandler(", "public void move("}) {
             String m = method(f, sig);
@@ -863,7 +866,7 @@ class InsBrokWiringTest {
     void feesFollowAdviserAccessAndTheHistoryKeepsNoFreeText() throws IOException {
         String f = "application/internal/InsBrokFeeService.java";
         String l = method(f, "public List<Map<String, Object>> list(");
-        assertThat(l).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?").contains("f.tenant_id = ?");
+        assertThat(l).contains("access.clientScope(tenantId, \"c\", args)").doesNotContain("restrictedTo(").contains("f.tenant_id = ?");
         assertThat(method(f, "public List<Map<String, Object>> clientPolicies(")).contains("access.requireClient(tenantId, clientId)").contains("status <> 'QUOTE'");
         String s = src(f);
         int idx = 0, seen = 0;
@@ -877,5 +880,60 @@ class InsBrokWiringTest {
         assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
         assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(4);
         assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(1);
+    }
+
+    @Test
+    void branchChangesAreAdminOnlyAndNameNothingInTheHistory() throws IOException {
+        String f = "application/internal/InsBrokBranchService.java";
+        for (String banned : new String[]{"AccountingFacade", "InsBrokCommissionInvoiceService", "DELETE FROM insbrok_clients", "DELETE FROM users"}) assertThat(src(f).contains(banned)).as(banned).isFalse();
+        String c = method(f, "public void setClientBranch(");
+        assertThat(c).contains("InsBrokAccessService.requireAdmin(").contains("requireBranch(tenantId, branchLabelId)").contains("AND deleted_at IS NULL").contains("if (n == 0) throw new ResourceNotFoundException");
+        String u = method(f, "public void setUserBranch(");
+        assertThat(u).contains("InsBrokAccessService.requireAdmin(").contains("requireBranch(tenantId, branchLabelId)").contains("FROM users WHERE id = ? AND tenant_id = ?")
+                .contains("if (n == null || n == 0) throw new IllegalArgumentException(\"Choose a person from your company\")").contains("ON CONFLICT (tenant_id, user_id)");
+        assertThat(method(f, "private void requireBranch(")).contains("kind = 'BRANCH' AND active").contains("throw new IllegalArgumentException(\"Choose a branch your company has set up\")");
+        String s = src(f);
+        int idx = 0, seen = 0;
+        while ((idx = s.indexOf("history.record(", idx)) >= 0) {
+            String tail = s.substring(idx, s.indexOf(");", idx));
+            for (String banned : new String[]{"name", "Name", "branchLabelId.toString"}) assertThat(tail.contains(banned)).as(banned).isFalse();
+            idx++; seen++;
+        }
+        assertThat(seen).isEqualTo(3);
+        assertThat(method(f, "public void setSwitch(")).contains("if (was != on) history.record(").contains("ON CONFLICT (tenant_id) DO UPDATE SET branch_scope_on");
+        String ctl = src("api/InsBrokBranchController.java");
+        assertThat(count(ctl, "hasAuthority('INSURANCEBROKERAGE_ADMIN')")).isEqualTo(count(ctl, "@Operation("));
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
+        assertThat(ctl.contains("MANAGE")).isFalse();
+    }
+
+    @Test
+    void branchAccessChangesNothingUntilSwitchedOnAndGrantsNoRole() throws IOException {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V1391__insbrok_branches_and_view_all.sql"));
+        assertThat(sql).contains("branch_scope_on BOOLEAN NOT NULL DEFAULT FALSE").contains("'INSURANCEBROKERAGE_VIEW_ALL'").contains("ON CONFLICT (name) DO NOTHING");
+        assertThat(sql.toUpperCase().contains("ROLE_PERMISSIONS")).isFalse();
+        assertThat(sql.toUpperCase().contains("UPDATE ")).isFalse();
+        String a = method("application/internal/InsBrokAccessService.java", "public String clientScope(");
+        assertThat(a).contains("alias).append(\".adviser_user_id = ? \")").contains("alias).append(\".branch_label_id = ? \")").contains("args.add(s.adviserId())").contains("args.add(s.branchId())");
+        assertThat(method("application/internal/InsBrokAccessService.java", "public void requireClient(")).contains("if (!s.limited()) return;").contains("InsBrokRules.withinScope(");
+        for (String repo : new String[]{"InsBrokClientRepository", "InsBrokPolicyRepository", "InsBrokCommissionInvoiceRepository"}) {
+            String r = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/insurancebrokerage/domain/repository/" + repo + ".java"));
+            assertThat(r).contains("(:useAdviser = false OR c.adviserUserId = :adviserId)").contains("(:useBranch = false OR c.branchLabelId = :branchId)").doesNotContain("ForAdviser");
+        }
+    }
+
+    @Test
+    void everyScopedListPassesBothLimitsInTheRightOrder() throws IOException {
+        String call = "s.useAdviser(), s.adviserParam(), s.useBranch(), s.branchParam()";
+        assertThat(method("application/internal/InsBrokClientService.java", "public Page<InsBrokClient> list(")).contains(call + ", pageable)");
+        assertThat(method("application/internal/InsBrokClientService.java", "public List<InsBrokClient> listAll(")).contains(call + ");");
+        assertThat(method("application/internal/InsBrokPolicyService.java", "public Page<InsBrokPolicy> search(")).contains(call + ", status, lineOfBusiness, search, pageable)");
+        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public Page<InsBrokCommissionInvoice> listAll(")).contains(call + ", pageable)");
+        String f = "application/internal/InsBrokExpectedCommissionService.java";
+        for (String m : new String[]{"public List<Map<String, Object>> list(", "public List<Map<String, Object>> invoicesToReview("}) {
+            assertThat(method(f, m)).contains("if (!scope.isEmpty()) { args.add(tenantId.getValue()); args.addAll(scopeArgs); }").contains("jdbc.queryForList(sql, args.toArray())");
+        }
+        String list = method(f, "public List<Map<String, Object>> list(");
+        assertThat(list.indexOf("args.add(insurerId)") < list.indexOf("args.addAll(scopeArgs)")).isTrue();
     }
 }

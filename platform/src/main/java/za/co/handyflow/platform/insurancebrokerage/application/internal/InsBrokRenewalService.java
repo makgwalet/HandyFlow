@@ -51,11 +51,11 @@ public class InsBrokRenewalService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(TenantId tenantId, boolean openOnly) {
         LocalDate today = LocalDate.now();
-        UUID adviser = access.restrictedTo(tenantId);
         List<Object> args = new ArrayList<>();
         args.add(tenantId.getValue());
         args.add(Date.valueOf(today.plusDays(lookaheadDays(tenantId))));
         args.add(Date.valueOf(today.minusDays(InsBrokRules.RENEWAL_GRACE_DAYS)));
+        String scope = access.clientScope(tenantId, "c", args);
         String sql = "SELECT p.id AS \"policyId\", p.policy_number AS \"policyNumber\", p.line_of_business AS \"lineOfBusiness\", p.status, p.expiry_date AS \"expiryDate\", "
                 + "c.id AS \"clientId\", c.client_name AS \"clientName\", i.name AS \"insurerName\", o.outcome, o.note AS \"outcomeNote\", o.recorded_at AS \"outcomeAt\" "
                 + "FROM insbrok_policies p JOIN insbrok_clients c ON c.id = p.client_id AND c.tenant_id = p.tenant_id "
@@ -63,9 +63,8 @@ public class InsBrokRenewalService {
                 + "LEFT JOIN insbrok_renewal_outcomes o ON o.policy_id = p.id AND o.expiry_date = p.expiry_date "
                 + "WHERE p.tenant_id = ? AND p.status IN ('ACTIVE','EXPIRED') AND p.expiry_date IS NOT NULL AND p.expiry_date <= ? AND p.expiry_date >= ? "
                 + (openOnly ? "AND o.id IS NULL " : "")
-                + (adviser == null ? "" : "AND c.adviser_user_id = ? ")
+                + scope
                 + "ORDER BY p.expiry_date, p.policy_number LIMIT 500";
-        if (adviser != null) args.add(adviser);
         List<Map<String, Object>> rows = jdbc.queryForList(sql, args.toArray());
         for (Map<String, Object> r : rows) {
             LocalDate expiry = ((Date) r.get("expiryDate")).toLocalDate();

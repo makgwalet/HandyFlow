@@ -57,9 +57,9 @@ public class InsBrokPolicyService {
     @Transactional(readOnly = true)
     public Page<InsBrokPolicy> search(TenantId tenantId, String status, String lineOfBusiness, String search,
                                        Pageable pageable) {
-        UUID adviser = access.restrictedTo(tenantId);
-        return adviser == null ? repository.search(tenantId.getValue(), status, lineOfBusiness, search, pageable)
-                : repository.searchForAdviser(tenantId.getValue(), adviser, status, lineOfBusiness, search, pageable);
+        InsBrokAccessService.ClientScope s = access.scope(tenantId);
+        return !s.limited() ? repository.search(tenantId.getValue(), status, lineOfBusiness, search, pageable)
+                : repository.searchInScope(tenantId.getValue(), s.useAdviser(), s.adviserParam(), s.useBranch(), s.branchParam(), status, lineOfBusiness, search, pageable);
     }
 
     @Transactional(readOnly = true)

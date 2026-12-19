@@ -37,24 +37,22 @@ public class InsBrokClaimService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(TenantId tenantId, String status) {
-        UUID adviser = access.restrictedTo(tenantId);
         List<Object> args = new ArrayList<>();
         args.add(tenantId.getValue());
         String sql = SELECT;
         if (status != null && !status.isBlank()) { sql += "AND k.status = ? "; args.add(status); }
-        if (adviser != null) { sql += "AND c.adviser_user_id = ? "; args.add(adviser); }
+        sql += access.clientScope(tenantId, "c", args);
         return jdbc.queryForList(sql + "ORDER BY k.reported_on DESC, k.created_at DESC LIMIT 500", args.toArray());
     }
 
     /** Policies a claim can be logged against: any that is not still a quote, within the person's access. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> policyOptions(TenantId tenantId) {
-        UUID adviser = access.restrictedTo(tenantId);
         List<Object> args = new ArrayList<>();
         args.add(tenantId.getValue());
         String sql = "SELECT p.id, p.policy_number AS \"policyNumber\", c.client_name AS \"clientName\" FROM insbrok_policies p "
                 + "JOIN insbrok_clients c ON c.id = p.client_id AND c.tenant_id = p.tenant_id WHERE p.tenant_id = ? AND p.status <> 'QUOTE' ";
-        if (adviser != null) { sql += "AND c.adviser_user_id = ? "; args.add(adviser); }
+        sql += access.clientScope(tenantId, "c", args);
         return jdbc.queryForList(sql + "ORDER BY c.client_name, p.policy_number LIMIT 500", args.toArray());
     }
 

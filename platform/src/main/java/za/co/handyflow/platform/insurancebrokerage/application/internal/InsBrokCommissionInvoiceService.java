@@ -75,9 +75,9 @@ public class InsBrokCommissionInvoiceService {
 
     @Transactional(readOnly = true)
     public Page<InsBrokCommissionInvoice> listAll(TenantId tenantId, Pageable pageable) {
-        UUID adviser = access.restrictedTo(tenantId);
-        return adviser == null ? repository.findAllForTenant(tenantId.getValue(), pageable)
-                : repository.findAllForAdviser(tenantId.getValue(), adviser, pageable);
+        InsBrokAccessService.ClientScope s = access.scope(tenantId);
+        return !s.limited() ? repository.findAllForTenant(tenantId.getValue(), pageable)
+                : repository.findAllInScope(tenantId.getValue(), s.useAdviser(), s.adviserParam(), s.useBranch(), s.branchParam(), pageable);
     }
 
     @Transactional(readOnly = true)

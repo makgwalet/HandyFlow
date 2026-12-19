@@ -783,4 +783,34 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.LABEL_KINDS.contains("FEE_TYPE") && "FEE_TYPE".length() <= 10).isTrue();
         InsBrokRules.requireLabel("FEE_TYPE", "Advice fee");
     }
+
+    @Test
+    void aClientIsInScopeOnlyWhenEveryLimitThatAppliesIsMet() {
+        java.util.UUID me = java.util.UUID.randomUUID(), other = java.util.UUID.randomUUID(), b1 = java.util.UUID.randomUUID(), b2 = java.util.UUID.randomUUID();
+        assertThat(InsBrokRules.withinScope(null, null, other, b2)).isTrue();
+        assertThat(InsBrokRules.withinScope(null, null, null, null)).isTrue();
+        assertThat(InsBrokRules.withinScope(me, null, me, b2)).isTrue();
+        assertThat(InsBrokRules.withinScope(me, null, other, b1)).isFalse();
+        assertThat(InsBrokRules.withinScope(me, null, null, b1)).isFalse();
+        assertThat(InsBrokRules.withinScope(null, b1, other, b1)).isTrue();
+        assertThat(InsBrokRules.withinScope(null, b1, me, b2)).isFalse();
+        assertThat(InsBrokRules.withinScope(null, b1, me, null)).isFalse();
+        assertThat(InsBrokRules.withinScope(me, b1, me, b1)).isTrue();
+        assertThat(InsBrokRules.withinScope(me, b1, me, b2)).isFalse();
+        assertThat(InsBrokRules.withinScope(me, b1, other, b1)).isFalse();
+    }
+
+    @Test
+    void aPersonWithNoBranchSeesNoClient() {
+        java.util.UUID b1 = java.util.UUID.randomUUID();
+        assertThat(InsBrokRules.NO_BRANCH).isEqualTo(new java.util.UUID(0L, 0L));
+        assertThat(InsBrokRules.withinScope(null, InsBrokRules.NO_BRANCH, null, b1)).isFalse();
+        assertThat(InsBrokRules.withinScope(null, InsBrokRules.NO_BRANCH, null, null)).isFalse();
+    }
+
+    @Test
+    void branchIsAKindOfCompanyLabel() {
+        assertThat(InsBrokRules.LABEL_KINDS.contains("BRANCH")).isTrue();
+        InsBrokRules.requireLabel("BRANCH", "Cape Town");
+    }
 }

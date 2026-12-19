@@ -39,17 +39,19 @@ public interface InsBrokPolicyRepository extends JpaRepository<InsBrokPolicy, UU
                                 @Param("lineOfBusiness") String lineOfBusiness, @Param("search") String search,
                                 Pageable pageable);
 
-    /** The same search, limited to the clients one adviser looks after (used when adviser access is switched on). */
+    /** The same search, limited to a person's scope (used when adviser or branch access is switched on). */
     @Query("""
             SELECT p FROM InsBrokPolicy p WHERE p.tenantId = :tenantId
-            AND p.clientId IN (SELECT c.id FROM InsBrokClient c WHERE c.tenantId = :tenantId AND c.adviserUserId = :adviserId)
+            AND p.clientId IN (SELECT c.id FROM InsBrokClient c WHERE c.tenantId = :tenantId AND (:useAdviser = false OR c.adviserUserId = :adviserId)
+                 AND (:useBranch = false OR c.branchLabelId = :branchId))
             AND (:status IS NULL OR p.status = :status)
             AND (:lineOfBusiness IS NULL OR p.lineOfBusiness = :lineOfBusiness)
             AND (:search IS NULL OR LOWER(p.policyNumber) LIKE LOWER(CONCAT('%', :search, '%'))
                  OR LOWER(p.assetReference) LIKE LOWER(CONCAT('%', :search, '%')))
             ORDER BY p.createdAt DESC
             """)
-    Page<InsBrokPolicy> searchForAdviser(@Param("tenantId") UUID tenantId, @Param("adviserId") UUID adviserId,
+    Page<InsBrokPolicy> searchInScope(@Param("tenantId") UUID tenantId, @Param("useAdviser") boolean useAdviser, @Param("adviserId") UUID adviserId,
+                                          @Param("useBranch") boolean useBranch, @Param("branchId") UUID branchId,
                                           @Param("status") String status, @Param("lineOfBusiness") String lineOfBusiness,
                                           @Param("search") String search, Pageable pageable);
 

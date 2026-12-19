@@ -389,11 +389,11 @@ public final class InsBrokRules {
 
     // ---- client stages, segments and the contact log ----
 
-    public static final java.util.Set<String> LABEL_KINDS = java.util.Set.of("STAGE", "SEGMENT", "LEAD_STAGE", "FEE_TYPE");
+    public static final java.util.Set<String> LABEL_KINDS = java.util.Set.of("STAGE", "SEGMENT", "LEAD_STAGE", "FEE_TYPE", "BRANCH");
     public static final java.util.Set<String> COMM_CHANNELS = java.util.Set.of("CALL", "EMAIL", "WHATSAPP", "SMS", "MEETING", "OTHER");
 
     public static void requireLabel(String kind, String name) {
-        if (kind == null || !LABEL_KINDS.contains(kind)) throw new IllegalArgumentException("Choose whether this is a client stage, a segment, a lead stage or a fee type");
+        if (kind == null || !LABEL_KINDS.contains(kind)) throw new IllegalArgumentException("Choose whether this is a client stage, a segment, a lead stage, a fee type or a branch");
         if (name == null || name.isBlank()) throw new IllegalArgumentException("Enter a name");
         if (name.trim().length() > 60) throw new IllegalArgumentException("The name is too long");
     }
@@ -675,5 +675,19 @@ public final class InsBrokRules {
             if (r.length() > 500) throw new IllegalArgumentException("The reason is too long");
             if (looksLikeIdNumber(r)) throw new IllegalArgumentException("Do not put identity numbers in a reason");
         }
+    }
+
+    // ---- branches and see-all ----
+
+    /** The branch id used for a person who has no branch: it matches no client, so they see none. */
+    public static final java.util.UUID NO_BRANCH = new java.util.UUID(0L, 0L);
+
+    /**
+     * Whether a client is inside a person's scope. A null adviser or branch means that kind of limit is not applied. Both limits apply together,
+     * so with adviser access and branch access both on, a person sees only their own clients within their branch.
+     */
+    public static boolean withinScope(java.util.UUID adviserLimit, java.util.UUID branchLimit, java.util.UUID clientAdviser, java.util.UUID clientBranch) {
+        if (adviserLimit != null && !adviserLimit.equals(clientAdviser)) return false;
+        return branchLimit == null || branchLimit.equals(clientBranch);
     }
 }

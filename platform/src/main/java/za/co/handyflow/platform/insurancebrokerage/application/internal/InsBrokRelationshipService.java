@@ -85,7 +85,8 @@ public class InsBrokRelationshipService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> groupsForClient(TenantId tenantId, UUID clientId) {
         access.requireClient(tenantId, clientId);
-        UUID adviser = access.restrictedTo(tenantId);
+        List<Object> scopeArgs = new ArrayList<>();
+        String scope = access.clientScope(tenantId, "c", scopeArgs);
         List<Map<String, Object>> groups = jdbc.queryForList("SELECT g.id, g.name, g.group_type AS \"groupType\" FROM insbrok_client_groups g "
                 + "JOIN insbrok_client_group_members m ON m.group_id = g.id AND m.tenant_id = g.tenant_id "
                 + "WHERE g.tenant_id = ? AND m.client_id = ? ORDER BY g.name", tenantId.getValue(), clientId);
@@ -94,9 +95,10 @@ public class InsBrokRelationshipService {
             String sql = "SELECT c.id AS \"clientId\", c.client_name AS \"clientName\", m.member_role AS \"memberRole\" "
                     + "FROM insbrok_client_group_members m JOIN insbrok_clients c ON c.id = m.client_id AND c.tenant_id = m.tenant_id "
                     + "WHERE m.tenant_id = ? AND m.group_id = ? "
-                    + (adviser == null ? "" : "AND (c.id = ? OR c.adviser_user_id = ?) ") + "ORDER BY c.client_name";
-            List<Map<String, Object>> members = adviser == null ? jdbc.queryForList(sql, tenantId.getValue(), g.get("id"))
-                    : jdbc.queryForList(sql, tenantId.getValue(), g.get("id"), clientId, adviser);
+                    + (scope.isEmpty() ? "" : "AND (c.id = ? OR (TRUE" + scope + ")) ") + "ORDER BY c.client_name";
+            List<Object> args = new ArrayList<>(List.of(tenantId.getValue(), g.get("id")));
+            if (!scope.isEmpty()) { args.add(clientId); args.addAll(scopeArgs); }
+            List<Map<String, Object>> members = jdbc.queryForList(sql, args.toArray());
             Map<String, Object> row = new LinkedHashMap<>(g);
             row.put("members", members);
             out.add(row);

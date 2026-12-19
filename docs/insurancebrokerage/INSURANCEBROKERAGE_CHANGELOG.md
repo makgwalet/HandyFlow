@@ -1,5 +1,18 @@
 # Insurance Brokerage changelog
 
+## 0855 — Branches and the see-all permission (V1391)
+
+- New permission INSURANCEBROKERAGE_VIEW_ALL: lets a manager see every client while adviser or branch access is on, without being a full admin. No role is given it by this patch; an owner grants it by role. A role needs a fresh sign-in after it is granted.
+- Branches: names are the company's own, added by an admin under "Stages and segments" (kind "Branch"); nothing is pre-filled. Each client and each person can be in one branch. New "Branches" button on the Clients tab (admins only) to switch branch access on or off and to set each person's and each client's branch.
+- Branch access is off by default, so nothing changes until an admin turns it on. With it on, people who are not admins and do not hold VIEW_ALL see only the clients in their own branch, and the policies, commission invoices, expected commission, claims, endorsements, complaints, fees and renewals that belong to those clients. A person with no branch sees no clients. Clients in no branch are visible to admins and see-all holders only.
+- If adviser access is also on, both limits apply together: your own clients, within your branch.
+- Insurer statements (which cover every client) are for admins and see-all holders while either switch is on.
+- Leads stay with the person who owns them and are not limited by branch.
+- Admin and see-all holders now see everything under adviser access too (before, only admins did).
+- The change history records that a branch or the switch changed, never the branch name.
+- Under the hood every list now asks one shared place for the person's limits (InsBrokAccessService.scope / clientScope) instead of each screen doing its own adviser check.
+- Checks: 71 rule and 86 wiring tests, 21 breakages caught (three assertions tightened after getting through); web 148 tests, 6 non-equivalent web breakages caught; V1391 run twice on a scratch database and the adviser, branch, both, and no-branch conditions checked as SQL; tsc 38 (unchanged). The new JPQL queries (flag-and-placeholder form) were NOT run: Maven and Spring were not run here.
+
 ## 0854 — Client fees record (V1390)
 
 - New "Client fees" section under Money: a record of fees the brokerage charges clients (fee type, amount, date charged, optional reference, note and policy). It is a record only: no invoice is raised, nothing is posted to the ledger and commission is not affected.
