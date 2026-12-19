@@ -999,4 +999,74 @@ class InsBrokWiringTest {
         assertThat(put > 0).isTrue();
         assertThat(ctl.substring(put, put + 120)).contains("hasAuthority('INSURANCEBROKERAGE_ADMIN')").doesNotContain("MANAGE");
     }
+
+    @Test
+    void quotesAreOnlyARecordAndNeverPriceOrRankAnything() throws IOException {
+        for (String f : new String[]{"application/internal/InsBrokQuoteService.java", "application/internal/InsBrokProductService.java"}) {
+            String s = src(f);
+            for (String banned : new String[]{"AccountingFacade", "InsBrokCommissionInvoiceService", "UPDATE insbrok_policies", "DELETE FROM insbrok_quote", "DELETE FROM insbrok_products", "cheapest", "best", "rank", "score", "recommend"}) {
+                assertThat(s.contains(banned)).as(f + " " + banned).isFalse();
+            }
+        }
+        for (String other : new String[]{"InsBrokPolicyService.java", "InsBrokClientService.java", "InsBrokCommissionInvoiceService.java"}) {
+            assertThat(src("application/internal/" + other).contains("insbrok_quote")).as(other).isFalse();
+        }
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V1393__insbrok_products_and_quotes.sql"));
+        assertThat(sql.toUpperCase().contains("INSERT INTO")).isFalse();
+        assertThat(sql).contains("CHECK (premium > 0)").contains("UNIQUE (tenant_id, request_id, version)");
+    }
+
+    @Test
+    void quotesAreEditedOnlyWhileSubmittedOrReceivedAndMustBelongToTheInsurer() throws IOException {
+        String f = "application/internal/InsBrokQuoteService.java";
+        String add = method(f, "public UUID addQuote(");
+        assertThat(add).contains("requireEditable(r)").contains("InsBrokRules.requireQuote(").contains("requireInsurerAndProduct(tenantId, insurerId, productId)");
+        String upd = method(f, "public void updateQuote(");
+        assertThat(upd).contains("requireEditable(r)").contains("InsBrokRules.requireQuote(").contains("(UUID) rows.get(0).get(\"insurer_id\")").doesNotContain("SET insurer_id");
+        assertThat(method(f, "private void requireEditable(")).contains("InsBrokRules.quotesEditable(");
+        String p = method(f, "private String requireInsurerAndProduct(");
+        assertThat(p).contains("deleted_at IS NULL").contains("throw new IllegalArgumentException(\"Choose one of your insurers\")").contains("AND insurer_id = ? AND active")
+                .contains("throw new IllegalArgumentException(\"Choose a product that insurer offers\")");
+        assertThat(method(f, "private Map<String, Object> requireRequest(")).contains("access.requireClient(tenantId, (UUID) rows.get(0).get(\"client_id\"))").contains("WHERE tenant_id = ? AND id = ?");
+        assertThat(method(f, "public UUID create(")).contains("access.requireClient(tenantId, clientId)").contains("deleted_at IS NULL").contains("InsBrokRules.requireQuoteRequest(");
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.clientScope(tenantId, \"c\", args)");
+        String pf = "application/internal/InsBrokProductService.java";
+        assertThat(method(pf, "public UUID create(")).contains("InsBrokRules.requireProduct(").contains("requireInsurer(tenantId, insurerId)");
+        assertThat(method(pf, "private void requireInsurer(")).contains("AND id = ? AND deleted_at IS NULL").contains("throw new IllegalArgumentException(\"Choose one of your insurers\")");
+        assertThat(method(pf, "public void update(")).contains("InsBrokRules.requireProduct(").contains("if (n == 0) throw new ResourceNotFoundException");
+    }
+
+    @Test
+    void movesFollowTheRulesPresentSavesACopyAndAcceptCreatesOnlyAQuoteStatePolicy() throws IOException {
+        String f = "application/internal/InsBrokQuoteService.java";
+        String m = method(f, "public void move(");
+        assertThat(m).contains("InsBrokRules.requireQuoteMove(from, status, count == null ? 0 : count, note)").contains("AND status = ?").contains("if (\"PRESENTED\".equals(status)) {")
+                .contains("snapshot(tenantId, requestId, true, userId)").contains("accept(tenantId, r, requestId, quoteId)").contains("throw new IllegalStateException(\"That quote request has just changed. Please reload it.\")");
+        String a = method(f, "private UUID accept(");
+        assertThat(a).contains("if (quoteId == null) throw new IllegalArgumentException(\"Choose the quote the client accepted\")").contains("WHERE tenant_id = ? AND id = ? AND request_id = ?")
+                .contains("if (q.isEmpty()) throw new IllegalArgumentException(\"Choose a quote from this request\")").contains("InsBrokRules.quoteStillValid(")
+                .contains("throw new IllegalStateException(\"That quote has expired\")").contains("policyService.createQuote(").doesNotContain("bind(").doesNotContain("activate(");
+        String s = method(f, "private int snapshot(");
+        assertThat(s).contains("MAX(version), 0) + 1").contains("jsonb_agg(").contains("ORDER BY q.created_at").contains("WHERE q.tenant_id = ? AND q.request_id = ?");
+        assertThat(method(f, "public int saveComparison(")).contains("if (!\"RECEIVED\".equals(String.valueOf(r.get(\"status\")))) throw new IllegalStateException").contains("snapshot(tenantId, requestId, false, userId)");
+        assertThat(src(f).contains("UPDATE insbrok_quote_comparisons")).isFalse();
+    }
+
+    @Test
+    void theHistoryKeepsNoAmountsNotesOrNamesAndTheControllerGatesWrites() throws IOException {
+        for (String f : new String[]{"application/internal/InsBrokQuoteService.java", "application/internal/InsBrokProductService.java"}) {
+            String s = src(f);
+            int idx = 0, seen = 0;
+            while ((idx = s.indexOf("history.record(", idx)) >= 0) {
+                String tail = s.substring(idx, s.indexOf(");", idx));
+                for (String banned : new String[]{"premium", "amount", "note", "name", "Name", "description", "exclusions", "toString"}) assertThat(tail.contains(banned)).as(f + " " + banned).isFalse();
+                idx++; seen++;
+            }
+            assertThat(seen).isEqualTo(f.contains("Quote") ? 4 : 3);
+        }
+        String ctl = src("api/InsBrokQuoteController.java");
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(4);
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(9);
+    }
 }

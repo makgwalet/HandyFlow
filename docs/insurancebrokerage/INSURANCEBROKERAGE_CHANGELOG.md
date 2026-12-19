@@ -1,5 +1,16 @@
 # Insurance Brokerage changelog
 
+## 0857 — Product list and quotes (V1393)
+
+- New "Quotes" section. Staff keep a product list per insurer (name, type of cover, note; nothing is priced), raise a quote request for a client (type of cover and what is to be insured), type in each quote an insurer sends, and compare them side by side.
+- Figures are typed by staff: premium, how often it is paid, excess, sum insured, date received, valid-until date, and notes on limits, exclusions, conditions and benefits. Nothing is fetched from insurers or checked against them.
+- Fixed steps: Requested, Submitted to insurer, Quotes received, Presented to client, Accepted, Declined, Expired. Moves go forward one step; Declined (with a reason) and Expired can happen from any open step. Quotes can be added or edited only while submitted or received, and Quotes received and Presented need at least one quote.
+- Chosen by the owner, not the default: the comparison marks the lowest premium. It is shown only among quotes paid at the same frequency, with the caption that a lower premium is not automatically better. It is a display only and changes nothing.
+- Chosen by the owner, not the default: accepting a quote creates a policy in quote status from it. The accepted quote must belong to the request and still be valid. Nothing is bound, activated, invoiced or posted.
+- "Save this comparison" keeps a frozen, numbered copy of the quotes; moving to Presented keeps one automatically and marks it as shown to the client. A saved copy never changes if a quote is edited later.
+- Notes refuse 13 digits in a row (identity-number shape). The change history, on the client, records only that a request, quote, move or product change happened, never figures or notes. Quote requests follow the same adviser and branch access as the client.
+- Checks: 85 rule and 98 wiring tests; 36 server breakages caught (one assertion added); web 18 new tests, 32 web breakages caught; V1393 run twice on a scratch database and the snapshot insert, the once-only guarded move and the keep-the-product-on-edit update checked as SQL; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0856 — Representatives and training record (V1392)
 
 - New "Representatives" section: a record of the people who act for the brokerage (name, optional linked user, role, a licence or registration reference typed by staff, start and optional end date) and of the training each one logs (activity, provider, date, hours).

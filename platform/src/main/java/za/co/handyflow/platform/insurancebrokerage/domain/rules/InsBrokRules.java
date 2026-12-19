@@ -773,4 +773,101 @@ public final class InsBrokRules {
         if (end.isBefore(today)) return "PASSED";
         return java.time.temporal.ChronoUnit.DAYS.between(today, end) <= windowDays ? "SOON" : "";
     }
+
+    // ---- products and quotes ----
+
+    public static final List<String> QUOTE_STEPS = List.of("REQUESTED", "SUBMITTED", "RECEIVED", "PRESENTED", "ACCEPTED", "DECLINED", "EXPIRED");
+    public static final BigDecimal QUOTE_AMOUNT_MAX = new BigDecimal("1000000000");
+
+    public static String productProblem(String name, String line, String notes) {
+        String n = name == null ? "" : name.trim();
+        if (n.length() < 2) return "Enter the product name";
+        if (n.length() > 100) return "The product name is too long";
+        if (line == null || !LINES.contains(line)) return "Choose a valid type of cover";
+        if (notes != null && notes.trim().length() > 500) return "The note is too long";
+        if (looksLikeIdNumber(n) || looksLikeIdNumber(notes)) return "Do not put identity numbers on a product";
+        return null;
+    }
+
+    public static void requireProduct(String name, String line, String notes) {
+        String p = productProblem(name, line, notes);
+        if (p != null) throw new IllegalArgumentException(p);
+    }
+
+    public static String quoteRequestProblem(String line, String description) {
+        if (line == null || !LINES.contains(line)) return "Choose a valid type of cover";
+        String d = description == null ? "" : description.trim();
+        if (d.length() < 3) return "Say what is to be insured in a few words";
+        if (d.length() > 300) return "The description is too long";
+        if (looksLikeIdNumber(d)) return "Do not put identity numbers in a quote request";
+        return null;
+    }
+
+    public static void requireQuoteRequest(String line, String description) {
+        String p = quoteRequestProblem(line, description);
+        if (p != null) throw new IllegalArgumentException(p);
+    }
+
+    /** The problem with a quote's figures and notes, or null. The system supplies no price: every figure is what staff typed. */
+    public static String quoteProblem(BigDecimal premium, String frequency, BigDecimal excess, BigDecimal sumInsured, LocalDate receivedOn, LocalDate validUntil,
+                                      String limits, String exclusions, String conditions, String benefits, String note, LocalDate today) {
+        if (premium == null || premium.signum() <= 0) return "Enter the premium";
+        if (premium.compareTo(QUOTE_AMOUNT_MAX) > 0) return "The premium is too large";
+        if (frequency == null || !FREQUENCIES.contains(frequency)) return "Choose a valid premium frequency";
+        if (excess != null && (excess.signum() < 0 || excess.compareTo(QUOTE_AMOUNT_MAX) > 0)) return "The excess must be 0 or more";
+        if (sumInsured != null && (sumInsured.signum() <= 0 || sumInsured.compareTo(QUOTE_AMOUNT_MAX) > 0)) return "The sum insured must be above 0";
+        if (receivedOn == null) return "Enter the date the quote was received";
+        if (receivedOn.isAfter(today)) return "The date received cannot be in the future";
+        if (validUntil != null && validUntil.isBefore(receivedOn)) return "The quote cannot be valid until before it was received";
+        if (tooLong(limits, 500) || tooLong(note, 500)) return "A note is too long";
+        if (tooLong(exclusions, 1000) || tooLong(conditions, 1000) || tooLong(benefits, 1000)) return "A note is too long";
+        for (String t : new String[]{limits, exclusions, conditions, benefits, note}) {
+            if (looksLikeIdNumber(t)) return "Do not put identity numbers in a quote";
+        }
+        return null;
+    }
+
+    private static boolean tooLong(String t, int max) {
+        return t != null && t.trim().length() > max;
+    }
+
+    public static void requireQuote(BigDecimal premium, String frequency, BigDecimal excess, BigDecimal sumInsured, LocalDate receivedOn, LocalDate validUntil,
+                                    String limits, String exclusions, String conditions, String benefits, String note, LocalDate today) {
+        String p = quoteProblem(premium, frequency, excess, sumInsured, receivedOn, validUntil, limits, exclusions, conditions, benefits, note, today);
+        if (p != null) throw new IllegalArgumentException(p);
+    }
+
+    /** Requested, submitted, received, presented, one step at a time; accepted only from presented; declined or expired from any step that is not yet final. */
+    public static boolean quoteMoveAllowed(String from, String to) {
+        if (from == null || to == null) return false;
+        switch (from) {
+            case "REQUESTED": return "SUBMITTED".equals(to) || "DECLINED".equals(to) || "EXPIRED".equals(to);
+            case "SUBMITTED": return "RECEIVED".equals(to) || "DECLINED".equals(to) || "EXPIRED".equals(to);
+            case "RECEIVED": return "PRESENTED".equals(to) || "DECLINED".equals(to) || "EXPIRED".equals(to);
+            case "PRESENTED": return "ACCEPTED".equals(to) || "DECLINED".equals(to) || "EXPIRED".equals(to);
+            default: return false;
+        }
+    }
+
+    /** Checks a move: received and presented need at least one quote, declining needs a note. Which quote is accepted is checked by the service. */
+    public static void requireQuoteMove(String from, String to, int quoteCount, String note) {
+        if (!quoteMoveAllowed(from, to)) throw new IllegalStateException("A quote request cannot go from " + String.valueOf(from).toLowerCase() + " to " + String.valueOf(to).toLowerCase());
+        if (("RECEIVED".equals(to) || "PRESENTED".equals(to)) && quoteCount < 1) throw new IllegalArgumentException("Add at least one quote first");
+        if ("DECLINED".equals(to)) {
+            String n = note == null ? "" : note.trim();
+            if (n.length() < 3) throw new IllegalArgumentException("Say why in a few words");
+            if (n.length() > 500) throw new IllegalArgumentException("The note is too long");
+            if (looksLikeIdNumber(n)) throw new IllegalArgumentException("Do not put identity numbers in a note");
+        }
+    }
+
+    /** Quotes can be added or edited only while the request is submitted or received. Once presented, what the client saw is fixed. */
+    public static boolean quotesEditable(String status) {
+        return "SUBMITTED".equals(status) || "RECEIVED".equals(status);
+    }
+
+    /** A quote can be accepted only if it has no validity date or the date has not passed. */
+    public static boolean quoteStillValid(LocalDate validUntil, LocalDate today) {
+        return validUntil == null || !validUntil.isBefore(today);
+    }
 }

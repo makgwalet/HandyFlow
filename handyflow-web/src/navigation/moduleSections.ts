@@ -1587,6 +1587,7 @@ export const INSURANCE_BROKERAGE_SECTIONS: ModuleSections = {
       { id: 'claims', label: 'Claims', icon: ShieldCheck, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
       { id: 'complaints', label: 'Complaints', icon: MessageSquare, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
       { id: 'representatives', label: 'Representatives', icon: Users, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
+      { id: 'quotes', label: 'Quotes', icon: Scale, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
     ] },
     { label: 'Money', sections: [
       { id: 'commission', label: 'Commission', icon: Receipt, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },

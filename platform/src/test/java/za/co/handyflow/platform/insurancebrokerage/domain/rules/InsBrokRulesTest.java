@@ -927,4 +927,115 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.repExpiryState("ENDED", T0.minusDays(1), T0, 60)).isEqualTo("");
         assertThat(InsBrokRules.repExpiryState("ENDED", T0.plusDays(5), T0, 60)).isEqualTo("");
     }
+
+    @Test
+    void aProductNeedsANameAndATypeOfCover() {
+        assertThat(InsBrokRules.productProblem("Comprehensive", "MOTOR", null)).isNull();
+        assertThat(InsBrokRules.productProblem("Hi", "OTHER", "n".repeat(500))).isNull();
+        assertThat(InsBrokRules.productProblem("n".repeat(100), "MOTOR", null)).isNull();
+        assertThat(InsBrokRules.productProblem("A", "MOTOR", null)).isEqualTo("Enter the product name");
+        assertThat(InsBrokRules.productProblem("n".repeat(101), "MOTOR", null)).isEqualTo("The product name is too long");
+        assertThat(InsBrokRules.productProblem("Comprehensive", "BOAT", null)).isEqualTo("Choose a valid type of cover");
+        assertThat(InsBrokRules.productProblem("Comprehensive", null, null)).isEqualTo("Choose a valid type of cover");
+        assertThat(InsBrokRules.productProblem("Comprehensive", "MOTOR", "n".repeat(501))).isEqualTo("The note is too long");
+        assertThat(InsBrokRules.productProblem("8001015009087", "MOTOR", null)).isEqualTo("Do not put identity numbers on a product");
+        assertThat(InsBrokRules.productProblem("Comprehensive", "MOTOR", "8001015009087")).isEqualTo("Do not put identity numbers on a product");
+        try { InsBrokRules.requireProduct("A", "MOTOR", null); throw new AssertionError("accepted"); } catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    @Test
+    void aQuoteRequestNeedsATypeOfCoverAndADescription() {
+        assertThat(InsBrokRules.quoteRequestProblem("MOTOR", "2021 delivery van")).isNull();
+        assertThat(InsBrokRules.quoteRequestProblem("MOTOR", "abc")).isNull();
+        assertThat(InsBrokRules.quoteRequestProblem("MOTOR", "d".repeat(300))).isNull();
+        assertThat(InsBrokRules.quoteRequestProblem("BOAT", "2021 delivery van")).isEqualTo("Choose a valid type of cover");
+        assertThat(InsBrokRules.quoteRequestProblem(null, "2021 delivery van")).isEqualTo("Choose a valid type of cover");
+        assertThat(InsBrokRules.quoteRequestProblem("MOTOR", "ab")).isEqualTo("Say what is to be insured in a few words");
+        assertThat(InsBrokRules.quoteRequestProblem("MOTOR", "d".repeat(301))).isEqualTo("The description is too long");
+        assertThat(InsBrokRules.quoteRequestProblem("MOTOR", "8001015009087")).isEqualTo("Do not put identity numbers in a quote request");
+        try { InsBrokRules.requireQuoteRequest("MOTOR", "ab"); throw new AssertionError("accepted"); } catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    private static String quote(String prem, String freq, String excess, String sum, LocalDate received, LocalDate valid, String limits, String excl, String cond, String ben, String note) {
+        return InsBrokRules.quoteProblem(prem == null ? null : new java.math.BigDecimal(prem), freq, excess == null ? null : new java.math.BigDecimal(excess),
+                sum == null ? null : new java.math.BigDecimal(sum), received, valid, limits, excl, cond, ben, note, T0);
+    }
+
+    @Test
+    void aQuoteNeedsAPremiumAFrequencyAndADateReceived() {
+        assertThat(quote("1850", "MONTHLY", "5000", "1200000", T0, T0.plusDays(30), null, null, null, null, null)).isNull();
+        assertThat(quote("0.01", "ANNUAL", null, null, T0.minusDays(2), null, null, null, null, null, null)).isNull();
+        assertThat(quote(null, "MONTHLY", null, null, T0, null, null, null, null, null, null)).isEqualTo("Enter the premium");
+        assertThat(quote("0", "MONTHLY", null, null, T0, null, null, null, null, null, null)).isEqualTo("Enter the premium");
+        assertThat(quote("1000000001", "MONTHLY", null, null, T0, null, null, null, null, null, null)).isEqualTo("The premium is too large");
+        assertThat(quote("1000000000", "MONTHLY", null, null, T0, null, null, null, null, null, null)).isNull();
+        assertThat(quote("100", null, null, null, T0, null, null, null, null, null, null)).isEqualTo("Choose a valid premium frequency");
+        assertThat(quote("100", "WEEKLY", null, null, T0, null, null, null, null, null, null)).isEqualTo("Choose a valid premium frequency");
+        assertThat(quote("100", "MONTHLY", "-1", null, T0, null, null, null, null, null, null)).isEqualTo("The excess must be 0 or more");
+        assertThat(quote("100", "MONTHLY", "0", null, T0, null, null, null, null, null, null)).isNull();
+        assertThat(quote("100", "MONTHLY", null, "0", T0, null, null, null, null, null, null)).isEqualTo("The sum insured must be above 0");
+        assertThat(quote("100", "MONTHLY", null, null, null, null, null, null, null, null, null)).isEqualTo("Enter the date the quote was received");
+        assertThat(quote("100", "MONTHLY", null, null, T0.plusDays(1), null, null, null, null, null, null)).isEqualTo("The date received cannot be in the future");
+        assertThat(quote("100", "MONTHLY", null, null, T0, T0.minusDays(1), null, null, null, null, null)).isEqualTo("The quote cannot be valid until before it was received");
+        assertThat(quote("100", "MONTHLY", null, null, T0, T0, null, null, null, null, null)).isNull();
+    }
+
+    @Test
+    void aQuotesNotesAreLimitedAndRefuseIdentityNumbers() {
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, "l".repeat(500), "e".repeat(1000), "c".repeat(1000), "b".repeat(1000), "n".repeat(500))).isNull();
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, "l".repeat(501), null, null, null, null)).isEqualTo("A note is too long");
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, null, "e".repeat(1001), null, null, null)).isEqualTo("A note is too long");
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, null, null, "c".repeat(1001), null, null)).isEqualTo("A note is too long");
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, null, null, null, "b".repeat(1001), null)).isEqualTo("A note is too long");
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, null, null, null, null, "n".repeat(501))).isEqualTo("A note is too long");
+        String id = "Do not put identity numbers in a quote";
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, "8001015009087", null, null, null, null)).isEqualTo(id);
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, null, "8001015009087", null, null, null)).isEqualTo(id);
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, null, null, "8001015009087", null, null)).isEqualTo(id);
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, null, null, null, "8001015009087", null)).isEqualTo(id);
+        assertThat(quote("100", "MONTHLY", null, null, T0, null, null, null, null, null, "8001015009087")).isEqualTo(id);
+        try { InsBrokRules.requireQuote(null, "MONTHLY", null, null, T0, null, null, null, null, null, null, T0); throw new AssertionError("accepted"); } catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    @Test
+    void aQuoteRequestMovesForwardOneStepAndTheEndsAreFinal() {
+        String[][] ok = {{"REQUESTED", "SUBMITTED"}, {"SUBMITTED", "RECEIVED"}, {"RECEIVED", "PRESENTED"}, {"PRESENTED", "ACCEPTED"},
+            {"REQUESTED", "DECLINED"}, {"SUBMITTED", "EXPIRED"}, {"RECEIVED", "DECLINED"}, {"PRESENTED", "EXPIRED"}, {"PRESENTED", "DECLINED"}, {"REQUESTED", "EXPIRED"}, {"SUBMITTED", "DECLINED"}, {"RECEIVED", "EXPIRED"}};
+        for (String[] m : ok) assertThat(InsBrokRules.quoteMoveAllowed(m[0], m[1])).as(m[0] + ">" + m[1]).isTrue();
+        String[][] bad = {{"REQUESTED", "RECEIVED"}, {"REQUESTED", "PRESENTED"}, {"REQUESTED", "ACCEPTED"}, {"SUBMITTED", "PRESENTED"}, {"SUBMITTED", "ACCEPTED"}, {"RECEIVED", "ACCEPTED"},
+            {"RECEIVED", "SUBMITTED"}, {"PRESENTED", "RECEIVED"}, {"SUBMITTED", "REQUESTED"}, {"ACCEPTED", "DECLINED"}, {"DECLINED", "REQUESTED"}, {"EXPIRED", "SUBMITTED"}, {"ACCEPTED", "EXPIRED"}, {"REQUESTED", "REQUESTED"}};
+        for (String[] m : bad) assertThat(InsBrokRules.quoteMoveAllowed(m[0], m[1])).as(m[0] + ">" + m[1]).isFalse();
+        assertThat(InsBrokRules.quoteMoveAllowed(null, "SUBMITTED")).isFalse();
+        assertThat(InsBrokRules.quoteMoveAllowed("REQUESTED", null)).isFalse();
+        assertThat(InsBrokRules.QUOTE_STEPS.size()).isEqualTo(7);
+    }
+
+    @Test
+    void receivedAndPresentedNeedAQuoteAndDecliningNeedsANote() {
+        InsBrokRules.requireQuoteMove("SUBMITTED", "RECEIVED", 1, null);
+        InsBrokRules.requireQuoteMove("RECEIVED", "PRESENTED", 2, null);
+        InsBrokRules.requireQuoteMove("PRESENTED", "ACCEPTED", 2, null);
+        InsBrokRules.requireQuoteMove("REQUESTED", "SUBMITTED", 0, null);
+        InsBrokRules.requireQuoteMove("REQUESTED", "EXPIRED", 0, null);
+        InsBrokRules.requireQuoteMove("RECEIVED", "DECLINED", 1, "Client found cover elsewhere");
+        for (String[] m : new String[][]{{"SUBMITTED", "RECEIVED"}, {"RECEIVED", "PRESENTED"}}) {
+            try { InsBrokRules.requireQuoteMove(m[0], m[1], 0, null); throw new AssertionError("accepted " + m[1]); } catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        for (String n : new String[]{null, "ab", "x".repeat(501), "8001015009087"}) {
+            try { InsBrokRules.requireQuoteMove("RECEIVED", "DECLINED", 1, n); throw new AssertionError("accepted " + n); } catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        InsBrokRules.requireQuoteMove("RECEIVED", "DECLINED", 1, "x".repeat(500));
+        try { InsBrokRules.requireQuoteMove("ACCEPTED", "DECLINED", 1, "reason"); throw new AssertionError("accepted"); } catch (IllegalStateException expected) { /* refused */ }
+    }
+
+    @Test
+    void quotesAreEditableOnlyWhileSubmittedOrReceivedAndAcceptableOnlyInDate() {
+        assertThat(InsBrokRules.quotesEditable("SUBMITTED")).isTrue();
+        assertThat(InsBrokRules.quotesEditable("RECEIVED")).isTrue();
+        for (String s : new String[]{"REQUESTED", "PRESENTED", "ACCEPTED", "DECLINED", "EXPIRED", null}) assertThat(InsBrokRules.quotesEditable(s)).as(String.valueOf(s)).isFalse();
+        assertThat(InsBrokRules.quoteStillValid(null, T0)).isTrue();
+        assertThat(InsBrokRules.quoteStillValid(T0, T0)).isTrue();
+        assertThat(InsBrokRules.quoteStillValid(T0.plusDays(1), T0)).isTrue();
+        assertThat(InsBrokRules.quoteStillValid(T0.minusDays(1), T0)).isFalse();
+    }
 }
