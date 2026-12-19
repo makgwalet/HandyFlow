@@ -1,5 +1,15 @@
 # Insurance Brokerage changelog
 
+## 0841 — One invoice number per company (V1378)
+
+Owner decision (2026-12-19): one running number per company, from now on.
+
+- New commission invoices take their number from a company-wide count (IB-CI-00001, 00002, ...) instead of a count per client, so two clients can no longer hold the same number (BRK-11).
+- Migration V1378 sets each company's count to the highest IB-CI number already issued, so new numbers continue after it. It only ever raises the count, so running it twice is safe. Invoices already issued keep their numbers; duplicates that already exist stay as they are. Numbers not in the IB-CI-digits form are ignored.
+- Behaviour change: numbers on new invoices jump from each client's own count to the company count.
+- Tests: 1 rule test and 2 wiring tests added (32 rule, 41 wiring in all). 4 deliberate breakages caught. V1378 run twice on a scratch Postgres with two companies and a non-matching number.
+- Not run: Maven or Spring tests, a real browser.
+
 ## 0840 — Change history (V1377)
 
 Addresses BRK-13 (nothing recorded who changed what) and the policy half of BRK-05 (a policy's premium or commission rate could change after activation without a trace).

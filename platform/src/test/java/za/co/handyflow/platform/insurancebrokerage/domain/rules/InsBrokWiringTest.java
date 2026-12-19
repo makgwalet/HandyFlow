@@ -327,4 +327,20 @@ class InsBrokWiringTest {
         String s = Files.readString(Path.of("src/main/resources/db/migration/V1377__insbrok_history.sql"));
         assertThat(s).contains("tenant_id").contains("idx_insbrok_history_entity").contains("IF NOT EXISTS");
     }
+
+    @Test
+    void invoiceNumbersCountPerCompanyNotPerClient() throws IOException {
+        String g = src("application/internal/InsBrokNumberGenerator.java");
+        assertThat(g).contains("nextCommissionInvoiceNumber(TenantId tenantId)").contains("\"IB_INV\"");
+        assertThat(g.contains("clientId")).isFalse();
+        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public InsBrokCommissionInvoice issueForPolicy("))
+                .contains("nextCommissionInvoiceNumber(tenantId)");
+    }
+
+    @Test
+    void theNumberingMigrationOnlyRaisesTheCompanySequence() throws IOException {
+        String s = Files.readString(Path.of("src/main/resources/db/migration/V1378__insbrok_invoice_numbering.sql"));
+        assertThat(s).contains("'IB_INV'").contains("GREATEST(").contains("GROUP BY tenant_id").contains("ON CONFLICT (tenant_id, sequence_name)");
+        assertThat(s.contains("UPDATE insbrok_commission_invoices")).isFalse();
+    }
 }

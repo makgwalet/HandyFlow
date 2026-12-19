@@ -214,6 +214,11 @@ public final class InsBrokRules {
         return e.subtract(c);
     }
 
+    /** The commission invoice number for a company-wide running count: IB-CI-00001, IB-CI-00002, and so on. */
+    public static String commissionInvoiceNumber(long n) {
+        return "IB-CI-%05d".formatted(n);
+    }
+
     // ---- change history ----
 
     /**

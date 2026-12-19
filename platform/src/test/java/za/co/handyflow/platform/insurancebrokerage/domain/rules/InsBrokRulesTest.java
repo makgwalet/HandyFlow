@@ -289,4 +289,11 @@ class InsBrokRulesTest {
         for (int i = 0; i < 60; i++) { a.put("field number " + i, "x"); b.put("field number " + i, "y"); }
         assertThat(InsBrokRules.changeSummary(a, b, true).length() <= 480).isTrue();
     }
+
+    @Test
+    void invoiceNumbersAreFivePaddedAndKeepGrowingPastFiveDigits() {
+        assertThat(InsBrokRules.commissionInvoiceNumber(1)).isEqualTo("IB-CI-00001");
+        assertThat(InsBrokRules.commissionInvoiceNumber(42)).isEqualTo("IB-CI-00042");
+        assertThat(InsBrokRules.commissionInvoiceNumber(123456)).isEqualTo("IB-CI-123456");
+    }
 }

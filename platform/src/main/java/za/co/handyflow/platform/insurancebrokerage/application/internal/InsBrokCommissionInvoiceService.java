@@ -104,7 +104,7 @@ public class InsBrokCommissionInvoiceService {
         BigDecimal premium = policy.getPremiumAmount() == null ? BigDecimal.ZERO : policy.getPremiumAmount();
         BigDecimal commission = premium.multiply(ratePct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
 
-        String invoiceNumber = numberGenerator.nextCommissionInvoiceNumber(tenantId, client.getId());
+        String invoiceNumber = numberGenerator.nextCommissionInvoiceNumber(tenantId);
         String description = "Commission on policy " + (policy.getPolicyNumber() != null ? policy.getPolicyNumber()
                 : policy.getId()) + " (" + ratePct + "% of premium R" + premium + ")";
         LocalDate invoiceDate = LocalDate.now();
