@@ -717,4 +717,70 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.complaintDaysOpen(today, null, today)).isEqualTo(0L);
         assertThat(InsBrokRules.complaintDaysOpen(today.plusDays(3), null, today)).isEqualTo(0L);
     }
+
+    @Test
+    void aFeeNeedsAPositiveAmountAndADateNotInTheFuture() {
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 19);
+        java.math.BigDecimal a = new java.math.BigDecimal("250");
+        assertThat(InsBrokRules.feeProblem(a, today, null, null, today)).isNull();
+        assertThat(InsBrokRules.feeProblem(new java.math.BigDecimal("0.01"), today.minusDays(3), "R1", "note", today)).isNull();
+        assertThat(InsBrokRules.feeProblem(null, today, null, null, today)).isEqualTo("Enter the fee amount");
+        assertThat(InsBrokRules.feeProblem(java.math.BigDecimal.ZERO, today, null, null, today)).isEqualTo("Enter the fee amount");
+        assertThat(InsBrokRules.feeProblem(new java.math.BigDecimal("-1"), today, null, null, today)).isEqualTo("Enter the fee amount");
+        assertThat(InsBrokRules.feeProblem(InsBrokRules.FEE_AMOUNT_MAX, today, null, null, today)).isNull();
+        assertThat(InsBrokRules.feeProblem(InsBrokRules.FEE_AMOUNT_MAX.add(java.math.BigDecimal.ONE), today, null, null, today)).isEqualTo("The fee amount is too large");
+        assertThat(InsBrokRules.feeProblem(a, null, null, null, today)).isEqualTo("Enter the date the fee was charged");
+        assertThat(InsBrokRules.feeProblem(a, today.plusDays(1), null, null, today)).isEqualTo("The date charged cannot be in the future");
+    }
+
+    @Test
+    void aFeeReferenceAndNoteAreLimitedAndRefuseIdentityNumbers() {
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 19);
+        java.math.BigDecimal a = new java.math.BigDecimal("10");
+        assertThat(InsBrokRules.feeProblem(a, today, "r".repeat(60), null, today)).isNull();
+        assertThat(InsBrokRules.feeProblem(a, today, "r".repeat(61), null, today)).isEqualTo("The reference is too long");
+        assertThat(InsBrokRules.feeProblem(a, today, null, "n".repeat(500), today)).isNull();
+        assertThat(InsBrokRules.feeProblem(a, today, null, "n".repeat(501), today)).isEqualTo("The note is too long");
+        assertThat(InsBrokRules.feeProblem(a, today, null, "8001015009087", today)).isEqualTo("Do not put identity numbers on a fee");
+        assertThat(InsBrokRules.feeProblem(a, today, "800101 5009 087", null, today)).isEqualTo("Do not put identity numbers on a fee");
+        try { InsBrokRules.requireFee(null, today, null, null, today); throw new AssertionError("accepted"); }
+        catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    @Test
+    void aChargedFeeIsPaidOrWaivedOnceAndThenFinal() {
+        assertThat(InsBrokRules.feeMoveAllowed("CHARGED", "PAID")).isTrue();
+        assertThat(InsBrokRules.feeMoveAllowed("CHARGED", "WAIVED")).isTrue();
+        assertThat(InsBrokRules.feeMoveAllowed("CHARGED", "CHARGED")).isFalse();
+        assertThat(InsBrokRules.feeMoveAllowed("PAID", "WAIVED")).isFalse();
+        assertThat(InsBrokRules.feeMoveAllowed("PAID", "CHARGED")).isFalse();
+        assertThat(InsBrokRules.feeMoveAllowed("WAIVED", "PAID")).isFalse();
+        assertThat(InsBrokRules.feeMoveAllowed(null, "PAID")).isFalse();
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 19), charged = today.minusDays(5);
+        try { InsBrokRules.requireFeeMove("PAID", "WAIVED", charged, null, "Goodwill", today); throw new AssertionError("accepted"); }
+        catch (IllegalStateException expected) { /* refused */ }
+    }
+
+    @Test
+    void payingNeedsASensibleDateAndWaivingNeedsAReason() {
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 19), charged = today.minusDays(5);
+        InsBrokRules.requireFeeMove("CHARGED", "PAID", charged, charged, null, today);
+        InsBrokRules.requireFeeMove("CHARGED", "PAID", charged, today, null, today);
+        InsBrokRules.requireFeeMove("CHARGED", "WAIVED", charged, null, "Goodwill", today);
+        InsBrokRules.requireFeeMove("CHARGED", "WAIVED", charged, null, "r".repeat(500), today);
+        Object[][] bad = {
+            {"PAID", null, null}, {"PAID", today.plusDays(1), null}, {"PAID", charged.minusDays(1), null},
+            {"WAIVED", null, null}, {"WAIVED", null, "ab"}, {"WAIVED", null, "r".repeat(501)}, {"WAIVED", null, "8001015009087"}};
+        for (Object[] b : bad) {
+            try { InsBrokRules.requireFeeMove("CHARGED", (String) b[0], charged, (java.time.LocalDate) b[1], (String) b[2], today); throw new AssertionError("accepted " + b[0] + "/" + b[1] + "/" + b[2]); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+    }
+
+    @Test
+    void feeTypeIsAKindOfCompanyLabel() {
+        assertThat(InsBrokRules.LABEL_KINDS.contains("FEE_TYPE")).isTrue();
+        assertThat(InsBrokRules.LABEL_KINDS.contains("FEE_TYPE") && "FEE_TYPE".length() <= 10).isTrue();
+        InsBrokRules.requireLabel("FEE_TYPE", "Advice fee");
+    }
 }

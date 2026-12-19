@@ -830,4 +830,52 @@ class InsBrokWiringTest {
         assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
         assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(4);
     }
+
+    @Test
+    void feesAreOnlyARecordAndNeverDeleted() throws IOException {
+        String s = src("application/internal/InsBrokFeeService.java");
+        for (String banned : new String[]{"UPDATE insbrok_policies", "InsBrokCommissionInvoiceService", "InsBrokPolicyService", "AccountingFacade", "DELETE FROM insbrok_client_fees", "insbrok_expected_commission", "InsBrokNumberGenerator"}) {
+            assertThat(s.contains(banned)).as(banned).isFalse();
+        }
+        for (String other : new String[]{"InsBrokPolicyService.java", "InsBrokClientService.java", "InsBrokCommissionInvoiceService.java", "InsBrokPaymentService.java"}) {
+            java.nio.file.Path p = Path.of("src/main/java/za/co/handyflow/platform/insurancebrokerage/application/internal/" + other);
+            if (Files.exists(p)) assertThat(Files.readString(p).contains("insbrok_client_fees")).as(other).isFalse();
+        }
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V1390__insbrok_client_fees.sql")).toUpperCase();
+        assertThat(sql.contains("INSERT INTO")).isFalse();
+        assertThat(sql.contains("CHECK (AMOUNT > 0)")).isTrue();
+    }
+
+    @Test
+    void feesAreEditedOnlyWhileChargedAndMoveOnlyByTheRules() throws IOException {
+        String f = "application/internal/InsBrokFeeService.java";
+        String u = method(f, "public void update(");
+        assertThat(u).contains("if (!\"CHARGED\".equals(String.valueOf(f.get(\"status\")))) throw new IllegalStateException").contains("AND status = 'CHARGED'").contains("InsBrokRules.requireFee(");
+        String m = method(f, "public void move(");
+        assertThat(m).contains("InsBrokRules.requireFeeMove(from, status, charged, paidOn, reason, LocalDate.now())").contains("AND status = ?");
+        String c = method(f, "public UUID create(");
+        assertThat(c).contains("InsBrokRules.requireFee(").contains("access.requireClient(tenantId, clientId)").contains("kind = 'FEE_TYPE' AND active").contains("throw new IllegalArgumentException(\"Choose a fee type your company has set up\")")
+                .contains("AND client_id = ?").contains("throw new IllegalArgumentException(\"That policy does not belong to this client\")");
+        assertThat(method(f, "private Map<String, Object> require(")).contains("access.requireClient(tenantId, (UUID) rows.get(0).get(\"client_id\"))").contains("WHERE tenant_id = ? AND id = ?");
+    }
+
+    @Test
+    void feesFollowAdviserAccessAndTheHistoryKeepsNoFreeText() throws IOException {
+        String f = "application/internal/InsBrokFeeService.java";
+        String l = method(f, "public List<Map<String, Object>> list(");
+        assertThat(l).contains("access.restrictedTo(tenantId)").contains("c.adviser_user_id = ?").contains("f.tenant_id = ?");
+        assertThat(method(f, "public List<Map<String, Object>> clientPolicies(")).contains("access.requireClient(tenantId, clientId)").contains("status <> 'QUOTE'");
+        String s = src(f);
+        int idx = 0, seen = 0;
+        while ((idx = s.indexOf("history.record(", idx)) >= 0) {
+            String tail = s.substring(idx, s.indexOf(");", idx));
+            for (String banned : new String[]{"reference", "note", "reason", "feeTypeName", "names.get"}) assertThat(tail.contains(banned)).as(banned).isFalse();
+            idx++; seen++;
+        }
+        assertThat(seen).isEqualTo(3);
+        String ctl = src("api/InsBrokFeeController.java");
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(4);
+        assertThat(count(ctl, "hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(1);
+    }
 }

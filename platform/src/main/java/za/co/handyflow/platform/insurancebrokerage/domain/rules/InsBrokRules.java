@@ -389,11 +389,11 @@ public final class InsBrokRules {
 
     // ---- client stages, segments and the contact log ----
 
-    public static final java.util.Set<String> LABEL_KINDS = java.util.Set.of("STAGE", "SEGMENT", "LEAD_STAGE");
+    public static final java.util.Set<String> LABEL_KINDS = java.util.Set.of("STAGE", "SEGMENT", "LEAD_STAGE", "FEE_TYPE");
     public static final java.util.Set<String> COMM_CHANNELS = java.util.Set.of("CALL", "EMAIL", "WHATSAPP", "SMS", "MEETING", "OTHER");
 
     public static void requireLabel(String kind, String name) {
-        if (kind == null || !LABEL_KINDS.contains(kind)) throw new IllegalArgumentException("Choose whether this is a client stage, a segment or a lead stage");
+        if (kind == null || !LABEL_KINDS.contains(kind)) throw new IllegalArgumentException("Choose whether this is a client stage, a segment, a lead stage or a fee type");
         if (name == null || name.isBlank()) throw new IllegalArgumentException("Enter a name");
         if (name.trim().length() > 60) throw new IllegalArgumentException("The name is too long");
     }
@@ -633,5 +633,47 @@ public final class InsBrokRules {
     public static long complaintDaysOpen(java.time.LocalDate receivedOn, java.time.LocalDate closedOn, java.time.LocalDate today) {
         java.time.LocalDate end = closedOn != null ? closedOn : today;
         return Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(receivedOn, end));
+    }
+
+    // ---- client fees ----
+
+    public static final java.math.BigDecimal FEE_AMOUNT_MAX = new java.math.BigDecimal("1000000000");
+
+    /** The problem with a fee's details, or null. The system supplies no price: the amount is whatever staff enter. */
+    public static String feeProblem(java.math.BigDecimal amount, java.time.LocalDate chargedOn, String reference, String note, java.time.LocalDate today) {
+        if (amount == null || amount.signum() <= 0) return "Enter the fee amount";
+        if (amount.compareTo(FEE_AMOUNT_MAX) > 0) return "The fee amount is too large";
+        if (chargedOn == null) return "Enter the date the fee was charged";
+        if (chargedOn.isAfter(today)) return "The date charged cannot be in the future";
+        if (reference != null && reference.trim().length() > 60) return "The reference is too long";
+        if (note != null && note.trim().length() > 500) return "The note is too long";
+        if (looksLikeIdNumber(note) || looksLikeIdNumber(reference)) return "Do not put identity numbers on a fee";
+        return null;
+    }
+
+    public static void requireFee(java.math.BigDecimal amount, java.time.LocalDate chargedOn, String reference, String note, java.time.LocalDate today) {
+        String problem = feeProblem(amount, chargedOn, reference, note, today);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    /** A charged fee is paid or waived, once. Paid and waived are final. */
+    public static boolean feeMoveAllowed(String from, String to) {
+        return "CHARGED".equals(from) && ("PAID".equals(to) || "WAIVED".equals(to));
+    }
+
+    /** Checks a move: paying needs a date between the charge date and today; waiving needs a reason. */
+    public static void requireFeeMove(String from, String to, java.time.LocalDate chargedOn, java.time.LocalDate paidOn, String reason, java.time.LocalDate today) {
+        if (!feeMoveAllowed(from, to)) throw new IllegalStateException("A fee cannot go from " + String.valueOf(from).toLowerCase() + " to " + String.valueOf(to).toLowerCase());
+        if ("PAID".equals(to)) {
+            if (paidOn == null) throw new IllegalArgumentException("Enter the date it was paid");
+            if (paidOn.isAfter(today)) throw new IllegalArgumentException("The date paid cannot be in the future");
+            if (paidOn.isBefore(chargedOn)) throw new IllegalArgumentException("The date paid cannot be before the date charged");
+        }
+        if ("WAIVED".equals(to)) {
+            String r = reason == null ? "" : reason.trim();
+            if (r.length() < 3) throw new IllegalArgumentException("Say why in a few words");
+            if (r.length() > 500) throw new IllegalArgumentException("The reason is too long");
+            if (looksLikeIdNumber(r)) throw new IllegalArgumentException("Do not put identity numbers in a reason");
+        }
     }
 }

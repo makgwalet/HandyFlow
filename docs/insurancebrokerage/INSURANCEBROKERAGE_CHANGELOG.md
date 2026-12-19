@@ -1,5 +1,15 @@
 # Insurance Brokerage changelog
 
+## 0854 — Client fees record (V1390)
+
+- New "Client fees" section under Money: a record of fees the brokerage charges clients (fee type, amount, date charged, optional reference, note and policy). It is a record only: no invoice is raised, nothing is posted to the ledger and commission is not affected.
+- Fee type names are the company's own, added by an admin next to stages and segments (kind "Fee type"). Nothing is pre-filled and the system supplies no price or default amount: staff type each amount.
+- A fee needs a client; the policy is optional and, when given, must belong to that client.
+- Status: Charged, then Paid (with the date paid, not before the date charged and not in the future) or Waived (with a reason). Paid and waived are final. Only a charged fee can be edited, and only its amount, date, reference and note.
+- Notes, references and reasons refuse 13 digits in a row (identity-number shape). The client's change history keeps only the amount and the new status, never the reference, note or reason.
+- Adviser access applies through the client. Managers record and change fees; anyone with a brokerage role can read them.
+- Checks: 68 rule and 83 wiring tests, 19 breakages caught; web 142 tests, 17 web breakages caught; V1390 run twice on a scratch database and the list, adviser and status-guard SQL checked; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0853 — Complaints register (V1389)
 
 - New "Complaints" section: a register of client complaints with the date received, a subject, optional details, a handler and an outcome. It is a record only. It sets no response-time targets and makes no claim that any standard is met.

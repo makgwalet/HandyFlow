@@ -8,6 +8,7 @@ import RenewalsTab from "./RenewalsTab"
 import LeadsTab from "./LeadsTab"
 import EndorsementsTab from "./EndorsementsTab"
 import ClaimsTab from "./ClaimsTab"
+import FeesTab from "./FeesTab"
 import ComplaintsTab from "./ComplaintsTab"
 
 export function InsuranceBrokeragePage() {
@@ -20,6 +21,7 @@ export function InsuranceBrokeragePage() {
         case "leads":      return <LeadsTab />
         case "endorsements": return <EndorsementsTab />
         case "claims":     return <ClaimsTab />
+        case "fees":       return <FeesTab />
         case "complaints": return <ComplaintsTab />
         case "renewals":   return <RenewalsTab />
         case "commission": return <CommissionTab />
