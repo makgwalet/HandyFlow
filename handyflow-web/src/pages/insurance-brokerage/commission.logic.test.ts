@@ -20,3 +20,20 @@ describe("vat rate entry", () => {
     for (const bad of ["", "  ", "-1", "100.1", "abc"]) expect(vatRateProblem(bad)).not.toBeNull()
   })
 })
+
+import { agreementProblem } from "./commission.logic"
+describe("agreement entry", () => {
+  const ok = { insurerId: "i1", ratePct: "12.5", from: "2026-01-01", to: "" }
+  it("accepts a normal agreement with no end date", () => { expect(agreementProblem(ok)).toBeNull(); expect(agreementProblem({ ...ok, ratePct: "0" })).toBeNull() })
+  it("needs an insurer, a rate and a start", () => {
+    expect(agreementProblem({ ...ok, insurerId: "" })).not.toBeNull()
+    expect(agreementProblem({ ...ok, ratePct: "" })).not.toBeNull()
+    expect(agreementProblem({ ...ok, from: "" })).not.toBeNull()
+  })
+  it("keeps the rate between 0 and 100", () => {
+    expect(agreementProblem({ ...ok, ratePct: "100.5" })).not.toBeNull()
+    expect(agreementProblem({ ...ok, ratePct: "-1" })).not.toBeNull()
+    expect(agreementProblem({ ...ok, ratePct: "x" })).not.toBeNull()
+  })
+  it("refuses an end before the start", () => { expect(agreementProblem({ ...ok, to: "2025-12-31" })).not.toBeNull(); expect(agreementProblem({ ...ok, to: "2026-01-01" })).toBeNull() })
+})

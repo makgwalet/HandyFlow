@@ -119,4 +119,54 @@ class InsBrokWiringTest {
         String s = Files.readString(Path.of("src/main/resources/db/migration/V1373__insbrok_settings.sql"));
         assertThat(s).contains("DEFAULT 0").contains("tenant_id").contains("IF NOT EXISTS");
     }
+
+    @Test
+    void activationAndRenewalRecordExpectedCommissionAndRespectTheInvoiceSetting() throws IOException {
+        String s = src("application/internal/InsBrokPolicyService.java");
+        assertThat(s.split("issueCommission\\(", -1).length - 1).isEqualTo(3); // two calls and the method itself
+        String m = method("application/internal/InsBrokPolicyService.java", "private void issueCommission(");
+        assertThat(m).contains("expectedCommissionService.recordForPolicy(");
+        assertThat(m).contains("if (settingsService.clientInvoiceOnActivation(tenantId))");
+        assertThat(m).contains("commissionInvoiceService.issueForPolicy(");
+        assertThat(s.indexOf("commissionInvoiceService.issueForPolicy(")).isEqualTo(s.lastIndexOf("commissionInvoiceService.issueForPolicy("));
+    }
+
+    @Test
+    void theClientInvoiceStaysOnUnlessSwitchedOff() throws IOException {
+        String s = src("application/internal/InsBrokSettingsService.java");
+        assertThat(s).contains("return rows.isEmpty() || rows.get(0)");
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V1374__insbrok_agreements_expected.sql"));
+        assertThat(sql).contains("client_invoice_on_activation BOOLEAN NOT NULL DEFAULT true");
+    }
+
+    @Test
+    void cancellingAPolicyVoidsItsExpectedCommission() throws IOException {
+        assertThat(method("application/internal/InsBrokPolicyService.java", "public InsBrokPolicy cancel(")).contains("voidForPolicy(");
+        String v = method("application/internal/InsBrokExpectedCommissionService.java", "public void voidForPolicy(");
+        assertThat(v).contains("tenant_id = ?").contains("'VOID'");
+    }
+
+    @Test
+    void agreementsAreTenantScopedCheckedAndNeverEdited() throws IOException {
+        String s = src("application/internal/InsBrokCommissionAgreementService.java");
+        assertThat(s).contains("InsBrokRules.requireAgreement(").contains("insurerService.findActive(").contains("InsBrokRules.overlaps(");
+        assertThat(s).doesNotContain("SET rate_pct");
+        assertThat(s.split("tenant_id = \\?", -1).length - 1).isGreaterThanOrEqualTo(4);
+    }
+
+    @Test
+    void onlyAnAdminMayChangeAgreements() throws IOException {
+        String c = src("api/InsBrokAgreementController.java");
+        for (String route : new String[] {"@PostMapping(\"/commission-agreements\")", "@PostMapping(\"/commission-agreements/{id}/end\")"}) {
+            int at = c.indexOf(route);
+            assertThat(at).as(route).isGreaterThan(-1);
+            assertThat(c.substring(at, at + 130)).contains("hasAuthority('INSURANCEBROKERAGE_ADMIN')");
+        }
+    }
+
+    @Test
+    void expectedCommissionPostsNothingToAccounting() throws IOException {
+        String s = src("application/internal/InsBrokExpectedCommissionService.java");
+        assertThat(s).doesNotContain("AccountingFacade").doesNotContain("journal");
+    }
 }

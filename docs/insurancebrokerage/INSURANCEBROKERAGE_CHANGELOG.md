@@ -1,5 +1,18 @@
 # Insurance Brokerage changelog
 
+## 0837 — Insurer commission agreements and expected commission (V1374)
+
+Your decisions: agreements by insurer, cover type and dates; expected commission is a record with no ledger entry; the client commission invoice becomes optional per company (on by default); insurer statements and matching are not in this round.
+
+- New tables `insbrok_commission_agreements` and `insbrok_expected_commissions`, and a new setting `client_invoice_on_activation` (default true, so nothing changes until an admin turns it off).
+- Agreements: insurer, cover (blank means all covers), rate 0 to 100, start and optional end date. They are never edited: end the old one and add a new one. Overlapping agreements for the same insurer and cover are refused. Admin only to add or end; any brokerage role can read.
+- Expected commission: when a policy is activated or renewed, one row per policy term is recorded: premium times the rate. The rate comes from the policy's own rate, then the insurer agreement in force on the start date (an exact cover beats an all-covers agreement, a later start beats an earlier one), then the client's default. If no rate exists nothing is recorded and a warning is logged. Cancelling a policy marks its row VOID. Nothing posts to accounting and no invoice is raised from it.
+- The client commission invoice: raised on activation as before unless an admin turns it off in the settings card. If it is on and no rate is found, activation still stops with the same error as before.
+- Endpoints: `GET/POST /commission-agreements`, `POST /commission-agreements/{id}/end`, `GET /expected-commissions`; `GET/PUT /settings` now also carry `clientInvoiceOnActivation`.
+- Web: the Commission screen gains the invoice switch, an agreements table with an add form for admins, and an expected-commission table.
+- Policies activated before this patch have no expected row; they are not back-filled.
+- Tests: 21 rule tests, 20 wiring tests, 9 web tests. Not run: Maven, a browser.
+
 ## 0836 — VAT rate setting (V1373)
 
 Your decision: VAT on commission is a per-company setting that is off (0) until set. The treatment itself is for the brokerage's own tax adviser to confirm; this patch makes no tax claim.

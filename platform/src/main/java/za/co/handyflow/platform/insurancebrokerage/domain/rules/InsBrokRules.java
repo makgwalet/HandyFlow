@@ -99,6 +99,55 @@ public final class InsBrokRules {
         return amount.multiply(ratePct).divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
     }
 
+    // ---- insurer commission agreements and expected commission ----
+
+    public record AgreementRow(String line, LocalDate from, LocalDate to, BigDecimal ratePct) {}
+
+    /** Where an expected-commission rate came from, in order of precedence: the policy's own, an agreement, the client's default. */
+    public record ResolvedRate(BigDecimal ratePct, String source) {}
+
+    public static void requireAgreement(String line, BigDecimal ratePct, LocalDate from, LocalDate to) {
+        if (line != null && !LINES.contains(line)) throw new IllegalArgumentException("Choose a valid type of cover, or leave it blank for all");
+        if (ratePct == null || ratePct.signum() < 0 || ratePct.compareTo(new BigDecimal("100")) > 0) {
+            throw new IllegalArgumentException("Commission must be between 0 and 100%");
+        }
+        if (from == null) throw new IllegalArgumentException("Enter the date the agreement starts");
+        if (to != null && to.isBefore(from)) throw new IllegalArgumentException("The end date cannot be before the start date");
+    }
+
+    /** True when two date ranges share a day. A missing end means open-ended. */
+    public static boolean overlaps(LocalDate from1, LocalDate to1, LocalDate from2, LocalDate to2) {
+        boolean firstEndsBeforeSecond = to1 != null && to1.isBefore(from2);
+        boolean secondEndsBeforeFirst = to2 != null && to2.isBefore(from1);
+        return !firstEndsBeforeSecond && !secondEndsBeforeFirst;
+    }
+
+    /** The agreement rate in force on a date: a rate for exactly this cover beats an all-covers rate; a later start beats an earlier one. */
+    public static BigDecimal agreementRate(List<AgreementRow> rows, String line, LocalDate on) {
+        AgreementRow best = null;
+        for (AgreementRow r : rows) {
+            if (on == null || r.from().isAfter(on) || (r.to() != null && r.to().isBefore(on))) continue;
+            if (r.line() != null && !r.line().equals(line)) continue;
+            if (best == null || rank(r, line) > rank(best, line)
+                    || (rank(r, line) == rank(best, line) && r.from().isAfter(best.from()))) best = r;
+        }
+        return best == null ? null : best.ratePct();
+    }
+
+    private static int rank(AgreementRow r, String line) { return r.line() != null && r.line().equals(line) ? 1 : 0; }
+
+    public static ResolvedRate resolveExpectedRate(BigDecimal policyRate, BigDecimal agreementRate, BigDecimal clientDefault) {
+        if (policyRate != null) return new ResolvedRate(policyRate, "POLICY");
+        if (agreementRate != null) return new ResolvedRate(agreementRate, "AGREEMENT");
+        if (clientDefault != null) return new ResolvedRate(clientDefault, "CLIENT_DEFAULT");
+        return null;
+    }
+
+    public static BigDecimal expectedAmount(BigDecimal premium, BigDecimal ratePct) {
+        if (premium == null || ratePct == null) return BigDecimal.ZERO.setScale(2);
+        return premium.multiply(ratePct).divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+    }
+
     private static boolean negative(BigDecimal v) {
         return v != null && v.signum() < 0;
     }

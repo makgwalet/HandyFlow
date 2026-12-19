@@ -38,6 +38,8 @@ public class InsBrokPolicyService {
     private final InsBrokNumberGenerator numberGenerator;
     private final InsBrokClientService clientService;
     private final InsBrokInsurerService insurerService;
+    private final InsBrokSettingsService settingsService;
+    private final InsBrokExpectedCommissionService expectedCommissionService;
 
     @Transactional(readOnly = true)
     public InsBrokPolicy get(TenantId tenantId, UUID id) {
@@ -117,7 +119,7 @@ public class InsBrokPolicyService {
         InsBrokPolicy policy = findActive(tenantId, id);
         policy.activate();
         policy = repository.save(policy);
-        commissionInvoiceService.issueForPolicy(tenantId, policy);
+        issueCommission(tenantId, policy);
         return policy;
     }
 
@@ -139,7 +141,9 @@ public class InsBrokPolicyService {
     public InsBrokPolicy cancel(TenantId tenantId, UUID id, String reason) {
         InsBrokPolicy policy = findActive(tenantId, id);
         policy.cancel(reason);
-        return repository.save(policy);
+        InsBrokPolicy saved = repository.save(policy);
+        expectedCommissionService.voidForPolicy(tenantId, saved.getId());
+        return saved;
     }
 
     /**
@@ -167,11 +171,22 @@ public class InsBrokPolicyService {
         current.markRenewed();
         repository.save(current);
 
-        commissionInvoiceService.issueForPolicy(tenantId, renewal);
+        issueCommission(tenantId, renewal);
 
         log.info("[InsuranceBrokerage] Policy {} renewed as {} tenant={} client={}",
                 current.getId(), renewal.getId(), tenantId.getValue(), current.getClientId());
         return renewal;
+    }
+
+    /**
+     * At activation or renewal: record what the insurer is expected to pay, and raise the client commission invoice unless
+     * this company has turned that off (it is on by default, as it always was).
+     */
+    private void issueCommission(TenantId tenantId, InsBrokPolicy policy) {
+        expectedCommissionService.recordForPolicy(tenantId, policy);
+        if (settingsService.clientInvoiceOnActivation(tenantId)) {
+            commissionInvoiceService.issueForPolicy(tenantId, policy);
+        }
     }
 
     /** A new quote's client and insurer must belong to this company, and be switched on (BRK-07). */

@@ -126,4 +126,66 @@ class InsBrokRulesTest {
         assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireVatRate(d("-1")));
         assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireVatRate(d("100.5")));
     }
+
+    private static InsBrokRules.AgreementRow ag(String line, LocalDate from, LocalDate to, String rate) {
+        return new InsBrokRules.AgreementRow(line, from, to, d(rate));
+    }
+
+    @Test
+    void anAgreementForTheExactCoverBeatsOneForAllCovers() {
+        var rows = java.util.List.of(ag(null, D1, null, "10"), ag("MOTOR", D1, null, "15"));
+        assertThat(InsBrokRules.agreementRate(rows, "MOTOR", D1.plusDays(5)).compareTo(d("15"))).isEqualTo(0);
+        assertThat(InsBrokRules.agreementRate(rows, "HOME", D1.plusDays(5)).compareTo(d("10"))).isEqualTo(0);
+    }
+
+    @Test
+    void anAgreementOnlyAppliesInsideItsDates() {
+        var rows = java.util.List.of(ag("MOTOR", D1, D1.plusMonths(6), "12"));
+        assertThat(InsBrokRules.agreementRate(rows, "MOTOR", D1.minusDays(1))).isNull();
+        assertThat(InsBrokRules.agreementRate(rows, "MOTOR", D1)).isNotNull();
+        assertThat(InsBrokRules.agreementRate(rows, "MOTOR", D1.plusMonths(6))).isNotNull();
+        assertThat(InsBrokRules.agreementRate(rows, "MOTOR", D1.plusMonths(6).plusDays(1))).isNull();
+    }
+
+    @Test
+    void aLaterStartWinsWhenTwoAgreementsCoverTheDay() {
+        var rows = java.util.List.of(ag("MOTOR", D1, null, "10"), ag("MOTOR", D1.plusMonths(3), null, "14"));
+        assertThat(InsBrokRules.agreementRate(rows, "MOTOR", D1.plusMonths(4)).compareTo(d("14"))).isEqualTo(0);
+        assertThat(InsBrokRules.agreementRate(rows, "MOTOR", D1.plusMonths(1)).compareTo(d("10"))).isEqualTo(0);
+    }
+
+    @Test
+    void theRateComesFromThePolicyThenTheAgreementThenTheClient() {
+        assertThat(InsBrokRules.resolveExpectedRate(d("5"), d("10"), d("20")).source()).isEqualTo("POLICY");
+        assertThat(InsBrokRules.resolveExpectedRate(null, d("10"), d("20")).source()).isEqualTo("AGREEMENT");
+        assertThat(InsBrokRules.resolveExpectedRate(null, null, d("20")).source()).isEqualTo("CLIENT_DEFAULT");
+        assertThat(InsBrokRules.resolveExpectedRate(null, null, null)).isNull();
+        assertThat(InsBrokRules.resolveExpectedRate(d("0"), d("10"), null).source()).isEqualTo("POLICY");
+    }
+
+    @Test
+    void expectedCommissionIsRoundedToTheCent() {
+        assertThat(InsBrokRules.expectedAmount(d("1000"), d("12.5")).compareTo(d("125"))).isEqualTo(0);
+        assertThat(InsBrokRules.expectedAmount(d("33.33"), d("12.5")).compareTo(d("4.17"))).isEqualTo(0);
+        assertThat(InsBrokRules.expectedAmount(null, d("12.5")).compareTo(d("0"))).isEqualTo(0);
+    }
+
+    @Test
+    void dateRangesOverlapOnASharedDay() {
+        assertThat(InsBrokRules.overlaps(D1, D1.plusDays(10), D1.plusDays(10), null)).isTrue();
+        assertThat(InsBrokRules.overlaps(D1, D1.plusDays(10), D1.plusDays(11), null)).isFalse();
+        assertThat(InsBrokRules.overlaps(D1, null, D1.minusYears(1), D1.minusDays(1))).isFalse();
+        assertThat(InsBrokRules.overlaps(D1, null, D1.plusYears(5), null)).isTrue();
+    }
+
+    @Test
+    void anAgreementIsChecked() {
+        InsBrokRules.requireAgreement(null, d("10"), D1, null);
+        InsBrokRules.requireAgreement("MOTOR", d("0"), D1, D2);
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireAgreement("WIDGETS", d("10"), D1, null));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireAgreement(null, d("101"), D1, null));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireAgreement(null, null, D1, null));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireAgreement(null, d("10"), null, null));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireAgreement(null, d("10"), D2, D1));
+    }
 }

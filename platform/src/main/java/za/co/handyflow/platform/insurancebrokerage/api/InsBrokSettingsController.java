@@ -32,16 +32,21 @@ public class InsBrokSettingsController {
     public ResponseEntity<ApiResponse<InsBrokSettingsResponse>> get() {
         featureGuard.requireModule("insurancebrokerage");
         return ResponseEntity.ok(ApiResponse.success(
-                new InsBrokSettingsResponse(settingsService.vatRatePct(TenantContext.getTenantIdAsObject()))));
+                current()));
     }
 
     @PutMapping
     @PreAuthorize("hasAuthority('INSURANCEBROKERAGE_ADMIN')")
-    @Operation(summary = "Sets the VAT rate added to new commission invoices, 0 for none")
+    @Operation(summary = "Sets the VAT rate and whether activation raises a client invoice")
     public ResponseEntity<ApiResponse<InsBrokSettingsResponse>> update(@Valid @RequestBody InsBrokSettingsRequest req) {
         featureGuard.requireModule("insurancebrokerage");
-        BigDecimal rate = settingsService.updateVatRate(TenantContext.getTenantIdAsObject(), req.vatRatePct(),
+        settingsService.update(TenantContext.getTenantIdAsObject(), req.vatRatePct(), req.clientInvoiceOnActivation(),
                 TenantContext.getCurrentUserId());
-        return ResponseEntity.ok(ApiResponse.success("Settings saved", new InsBrokSettingsResponse(rate)));
+        return ResponseEntity.ok(ApiResponse.success("Settings saved", current()));
+    }
+
+    private InsBrokSettingsResponse current() {
+        var tenant = TenantContext.getTenantIdAsObject();
+        return new InsBrokSettingsResponse(settingsService.vatRatePct(tenant), settingsService.clientInvoiceOnActivation(tenant));
     }
 }

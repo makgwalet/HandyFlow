@@ -1,6 +1,6 @@
 # Insurance Brokerage module: current-state audit (Phase 0)
 
-**State after patch 0836.** BRK-02 is now a setting (0836), defaulting to zero. Fixed in 0835: BRK-07, BRK-08, BRK-09, BRK-15, and BRK-03 in part (server-side overpayment guard and a payment history; a repeated request is not yet detected and no ledger entry is made on payment). BRK-14 started (rules and wiring tests; no Spring tests). Everything else below is still open.
+**State after patch 0837.** Insurer agreements, expected commission and an optional client invoice are built (0837). Still not built: insurer statements and matching, splits, clawbacks (BRK-04), client fees, a company-wide invoice number (BRK-11). BRK-02 is now a setting (0836), defaulting to zero. Fixed in 0835: BRK-07, BRK-08, BRK-09, BRK-15, and BRK-03 in part (server-side overpayment guard and a payment history; a repeated request is not yet detected and no ledger entry is made on payment). BRK-14 started (rules and wiring tests; no Spring tests). Everything else below is still open.
 
 Audit date 2026-12-18, against the plan "HandyFlow Insurance Brokerage: Deep Product, Architecture and Commercial Plan". Everything below was read in the code at
 `platform/.../insurancebrokerage` (4 controllers, 5 services, 4 entities, 1 migration V268 plus the permission and catalogue rows in V269 and V586) and
@@ -49,7 +49,7 @@ complaints (4.12); client portal; enterprise branches and reporting; integration
 ## Owner decisions recorded (2026-12-18)
 
 - First round: safe fixes first (done in 0835).
-- Commission payer: **both**, kept as two separate processes (insurer commission, and client fees). Not built yet; nothing about who is invoiced has changed.
+- Commission payer: **both**, kept as two separate processes (insurer commission, and client fees). Insurer side started in 0837 (agreements and expected commission); client fees not built yet.
 - VAT: a **per-company setting, off (zero) by default**, to be filled in only after the brokerage's tax adviser confirms. Built in 0836.
 - First-release lines: **all, configurable**. The server accepts MOTOR, PROPERTY, HOME, EQUIPMENT, COMMERCIAL_ASSET, LIABILITY, OTHER for now (list in `InsBrokRules.LINES`).
 

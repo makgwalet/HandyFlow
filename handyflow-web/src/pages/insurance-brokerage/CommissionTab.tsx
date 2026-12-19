@@ -12,6 +12,7 @@ import { Input, Pager, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups } from "./lookups"
 import { COMMISSION_TONE as TONE } from "./commission.logic"
 import VatSetting from "./VatSetting"
+import AgreementsPanel from "./AgreementsPanel"
 
 interface Inv { id: string; clientId: string; policyId: string; invoiceNumber: string; description: string | null; invoiceDate: string; dueDate: string | null; subtotal: number; vatAmount: number; total: number; amountPaid: number; balance: number; status: string; paidAt: string | null }
 const WORDS = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase())
@@ -54,6 +55,7 @@ export default function CommissionTab() {
       </div>
       <Pager page={page} pages={data?.totalPages ?? 0} onPage={setPage} />
       {paying && <PayDialog invoice={paying} onClose={() => setPaying(null)} onDone={() => { qc.invalidateQueries({ queryKey: ["ib-commission"] }); qc.invalidateQueries({ queryKey: ["ib-client-invoices"] }) }} />}
+      <AgreementsPanel />
     </div>
   )
 }
