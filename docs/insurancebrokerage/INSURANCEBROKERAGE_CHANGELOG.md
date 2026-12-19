@@ -1,5 +1,14 @@
 # Insurance Brokerage changelog
 
+## 0865 — Statement lines from a CSV file
+
+No migration. Records only: nothing is posted, and no line is matched automatically.
+
+- On an open statement, **Add lines from a CSV file** reads the file in the browser (commas, semicolons or tabs; quoted cells; amounts like "1 234,50", "R1,234.50", "(120.00)" or "-120" for a charge back). Staff choose which column is the policy number, description and amount, with a first guess from the headings, and see the lines before anything is sent.
+- Rows with no usable amount, a zero amount, or text over the limits are **left out and listed with their row number**. Lines whose policy matches nothing are still added, unmatched, for a person to resolve as with typed lines.
+- The server takes at most 500 lines at a time, checks every line first, and adds all of them or none (the message names the line that is wrong). Needs manage or admin access, an open statement, and is refused for people limited by adviser access, like the other statement actions.
+- The change history records "N lines added from a file", never the lines. The file itself is not stored.
+
 ## 0864 — Smaller gaps: leads and history follow branch access, history buttons, more cover types
 
 No migration. Owner-approved behaviour changes are the first two items, and they only matter when adviser or branch access is switched on.

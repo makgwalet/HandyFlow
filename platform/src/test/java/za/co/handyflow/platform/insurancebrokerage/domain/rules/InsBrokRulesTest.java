@@ -1193,4 +1193,20 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.incomeTotals(java.util.List.of()).get("FEE_PAID").signum()).isEqualTo(0);
         assertThat(InsBrokRules.INCOME_KINDS.contains("PROFIT") || InsBrokRules.INCOME_KINDS.contains("MARGIN") || InsBrokRules.INCOME_KINDS.contains("COST")).isFalse();
     }
+
+    @Test
+    void aStatementFileNeedsLinesWithinTheLimitAndNamesTheBadLine() {
+        java.util.List<String> nums = java.util.List.of("A", "B"), desc = java.util.Arrays.asList(null, null);
+        InsBrokRules.requireStatementUpload(java.util.List.of(d("10"), d("-5")), nums, desc);
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatementUpload(java.util.List.of(), java.util.List.of(), java.util.List.of()));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatementUpload(null, nums, desc));
+        String msg = "";
+        try { InsBrokRules.requireStatementUpload(java.util.List.of(d("10"), d("0")), nums, desc); } catch (IllegalArgumentException e) { msg = e.getMessage(); }
+        assertThat(msg.startsWith("Line 2: ")).isTrue();
+        java.util.List<BigDecimal> many = new java.util.ArrayList<>(); java.util.List<String> n500 = new java.util.ArrayList<>(), d500 = new java.util.ArrayList<>();
+        for (int i = 0; i < 501; i++) { many.add(d("1")); n500.add("P"); d500.add(null); }
+        InsBrokRules.requireStatementUpload(many.subList(0, 500), n500.subList(0, 500), d500.subList(0, 500));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatementUpload(many, n500, d500));
+        assertThat(InsBrokRules.STATEMENT_UPLOAD_MAX).isEqualTo(500);
+    }
 }

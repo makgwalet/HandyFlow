@@ -195,6 +195,21 @@ public final class InsBrokRules {
         if (description != null && description.trim().length() > 200) throw new IllegalArgumentException("The description is too long");
     }
 
+    public static final int STATEMENT_UPLOAD_MAX = 500;
+
+    /** The lines read from a statement file: some lines, no more than the limit, and each one fine. The message names the line that is wrong. */
+    public static void requireStatementUpload(List<BigDecimal> amounts, List<String> policyNumbers, List<String> descriptions) {
+        if (amounts == null || amounts.isEmpty()) throw new IllegalArgumentException("The file has no lines to add");
+        if (amounts.size() > STATEMENT_UPLOAD_MAX) throw new IllegalArgumentException("A file can add at most " + STATEMENT_UPLOAD_MAX + " lines at a time");
+        for (int i = 0; i < amounts.size(); i++) {
+            try {
+                requireStatementLine(policyNumbers.get(i), descriptions.get(i), amounts.get(i));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Line " + (i + 1) + ": " + e.getMessage());
+            }
+        }
+    }
+
     // ---- clawbacks ----
 
     /** Amount and reason for a clawback; the total taken back cannot be more than the commission that was expected. */

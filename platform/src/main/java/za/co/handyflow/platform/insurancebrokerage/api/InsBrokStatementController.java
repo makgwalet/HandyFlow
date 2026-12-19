@@ -17,6 +17,7 @@ import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.insurancebrokerage.application.internal.InsBrokStatementService;
 import za.co.handyflow.platform.insurancebrokerage.dto.InsBrokMatchRequest;
 import za.co.handyflow.platform.insurancebrokerage.dto.InsBrokStatementLineRequest;
+import za.co.handyflow.platform.insurancebrokerage.dto.InsBrokStatementLinesRequest;
 import za.co.handyflow.platform.insurancebrokerage.dto.InsBrokStatementRequest;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -74,6 +75,17 @@ public class InsBrokStatementController {
         featureGuard.requireModule("insurancebrokerage");
         return ResponseEntity.ok(ApiResponse.success("Line added", statementService.addLine(TenantContext.getTenantIdAsObject(), id,
                 req.policyNumber(), req.description(), req.amount())));
+    }
+
+    @PostMapping("/{id}/lines/bulk")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Adds the lines read from a statement file")
+    public ResponseEntity<ApiResponse<Integer>> addLines(@PathVariable UUID id, @Valid @RequestBody InsBrokStatementLinesRequest req) {
+        featureGuard.requireModule("insurancebrokerage");
+        List<String> numbers = req.lines().stream().map(InsBrokStatementLineRequest::policyNumber).toList();
+        List<String> descriptions = req.lines().stream().map(InsBrokStatementLineRequest::description).toList();
+        List<java.math.BigDecimal> amounts = req.lines().stream().map(InsBrokStatementLineRequest::amount).toList();
+        return ResponseEntity.ok(ApiResponse.success("Lines added", statementService.addLines(TenantContext.getTenantIdAsObject(), id, numbers, descriptions, amounts)));
     }
 
     @DeleteMapping("/{id}/lines/{lineId}")

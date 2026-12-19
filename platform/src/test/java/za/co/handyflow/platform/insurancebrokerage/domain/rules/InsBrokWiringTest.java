@@ -213,7 +213,7 @@ class InsBrokWiringTest {
         }
         int del = c.indexOf("@DeleteMapping");
         assertThat(c.substring(del, del + 160)).contains("INSURANCEBROKERAGE_MANAGE");
-        assertThat(writes).isEqualTo(5);
+        assertThat(writes).isEqualTo(6);
     }
 
     @Test
@@ -311,7 +311,7 @@ class InsBrokWiringTest {
         assertThat(method("application/internal/InsBrokSettingsService.java", "public void update(")).contains("history.record(");
         assertThat(src("application/internal/InsBrokCommissionAgreementService.java").split("history.record\\(", -1).length - 1).isEqualTo(2);
         assertThat(src("application/internal/InsBrokExpectedCommissionService.java").split("history.record\\(", -1).length - 1).isEqualTo(2);
-        assertThat(src(STM).split("history.record\\(", -1).length - 1).isEqualTo(2);
+        assertThat(src(STM).split("history.record\\(", -1).length - 1).isEqualTo(3);
     }
 
     @Test
@@ -1176,5 +1176,21 @@ class InsBrokWiringTest {
         assertThat(v).contains("access.requireClient(tenantId, entityId)").contains("access.requireLeadOwner(").contains("AccessDeniedException");
         assertThat(count(v, "access.requireClient(")).isEqualTo(3);
         assertThat(v).contains("FROM insbrok_policies WHERE tenant_id = ? AND id = ?").contains("FROM insbrok_commission_invoices WHERE tenant_id = ? AND id = ?");
+    }
+
+    @Test
+    void aStatementFileAddsAllItsLinesOrNone() throws IOException {
+        String a = method(STM, "public int addLines(");
+        assertThat(a).contains("access.requireUnrestricted(tenantId)").contains("InsBrokRules.requireStatementUpload(amounts, policyNumbers, descriptions)")
+                .contains("requireOpen(tenantId, statementId)").contains("INSERT INTO insbrok_statement_lines").contains("tenant_id, statement_id")
+                .contains("\"LINES_UPLOADED\"").contains("amounts.size() + \" lines added from a file\"").doesNotContain("expected_id");
+        assertThat(a.indexOf("requireStatementUpload(") < a.indexOf("INSERT INTO")).isTrue();
+        assertThat(a.indexOf("requireOpen(") < a.indexOf("INSERT INTO")).isTrue();
+        String c = src("api/InsBrokStatementController.java");
+        int at = c.indexOf("\"/{id}/lines/bulk\"");
+        assertThat(at).isGreaterThan(0);
+        assertThat(c.substring(at, at + 400)).contains("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')").contains("featureGuard.requireModule(\"insurancebrokerage\")");
+        String d = src("dto/InsBrokStatementLinesRequest.java");
+        assertThat(d).contains("@NotEmpty").contains("@Size(max = 500)").contains("@Valid InsBrokStatementLineRequest");
     }
 }

@@ -9,6 +9,7 @@ import { Btn, Empty, ErrorLine, SectionTitle, card, day, muted, th, td } from ".
 import { Input, Pick, money } from "../insurance/parts"
 import { BASE, useLookups } from "./lookups"
 import { lineProblem, statementProblem } from "./statements.logic"
+import StatementUpload from "./StatementUpload"
 
 interface Stmt { id: string; insurerId: string; insurerName: string; reference: string; statementDate: string; status: string; lines: number; unmatched: number; total: number }
 interface Line { id: string; policyNumber: string | null; description: string | null; amount: number; expectedId: string | null; matchedPolicyNumber: string | null; suggestedExpectedId?: string | null }
@@ -20,7 +21,7 @@ function Statement({ id, canWrite, onBack }: { id: string; canWrite: boolean; on
   const { data } = useQuery({ queryKey: ["ib-statement", id], queryFn: async () => (await apiClient.get(`${BASE}/statements/${id}`)).data as Detail })
   const open = data?.status === "OPEN"
   const exp = useQuery({ queryKey: ["ib-open-expected", data?.insurerId], enabled: !!data && open, queryFn: async () => (await apiClient.get(`${BASE}/statements/open-expected`, { params: { insurerId: data!.insurerId } })).data as OpenExp[] })
-  const [l, setL] = useState({ policyNumber: "", description: "", amount: "" }), [err, setErr] = useState("")
+  const [l, setL] = useState({ policyNumber: "", description: "", amount: "" }), [err, setErr] = useState(""), [uploading, setUploading] = useState(false)
   const refresh = () => { qc.invalidateQueries({ queryKey: ["ib-statement", id] }); qc.invalidateQueries({ queryKey: ["ib-statements"] }); qc.invalidateQueries({ queryKey: ["ib-expected"] }); qc.invalidateQueries({ queryKey: ["ib-open-expected"] }) }
   const fail = async (e: unknown) => toast.error(await errorText(e, "That did not work"))
   const addLine = useMutation({ mutationFn: () => apiClient.post(`${BASE}/statements/${id}/lines`, { policyNumber: l.policyNumber || null, description: l.description || null, amount: Number(l.amount) }),
@@ -36,6 +37,7 @@ function Statement({ id, canWrite, onBack }: { id: string; canWrite: boolean; on
     <div>
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 8 }}>
         <Btn onClick={onBack}>Back</Btn><b>{data.insurerName} · {data.reference}</b><span style={muted}>{open ? "Open" : "Closed"}</span>
+        {canWrite && open && <Btn onClick={() => setUploading(true)}>Add lines from a CSV file</Btn>}
         {canWrite && open && <Btn onClick={() => { if (window.confirm("Close this statement? It cannot be changed afterwards.")) close.mutate() }} disabled={close.isPending}>Close statement</Btn>}
       </div>
       <div style={{ ...card, padding: 0, overflowX: "auto", marginBottom: 12 }}>
@@ -64,6 +66,7 @@ function Statement({ id, canWrite, onBack }: { id: string; canWrite: boolean; on
             })}</tbody>
           </table>)}
       </div>
+      {uploading && <StatementUpload statementId={id} onClose={() => setUploading(false)} onDone={refresh} />}
       {canWrite && open && (
         <div style={card}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>

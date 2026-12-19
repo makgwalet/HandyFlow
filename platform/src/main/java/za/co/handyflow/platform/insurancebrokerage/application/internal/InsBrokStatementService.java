@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Insurer commission statements, typed in by hand and matched to expected commission by a person. The system only suggests a match
+ * Insurer commission statements, typed in by hand or read from a CSV file and matched to expected commission by a person. The system only suggests a match
  * (by policy number); a person confirms it. Differences are shown, never corrected. Nothing here touches the ledger. A closed
  * statement is never changed.
  */
@@ -107,6 +107,23 @@ public class InsBrokStatementService {
         jdbc.update("INSERT INTO insbrok_statement_lines (id, tenant_id, statement_id, policy_number, description, amount) VALUES (?, ?, ?, ?, ?, ?)",
                 id, tenantId.getValue(), statementId, blankToNull(policyNumber), blankToNull(description), amount);
         return id;
+    }
+
+    /**
+     * Adds the lines read from an insurer's file to an open statement. Every line is checked first and nothing is added unless all are fine.
+     * The lines come in unmatched; a person confirms each match afterwards. The history keeps the number of lines, not their content.
+     */
+    @Transactional
+    public int addLines(TenantId tenantId, UUID statementId, List<String> policyNumbers, List<String> descriptions, List<BigDecimal> amounts) {
+        access.requireUnrestricted(tenantId);
+        InsBrokRules.requireStatementUpload(amounts, policyNumbers, descriptions);
+        requireOpen(tenantId, statementId);
+        for (int i = 0; i < amounts.size(); i++) {
+            jdbc.update("INSERT INTO insbrok_statement_lines (id, tenant_id, statement_id, policy_number, description, amount) VALUES (?, ?, ?, ?, ?, ?)",
+                    UUID.randomUUID(), tenantId.getValue(), statementId, blankToNull(policyNumbers.get(i)), blankToNull(descriptions.get(i)), amounts.get(i));
+        }
+        history.record(tenantId, "STATEMENT", statementId, "LINES_UPLOADED", amounts.size() + " lines added from a file");
+        return amounts.size();
     }
 
     @Transactional
