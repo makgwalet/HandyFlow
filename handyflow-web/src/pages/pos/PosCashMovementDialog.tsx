@@ -2,7 +2,7 @@
 // The server refuses this unless the business has switched it on, and keeps every entry; nothing here edits or deletes.
 import { useCallback, useEffect, useState } from "react"
 import { apiClient } from "../../api/client"
-import { money } from "./posSalesReport"
+import { money } from "./posSalesReport.logic"
 import { MOVEMENT_LABEL, movementProblem, newClientKey, type MovementType } from "./posCashMovement"
 
 interface Entry { id: string; type: MovementType; amount: number; reason?: string | null; createdByName?: string | null; createdAt?: string }

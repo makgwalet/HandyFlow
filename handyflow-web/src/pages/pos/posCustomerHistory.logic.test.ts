@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { hasMore, signedTotal, summaryLine } from "./posCustomerHistory"
+import { hasMore, signedTotal, summaryLine } from "./posCustomerHistory.logic"
 
 describe("posCustomerHistory", () => {
   it("knows when there are older rows", () => {

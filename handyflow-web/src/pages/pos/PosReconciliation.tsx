@@ -1,7 +1,7 @@
 // Past cash sessions, and one session laid out for checking (phase 2F). Read-only.
 import { useEffect, useState } from "react"
 import { apiClient } from "../../api/client"
-import { money } from "./posSalesReport"
+import { money } from "./posSalesReport.logic"
 
 interface SessionRow { id: string; sessionNumber: string; status: string; tillName?: string | null; openedByName?: string | null; openedAt?: string | null; closedAt?: string | null; cashVariance?: number | null; journalStatus?: string | null }
 interface Tender { method: string; salesCount: number; paidIn: number; refundCount: number; paidBack: number; net: number }

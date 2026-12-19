@@ -3,7 +3,7 @@
 // has no Supply Chain (the server refuses and the card is simply not drawn).
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { topRecommendations, urgencyLabel, coverText, moreText, type Recommendation } from "./posRunningLow"
+import { topRecommendations, urgencyLabel, coverText, moreText, type Recommendation } from "./posRunningLow.logic"
 
 export default function PosRunningLow({ stockSource, max = 10 }: { stockSource?: string; max?: number }) {
   const { data: all = [] } = useQuery<Recommendation[]>({

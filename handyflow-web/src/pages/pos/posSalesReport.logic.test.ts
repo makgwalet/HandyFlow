@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { isoDay, defaultRange, rangeProblem } from "./posSalesReport"
+import { isoDay, defaultRange, rangeProblem } from "./posSalesReport.logic"
 
 describe("posSalesReport helpers", () => {
   it("formats the local day, not the UTC day", () => {

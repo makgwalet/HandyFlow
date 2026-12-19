@@ -1,8 +1,8 @@
 // Items POS sold that have no catalogue type, so POS counts them as stock. Managers only. Read-only.
 import { useState } from "react"
 import { apiClient } from "../../api/client"
-import { defaultRange, rangeProblem } from "./posSalesReport"
-import { itemLabel, kindText, summaryText, type Untyped } from "./posUntypedItems"
+import { defaultRange, rangeProblem } from "./posSalesReport.logic"
+import { itemLabel, kindText, summaryText, type Untyped } from "./posUntypedItems.logic"
 
 function message(e: unknown): string {
   return (e as { response?: { data?: { message?: string } } } | null)?.response?.data?.message || "Could not load the report."

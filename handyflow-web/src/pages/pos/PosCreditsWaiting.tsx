@@ -1,7 +1,7 @@
 // Refunds given as store credit that have no card yet. Issuing one shows its code once, in the same window the refund screen uses.
 import { useEffect, useState } from "react"
 import { apiClient } from "../../api/client"
-import { money } from "./posSalesReport"
+import { money } from "./posSalesReport.logic"
 import { PosStoreCreditIssue } from "./PosStoreCreditIssue"
 import type { CreditWaiting } from "./posGiftCard"
 

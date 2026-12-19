@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { entryText, memberStatusText, parseEarnRate, reportTrouble, signedPoints, withdrawProblem } from "./posLoyalty"
+import { entryText, memberStatusText, parseEarnRate, reportTrouble, signedPoints, withdrawProblem } from "./posLoyalty.logic"
 
 describe("parseEarnRate", () => {
   it("accepts blank as no earning and a sensible number as itself", () => {

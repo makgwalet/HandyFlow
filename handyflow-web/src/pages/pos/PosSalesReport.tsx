@@ -1,7 +1,7 @@
 // Sales by till or by cashier for a date range (phase 2A). Read-only. Figures include VAT; refunds are taken off.
 import { useState } from "react"
 import { apiClient } from "../../api/client"
-import { defaultRange, money, rangeProblem, type GroupBy, type SalesByData, type SalesLine } from "./posSalesReport"
+import { defaultRange, money, rangeProblem, type GroupBy, type SalesByData, type SalesLine } from "./posSalesReport.logic"
 
 function message(e: unknown): string {
   return (e as { response?: { data?: { message?: string } } } | null)?.response?.data?.message || "Could not load the report."

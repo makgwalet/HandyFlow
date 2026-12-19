@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
-import { statusSummary, type AccountInvoiceStatus } from "./posAccountInvoices"
+import { statusSummary, type AccountInvoiceStatus } from "./posAccountInvoices.logic"
 
 export function PosSaleInvoice({ saleId, money }: { saleId: string; money: (n: number) => string }) {
   const can = usePermission("POS_MANAGE")

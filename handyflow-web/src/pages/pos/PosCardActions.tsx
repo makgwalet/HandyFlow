@@ -3,7 +3,7 @@ import { useState } from "react"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { cancelProblem, replaceProblem, type CardView } from "./posGiftCard"
-import { money } from "./posSalesReport"
+import { money } from "./posSalesReport.logic"
 
 type Mode = null | "cancel" | "replace"
 function message(e: unknown, fallback: string): string {

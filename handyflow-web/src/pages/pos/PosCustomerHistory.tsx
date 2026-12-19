@@ -2,8 +2,8 @@
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { money } from "./posSalesReport"
-import { hasMore, signedTotal, summaryLine, type History } from "./posCustomerHistory"
+import { money } from "./posSalesReport.logic"
+import { hasMore, signedTotal, summaryLine, type History } from "./posCustomerHistory.logic"
 
 export default function PosCustomerHistory({ customerId, name, onClose }: { customerId: string; name: string; onClose: () => void }) {
   const [page, setPage] = useState(0)

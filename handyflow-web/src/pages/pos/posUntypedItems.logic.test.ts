@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { itemLabel, kindText, summaryText } from "./posUntypedItems"
+import { itemLabel, kindText, summaryText } from "./posUntypedItems.logic"
 
 describe("summaryText", () => {
   it("says nothing was sold, rather than that all is fine", () => {

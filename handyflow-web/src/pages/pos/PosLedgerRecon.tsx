@@ -1,8 +1,8 @@
 // "Ledger check": which POS takings reached the ledger, by shift. Managers only. Read-only: it posts and changes nothing.
 import { useState } from "react"
 import { apiClient } from "../../api/client"
-import { defaultRange, money, rangeProblem } from "./posSalesReport"
-import { differenceText, headline, shiftNote, shiftTenderLines, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon"
+import { defaultRange, money, rangeProblem } from "./posSalesReport.logic"
+import { differenceText, headline, shiftNote, shiftTenderLines, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon.logic"
 
 function message(e: unknown): string {
   return (e as { response?: { data?: { message?: string } } } | null)?.response?.data?.message || "Could not load the report."

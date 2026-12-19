@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { canRetry, rowNote, stateText } from "./posAccountInvoices"
+import { canRetry, rowNote, stateText } from "./posAccountInvoices.logic"
 
 describe("account invoice helpers", () => {
   it("names each state in plain words, and a missing state as no attempt", () => {
@@ -24,7 +24,7 @@ describe("account invoice helpers", () => {
   })
 })
 
-import { statusSummary, invoiceStatusText, type AccountInvoiceStatus } from "./posAccountInvoices"
+import { statusSummary, invoiceStatusText, type AccountInvoiceStatus } from "./posAccountInvoices.logic"
 describe("statusSummary", () => {
   const m = (n: number) => `R${n.toFixed(2)}`
   const base: AccountInvoiceStatus = { saleId: "s", transactionNumber: "T1", state: "CREATED", invoiceNumber: "INV-7", invoiceStatus: "ISSUED",

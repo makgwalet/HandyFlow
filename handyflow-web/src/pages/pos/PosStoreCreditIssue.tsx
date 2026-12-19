@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
-import { money } from "./posSalesReport"
+import { money } from "./posSalesReport.logic"
 import { storeCreditNote } from "./posStoreCredit"
 
 interface Issued { card: { id: string; maskedCode: string; balance: number }; code: string | null; alreadyIssued: boolean }

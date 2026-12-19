@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { topRecommendations, urgencyLabel, coverText, moreText } from "./posRunningLow"
+import { topRecommendations, urgencyLabel, coverText, moreText } from "./posRunningLow.logic"
 
 const r = (name: string, urgency: string) => ({ catalogueItemId: name, itemName: name, available: 1, suggestedQty: 5, urgency })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { gapText, hasUnrecorded } from "./posTaxClasses"
+import { gapText, hasUnrecorded } from "./posTaxClasses.logic"
 
 describe("tax class report text", () => {
   it("says nothing when the lines and the sales agree", () => {

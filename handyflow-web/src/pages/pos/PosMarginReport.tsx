@@ -1,7 +1,7 @@
 // Margin per item for a date range (phase 2E). Managers only: it shows what items cost. Revenue is ex-VAT.
 import { useState } from "react"
 import { apiClient } from "../../api/client"
-import { defaultRange, money, rangeProblem } from "./posSalesReport"
+import { defaultRange, money, rangeProblem } from "./posSalesReport.logic"
 import { coverageNote, pct, type MarginData, type MarginLine } from "./posMargin"
 
 function message(e: unknown): string {

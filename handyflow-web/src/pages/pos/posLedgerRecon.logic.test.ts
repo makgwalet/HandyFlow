@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { differenceText, headline, shiftTenderLines, shiftNote, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon"
+import { differenceText, headline, shiftTenderLines, shiftNote, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon.logic"
 
 const b = (code: string, label: string, notInLedger: boolean) =>
   ({ code, label, explanation: "", notInLedger, shifts: 1, salesCount: 1, salesTotal: 10, refundsCount: 0, refundsTotal: 0, net: 10 })

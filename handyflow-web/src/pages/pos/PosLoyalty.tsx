@@ -7,7 +7,7 @@ import type { CustomerPick } from "./posCustomer"
 import {
   REPORT_DAYS, entryText, memberStatusText, parseEarnRate, reportTrouble, signedPoints, withdrawProblem,
   type LoyaltyReport, type LoyaltySettings, type MemberView, type PointsEntry,
-} from "./posLoyalty"
+} from "./posLoyalty.logic"
 
 function message(e: unknown, fallback: string): string {
   return (e as { response?: { data?: { message?: string } } } | null)?.response?.data?.message || fallback

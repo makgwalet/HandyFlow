@@ -1,8 +1,8 @@
 // Takings split into standard-rated, zero-rated and exempt, sales less refunds. Managers only. Read-only. Not a VAT return.
 import { useState } from "react"
 import { apiClient } from "../../api/client"
-import { defaultRange, money, rangeProblem } from "./posSalesReport"
-import { gapText, hasUnrecorded, type TaxClasses } from "./posTaxClasses"
+import { defaultRange, money, rangeProblem } from "./posSalesReport.logic"
+import { gapText, hasUnrecorded, type TaxClasses } from "./posTaxClasses.logic"
 
 function message(e: unknown): string {
   return (e as { response?: { data?: { message?: string } } } | null)?.response?.data?.message || "Could not load the report."

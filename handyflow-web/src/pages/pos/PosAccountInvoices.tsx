@@ -1,8 +1,8 @@
 // Sales on account with no finished invoice, with a retry for each. Managers only. Nothing is issued: a retry makes a DRAFT in Invoicing.
 import { useEffect, useState } from "react"
 import { apiClient } from "../../api/client"
-import { money } from "./posSalesReport"
-import { canRetry, rowNote, stateText, type AccountInvoiceRow } from "./posAccountInvoices"
+import { money } from "./posSalesReport.logic"
+import { canRetry, rowNote, stateText, type AccountInvoiceRow } from "./posAccountInvoices.logic"
 
 function message(e: unknown, fallback: string): string {
   return (e as { response?: { data?: { message?: string } } } | null)?.response?.data?.message || fallback
