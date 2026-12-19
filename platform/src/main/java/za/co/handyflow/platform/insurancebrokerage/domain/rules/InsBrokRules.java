@@ -254,6 +254,47 @@ public final class InsBrokRules {
     /** Minutes within which the same amount on the same invoice is treated as a repeat click. */
     public static final int DUPLICATE_WINDOW_MINUTES = 2;
 
+    // ---- people around a client, and client groups ----
+
+    public static final java.util.Set<String> CONTACT_ROLES = java.util.Set.of("CONTACT", "DIRECTOR", "SHAREHOLDER", "BENEFICIAL_OWNER",
+            "TRUSTEE", "PARTNER", "AUTHORISED_REPRESENTATIVE", "SPOUSE", "DEPENDANT", "OTHER");
+    public static final java.util.Set<String> CONTACT_CHANNELS = java.util.Set.of("EMAIL", "PHONE", "WHATSAPP", "SMS");
+    public static final java.util.Set<String> GROUP_TYPES = java.util.Set.of("FAMILY", "COMPANY_GROUP", "OTHER");
+    public static final java.util.Set<String> GROUP_ROLES = java.util.Set.of("PRINCIPAL", "MEMBER", "HOLDING_COMPANY", "SUBSIDIARY");
+
+    /** The problem with a person's details, or null. No identity number is accepted or kept. */
+    public static String contactProblem(String fullName, String role, String email, String phone, String channel, String notes) {
+        if (fullName == null || fullName.isBlank()) return "Enter the person's name";
+        if (fullName.trim().length() > 200) return "The name is too long";
+        if (role == null || !CONTACT_ROLES.contains(role)) return "Choose how this person relates to the client";
+        if (email != null && !email.isBlank()) {
+            String e = email.trim();
+            if (e.length() > 200 || e.contains(" ") || e.indexOf('@') < 1 || e.indexOf('@') != e.lastIndexOf('@') || e.indexOf('.', e.indexOf('@')) < 0) {
+                return "Enter a valid email address";
+            }
+        }
+        if (phone != null && !phone.isBlank() && (phone.trim().length() > 30 || !phone.trim().matches("[0-9+()\\- ]+"))) return "Enter a valid phone number";
+        if (channel != null && !channel.isBlank() && !CONTACT_CHANNELS.contains(channel)) return "Choose a valid way to contact them";
+        if (notes != null && notes.length() > 1000) return "The notes are too long";
+        return null;
+    }
+
+    public static void requireContact(String fullName, String role, String email, String phone, String channel, String notes) {
+        String problem = contactProblem(fullName, role, email, phone, channel, notes);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    public static void requireGroup(String name, String type, String memberRole) {
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("Enter a name for the group");
+        if (name.trim().length() > 120) throw new IllegalArgumentException("The group name is too long");
+        if (type == null || !GROUP_TYPES.contains(type)) throw new IllegalArgumentException("Choose a type of group");
+        requireGroupRole(memberRole);
+    }
+
+    public static void requireGroupRole(String memberRole) {
+        if (memberRole == null || !GROUP_ROLES.contains(memberRole)) throw new IllegalArgumentException("Choose the client's role in the group");
+    }
+
     // ---- change history ----
 
     /**

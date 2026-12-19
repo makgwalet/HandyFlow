@@ -335,4 +335,37 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.hasPremium(new java.math.BigDecimal("-1"))).isFalse();
         assertThat(InsBrokRules.hasPremium(new java.math.BigDecimal("0.01"))).isTrue();
     }
+
+    @Test
+    void aPersonNeedsANameAndAKnownRole() {
+        assertThat(InsBrokRules.contactProblem("Thandi M", "DIRECTOR", null, null, null, null)).isNull();
+        assertThat(InsBrokRules.contactProblem(" ", "DIRECTOR", null, null, null, null)).isNotNull();
+        assertThat(InsBrokRules.contactProblem(null, "DIRECTOR", null, null, null, null)).isNotNull();
+        assertThat(InsBrokRules.contactProblem("A", "BOSS", null, null, null, null)).isNotNull();
+        assertThat(InsBrokRules.contactProblem("A", null, null, null, null, null)).isNotNull();
+        assertThat(InsBrokRules.contactProblem("x".repeat(201), "DIRECTOR", null, null, null, null)).isNotNull();
+    }
+
+    @Test
+    void emailPhoneAndChannelAreCheckedOnlyWhenGiven() {
+        assertThat(InsBrokRules.contactProblem("A", "SPOUSE", "a@b.co.za", "+27 82 123 4567", "WHATSAPP", null)).isNull();
+        assertThat(InsBrokRules.contactProblem("A", "SPOUSE", "", "", "", null)).isNull();
+        assertThat(InsBrokRules.contactProblem("A", "SPOUSE", "no-at-sign", null, null, null)).isNotNull();
+        assertThat(InsBrokRules.contactProblem("A", "SPOUSE", "a b@c.com", null, null, null)).isNotNull();
+        assertThat(InsBrokRules.contactProblem("A", "SPOUSE", "a@b", null, null, null)).isNotNull();
+        assertThat(InsBrokRules.contactProblem("A", "SPOUSE", "a@@b.com", null, null, null)).isNotNull();
+        assertThat(InsBrokRules.contactProblem("A", "SPOUSE", null, "call me", null, null)).isNotNull();
+        assertThat(InsBrokRules.contactProblem("A", "SPOUSE", null, null, "PIGEON", null)).isNotNull();
+        assertThat(InsBrokRules.contactProblem("A", "SPOUSE", null, null, null, "n".repeat(1001))).isNotNull();
+    }
+
+    @Test
+    void aGroupNeedsANameATypeAndTheStartingClientsRole() {
+        InsBrokRules.requireGroup("The Mokoena family", "FAMILY", "PRINCIPAL");
+        for (String[] bad : new String[][]{{"", "FAMILY", "PRINCIPAL"}, {null, "FAMILY", "PRINCIPAL"}, {"G", "CLUB", "PRINCIPAL"}, {"G", "FAMILY", "BOSS"}, {"G", null, "MEMBER"}}) {
+            boolean refused = false;
+            try { InsBrokRules.requireGroup(bad[0], bad[1], bad[2]); } catch (IllegalArgumentException e) { refused = true; }
+            assertThat(refused).isTrue();
+        }
+    }
 }

@@ -10,6 +10,7 @@ import { ASSET_TYPES, LINES, clientProblem, clientRequest, emptyClient, labelOf,
 import { ExpiryNote, Input, Pager, Pick, Row, StatusPill, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups, type BClient } from "./lookups"
 import { adviserLabel, type Person } from "./adviser.logic"
+import { GroupsPanel, PeoplePanel } from "./ClientRelations"
 
 const TYPES = [["COMMERCIAL", "Business"], ["INDIVIDUAL", "Individual"]] as const
 
@@ -73,6 +74,8 @@ function ClientDetail({ client: c, onClose }: { client: BClient; onClose: () => 
       <Row k="Contact">{[c.contactName, c.contactEmail, c.contactPhone].filter(Boolean).join(" · ")}</Row>
       <Row k="Address">{c.address ?? ""}</Row>
       {c.notes && <Row k="Notes">{c.notes}</Row>}
+      <PeoplePanel clientId={c.id} />
+      <GroupsPanel clientId={c.id} clientName={c.clientName} />
       <div style={{ fontSize: 13, fontWeight: 700, margin: "16px 0 6px" }}>Policies</div>
       {policies.isError ? <div style={muted}>Could not load the policies.</div> : (policies.data?.content ?? []).length === 0 ? <div style={muted}>{policies.isLoading ? "Loading…" : "No policies yet."}</div> : (
         <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>

@@ -472,4 +472,55 @@ class InsBrokWiringTest {
         assertThat(m).contains("!InsBrokRules.hasPremium(policy.getPremiumAmount())").contains("NO_INVOICE").contains("return;");
         assertThat(m.indexOf("return;") < m.indexOf("expectedCommissionService.recordForPolicy(")).isTrue();
     }
+
+    @Test
+    void peopleAndGroupsFollowTheClientAccessAndKeepNoIdentityNumber() throws IOException {
+        String f = "application/internal/InsBrokRelationshipService.java";
+        for (String m : new String[]{"public List<Map<String, Object>> contacts(", "public UUID addContact(", "public void updateContact(", "public void endContact(",
+                "public List<Map<String, Object>> groupsForClient(", "public UUID createGroup(", "public void addMember(", "public void removeMember("}) {
+            assertThat(method(f, m)).contains("access.requireClient(");
+        }
+        String mig = Files.readString(Path.of("src/main/resources/db/migration/V1382__insbrok_client_relationships.sql"));
+        assertThat(mig.toLowerCase().contains("id_number")).isFalse();
+        assertThat(mig.toLowerCase().contains("passport")).isFalse();
+        assertThat(mig.contains("DROP ")).isFalse();
+        assertThat(src(f).toLowerCase().contains("idnumber")).isFalse();
+    }
+
+    @Test
+    void everyPeopleQueryIsPerCompanyAndChangesAreRecorded() throws IOException {
+        String f = src("application/internal/InsBrokRelationshipService.java");
+        assertThat(method("application/internal/InsBrokRelationshipService.java", "public List<Map<String, Object>> contacts(")).contains("WHERE tenant_id = ?");
+        assertThat(method("application/internal/InsBrokRelationshipService.java", "private UUID clientOf(")).contains("tenant_id = ?");
+        for (String h : new String[]{"PERSON_ADDED", "PERSON_CHANGED", "PERSON_ENDED", "GROUP_STARTED", "GROUP_JOINED", "GROUP_LEFT"}) assertThat(f).contains("\"" + h + "\"");
+        assertThat(method("application/internal/InsBrokRelationshipService.java", "public void endContact(")).contains("ended_on = ?").contains("is_primary = FALSE");
+        assertThat(f.contains("DELETE FROM insbrok_client_contacts")).isFalse();
+        // the history never carries a person's name
+        assertThat(f.contains("history.record(tenantId, \"CLIENT\", clientId, \"PERSON_ADDED\", \"Person added (\" + role + \")\")")).isTrue();
+    }
+
+    @Test
+    void onePrimaryPersonAndNoDuplicateGroupMembersAndEmptyGroupsGo() throws IOException {
+        String f = "application/internal/InsBrokRelationshipService.java";
+        assertThat(method(f, "public UUID addContact(")).contains("SET is_primary = FALSE");
+        assertThat(method(f, "public void updateContact(")).contains("SET is_primary = FALSE").contains("id <> ?");
+        assertThat(method(f, "public void addMember(")).contains("if (already != null && already > 0) throw").contains("already in this group");
+        assertThat(method(f, "public void removeMember(")).contains("NOT EXISTS");
+        assertThat(method(f, "public List<Map<String, Object>> groupsForClient(")).contains("restrictedTo(").contains("adviser_user_id = ?");
+    }
+
+    @Test
+    void relationshipEndpointsAreReadForAllAndWriteForManagers() throws IOException {
+        String c = src("api/InsBrokRelationshipController.java");
+        assertThat(count(c, "@PostMapping") + count(c, "@PutMapping") + count(c, "@DeleteMapping")).isEqualTo(6);
+        assertThat(count(c, "hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")).isEqualTo(6);
+        assertThat(count(c, "@GetMapping")).isEqualTo(2);
+        assertThat(count(c, "hasAnyAuthority('INSURANCEBROKERAGE_READ'")).isEqualTo(2);
+    }
+
+    private static int count(String text, String needle) {
+        int n = 0;
+        for (int at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length())) n++;
+        return n;
+    }
 }

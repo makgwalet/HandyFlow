@@ -1,5 +1,20 @@
 # Insurance Brokerage changelog
 
+## 0846 — People around a client, and client groups (V1382)
+
+First slice of plan 4.1 (Client 360), chosen by the owner on 2026-12-19.
+
+- **People:** each client can have any number of people recorded against it: contact, director, shareholder, beneficial owner, trustee, partner, authorised representative, spouse or partner, dependant, other. Each has a name, email, phone, preferred way to be contacted, "main contact" and "may give instructions" flags, and notes. One main contact per client. A person is ended on a date, never deleted.
+- **No identity numbers** are asked for or kept for these people. That is deliberate; verification evidence belongs with the onboarding work that comes next.
+- **Groups:** a family, or a holding company and its subsidiaries. A client can be in several groups; a group has a role per client (principal, member, holding company, subsidiary). A group left with no clients is removed.
+- Both panels are on the client screen. Everyone with a brokerage role can read; managers and admins change.
+- Follows the adviser access setting (0842): with it on, a restricted person cannot open a client they do not look after, and sees only the group members they look after.
+- The client's change history records "person added/changed/ended" and "group started/joined/left", with the role or type only, never names.
+- V1382 adds three tables; safe to run twice.
+- Not changed: the single contact fields on the client itself.
+- Tests: 3 rule and 4 wiring tests added (39 rule, 57 wiring); 12 server breakages caught (one wiring test tightened after a breakage got through); web 7 added (37 in all), 4 of 5 web breakages caught first time and the fifth after a new check. V1382 run twice on a scratch Postgres, including the group and adviser-limited member queries.
+- Not run: Maven or Spring tests, a browser.
+
 ## 0845 — Payments to the ledger, repeat guard, zero-premium rule (V1381)
 
 Owner decisions (2026-12-19): post a payment to the ledger only when a bank account is chosen; refuse the same amount on the same invoice within 2 minutes; a zero-premium policy activates but raises no invoice and no ledger entry.
