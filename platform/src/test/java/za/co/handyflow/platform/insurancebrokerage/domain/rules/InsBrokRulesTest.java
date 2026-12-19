@@ -513,4 +513,44 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.renewalState(-20, true)).isEqualTo("DONE");
         assertThat(InsBrokRules.renewalState(60, true)).isEqualTo("DONE");
     }
+
+    @Test
+    void aLeadNeedsANameATypeAndSaneDetails() {
+        java.math.BigDecimal ten = new java.math.BigDecimal("10");
+        assertThat(InsBrokRules.leadProblem("Acme", "COMMERCIAL", "a@b.co", "+27 82 123-4567", "Referral", "Fleet cover", "Met at expo", ten)).isNull();
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", null, null, null, null, null, null)).isNull();
+        assertThat(InsBrokRules.leadProblem(" ", "INDIVIDUAL", null, null, null, null, null, null)).isEqualTo("Enter the name of the person or business");
+        assertThat(InsBrokRules.leadProblem("x".repeat(201), "INDIVIDUAL", null, null, null, null, null, null)).isEqualTo("The name is too long");
+        assertThat(InsBrokRules.leadProblem("Acme", "OTHER", null, null, null, null, null, null)).isEqualTo("Choose whether this is an individual or a business");
+        assertThat(InsBrokRules.leadProblem("Acme", null, null, null, null, null, null, null)).isEqualTo("Choose whether this is an individual or a business");
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", "not an email", null, null, null, null, null)).isEqualTo("Enter a valid email address");
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", null, "abc", null, null, null, null)).isEqualTo("Enter a valid phone number");
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", null, "1".repeat(31), null, null, null, null)).isEqualTo("Enter a valid phone number");
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", null, null, "s".repeat(41), null, null, null)).isEqualTo("The source is too long");
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", null, null, null, "i".repeat(201), null, null)).isEqualTo("What they are interested in is too long");
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", null, null, null, null, "n".repeat(1001), null)).isEqualTo("The notes are too long");
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", null, null, null, null, "id 8001015009087", null)).isEqualTo("Do not put identity numbers on a lead");
+        assertThat(InsBrokRules.leadProblem("8001015009087", "INDIVIDUAL", null, null, null, null, null, null)).isEqualTo("Do not put identity numbers on a lead");
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", null, null, null, "8001015009087", null, null)).isEqualTo("Do not put identity numbers on a lead");
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", null, null, null, null, null, new java.math.BigDecimal("-1"))).isEqualTo("Enter a premium of zero or more");
+        assertThat(InsBrokRules.leadProblem("Acme", "INDIVIDUAL", null, null, null, null, null, java.math.BigDecimal.ZERO)).isNull();
+        try { InsBrokRules.requireLead(" ", "INDIVIDUAL", null, null, null, null, null, null); throw new AssertionError("accepted"); }
+        catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    @Test
+    void aLostLeadNeedsAReasonAndOnlyAnOpenLeadCanChange() {
+        InsBrokRules.requireLostReason("Went with a competitor");
+        for (String bad : new String[]{null, "", "no", "x".repeat(501), "id 8001015009087"}) {
+            try { InsBrokRules.requireLostReason(bad); throw new AssertionError("accepted " + bad); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        InsBrokRules.requireLostReason("x".repeat(500));
+        InsBrokRules.requireOpenLead("OPEN");
+        for (String closed : new String[]{"WON", "LOST"}) {
+            try { InsBrokRules.requireOpenLead(closed); throw new AssertionError("accepted " + closed); }
+            catch (IllegalStateException expected) { /* refused */ }
+        }
+        assertThat(InsBrokRules.LABEL_KINDS.contains("LEAD_STAGE")).isTrue();
+    }
 }

@@ -1,5 +1,14 @@
 # Insurance Brokerage changelog
 
+## 0850 — Leads and pipeline (V1386)
+
+- New "Leads" section: possible clients with name, type, contact details, where they came from, what they are interested in, an optional expected premium and a short note.
+- Pipeline stage names are the company's own ("Lead stage" under "Stages and segments"); nothing is pre-filled. A lead is open, won or lost.
+- Lost needs a reason. Won asks for confirmation, then creates a client from the lead's name, type and contact details only, and links the lead to it. No policy, invoice or ledger entry is created, and the lead's notes, expected premium and any identity number are not copied. A closed lead cannot be changed; add a new lead to pursue it again.
+- Leads and notes refuse 13 digits in a row (identity-number shape). The change history keeps the stage name and the outcome, never the lead's name, notes or lost reason.
+- Adviser access applies to the lead's owner (the person who added it).
+- Checks: 53 rule and 71 wiring tests, 12 breakages caught (two tightened after getting through); web 87 tests, 11 web breakages caught; V1386 run twice on a scratch database and the list query checked; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0849 — Renewals work list (V1385)
 
 - New "Renewals" section: active policies expiring within a look-ahead, plus policies that expired in the last 60 days with no outcome recorded. Soonest first, with Overdue, Due within a week, Due within 30 days and Coming up. "Only what is still open" is on by default.

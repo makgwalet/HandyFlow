@@ -669,4 +669,38 @@ class InsBrokWiringTest {
         assertThat(ctl.substring(i, i + 120)).contains("INSURANCEBROKERAGE_ADMIN").doesNotContain("MANAGE");
         assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
     }
+
+    @Test
+    void winningALeadCreatesOnlyAClientFromNameAndContactDetails() throws IOException {
+        String f = "application/internal/InsBrokLeadService.java";
+        String m = method(f, "public UUID markWon(");
+        assertThat(m).contains("clients.create(").contains("InsBrokRules.requireOpenLead(").contains("SET status = 'WON'").contains("converted_client_id = ?").contains("client.getId(), tenantId.getValue(), id");
+        assertThat(m).doesNotContain("notes").doesNotContain("expected_premium");
+        String s = src(f);
+        assertThat(s.contains("InsBrokPolicyService")).isFalse();
+        assertThat(s.contains("InsBrokCommissionInvoiceService")).isFalse();
+        assertThat(s.contains("AccountingFacade")).isFalse();
+        assertThat(s.contains("DELETE FROM insbrok_leads")).isFalse();
+    }
+
+    @Test
+    void leadsFollowTheOwnerScopeAndTheHistoryKeepsNoPersonalText() throws IOException {
+        String f = "application/internal/InsBrokLeadService.java";
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.restrictedTo(tenantId)").contains("l.owner_user_id = ?");
+        String r = method(f, "private Map<String, Object> require(");
+        assertThat(r).contains("access.restrictedTo(tenantId)").contains("if (adviser != null && !adviser.equals(rows.get(0).get(\"owner_user_id\"))) throw new ResourceNotFoundException");
+        for (String sig : new String[]{"public void update(", "public void setStage(", "public void markLost(", "public UUID markWon("}) {
+            assertThat(method(f, sig)).contains("require(tenantId, id)").contains("InsBrokRules.requireOpenLead(");
+        }
+        assertThat(method(f, "public void markLost(")).contains("InsBrokRules.requireLostReason(").doesNotContain("\"Lead lost: ");
+        String m = method(f, "public void markLost(");
+        assertThat(m.substring(m.indexOf("history.record(")).contains("reason")).isFalse();
+        String c = method(f, "public UUID create(");
+        assertThat(c).contains("InsBrokRules.requireLead(");
+        assertThat(c.substring(c.indexOf("history.record(")).contains("name")).isFalse();
+        assertThat(method(f, "public void setStage(")).contains("kind = 'LEAD_STAGE' AND active");
+        assertThat(Files.readString(Path.of("src/main/resources/db/migration/V1386__insbrok_leads.sql")).toUpperCase().contains("INSERT INTO")).isFalse();
+        String ctl = src("api/InsBrokLeadController.java");
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
+    }
 }

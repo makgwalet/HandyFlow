@@ -2,7 +2,7 @@
 // Stage and segment names are the company's own. The contact log is short staff-typed notes, never message bodies or identity numbers.
 
 export const CHANNELS = [["CALL", "Phone call"], ["EMAIL", "Email"], ["WHATSAPP", "WhatsApp"], ["SMS", "SMS"], ["MEETING", "Meeting"], ["OTHER", "Other"]] as const
-export const LABEL_KINDS = [["STAGE", "Stage"], ["SEGMENT", "Segment"]] as const
+export const LABEL_KINDS = [["STAGE", "Client stage"], ["SEGMENT", "Segment"], ["LEAD_STAGE", "Lead stage"]] as const
 
 export function channelLabel(code: string): string {
   return CHANNELS.find(([c]) => c === code)?.[1] ?? code

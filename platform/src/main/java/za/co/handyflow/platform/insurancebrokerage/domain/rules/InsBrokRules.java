@@ -389,11 +389,11 @@ public final class InsBrokRules {
 
     // ---- client stages, segments and the contact log ----
 
-    public static final java.util.Set<String> LABEL_KINDS = java.util.Set.of("STAGE", "SEGMENT");
+    public static final java.util.Set<String> LABEL_KINDS = java.util.Set.of("STAGE", "SEGMENT", "LEAD_STAGE");
     public static final java.util.Set<String> COMM_CHANNELS = java.util.Set.of("CALL", "EMAIL", "WHATSAPP", "SMS", "MEETING", "OTHER");
 
     public static void requireLabel(String kind, String name) {
-        if (kind == null || !LABEL_KINDS.contains(kind)) throw new IllegalArgumentException("Choose whether this is a stage or a segment");
+        if (kind == null || !LABEL_KINDS.contains(kind)) throw new IllegalArgumentException("Choose whether this is a client stage, a segment or a lead stage");
         if (name == null || name.isBlank()) throw new IllegalArgumentException("Enter a name");
         if (name.trim().length() > 60) throw new IllegalArgumentException("The name is too long");
     }
@@ -461,5 +461,42 @@ public final class InsBrokRules {
         if (daysLeft <= 7) return "URGENT";
         if (daysLeft <= 30) return "DUE_SOON";
         return "UPCOMING";
+    }
+
+    // ---- leads ----
+
+    /** The problem with a lead's details, or null. Contact details and a short note only: no identity number is accepted. */
+    public static String leadProblem(String name, String leadType, String email, String phone, String source, String interest, String notes, java.math.BigDecimal expectedPremium) {
+        if (name == null || name.isBlank()) return "Enter the name of the person or business";
+        if (name.trim().length() > 200) return "The name is too long";
+        if (leadType == null || !CLIENT_TYPES.contains(leadType)) return "Choose whether this is an individual or a business";
+        if (email != null && !email.isBlank()) {
+            String e = email.trim();
+            if (e.length() > 200 || e.contains(" ") || e.indexOf('@') < 1 || e.indexOf('@') != e.lastIndexOf('@') || e.indexOf('.', e.indexOf('@')) < 0) return "Enter a valid email address";
+        }
+        if (phone != null && !phone.isBlank() && (phone.trim().length() > 30 || !phone.trim().matches("[0-9+()\\- ]+"))) return "Enter a valid phone number";
+        if (source != null && source.trim().length() > 40) return "The source is too long";
+        if (interest != null && interest.trim().length() > 200) return "What they are interested in is too long";
+        if (notes != null && notes.length() > 1000) return "The notes are too long";
+        if (looksLikeIdNumber(name) || looksLikeIdNumber(interest) || looksLikeIdNumber(notes)) return "Do not put identity numbers on a lead";
+        if (expectedPremium != null && (expectedPremium.signum() < 0 || expectedPremium.compareTo(new java.math.BigDecimal("1000000000")) > 0)) return "Enter a premium of zero or more";
+        return null;
+    }
+
+    public static void requireLead(String name, String leadType, String email, String phone, String source, String interest, String notes, java.math.BigDecimal expectedPremium) {
+        String problem = leadProblem(name, leadType, email, phone, source, interest, notes, expectedPremium);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    /** A lost lead needs a reason. */
+    public static void requireLostReason(String reason) {
+        if (reason == null || reason.trim().length() < 3) throw new IllegalArgumentException("Say why in a few words");
+        if (reason.trim().length() > 500) throw new IllegalArgumentException("The reason is too long");
+        if (looksLikeIdNumber(reason)) throw new IllegalArgumentException("Do not put identity numbers in a reason");
+    }
+
+    /** Only an open lead can be changed, staged, won or lost. */
+    public static void requireOpenLead(String status) {
+        if (!"OPEN".equals(status)) throw new IllegalStateException("This lead is already closed");
     }
 }
