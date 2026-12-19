@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +17,7 @@ import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.insurancebrokerage.application.internal.InsBrokCommissionAgreementService;
 import za.co.handyflow.platform.insurancebrokerage.application.internal.InsBrokExpectedCommissionService;
 import za.co.handyflow.platform.insurancebrokerage.dto.InsBrokAgreementRequest;
+import za.co.handyflow.platform.insurancebrokerage.dto.InsBrokClawbackRequest;
 import za.co.handyflow.platform.insurancebrokerage.dto.InsBrokEndAgreementRequest;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -68,5 +70,39 @@ public class InsBrokAgreementController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> expected(@RequestParam(required = false) UUID insurerId) {
         featureGuard.requireModule("insurancebrokerage");
         return ResponseEntity.ok(ApiResponse.success(expectedService.list(TenantContext.getTenantIdAsObject(), insurerId)));
+    }
+
+    @GetMapping("/expected-commissions/{id}/clawbacks")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Lists clawbacks on an expected commission")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> clawbacks(@PathVariable UUID id) {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok(ApiResponse.success(expectedService.clawbacks(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/expected-commissions/{id}/clawbacks")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Records commission an insurer takes back")
+    public ResponseEntity<ApiResponse<UUID>> addClawback(@PathVariable UUID id, @Valid @RequestBody InsBrokClawbackRequest req) {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok(ApiResponse.success("Clawback recorded", expectedService.addClawback(
+                TenantContext.getTenantIdAsObject(), id, req.amount(), req.reason(), TenantContext.getCurrentUserId())));
+    }
+
+    @DeleteMapping("/clawbacks/{clawbackId}")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Withdraws a clawback entered by mistake")
+    public ResponseEntity<ApiResponse<Void>> withdraw(@PathVariable UUID clawbackId) {
+        featureGuard.requireModule("insurancebrokerage");
+        expectedService.withdrawClawback(TenantContext.getTenantIdAsObject(), clawbackId, TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success("Clawback withdrawn", null));
+    }
+
+    @GetMapping("/commission-invoices-to-review")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Lists commission invoices whose policy was cancelled or has lapsed")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> toReview() {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok(ApiResponse.success(expectedService.invoicesToReview(TenantContext.getTenantIdAsObject())));
     }
 }

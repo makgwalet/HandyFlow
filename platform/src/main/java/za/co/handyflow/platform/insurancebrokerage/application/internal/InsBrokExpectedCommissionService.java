@@ -63,11 +63,51 @@ public class InsBrokExpectedCommissionService {
     public List<Map<String, Object>> list(TenantId tenantId, UUID insurerId) {
         String sql = "SELECT e.id, e.policy_id AS \"policyId\", p.policy_number AS \"policyNumber\", e.insurer_id AS \"insurerId\", "
                 + "i.name AS \"insurerName\", e.term_start AS \"termStart\", e.term_end AS \"termEnd\", e.premium, "
-                + "e.rate_pct AS \"ratePct\", e.rate_source AS \"rateSource\", e.amount, e.status, "
-                + "COALESCE((SELECT SUM(l.amount) FROM insbrok_statement_lines l WHERE l.tenant_id = e.tenant_id AND l.expected_id = e.id), 0) AS received "
+                + "e.rate_pct AS \"ratePct\", e.rate_source AS \"rateSource\", e.amount, e.status, p.status AS \"policyStatus\", "
+                + "COALESCE((SELECT SUM(l.amount) FROM insbrok_statement_lines l WHERE l.tenant_id = e.tenant_id AND l.expected_id = e.id), 0) AS received, "
+                + "COALESCE((SELECT SUM(c.amount) FROM insbrok_clawbacks c WHERE c.tenant_id = e.tenant_id AND c.expected_id = e.id AND c.status = 'ACTIVE'), 0) AS \"clawedBack\" "
                 + "FROM insbrok_expected_commissions e JOIN insbrok_policies p ON p.id = e.policy_id AND p.tenant_id = e.tenant_id "
                 + "JOIN insbrok_insurers i ON i.id = e.insurer_id AND i.tenant_id = e.tenant_id WHERE e.tenant_id = ? "
                 + (insurerId == null ? "" : "AND e.insurer_id = ? ") + "ORDER BY e.created_at DESC LIMIT 500";
         return insurerId == null ? jdbc.queryForList(sql, tenantId.getValue()) : jdbc.queryForList(sql, tenantId.getValue(), insurerId);
+    }
+
+    /** Records commission the insurer takes back. Only for an open expected commission; the total cannot exceed what was expected. */
+    @Transactional
+    public UUID addClawback(TenantId tenantId, UUID expectedId, java.math.BigDecimal amount, String reason, UUID userId) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT amount, status FROM insbrok_expected_commissions WHERE tenant_id = ? AND id = ?", tenantId.getValue(), expectedId);
+        if (rows.isEmpty()) throw new za.co.handyflow.platform.shared.ResourceNotFoundException("InsBrokExpectedCommission", expectedId.toString());
+        if (!"EXPECTED".equals(rows.get(0).get("status"))) throw new IllegalStateException("This expected commission is void");
+        java.math.BigDecimal already = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount), 0) FROM insbrok_clawbacks WHERE tenant_id = ? AND expected_id = ? AND status = 'ACTIVE'",
+                java.math.BigDecimal.class, tenantId.getValue(), expectedId);
+        InsBrokRules.requireClawback(amount, reason, already, (java.math.BigDecimal) rows.get(0).get("amount"));
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO insbrok_clawbacks (id, tenant_id, expected_id, amount, reason, created_by) VALUES (?, ?, ?, ?, ?, ?)",
+                id, tenantId.getValue(), expectedId, amount, reason.trim(), userId);
+        return id;
+    }
+
+    /** A clawback entered by mistake is withdrawn, not deleted, so the record shows it. */
+    @Transactional
+    public void withdrawClawback(TenantId tenantId, UUID clawbackId, UUID userId) {
+        int n = jdbc.update("UPDATE insbrok_clawbacks SET status = 'WITHDRAWN', withdrawn_by = ?, withdrawn_at = now() "
+                + "WHERE tenant_id = ? AND id = ? AND status = 'ACTIVE'", userId, tenantId.getValue(), clawbackId);
+        if (n == 0) throw new za.co.handyflow.platform.shared.ResourceNotFoundException("InsBrokClawback", clawbackId.toString());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> clawbacks(TenantId tenantId, UUID expectedId) {
+        return jdbc.queryForList("SELECT id, amount, reason, status, created_at AS \"createdAt\" FROM insbrok_clawbacks "
+                + "WHERE tenant_id = ? AND expected_id = ? ORDER BY created_at, id", tenantId.getValue(), expectedId);
+    }
+
+    /** Ids of commission invoices whose policy has since been cancelled or has lapsed, so staff can review them. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> invoicesToReview(TenantId tenantId) {
+        return jdbc.queryForList("SELECT i.id AS \"invoiceId\", p.status AS \"policyStatus\" FROM insbrok_commission_invoices i "
+                + "JOIN insbrok_policies p ON p.id = i.policy_id AND p.tenant_id = i.tenant_id "
+                + "WHERE i.tenant_id = ? AND p.status IN ('CANCELLED', 'LAPSED') LIMIT 500", tenantId.getValue());
     }
 }

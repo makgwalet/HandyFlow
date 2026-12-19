@@ -30,3 +30,23 @@ describe("difference wording", () => {
   })
   it("does not show a difference from rounding noise", () => expect(differenceLabel(0.3, 0.1 + 0.2)).toBe("Matches"))
 })
+
+import { clawbackProblem, riskLabel } from "./statements.logic"
+describe("clawback entry", () => {
+  it("accepts an amount within what is left, with a reason", () => {
+    expect(clawbackProblem({ amount: "40", reason: "Cancelled month 3" }, 100)).toBeNull()
+    expect(clawbackProblem({ amount: "100", reason: "All" }, 100)).toBeNull()
+  })
+  it("refuses zero, negative, words and more than is left", () => {
+    for (const a of ["0", "-1", "", "x", "100.01"]) expect(clawbackProblem({ amount: a, reason: "r" }, 100)).not.toBeNull()
+  })
+  it("needs a reason", () => { expect(clawbackProblem({ amount: "5", reason: "  " }, 100)).not.toBeNull(); expect(clawbackProblem({ amount: "5", reason: "x".repeat(201) }, 100)).not.toBeNull() })
+})
+describe("policy risk wording", () => {
+  it("flags cancelled and lapsed only", () => {
+    expect(riskLabel("CANCELLED")).toBe("Policy cancelled")
+    expect(riskLabel("LAPSED")).toBe("Policy lapsed: at risk")
+    expect(riskLabel("ACTIVE")).toBeNull()
+    expect(riskLabel(null)).toBeNull()
+  })
+})

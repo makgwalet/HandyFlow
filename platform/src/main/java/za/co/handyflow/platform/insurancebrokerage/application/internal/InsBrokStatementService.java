@@ -84,7 +84,8 @@ public class InsBrokStatementService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> openExpected(TenantId tenantId, UUID insurerId) {
         return jdbc.queryForList("SELECT e.id, p.policy_number AS \"policyNumber\", e.amount, "
-                + "e.amount - COALESCE((SELECT SUM(l.amount) FROM insbrok_statement_lines l WHERE l.tenant_id = e.tenant_id AND l.expected_id = e.id), 0) AS outstanding "
+                + "e.amount - COALESCE((SELECT SUM(l.amount) FROM insbrok_statement_lines l WHERE l.tenant_id = e.tenant_id AND l.expected_id = e.id), 0) "
+                + "- COALESCE((SELECT SUM(c.amount) FROM insbrok_clawbacks c WHERE c.tenant_id = e.tenant_id AND c.expected_id = e.id AND c.status = 'ACTIVE'), 0) AS outstanding "
                 + "FROM insbrok_expected_commissions e JOIN insbrok_policies p ON p.id = e.policy_id AND p.tenant_id = e.tenant_id "
                 + "WHERE e.tenant_id = ? AND e.insurer_id = ? AND e.status = 'EXPECTED' ORDER BY p.policy_number LIMIT 500",
                 tenantId.getValue(), insurerId);
@@ -139,6 +140,7 @@ public class InsBrokStatementService {
     private List<InsBrokRules.MatchCandidate> candidates(TenantId tenantId, UUID insurerId) {
         return jdbc.query("SELECT e.id, p.policy_number, "
                 + "e.amount - COALESCE((SELECT SUM(l.amount) FROM insbrok_statement_lines l WHERE l.tenant_id = e.tenant_id AND l.expected_id = e.id), 0) "
+                + "- COALESCE((SELECT SUM(c.amount) FROM insbrok_clawbacks c WHERE c.tenant_id = e.tenant_id AND c.expected_id = e.id AND c.status = 'ACTIVE'), 0) "
                 + "FROM insbrok_expected_commissions e JOIN insbrok_policies p ON p.id = e.policy_id AND p.tenant_id = e.tenant_id "
                 + "WHERE e.tenant_id = ? AND e.insurer_id = ? AND e.status = 'EXPECTED'",
                 (rs, n) -> new InsBrokRules.MatchCandidate(rs.getObject(1, UUID.class), rs.getString(2), rs.getBigDecimal(3)),

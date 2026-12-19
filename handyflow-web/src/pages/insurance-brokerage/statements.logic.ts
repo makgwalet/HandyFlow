@@ -20,3 +20,20 @@ export function differenceLabel(expected: number, received: number): string {
   if (d === 0) return "Matches"
   return d > 0 ? `Paid R${d.toFixed(2)} more` : `Short by R${(-d).toFixed(2)}`
 }
+
+/** What is wrong with a clawback as typed, or null when it is fine. remaining is what is left to take back from the expected commission. */
+export function clawbackProblem(c: { amount: string; reason: string }, remaining: number): string | null {
+  const t = c.amount.trim(), n = Number(t)
+  if (t === "" || !Number.isFinite(n) || n <= 0) return "Enter the amount taken back, more than zero"
+  if (n > remaining + 0.004) return "The total taken back cannot be more than the commission expected"
+  if (!c.reason.trim()) return "Enter the reason"
+  if (c.reason.trim().length > 200) return "The reason is too long"
+  return null
+}
+
+/** A note for the expected-commission table when the policy is no longer running normally. */
+export function riskLabel(policyStatus: string | null | undefined): string | null {
+  if (policyStatus === "CANCELLED") return "Policy cancelled"
+  if (policyStatus === "LAPSED") return "Policy lapsed: at risk"
+  return null
+}

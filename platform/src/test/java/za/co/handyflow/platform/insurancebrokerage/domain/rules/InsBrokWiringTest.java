@@ -226,4 +226,49 @@ class InsBrokWiringTest {
         String s = Files.readString(Path.of("src/main/resources/db/migration/V1375__insbrok_statements.sql"));
         assertThat(s).contains("CHECK (amount <> 0)").contains("uq_insbrok_statement_ref").contains("lower(reference)").contains("IF NOT EXISTS");
     }
+
+    private static final String EXP = "application/internal/InsBrokExpectedCommissionService.java";
+
+    @Test
+    void aClawbackIsCheckedAgainstWhatWasExpectedAndNeverDeleted() throws IOException {
+        String add = method(EXP, "public UUID addClawback(");
+        assertThat(add).contains("InsBrokRules.requireClawback(").contains("tenant_id = ?").contains("IllegalStateException");
+        String w = method(EXP, "public void withdrawClawback(");
+        assertThat(w).contains("'WITHDRAWN'").contains("tenant_id = ?").contains("status = 'ACTIVE'");
+        assertThat(src(EXP)).doesNotContain("DELETE FROM insbrok_clawbacks");
+        assertThat(src(EXP)).doesNotContain("UPDATE insbrok_clawbacks SET amount");
+    }
+
+    @Test
+    void clawbacksReduceWhatIsStillOutstandingOnAStatement() throws IOException {
+        String s = src(STM);
+        assertThat(s.split("c.expected_id = e.id AND c.status = 'ACTIVE'", -1).length - 1).isEqualTo(2);
+        assertThat(method(STM, "public List<Map<String, Object>> openExpected(")).contains("c.expected_id = e.id AND c.status = 'ACTIVE'");
+        assertThat(method(EXP, "public List<Map<String, Object>> list(")).contains("clawedBack").contains("policyStatus");
+    }
+
+    @Test
+    void cancellingOrLapsingDoesNotChangeInvoicesOrVoidOnLapse() throws IOException {
+        String ps = src("application/internal/InsBrokPolicyService.java");
+        assertThat(method("application/internal/InsBrokPolicyService.java", "public InsBrokPolicy cancel(")).doesNotContain("commissionInvoiceService");
+        assertThat(method("application/internal/InsBrokPolicyService.java", "public InsBrokPolicy markLapsed(")).doesNotContain("voidForPolicy").doesNotContain("commissionInvoiceService");
+        assertThat(ps.split("voidForPolicy\\(", -1).length - 1).isEqualTo(1);
+    }
+
+    @Test
+    void clawbackWritesNeedManageOrAdminAndReviewListIsReadable() throws IOException {
+        String c = src("api/InsBrokAgreementController.java");
+        for (String route : new String[] {"@PostMapping(\"/expected-commissions/{id}/clawbacks\")", "@DeleteMapping(\"/clawbacks/{clawbackId}\")"}) {
+            int at = c.indexOf(route);
+            assertThat(at).as(route).isGreaterThan(-1);
+            assertThat(c.substring(at, at + 200)).contains("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')");
+        }
+        assertThat(method(EXP, "public List<Map<String, Object>> invoicesToReview(")).contains("tenant_id = ?").contains("'CANCELLED', 'LAPSED'");
+    }
+
+    @Test
+    void theClawbackMigrationKeepsAmountsPositiveAndTenantScoped() throws IOException {
+        String s = Files.readString(Path.of("src/main/resources/db/migration/V1376__insbrok_clawbacks.sql"));
+        assertThat(s).contains("CHECK (amount > 0)").contains("tenant_id").contains("WITHDRAWN").contains("IF NOT EXISTS");
+    }
 }

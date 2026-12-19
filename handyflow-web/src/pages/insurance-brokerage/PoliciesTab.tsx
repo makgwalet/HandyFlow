@@ -126,7 +126,7 @@ function Detail({ policy: p, canWrite, lookups, onClose, onEdit, onOpen }:
           <div style={{ lineHeight: 1.5, fontSize: 13 }}>This marks {label(p)} as in force and raises this term's commission invoice. The invoice cannot be undone from here.</div>
         </Dialog>)}
       {dialog === "cancel" && (
-        <ReasonDialog title={`Cancel ${label(p)}`} confirm="Cancel policy" danger label="Reason" intro="A cancelled policy cannot be edited or renewed."
+        <ReasonDialog title={`Cancel ${label(p)}`} confirm="Cancel policy" danger label="Reason" intro="A cancelled policy cannot be edited or renewed. Its commission invoice is not changed: review it afterwards on the Commission screen."
           onSubmit={async reason => { await apiClient.post(`${P}/${p.id}/cancel`, { reason }); toast.success("Policy cancelled"); refresh() }} onClose={() => setDialog(null)} />)}
       {dialog === "renew" && (
         <RenewDialog policy={p} onClose={() => setDialog(null)}

@@ -234,4 +234,23 @@ class InsBrokRulesTest {
         assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatementLine("POL", null, d("0")));
         assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireStatementLine("POL", null, null));
     }
+
+    @Test
+    void aClawbackNeedsAnAmountAReasonAndStaysWithinWhatWasExpected() {
+        InsBrokRules.requireClawback(d("40"), "Cancelled in month 3", d("0"), d("100"));
+        InsBrokRules.requireClawback(d("60"), "Second part", d("40"), d("100"));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireClawback(d("61"), "x", d("40"), d("100")));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireClawback(d("0"), "x", null, d("100")));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireClawback(null, "x", null, d("100")));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireClawback(d("1"), "  ", null, d("100")));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireClawback(d("1"), "x".repeat(201), null, d("100")));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireClawback(d("1"), "x", null, null));
+    }
+
+    @Test
+    void netExpectedIsWhatIsLeftAfterClawbacks() {
+        assertThat(InsBrokRules.netExpected(d("100"), d("40")).compareTo(d("60"))).isEqualTo(0);
+        assertThat(InsBrokRules.netExpected(d("100"), null).compareTo(d("100"))).isEqualTo(0);
+        assertThat(InsBrokRules.netExpected(null, null).compareTo(d("0"))).isEqualTo(0);
+    }
 }

@@ -1,5 +1,18 @@
 # Insurance Brokerage changelog
 
+## 0839 — Clawbacks and cancellation warnings (V1376)
+
+Your decisions: staff enter the clawback amount (no formula is guessed); nothing happens automatically to the client commission invoice when a policy is cancelled, it is flagged instead; a lapsed policy's expected commission is kept and shown as at risk.
+
+- New table `insbrok_clawbacks`: amount more than zero, reason, who and when. A clawback is withdrawn (kept on record), never deleted or edited. The total taken back cannot be more than the commission expected, and a void expected commission refuses a clawback.
+- The expected-commission list now shows what was taken back and the policy status. The difference column compares what was received with what is expected after clawbacks. Statement matching uses the same net figure for "outstanding".
+- When the insurer charges the amount back on a statement, a person matches that negative line to the expected commission, so the received figure falls to match.
+- `GET /commission-invoices-to-review` lists invoices whose policy is cancelled or lapsed; the Commission screen flags them. The invoice itself is not changed, no credit note is raised and nothing is posted. The cancel dialog now says so.
+- Lapse still changes nothing about expected commission; cancel still marks it void (0837).
+- Endpoints: `GET/POST /expected-commissions/{id}/clawbacks`, `DELETE /clawbacks/{id}` (withdraw). Changing needs manage or admin.
+- Not built: a formula proposal for pro rata clawback, credit notes, cancelling an unpaid client invoice, any ledger entry (BRK-04 is partly addressed: visible and recorded, not corrected in the ledger).
+- Tests: 27 rule, 32 wiring, 20 web. Not run: Maven, a browser.
+
 ## 0838 — Insurer statements and matching (V1375)
 
 Your decisions: lines typed by hand; the system suggests a match by policy number and a person confirms; records only, nothing posts to the ledger.

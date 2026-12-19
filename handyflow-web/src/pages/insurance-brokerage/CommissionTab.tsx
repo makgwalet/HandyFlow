@@ -25,6 +25,8 @@ export default function CommissionTab() {
   const { clientName } = useLookups()
   const [page, setPage] = useState(0), [paying, setPaying] = useState<Inv | null>(null)
   const { data, isLoading, isError } = useQuery({ queryKey: ["ib-commission", page], queryFn: async () => pageOf<Inv>(await apiClient.get(`${BASE}/commission-invoices`, { params: { page, size: 24 } })) })
+  const review = useQuery({ queryKey: ["ib-invoices-review"], queryFn: async () => (await apiClient.get(`${BASE}/commission-invoices-to-review`)).data as { invoiceId: string; policyStatus: string }[] })
+  const flagged = new Map((review.data ?? []).map(r => [r.invoiceId, r.policyStatus]))
   const rows = data?.content ?? []
   const owing = rows.reduce((s, i) => s + (i.balance > 0 ? i.balance : 0), 0)
   const late = rows.filter(overdue)
@@ -43,7 +45,7 @@ export default function CommissionTab() {
             <thead><tr><th style={th}>Invoice</th><th style={th}>Client</th><th style={th}>Due</th><th style={{ ...th, textAlign: "right" }}>Total</th><th style={{ ...th, textAlign: "right" }}>Paid</th><th style={{ ...th, textAlign: "right" }}>Balance</th><th style={th}>Status</th><th /></tr></thead>
             <tbody>{rows.map(i => (
               <tr key={i.id}>
-                <td style={td}><b>{i.invoiceNumber}</b><div style={muted}>{day(i.invoiceDate)}{i.description ? ` · ${i.description}` : ""}</div></td>
+                <td style={td}><b>{i.invoiceNumber}</b><div style={muted}>{day(i.invoiceDate)}{i.description ? ` · ${i.description}` : ""}</div>{flagged.has(i.id) && <div style={{ marginTop: 3 }}><Pill tone="warning">{flagged.get(i.id) === "CANCELLED" ? "Policy cancelled: review this invoice" : "Policy lapsed: review this invoice"}</Pill></div>}</td>
                 <td style={td}>{clientName(i.clientId)}</td>
                 <td style={td}>{day(i.dueDate)}{overdue(i) && <div style={{ marginTop: 3 }}><Pill tone="danger">Overdue</Pill></div>}</td>
                 <td style={{ ...td, textAlign: "right" }}>{money(i.total)}<div style={muted}>VAT {money(i.vatAmount)}</div></td>

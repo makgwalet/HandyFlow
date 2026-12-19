@@ -5,20 +5,22 @@ import { apiClient } from "../../api/client"
 import { errorText } from "../../api/projectDocs"
 import { usePermissions } from "../../hooks/usePermission"
 import { toast } from "../../store/toast.store"
-import { Btn, Empty, ErrorLine, SectionTitle, card, day, muted, th, td } from "../projects/tabs/pmKit"
+import { Btn, Dialog, Empty, ErrorLine, SectionTitle, card, day, muted, th, td } from "../projects/tabs/pmKit"
 import { LINES } from "../insurance/insurance.logic"
 import { Input, Pick, money } from "../insurance/parts"
 import { BASE, useLookups } from "./lookups"
 import { agreementProblem } from "./commission.logic"
-import { differenceLabel } from "./statements.logic"
+import { clawbackProblem, differenceLabel, riskLabel } from "./statements.logic"
 
 interface Agreement { id: string; insurerName: string; lineOfBusiness: string | null; ratePct: number; effectiveFrom: string; effectiveTo: string | null; active: boolean }
-interface Expected { id: string; policyNumber: string | null; insurerName: string; amount: number; received: number; ratePct: number; rateSource: string; status: string }
+interface Expected { id: string; policyNumber: string | null; insurerName: string; amount: number; received: number; clawedBack: number; policyStatus: string; ratePct: number; rateSource: string; status: string }
 const SOURCE: Record<string, string> = { POLICY: "Policy", AGREEMENT: "Agreement", CLIENT_DEFAULT: "Client default" }
 
 export default function AgreementsPanel() {
   const qc = useQueryClient()
   const isAdmin = usePermissions(["INSURANCEBROKERAGE_ADMIN"])
+  const canWrite = usePermissions(["INSURANCEBROKERAGE_MANAGE", "INSURANCEBROKERAGE_ADMIN"])
+  const [claw, setClaw] = useState<Expected | null>(null)
   const { insurers } = useLookups()
   const agreements = useQuery({ queryKey: ["ib-agreements"], queryFn: async () => (await apiClient.get(`${BASE}/commission-agreements`)).data as Agreement[] })
   const expected = useQuery({ queryKey: ["ib-expected"], queryFn: async () => (await apiClient.get(`${BASE}/expected-commissions`)).data as Expected[] })
@@ -69,12 +71,42 @@ export default function AgreementsPanel() {
       <div style={{ ...card, padding: 0, overflowX: "auto" }}>
         {expected.isError ? <Empty>Could not load the expected commission.</Empty> : ex.length === 0 ? <Empty>Nothing expected yet.</Empty> : (
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><th style={th}>Policy</th><th style={th}>Insurer</th><th style={th}>Rate</th><th style={th}>Source</th><th style={th}>Expected</th><th style={th}>Received</th><th style={th}>Difference</th><th style={th}>Status</th></tr></thead>
+            <thead><tr><th style={th}>Policy</th><th style={th}>Insurer</th><th style={th}>Rate</th><th style={th}>Source</th><th style={th}>Expected</th><th style={th}>Taken back</th><th style={th}>Received</th><th style={th}>Difference</th><th style={th}>Status</th><th style={th} /></tr></thead>
             <tbody>{ex.map(e => (
               <tr key={e.id}><td style={td}>{e.policyNumber ?? "—"}</td><td style={td}>{e.insurerName}</td><td style={td}>{e.ratePct}%</td>
-                <td style={td}>{SOURCE[e.rateSource] ?? e.rateSource}</td><td style={td}>{money(e.amount)}</td><td style={td}>{money(e.received)}</td><td style={td}>{e.status === "VOID" ? "—" : differenceLabel(e.amount, e.received)}</td><td style={td}>{e.status === "VOID" ? "Void" : "Expected"}</td></tr>))}</tbody>
+                <td style={td}>{SOURCE[e.rateSource] ?? e.rateSource}</td><td style={td}>{money(e.amount)}</td><td style={td}>{e.clawedBack > 0 ? money(e.clawedBack) : "—"}</td><td style={td}>{money(e.received)}</td><td style={td}>{e.status === "VOID" ? "—" : differenceLabel(e.amount - e.clawedBack, e.received)}</td><td style={td}>{e.status === "VOID" ? "Void" : "Expected"}{riskLabel(e.policyStatus) && <div style={muted}>{riskLabel(e.policyStatus)}</div>}</td><td style={td}>{canWrite && e.status === "EXPECTED" && <Btn onClick={() => setClaw(e)}>Taken back</Btn>}</td></tr>))}</tbody>
           </table>)}
       </div>
+      {claw && <ClawbackDialog exp={claw} onClose={() => setClaw(null)} onChanged={() => qc.invalidateQueries({ queryKey: ["ib-expected"] })} />}
     </div>
+  )
+}
+
+interface Claw { id: string; amount: number; reason: string; status: string }
+function ClawbackDialog({ exp, onClose, onChanged }: { exp: Expected; onClose: () => void; onChanged: () => void }) {
+  const qc = useQueryClient()
+  const list = useQuery({ queryKey: ["ib-clawbacks", exp.id], queryFn: async () => (await apiClient.get(`${BASE}/expected-commissions/${exp.id}/clawbacks`)).data as Claw[] })
+  const [c, setC] = useState({ amount: "", reason: "" }), [err, setErr] = useState("")
+  const active = (list.data ?? []).filter(x => x.status === "ACTIVE").reduce((s, x) => s + x.amount, 0)
+  const problem = clawbackProblem(c, exp.amount - active)
+  const done = () => { qc.invalidateQueries({ queryKey: ["ib-clawbacks", exp.id] }); onChanged() }
+  const add = useMutation({ mutationFn: () => apiClient.post(`${BASE}/expected-commissions/${exp.id}/clawbacks`, { amount: Number(c.amount), reason: c.reason.trim() }),
+    onSuccess: () => { setC({ amount: "", reason: "" }); setErr(""); done() }, onError: async e => setErr(await errorText(e, "Could not record it")) })
+  const withdraw = useMutation({ mutationFn: (id: string) => apiClient.delete(`${BASE}/clawbacks/${id}`), onSuccess: done, onError: async e => setErr(await errorText(e, "Could not withdraw it")) })
+  return (
+    <Dialog title={`Commission taken back: ${exp.policyNumber ?? "policy"}`} onClose={onClose} footer={<Btn onClick={onClose}>Close</Btn>}>
+      <div style={{ ...muted, marginBottom: 10, lineHeight: 1.5 }}>Enter the amount the insurer takes back, from the insurer's own terms. Nothing is worked out for you and nothing is posted to accounting. When the insurer charges it back on a statement, match that negative line to this commission.</div>
+      {(list.data ?? []).length > 0 && (
+        <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 10 }}>
+          <tbody>{(list.data ?? []).map(x => (
+            <tr key={x.id}><td style={td}>{money(x.amount)}</td><td style={td}>{x.reason}</td><td style={td}>{x.status === "WITHDRAWN" ? "Withdrawn" : <Btn onClick={() => withdraw.mutate(x.id)}>Withdraw</Btn>}</td></tr>))}</tbody>
+        </table>)}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <Input label="Amount" type="number" step="0.01" value={c.amount} onChange={v => setC({ ...c, amount: v })} />
+        <Input label="Reason" value={c.reason} onChange={v => setC({ ...c, reason: v })} />
+        <Btn kind="primary" disabled={!!problem || add.isPending} onClick={() => { setErr(""); add.mutate() }}>Record</Btn>
+      </div>
+      {err && <ErrorLine text={err} />}
+    </Dialog>
   )
 }

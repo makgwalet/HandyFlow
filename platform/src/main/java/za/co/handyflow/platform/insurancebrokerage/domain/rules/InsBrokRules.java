@@ -195,6 +195,25 @@ public final class InsBrokRules {
         if (description != null && description.trim().length() > 200) throw new IllegalArgumentException("The description is too long");
     }
 
+    // ---- clawbacks ----
+
+    /** Amount and reason for a clawback; the total taken back cannot be more than the commission that was expected. */
+    public static void requireClawback(BigDecimal amount, String reason, BigDecimal alreadyClawedBack, BigDecimal expected) {
+        if (amount == null || amount.signum() <= 0) throw new IllegalArgumentException("Enter the amount taken back, more than zero");
+        if (reason == null || reason.isBlank()) throw new IllegalArgumentException("Enter the reason");
+        if (reason.trim().length() > 200) throw new IllegalArgumentException("The reason is too long");
+        BigDecimal total = (alreadyClawedBack == null ? BigDecimal.ZERO : alreadyClawedBack).add(amount);
+        if (expected == null || total.compareTo(expected) > 0) {
+            throw new IllegalArgumentException("The total taken back cannot be more than the commission expected");
+        }
+    }
+
+    /** What is still expected after clawbacks. */
+    public static BigDecimal netExpected(BigDecimal expected, BigDecimal clawedBack) {
+        BigDecimal e = expected == null ? BigDecimal.ZERO : expected, c = clawedBack == null ? BigDecimal.ZERO : clawedBack;
+        return e.subtract(c);
+    }
+
     private static boolean negative(BigDecimal v) {
         return v != null && v.signum() < 0;
     }
