@@ -295,6 +295,69 @@ public final class InsBrokRules {
         if (memberRole == null || !GROUP_ROLES.contains(memberRole)) throw new IllegalArgumentException("Choose the client's role in the group");
     }
 
+    // ---- client onboarding checklist ----
+
+    public static final List<String> ITEM_STATUSES = List.of("REQUESTED", "RECEIVED", "VERIFIED", "WAIVED");
+    public static final List<String> ONBOARDING_DECISIONS = List.of("APPROVED", "REJECTED", "ON_HOLD", "REOPENED");
+
+    /** One checklist item as far as the sign-off rules care. */
+    public record ItemRow(boolean required, String status) {}
+
+    public static void requireTemplate(String clientType, String name) {
+        if (clientType == null || !CLIENT_TYPES.contains(clientType)) throw new IllegalArgumentException("Choose the type of client this item is for");
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("Enter the name of the item");
+        if (name.trim().length() > 120) throw new IllegalArgumentException("The item name is too long");
+    }
+
+    /** The problem with moving an item from one status to another, or null. A received item needs a note of where its evidence is kept. */
+    public static String itemChangeProblem(String from, String to, String evidenceReference, String waiveReason) {
+        if (to == null || !ITEM_STATUSES.contains(to)) return "Choose a valid status";
+        if (to.equals(from)) return "The item is already " + to.toLowerCase();
+        if ("RECEIVED".equals(to) && (evidenceReference == null || evidenceReference.isBlank())) return "Say where the evidence is kept";
+        if (evidenceReference != null && evidenceReference.trim().length() > 200) return "The evidence reference is too long";
+        if ("VERIFIED".equals(to) && !"RECEIVED".equals(from)) return "An item must be received before it can be verified";
+        if ("WAIVED".equals(to) && (waiveReason == null || waiveReason.trim().length() < 3)) return "Give the reason for waiving this item";
+        if (waiveReason != null && waiveReason.trim().length() > 500) return "The reason is too long";
+        return null;
+    }
+
+    public static void requireItemChange(String from, String to, String evidenceReference, String waiveReason) {
+        String problem = itemChangeProblem(from, to, evidenceReference, waiveReason);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    /** Verifying an item, or taking a verification back, is for admins. */
+    public static boolean itemChangeNeedsAdmin(String from, String to) {
+        return "VERIFIED".equals(to) || "VERIFIED".equals(from);
+    }
+
+    /** How many required items are neither verified nor waived. */
+    public static int missingRequired(List<ItemRow> items) {
+        int n = 0;
+        for (ItemRow i : items) if (i.required() && !"VERIFIED".equals(i.status()) && !"WAIVED".equals(i.status())) n++;
+        return n;
+    }
+
+    /** The problem with an onboarding decision, or null. Approving needs every required item verified or waived; the others need a note. */
+    public static String decisionProblem(String decision, String note, int missingRequired) {
+        if (decision == null || !ONBOARDING_DECISIONS.contains(decision)) return "Choose a decision";
+        if (note != null && note.length() > 1000) return "The note is too long";
+        if ("APPROVED".equals(decision)) return missingRequired > 0 ? missingRequired + " required item" + (missingRequired == 1 ? " is" : "s are") + " not yet verified or waived" : null;
+        return note == null || note.trim().length() < 3 ? "Give the reason for this decision" : null;
+    }
+
+    public static void requireDecision(String decision, String note, int missingRequired) {
+        String problem = decisionProblem(decision, note, missingRequired);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    /** Where a client's onboarding stands: not started, in progress, or the latest decision. A reopened one is in progress again. */
+    public static String onboardingStatus(boolean started, String latestDecision) {
+        if (!started) return "NOT_STARTED";
+        if (latestDecision == null || "REOPENED".equals(latestDecision)) return "IN_PROGRESS";
+        return latestDecision;
+    }
+
     // ---- change history ----
 
     /**

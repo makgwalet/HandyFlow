@@ -11,6 +11,7 @@ import { ExpiryNote, Input, Pager, Pick, Row, StatusPill, money } from "../insur
 import { BASE, pageOf, useLookups, type BClient } from "./lookups"
 import { adviserLabel, type Person } from "./adviser.logic"
 import { GroupsPanel, PeoplePanel } from "./ClientRelations"
+import { ChecklistSetup, OnboardingPanel } from "./OnboardingPanel"
 
 const TYPES = [["COMMERCIAL", "Business"], ["INDIVIDUAL", "Individual"]] as const
 
@@ -22,7 +23,7 @@ export default function ClientsTab() {
     const rows = (await apiClient.get("/api/v1/identity/users")).data as { id: string; firstName?: string; lastName?: string; email?: string }[]
     return (Array.isArray(rows) ? rows : []).map(u => ({ id: u.id, name: `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() + (u.email ? ` · ${u.email}` : "") }))
   } })
-  const [adviserFor, setAdviserFor] = useState<BClient | null>(null)
+  const [adviserFor, setAdviserFor] = useState<BClient | null>(null), [setup, setSetup] = useState(false)
   const [page, setPage] = useState(0), [editing, setEditing] = useState<BClient | "new" | null>(null), [open, setOpen] = useState<BClient | null>(null)
   const { data, isLoading, isError } = useQuery({ queryKey: ["ib-clients", page], queryFn: async () => pageOf<BClient>(await apiClient.get(`${BASE}/clients`, { params: { page, size: 24 } })) })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["ib-clients"] }); qc.invalidateQueries({ queryKey: ["ib-clients-all"] }) }
@@ -33,7 +34,7 @@ export default function ClientsTab() {
   const rows = data?.content ?? []
   return (
     <div>
-      <SectionTitle right={canWrite && <Btn kind="primary" onClick={() => setEditing("new")}>Add client</Btn>}>Clients</SectionTitle>
+      <SectionTitle right={<>{isAdmin && <Btn onClick={() => setSetup(true)}>Onboarding checklist</Btn>}{" "}{canWrite && <Btn kind="primary" onClick={() => setEditing("new")}>Add client</Btn>}</>}>Clients</SectionTitle>
       <div style={{ ...card, padding: 0, overflowX: "auto" }}>
         {isError ? <Empty>Could not load the clients. Please try again.</Empty> : isLoading ? <Empty>Loading…</Empty> : rows.length === 0 ? <Empty>No clients yet.</Empty> : (
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -54,6 +55,7 @@ export default function ClientsTab() {
       </div>
       <Pager page={page} pages={data?.totalPages ?? 0} onPage={setPage} />
       {adviserFor && <AdviserDialog client={adviserFor} people={people.data ?? []} loadFailed={people.isError} onClose={() => setAdviserFor(null)} onSaved={refresh} />}
+      {setup && <ChecklistSetup onClose={() => setSetup(false)} />}
       {open && <ClientDetail client={open} onClose={() => setOpen(null)} />}
       {editing && <ClientDialog client={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={refresh} />}
     </div>
@@ -74,6 +76,7 @@ function ClientDetail({ client: c, onClose }: { client: BClient; onClose: () => 
       <Row k="Contact">{[c.contactName, c.contactEmail, c.contactPhone].filter(Boolean).join(" · ")}</Row>
       <Row k="Address">{c.address ?? ""}</Row>
       {c.notes && <Row k="Notes">{c.notes}</Row>}
+      <OnboardingPanel clientId={c.id} />
       <PeoplePanel clientId={c.id} />
       <GroupsPanel clientId={c.id} clientName={c.clientName} />
       <div style={{ fontSize: 13, fontWeight: 700, margin: "16px 0 6px" }}>Policies</div>

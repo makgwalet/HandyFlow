@@ -51,6 +51,11 @@ public class InsBrokAccessService {
         }
     }
 
+    /** Throws a refusal unless the signed-in person is an admin. */
+    public static void requireAdmin(String what) {
+        if (!isAdmin()) throw new org.springframework.security.access.AccessDeniedException(what);
+    }
+
     /** Insurer statements and matching cover every client, so while adviser access is on they are for admins only. */
     @Transactional(readOnly = true)
     public void requireUnrestricted(TenantId tenantId) {
@@ -69,7 +74,8 @@ public class InsBrokAccessService {
         }
     }
 
-    private static boolean isAdmin() {
+    /** Whether the signed-in person is a brokerage admin. */
+    public static boolean isAdmin() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null && auth.getAuthorities().stream().anyMatch(a -> "INSURANCEBROKERAGE_ADMIN".equals(a.getAuthority()));
     }

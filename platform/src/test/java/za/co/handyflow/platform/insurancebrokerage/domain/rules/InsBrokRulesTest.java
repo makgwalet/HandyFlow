@@ -368,4 +368,66 @@ class InsBrokRulesTest {
             assertThat(refused).isTrue();
         }
     }
+
+    @Test
+    void itemChangesFollowRequestedReceivedVerifiedOrWaived() {
+        assertThat(InsBrokRules.itemChangeProblem("REQUESTED", "RECEIVED", "Drive: /clients/42/id.pdf", null)).isNull();
+        assertThat(InsBrokRules.itemChangeProblem("RECEIVED", "VERIFIED", null, null)).isNull();
+        assertThat(InsBrokRules.itemChangeProblem("REQUESTED", "WAIVED", null, "Not applicable to a minor")).isNull();
+        assertThat(InsBrokRules.itemChangeProblem("RECEIVED", "REQUESTED", null, null)).isNull();
+        assertThat(InsBrokRules.itemChangeProblem("REQUESTED", "RECEIVED", " ", null)).isNotNull();       // needs evidence reference
+        assertThat(InsBrokRules.itemChangeProblem("REQUESTED", "VERIFIED", null, null)).isNotNull();      // cannot skip received
+        assertThat(InsBrokRules.itemChangeProblem("WAIVED", "VERIFIED", null, null)).isNotNull();
+        assertThat(InsBrokRules.itemChangeProblem("REQUESTED", "WAIVED", null, "ab")).isNotNull();        // reason too short
+        assertThat(InsBrokRules.itemChangeProblem("REQUESTED", "REQUESTED", null, null)).isNotNull();     // no change
+        assertThat(InsBrokRules.itemChangeProblem("REQUESTED", "DONE", null, null)).isNotNull();
+        assertThat(InsBrokRules.itemChangeProblem("REQUESTED", "RECEIVED", "x".repeat(201), null)).isNotNull();
+    }
+
+    @Test
+    void onlyAdminsVerifyOrTakeAVerificationBack() {
+        assertThat(InsBrokRules.itemChangeNeedsAdmin("RECEIVED", "VERIFIED")).isTrue();
+        assertThat(InsBrokRules.itemChangeNeedsAdmin("VERIFIED", "REQUESTED")).isTrue();
+        assertThat(InsBrokRules.itemChangeNeedsAdmin("REQUESTED", "RECEIVED")).isFalse();
+        assertThat(InsBrokRules.itemChangeNeedsAdmin("REQUESTED", "WAIVED")).isFalse();
+    }
+
+    @Test
+    void approvalNeedsEveryRequiredItemVerifiedOrWaived() {
+        java.util.List<InsBrokRules.ItemRow> items = java.util.List.of(new InsBrokRules.ItemRow(true, "VERIFIED"), new InsBrokRules.ItemRow(true, "WAIVED"),
+                new InsBrokRules.ItemRow(false, "REQUESTED"), new InsBrokRules.ItemRow(true, "RECEIVED"), new InsBrokRules.ItemRow(true, "REQUESTED"));
+        assertThat(InsBrokRules.missingRequired(items)).isEqualTo(2);
+        assertThat(InsBrokRules.missingRequired(java.util.List.of())).isEqualTo(0);
+        assertThat(InsBrokRules.decisionProblem("APPROVED", null, 0)).isNull();
+        assertThat(InsBrokRules.decisionProblem("APPROVED", null, 1)).isEqualTo("1 required item is not yet verified or waived");
+        assertThat(InsBrokRules.decisionProblem("APPROVED", null, 3)).isEqualTo("3 required items are not yet verified or waived");
+    }
+
+    @Test
+    void otherDecisionsNeedAReasonAndAKnownName() {
+        assertThat(InsBrokRules.decisionProblem("REJECTED", "Could not verify identity", 5)).isNull();
+        assertThat(InsBrokRules.decisionProblem("ON_HOLD", null, 0)).isNotNull();
+        assertThat(InsBrokRules.decisionProblem("REOPENED", "ab", 0)).isNotNull();
+        assertThat(InsBrokRules.decisionProblem("DONE", "reason here", 0)).isNotNull();
+        assertThat(InsBrokRules.decisionProblem(null, "reason here", 0)).isNotNull();
+    }
+
+    @Test
+    void onboardingStatusIsTheLatestDecision() {
+        assertThat(InsBrokRules.onboardingStatus(false, "APPROVED")).isEqualTo("NOT_STARTED");
+        assertThat(InsBrokRules.onboardingStatus(true, null)).isEqualTo("IN_PROGRESS");
+        assertThat(InsBrokRules.onboardingStatus(true, "REOPENED")).isEqualTo("IN_PROGRESS");
+        assertThat(InsBrokRules.onboardingStatus(true, "APPROVED")).isEqualTo("APPROVED");
+        assertThat(InsBrokRules.onboardingStatus(true, "ON_HOLD")).isEqualTo("ON_HOLD");
+    }
+
+    @Test
+    void aTemplateNeedsAKnownClientTypeAndAName() {
+        InsBrokRules.requireTemplate("COMMERCIAL", "Proof of address");
+        for (String[] bad : new String[][]{{"TRUST", "x"}, {null, "x"}, {"INDIVIDUAL", " "}, {"INDIVIDUAL", null}, {"INDIVIDUAL", "n".repeat(121)}}) {
+            boolean refused = false;
+            try { InsBrokRules.requireTemplate(bad[0], bad[1]); } catch (IllegalArgumentException e) { refused = true; }
+            assertThat(refused).isTrue();
+        }
+    }
 }

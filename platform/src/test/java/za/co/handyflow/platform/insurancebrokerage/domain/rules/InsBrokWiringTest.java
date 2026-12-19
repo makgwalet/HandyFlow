@@ -523,4 +523,63 @@ class InsBrokWiringTest {
         for (int at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length())) n++;
         return n;
     }
+
+    @Test
+    void onboardingNeverPrefillsAChecklistAndKeepsDecisionsAppendOnly() throws IOException {
+        String mig = Files.readString(Path.of("src/main/resources/db/migration/V1383__insbrok_onboarding.sql"));
+        assertThat(mig.contains("INSERT INTO")).isFalse();                // nothing pre-filled
+        assertThat(mig.contains("DROP ")).isFalse();
+        String s = src("application/internal/InsBrokOnboardingService.java");
+        assertThat(s.contains("UPDATE insbrok_onboarding_decisions")).isFalse();
+        assertThat(s.contains("DELETE FROM insbrok_onboarding_decisions")).isFalse();
+        assertThat(method("application/internal/InsBrokOnboardingService.java", "public void decide(")).contains("INSERT INTO insbrok_onboarding_decisions");
+    }
+
+    @Test
+    void onboardingFollowsClientAccessAndTheAdminGates() throws IOException {
+        String f = "application/internal/InsBrokOnboardingService.java";
+        for (String m : new String[]{"public Map<String, Object> forClient(", "public int start(", "public UUID addItem(", "public void changeStatus(", "public void decide("}) {
+            assertThat(method(f, m)).contains("access.requireClient(");
+        }
+        assertThat(method(f, "public void decide(")).contains("InsBrokAccessService.requireAdmin(");
+        String c = method(f, "public void changeStatus(");
+        assertThat(c).contains("InsBrokRules.itemChangeNeedsAdmin(from, status)").contains("InsBrokAccessService.requireAdmin(");
+        assertThat(c.indexOf("requireItemChange(") < c.indexOf("requireAdmin(")).isTrue();
+        String ctl = src("api/InsBrokOnboardingController.java");
+        for (String r : new String[]{"@PostMapping(\"/onboarding-templates\")", "@PostMapping(\"/onboarding-templates/{id}/retire\")", "@PostMapping(\"/clients/{clientId}/onboarding/decision\")"}) {
+            int at = ctl.indexOf(r);
+            assertThat(at).isGreaterThan(0);
+            assertThat(ctl.substring(at, at + 120)).contains("hasAuthority('INSURANCEBROKERAGE_ADMIN')");
+        }
+    }
+
+    @Test
+    void onboardingStartsOnlyFromCompanyItemsAndOnlyOnce() throws IOException {
+        String m = method("application/internal/InsBrokOnboardingService.java", "public int start(");
+        assertThat(m).contains("already started").contains("No checklist items are set up").contains("client_type = ?").contains("AND active");
+        assertThat(method("application/internal/InsBrokOnboardingService.java", "public List<Map<String, Object>> templates(")).contains("tenant_id = ?").contains("AND active");
+    }
+
+    @Test
+    void onboardingNeverBlocksAPolicyAndHoldsNoIdentityNumber() throws IOException {
+        for (String f : new String[]{"application/internal/InsBrokPolicyService.java", "application/internal/InsBrokClientService.java"}) {
+            assertThat(src(f).contains("Onboarding")).isFalse();
+        }
+        String mig = Files.readString(Path.of("src/main/resources/db/migration/V1383__insbrok_onboarding.sql")).toLowerCase();
+        assertThat(mig.contains("id_number")).isFalse();
+        assertThat(mig.contains("passport")).isFalse();
+        assertThat(src("application/internal/InsBrokOnboardingService.java").contains("history.record(tenantId, \"CLIENT\", clientId, \"ONBOARDING_ITEM\", rows.get(0).get(\"item_name\")")).isTrue();
+    }
+
+    @Test
+    void aVerificationIsStampedAndClearedWhenTakenBackAndEveryStepIsRecorded() throws IOException {
+        String f = "application/internal/InsBrokOnboardingService.java";
+        String c = method(f, "public void changeStatus(");
+        assertThat(c).contains("verified_on = CASE WHEN ? = 'VERIFIED' THEN ? ELSE NULL END").contains("verified_by = CASE WHEN ? = 'VERIFIED' THEN ? ELSE NULL END")
+                .contains("received_on = CASE WHEN ? = 'RECEIVED' THEN ? ELSE received_on END").contains("history.record(");
+        assertThat(method(f, "public void decide(")).contains("\"ONBOARDING_DECISION\"");
+        assertThat(method(f, "public int start(")).contains("\"ONBOARDING_STARTED\"");
+        assertThat(method(f, "public UUID addItem(")).contains("\"ONBOARDING_ITEM_ADDED\"").contains("Start onboarding first");
+        assertThat(method(f, "public void retireTemplate(")).contains("ITEM_RETIRED");
+    }
 }

@@ -1,5 +1,18 @@
 # Insurance Brokerage changelog
 
+## 0847 — Client onboarding checklist (V1383)
+
+A record of what staff asked each client for and what they received. Nothing is pre-filled and nothing is blocked: it is not a statement that any legal requirement is met.
+
+- Admins list the items the company asks for, per client type (individual or business). Items can be retired; retired items stay on clients already started.
+- Starting onboarding for a client copies the active items. It is refused when no items are set up, or when it has already started. Staff can add an item for one client.
+- Item steps: Requested, Received (needs a reference to where the evidence is kept, not an ID number), Verified (admins only, needs Received first), Waived (needs a reason of at least 3 characters; managers may waive). Taking a verification back is admins only. Verifier and date are stamped and cleared.
+- Decisions (approve, reject, hold, reopen) are admin only and kept as an append-only list. Approving needs every required item verified or waived; the others need a reason.
+- A client with an unfinished checklist can still get a policy: the screen shows a warning only.
+- Every step is written to the change history (item names and statuses only).
+- Web: checklist panel on the client screen, decision dialog, add-item dialog, and an admin "Onboarding checklist" setup dialog on the Clients tab.
+- Checks: 45 rule and 62 wiring tests, 15 breakages caught; web 47 tests, 9 web breakages caught; V1383 run twice on a scratch database; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0846 — People around a client, and client groups (V1382)
 
 First slice of plan 4.1 (Client 360), chosen by the owner on 2026-12-19.
