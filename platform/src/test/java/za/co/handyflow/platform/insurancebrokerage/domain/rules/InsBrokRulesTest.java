@@ -658,4 +658,63 @@ class InsBrokRulesTest {
         try { InsBrokRules.requireClaimMove("CLOSED", "SENT", null, null, null); throw new AssertionError("accepted"); }
         catch (IllegalStateException expected) { /* refused */ }
     }
+
+    @Test
+    void aComplaintNeedsADateNotInTheFutureAndASubject() {
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 19);
+        assertThat(InsBrokRules.complaintProblem(today, "Slow claim handling", null, today)).isNull();
+        assertThat(InsBrokRules.complaintProblem(today.minusDays(2), "abc", "details", today)).isNull();
+        assertThat(InsBrokRules.complaintProblem(null, "Slow claim handling", null, today)).isEqualTo("Enter the date the complaint was received");
+        assertThat(InsBrokRules.complaintProblem(today.plusDays(1), "Slow claim handling", null, today)).isEqualTo("The date received cannot be in the future");
+        assertThat(InsBrokRules.complaintProblem(today, "ab", null, today)).isEqualTo("Say what the complaint is about in a few words");
+        assertThat(InsBrokRules.complaintProblem(today, null, null, today)).isEqualTo("Say what the complaint is about in a few words");
+        assertThat(InsBrokRules.complaintProblem(today, "s".repeat(201), null, today)).isEqualTo("The subject is too long");
+        assertThat(InsBrokRules.complaintProblem(today, "s".repeat(200), null, today)).isNull();
+        assertThat(InsBrokRules.complaintProblem(today, "Slow", "d".repeat(1001), today)).isEqualTo("The details are too long");
+        assertThat(InsBrokRules.complaintProblem(today, "Slow", "d".repeat(1000), today)).isNull();
+        assertThat(InsBrokRules.complaintProblem(today, "id 8001015009087", null, today)).isEqualTo("Do not put identity numbers in a complaint");
+        assertThat(InsBrokRules.complaintProblem(today, "Slow claim", "my id 8001015009087", today)).isEqualTo("Do not put identity numbers in a complaint");
+        try { InsBrokRules.requireComplaint(today, "no", null, today); throw new AssertionError("accepted"); }
+        catch (IllegalArgumentException expected) { /* refused */ }
+    }
+
+    @Test
+    void aComplaintMovesForwardOneStepAtATime() {
+        assertThat(InsBrokRules.complaintMoveAllowed("RECEIVED", "INVESTIGATING")).isTrue();
+        assertThat(InsBrokRules.complaintMoveAllowed("INVESTIGATING", "RESOLVED")).isTrue();
+        assertThat(InsBrokRules.complaintMoveAllowed("RESOLVED", "CLOSED")).isTrue();
+        String[][] refused = {{"RECEIVED", "RESOLVED"}, {"RECEIVED", "CLOSED"}, {"RECEIVED", "RECEIVED"}, {"INVESTIGATING", "RECEIVED"}, {"INVESTIGATING", "CLOSED"},
+                {"INVESTIGATING", "INVESTIGATING"}, {"RESOLVED", "INVESTIGATING"}, {"RESOLVED", "RESOLVED"}, {"CLOSED", "RECEIVED"}, {"CLOSED", "CLOSED"}};
+        for (String[] r : refused) assertThat(InsBrokRules.complaintMoveAllowed(r[0], r[1])).as(r[0] + ">" + r[1]).isFalse();
+        assertThat(InsBrokRules.complaintMoveAllowed(null, "CLOSED")).isFalse();
+        assertThat(InsBrokRules.complaintMoveAllowed("RESOLVED", null)).isFalse();
+    }
+
+    @Test
+    void resolvingNeedsAnOutcomeNoteAndTheOthersDoNot() {
+        InsBrokRules.requireComplaintMove("RECEIVED", "INVESTIGATING", null);
+        InsBrokRules.requireComplaintMove("INVESTIGATING", "RESOLVED", "Apologised and paid the excess");
+        InsBrokRules.requireComplaintMove("RESOLVED", "CLOSED", null);
+        for (String bad : new String[]{null, "", "  ", "no"}) {
+            try { InsBrokRules.requireComplaintMove("INVESTIGATING", "RESOLVED", bad); throw new AssertionError("accepted " + bad); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        for (String bad : new String[]{"x".repeat(501), "id 8001015009087"}) {
+            try { InsBrokRules.requireComplaintMove("INVESTIGATING", "RESOLVED", bad); throw new AssertionError("accepted"); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        InsBrokRules.requireComplaintMove("INVESTIGATING", "RESOLVED", "x".repeat(500));
+        try { InsBrokRules.requireComplaintMove("CLOSED", "RESOLVED", "Fine"); throw new AssertionError("accepted"); }
+        catch (IllegalStateException expected) { /* refused */ }
+    }
+
+    @Test
+    void daysOpenRunToTodayWhileOpenAndToTheCloseDateOnceClosed() {
+        java.time.LocalDate r = java.time.LocalDate.of(2026, 12, 1), today = java.time.LocalDate.of(2026, 12, 19);
+        assertThat(InsBrokRules.complaintDaysOpen(r, null, today)).isEqualTo(18L);
+        assertThat(InsBrokRules.complaintDaysOpen(r, java.time.LocalDate.of(2026, 12, 8), today)).isEqualTo(7L);
+        assertThat(InsBrokRules.complaintDaysOpen(r, r, today)).isEqualTo(0L);
+        assertThat(InsBrokRules.complaintDaysOpen(today, null, today)).isEqualTo(0L);
+        assertThat(InsBrokRules.complaintDaysOpen(today.plusDays(3), null, today)).isEqualTo(0L);
+    }
 }

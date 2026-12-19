@@ -589,4 +589,49 @@ public final class InsBrokRules {
         boolean needsNote = "REJECTED".equals(to) || ("CLOSED".equals(to) && !"SETTLED".equals(from) && !"REJECTED".equals(from));
         if (needsNote && n.length() < 3) throw new IllegalArgumentException("Say why in a few words");
     }
+
+    // ---- complaints register ----
+
+    /** The problem with a complaint's details, or null. */
+    public static String complaintProblem(java.time.LocalDate receivedOn, String subject, String details, java.time.LocalDate today) {
+        if (receivedOn == null) return "Enter the date the complaint was received";
+        if (receivedOn.isAfter(today)) return "The date received cannot be in the future";
+        String s = subject == null ? "" : subject.trim();
+        if (s.length() < 3) return "Say what the complaint is about in a few words";
+        if (s.length() > 200) return "The subject is too long";
+        if (details != null && details.length() > 1000) return "The details are too long";
+        if (looksLikeIdNumber(s) || looksLikeIdNumber(details)) return "Do not put identity numbers in a complaint";
+        return null;
+    }
+
+    public static void requireComplaint(java.time.LocalDate receivedOn, String subject, String details, java.time.LocalDate today) {
+        String problem = complaintProblem(receivedOn, subject, details, today);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
+
+    /** Received, then investigating, then resolved, then closed. Steps never go back. */
+    public static boolean complaintMoveAllowed(String from, String to) {
+        if (from == null || to == null) return false;
+        switch (from) {
+            case "RECEIVED": return "INVESTIGATING".equals(to);
+            case "INVESTIGATING": return "RESOLVED".equals(to);
+            case "RESOLVED": return "CLOSED".equals(to);
+            default: return false;
+        }
+    }
+
+    /** Checks a move: the order, and an outcome note when resolving. */
+    public static void requireComplaintMove(String from, String to, String note) {
+        if (!complaintMoveAllowed(from, to)) throw new IllegalStateException("A complaint cannot go from " + from.toLowerCase() + " to " + String.valueOf(to).toLowerCase());
+        String n = note == null ? "" : note.trim();
+        if (n.length() > 500) throw new IllegalArgumentException("The note is too long");
+        if (looksLikeIdNumber(n)) throw new IllegalArgumentException("Do not put identity numbers in a note");
+        if ("RESOLVED".equals(to) && n.length() < 3) throw new IllegalArgumentException("Say how it was resolved in a few words");
+    }
+
+    /** Whole days a complaint has been open: to the day it was closed, or to today while it is still open. Never negative. */
+    public static long complaintDaysOpen(java.time.LocalDate receivedOn, java.time.LocalDate closedOn, java.time.LocalDate today) {
+        java.time.LocalDate end = closedOn != null ? closedOn : today;
+        return Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(receivedOn, end));
+    }
 }

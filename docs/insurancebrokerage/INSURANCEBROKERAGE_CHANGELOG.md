@@ -1,5 +1,16 @@
 # Insurance Brokerage changelog
 
+## 0853 — Complaints register (V1389)
+
+- New "Complaints" section: a register of client complaints with the date received, a subject, optional details, a handler and an outcome. It is a record only. It sets no response-time targets and makes no claim that any standard is met.
+- Steps: Received, Investigating, Resolved, Closed, one step at a time and never back. Resolving needs an outcome note. Resolved and closed dates are stamped.
+- The person who logs a complaint is its handler until someone else is assigned; the handler must be a user of the company, and cannot be changed once the complaint is closed.
+- Details can be edited only while the complaint is just Received; a Closed complaint is final.
+- The list shows how many days a complaint has been open, or how long it took once closed. Dates only; no deadlines, no overdue flags.
+- Complaints and notes refuse 13 digits in a row (identity-number shape). The change history on the client keeps the new status only, never the subject, details or note.
+- Adviser access applies through the client.
+- Checks: 63 rule and 78 wiring tests, 21 breakages caught (two tightened after getting through); web 130 tests, 14 web breakages caught; V1389 run twice on a scratch database and the list, adviser and status-guard SQL checked; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0852 — Claims assistance log (V1388)
 
 - New "Claims" section: a log of claims the brokerage helps clients with. The brokerage does not decide a claim; the log records what was reported and what the insurer said.
