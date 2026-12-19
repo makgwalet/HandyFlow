@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<!--
+  D-02 Payment receipt. One per receipt transaction, partial payments included (Rental Housing Act: a written receipt
+  for every payment). Model: "doc" = PropertyDocModels.ReceiptDoc. A reversed receipt prints with the REVERSED watermark
+  and the reversal callout.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind() + ' ' + doc.head().number()}">Receipt</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{property-fragments :: prop-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+<div th:replace="~{property-fragments :: watermark(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: letterhead(${doc.head()}, ${co})}"></div>
+
+<table class="addr-row">
+  <tr>
+    <td class="addr"><div th:replace="~{property-fragments :: address(${doc.tenant()})}"></div></td>
+    <td>
+      <table class="hero accent-soft">
+        <tr>
+          <td>
+            <div class="lbl" th:text="${doc.heroLabel()}">Payment received with thanks</div>
+            <div class="small muted" th:text="${doc.heroNote()}">EFT · 3 December 2026</div>
+          </td>
+          <td class="num"><div class="big" th:text="${doc.amount()}">R8,950.00</div></td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div th:each="n : ${doc.messages()}"><div th:replace="~{property-fragments :: callout(${n})}"></div></div>
+
+<table class="sec keep">
+  <tr>
+    <td style="width:50%;padding-right:16pt">
+      <div class="sec-h">Payment</div>
+      <table class="kv" style="margin-top:5pt">
+        <tr th:each="l : ${doc.payment()}"><td class="k" th:text="${l.label()}">Method</td><td class="v" th:text="${l.value()}">EFT</td></tr>
+      </table>
+    </td>
+    <td>
+      <div class="sec-h">Lease</div>
+      <table class="kv" style="margin-top:5pt">
+        <tr th:each="l : ${doc.lease()}"><td class="k" th:text="${l.label()}">Unit</td><td class="v" th:text="${l.value()}">1A</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div class="sec">
+  <div class="sec-h">How this payment was allocated</div>
+  <table class="dt">
+    <thead>
+      <tr><th style="width:18%">Charge</th><th>Description</th><th style="width:14%">Due</th>
+          <th class="num" style="width:15%">Charge amount</th><th class="num" style="width:15%">Paid now</th><th class="num" style="width:14%">Still owing</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="r : ${doc.allocations()}">
+        <td class="nowrap" th:text="${r.reference()}">CH-2026-11873</td>
+        <td th:text="${r.description()}">Rent: December 2026</td>
+        <td class="nowrap" th:text="${r.due()}">1 Dec 2026</td>
+        <td class="num" th:text="${r.amount()}">R8,500.00</td>
+        <td class="num b" th:text="${r.paid()}">R8,500.00</td>
+        <td class="num" th:classappend="${r.owing() == 'R0.00' ? 'muted' : 'ink-bad'}" th:text="${r.owing()}">R0.00</td>
+      </tr>
+      <tr class="total">
+        <td colspan="4">Total allocated</td>
+        <td class="num" th:text="${doc.amount()}">R8,950.00</td>
+        <td></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<table class="sec keep">
+  <tr>
+    <td>
+      <table class="tiles">
+        <tr>
+          <td th:each="t : ${doc.tiles()}">
+            <div th:class="${'tile t-' + t.tone()}">
+              <div class="cap" th:text="${t.label()}">Balance after</div>
+              <div class="v" th:text="${t.value()}">R2,150.00</div>
+              <div class="s" th:text="${t.note()}">note</div>
+            </div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div class="legal" th:text="${doc.legalLine()}">This receipt is issued in terms of the Rental Housing Act 50 of 1999.</div>
+
+<table th:replace="~{property-fragments :: signatures(${doc.signatures()})}"></table>
+</body>
+</html>

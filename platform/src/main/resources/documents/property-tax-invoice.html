@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<!--
+  D-06 Rent tax invoice (commercial leases by a VAT vendor) and credit note (same template, kind "Credit note").
+  Meets the full tax invoice content: the words "Tax Invoice", supplier name, address and VAT number, recipient name,
+  address and VAT number, serial number, issue date, description, value excl. VAT, VAT and total, and the VAT rate.
+  Residential (exempt) charges never use this template. Model: "doc" = PropertyDocModels.TaxInvoiceDoc.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind() + ' ' + doc.head().number()}">Tax Invoice</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{property-fragments :: prop-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+<div th:replace="~{property-fragments :: watermark(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: letterhead(${doc.head()}, ${co})}"></div>
+
+<table class="addr-row">
+  <tr>
+    <td class="addr" style="width:50%">
+      <div class="cap">Supplier</div>
+      <div class="to" th:text="${doc.supplier().name()}">Supplier</div>
+      <div class="ln" th:each="l : ${doc.supplier().lines()}" th:text="${l}">Line</div>
+    </td>
+    <td class="addr">
+      <div class="cap">Tax invoice to</div>
+      <div class="to" th:text="${doc.recipient().name()}">Recipient</div>
+      <div class="ln" th:each="l : ${doc.recipient().lines()}" th:text="${l}">Line</div>
+    </td>
+  </tr>
+</table>
+
+<div class="sec">
+  <table class="dt">
+    <thead>
+      <tr><th style="width:4%">#</th><th>Description</th><th style="width:16%">Period</th>
+          <th class="num" style="width:15%">Excl. VAT</th><th class="num" style="width:12%">VAT</th><th class="num" style="width:15%">Incl. VAT</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="r : ${doc.lines()}">
+        <td class="muted" th:text="${r.no()}">1</td>
+        <td><span class="b" th:text="${r.description()}">Rent</span>
+            <div class="sub-line" th:if="${r.detail() != null}" th:text="${r.detail()}">detail</div></td>
+        <td class="nowrap" th:text="${r.period()}">Jan 2027</td>
+        <td class="num" th:text="${r.excl()}">R30,000.00</td>
+        <td class="num" th:text="${r.vat()}">R4,500.00</td>
+        <td class="num b" th:text="${r.incl()}">R34,500.00</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<table class="keep" style="margin-top:10pt">
+  <tr>
+    <td style="width:52%;padding-right:18pt;vertical-align:top">
+      <div class="cap">VAT summary</div>
+      <table class="kv" style="margin-top:3pt">
+        <tr th:each="l : ${doc.vatSummary()}"><td class="k" th:text="${l.label()}">Standard rate 15%</td><td class="v num" th:text="${l.value()}">R4,500.00</td></tr>
+      </table>
+    </td>
+    <td>
+      <table class="sumbox">
+        <tr class="first"><td class="muted">Total excl. VAT</td><td class="num" th:text="${doc.totalExcl()}">R30,000.00</td></tr>
+        <tr><td class="muted" th:text="${doc.vatLabel()}">VAT at 15%</td><td class="num" th:text="${doc.totalVat()}">R4,500.00</td></tr>
+        <tr class="due">
+          <td><div class="due-lbl" th:text="${doc.totalLabel()}">Total due by 1 Jan 2027</div></td>
+          <td class="num"><div class="due-amt" th:text="${doc.totalIncl()}">R34,500.00</div></td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div th:each="n : ${doc.messages()}"><div th:replace="~{property-fragments :: callout(${n})}"></div></div>
+
+<div th:if="${doc.pay() != null}"><div th:replace="~{property-fragments :: paybox(${doc.pay()})}"></div></div>
+
+<div class="legal" th:text="${doc.legalLine()}">Tax invoice issued in terms of section 20 of the VAT Act.</div>
+</body>
+</html>

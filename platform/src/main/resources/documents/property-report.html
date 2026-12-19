@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!--
+  D-09 to D-12 Portfolio reports on one landscape layout: rent roll, arrears age analysis, vacancy, deposit register.
+  Model: "doc" = PropertyDocModels.ReportDoc: tiles, a column list (label, align, width), row groups per property
+  with subtotals, and a grand total. Cells carry an optional tone for red/amber/green figures.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind() + ' ' + doc.head().number()}">Report</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{property-fragments :: prop-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  @page { size: A4 landscape; margin: 12mm 13mm 18mm 13mm; }
+  body { font-size: 7.7pt; }
+  .dt td { line-height: 1.3; }
+  .dt td { padding: 3pt 4pt; white-space: nowrap; }
+  .dt td.wrap { white-space: normal; }
+  .dt th { padding: 4pt 4pt 3pt 4pt; }
+  .lh .co-lines { display: none; }
+  .lh .logo { max-height: 30pt; }
+  .band { margin-bottom: 8pt; }
+  .tile { padding: 5pt 8pt; }
+  .tile .v { font-size: 12pt; }
+  .facts td { padding: 4pt 10pt 4pt 0; }
+</style>
+</head>
+<body>
+<div th:replace="~{property-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: letterhead(${doc.head()}, ${co})}"></div>
+
+<table class="sec keep" style="margin-top:10pt">
+  <tr>
+    <td>
+      <table class="tiles">
+        <tr>
+          <td th:each="t : ${doc.tiles()}">
+            <div th:class="${'tile t-' + t.tone()}">
+              <div class="cap" th:text="${t.label()}">Units</div>
+              <div class="v" th:text="${t.value()}">60</div>
+              <div class="s" th:text="${t.note()}">note</div>
+            </div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div class="sec">
+  <table class="dt">
+    <thead>
+      <tr><th th:each="c : ${doc.columns()}" th:class="${c.css()}" th:style="${c.style()}" th:text="${c.label()}">Col</th></tr>
+    </thead>
+    <tbody th:each="g : ${doc.groups()}">
+      <tr class="group"><td th:colspan="${doc.columns().size()}" th:text="${g.title()}">Sunrise Apartments</td></tr>
+      <tr th:each="r : ${g.rows()}">
+        <td th:each="cell : ${r}" th:class="${cell.css()}" th:text="${cell.text()}">x</td>
+      </tr>
+      <tr class="sub" th:if="${g.subtotal() != null}">
+        <td th:each="cell : ${g.subtotal()}" th:class="${cell.css()}" th:text="${cell.text()}">x</td>
+      </tr>
+    </tbody>
+    <tbody>
+      <tr class="total">
+        <td th:each="cell : ${doc.total()}" th:class="${cell.css()}" th:text="${cell.text()}">x</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="legal" th:text="${doc.footnote()}">Notes</div>
+</body>
+</html>

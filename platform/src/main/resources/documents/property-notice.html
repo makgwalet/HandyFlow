@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<!--
+  D-07 Notices as formal letters: CPA expiry and renewal offer, escalation notice, breach notice, letter of demand,
+  acknowledgement of notice to vacate, cancellation. Model: "doc" = PropertyDocModels.NoticeDoc.
+  The body paragraphs come from a locked, attorney-approved template per notice type (only the intro is tenant-editable);
+  the dates in "keyDates" are computed by the rules engine (business days with SA public holidays). Never threatens
+  lock-out or utility cut-off.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind() + ' ' + doc.head().number()}">Notice</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{property-fragments :: prop-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  .letter { font-size: 9.6pt; line-height: 1.55; }
+  .letter p { margin: 0 0 7pt 0; }
+  .subject { font-size: 11pt; font-weight: 700; margin: 12pt 0 8pt 0; }
+  .options td { padding: 0 8pt 0 0; vertical-align: top; }
+  .opt { border: 0.8pt solid #CBD5E1; border-radius: 5pt; padding: 8pt 10pt; }
+  .opt .t { font-weight: 700; margin-bottom: 2pt; }
+  .opt .n { display: inline-block; width: 14pt; height: 14pt; border-radius: 7pt; text-align: center; font-size: 8pt;
+            font-weight: 700; color: #FFFFFF; margin-right: 4pt; }
+</style>
+</head>
+<body>
+<div th:replace="~{property-fragments :: watermark(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: letterhead(${doc.head()}, ${co})}"></div>
+
+<table class="addr-row">
+  <tr>
+    <td class="addr"><div th:replace="~{property-fragments :: address(${doc.to()})}"></div></td>
+    <td>
+      <table class="kv">
+        <tr th:each="l : ${doc.refs()}"><td class="k" th:text="${l.label()}">Our reference</td><td class="v" th:text="${l.value()}">NT-2027</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div class="letter">
+  <div class="subject" th:text="${doc.subject()}">Notice of lease expiry and offer to renew</div>
+  <p th:text="${doc.salutation()}">Dear Ms Mokoena</p>
+  <p th:each="para : ${doc.intro()}" th:text="${para}">Intro</p>
+
+  <table class="frow keep" th:if="${!doc.keyDates().isEmpty()}" style="margin:4pt 0 10pt 0">
+    <tr>
+      <td th:each="f : ${doc.keyDates()}">
+        <div class="cap" th:text="${f.label()}">Lease ends</div>
+        <div class="v" th:classappend="${f.tone() != null ? 'ink-' + f.tone() : ''}" th:text="${f.value()}">28 Feb 2027</div>
+        <div class="s" th:if="${f.note() != null}" th:text="${f.note()}">note</div>
+      </td>
+    </tr>
+  </table>
+
+  <table class="options keep" th:if="${!doc.options().isEmpty()}" style="margin-bottom:10pt">
+    <tr>
+      <td th:each="o : ${doc.options()}">
+        <div class="opt">
+          <div class="t"><span class="n accent-bg" th:text="${o.no()}">1</span><span th:text="${o.title()}">Renew</span></div>
+          <div class="small" th:text="${o.text()}">text</div>
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <p th:each="para : ${doc.body()}" th:text="${para}">Body</p>
+  <p th:text="${doc.closing()}">Yours faithfully</p>
+</div>
+
+<table th:replace="~{property-fragments :: signatures(${doc.signatures()})}"></table>
+
+<div th:if="${doc.attachmentNote() != null}" class="callout c-info"><div class="t">Attached</div><div th:text="${doc.attachmentNote()}">Statement</div></div>
+<div class="legal" th:text="${doc.legalLine()}">Legal basis</div>
+</body>
+</html>

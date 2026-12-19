@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<!--
+  Shared parts for the Property & Leasing documents (statement, receipt, tax invoice, inspection report,
+  deposit statement, notices, lease schedule, owner statement, reports). Sits on top of fragments.html.
+
+  Written for OpenHTMLtoPDF: table layout, CSS 2.1 plus border-radius, no flexbox, grid or CSS variables.
+  Ink and status colours are fixed so a document stays readable in any brand colour; only the accent-*
+  classes (filled from DocumentBranding.css()) take the landlord's colour.
+
+  Model objects: "h" = PropertyDocModels.Head, "co" = PropertyDocModels.Company, "brand" = DocumentBranding.
+-->
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/>
+<style th:fragment="prop-styles">
+  @page { margin: 14mm 15mm 20mm 15mm; }
+  /* ---------- type scale: 7 / 8 / 9 / 11 / 15 / 22 pt ---------- */
+  body { font-size: 8.8pt; color: #0F172A; line-height: 1.42; }
+  .muted { color: #64748B; }
+  .faint { color: #94A3B8; }
+  .b { font-weight: 700; }
+  .num { text-align: right; white-space: nowrap; }
+  .c { text-align: center; }
+  .nowrap { white-space: nowrap; }
+  .small { font-size: 7.6pt; }
+  .cap { font-size: 6.7pt; letter-spacing: .11em; text-transform: uppercase; font-weight: 700; color: #64748B; }
+
+  /* ---------- letterhead ---------- */
+  .band { height: 5pt; margin: 0 0 11pt 0; }
+  .lh td { vertical-align: top; }
+  .lh .logo { max-height: 38pt; max-width: 180pt; }
+  .lh .co-big { font-size: 17pt; font-weight: 700; line-height: 1.1; }
+  .lh .co-name { font-size: 9.2pt; font-weight: 700; margin-top: 6pt; }
+  .lh .co-lines { font-size: 7.2pt; color: #64748B; margin-top: 1pt; line-height: 1.4; }
+  .lh .kind { font-size: 7.6pt; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+  .lh .title { font-size: 15pt; font-weight: 700; line-height: 1.15; margin-top: 3pt; }
+  .lh .number { font-size: 9.5pt; font-weight: 700; margin-top: 3pt; color: #334155; }
+  .lh .subtitle { font-size: 7.8pt; color: #64748B; margin-top: 1pt; }
+
+  /* ---------- fact strip ---------- */
+  .facts { margin-top: 10pt; border-top: 1.3pt solid #0F172A; border-bottom: 0.6pt solid #CBD5E1; }
+  .facts td { padding: 5pt 10pt 5pt 0; }
+  .facts .v { font-size: 9.2pt; font-weight: 700; margin-top: 1.5pt; }
+
+  /* ---------- chips and tones (fixed, never the brand colour) ---------- */
+  .chip { display: inline-block; padding: 1.5pt 6pt; border-radius: 7pt; font-size: 6.6pt; font-weight: 700;
+          letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+  .tone-ok      { background: #E3F4E8; color: #166534; }
+  .tone-warn    { background: #FDF1D6; color: #8A4B08; }
+  .tone-bad     { background: #FCE4E2; color: #B42318; }
+  .tone-info    { background: #E0ECFB; color: #1D4ED8; }
+  .tone-neutral { background: #EEF2F6; color: #475569; }
+  .ink-ok { color: #166534; } .ink-warn { color: #8A4B08; } .ink-bad { color: #B42318; }
+
+  /* ---------- address + summary row ---------- */
+  .addr-row { margin-top: 12pt; }
+  .addr-row td.addr { width: 52%; padding-right: 18pt; }
+  .addr .to { font-size: 10pt; font-weight: 700; margin-top: 3pt; }
+  .addr .ln { color: #334155; }
+  .sumbox { border: 0.8pt solid #CBD5E1; border-radius: 5pt; }
+  .sumbox td { padding: 2.6pt 10pt; }
+  .sumbox tr.first td { padding-top: 7pt; }
+  .sumbox tr.due td { padding: 7pt 10pt 8pt 10pt; border-top: 1.2pt solid #0F172A; }
+  .sumbox .due-amt { font-size: 15pt; font-weight: 700; white-space: nowrap; }
+  .sumbox .due-lbl { font-size: 8pt; font-weight: 700; }
+
+  /* ---------- hero (amount / verdict) ---------- */
+  .hero { margin-top: 14pt; border-radius: 5pt; }
+  .hero td { padding: 11pt 14pt; vertical-align: middle; }
+  .hero .big { font-size: 22pt; font-weight: 700; line-height: 1; white-space: nowrap; }
+  .hero .lbl { font-size: 8pt; font-weight: 700; }
+
+  /* ---------- sections ---------- */
+  .sec { margin-top: 12pt; }
+  .sec-h { font-size: 7.4pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+           padding-bottom: 4pt; border-bottom: 0.6pt solid #CBD5E1; }
+  .sec-h .n { display: inline-block; width: 14pt; }
+  .keep { page-break-inside: avoid; }
+  .newpage { page-break-before: always; }
+  .para { margin: 6pt 0 0 0; }
+
+  /* ---------- data tables ---------- */
+  .dt { margin-top: 6pt; -fs-table-paginate: paginate; }
+  .dt th { font-size: 6.6pt; letter-spacing: .09em; text-transform: uppercase; color: #64748B; font-weight: 700;
+           text-align: left; padding: 5pt 5pt 4pt 5pt; border-bottom: 1pt solid #0F172A; }
+  .dt th.num { text-align: right; }
+  .dt td { padding: 3.6pt 5pt; border-bottom: 0.5pt solid #E2E8F0; vertical-align: top; }
+  .dt tr { page-break-inside: avoid; }
+  .dt tr.group td { background: #F1F5F9; font-weight: 700; font-size: 7.8pt; padding: 4pt 5pt; border-bottom: 0.6pt solid #CBD5E1; }
+  .dt tr.sub td { font-weight: 700; border-top: 0.8pt solid #94A3B8; border-bottom: 0; }
+  .dt tr.total td { font-weight: 700; font-size: 9.4pt; border-top: 1.2pt solid #0F172A; border-bottom: 0; padding-top: 6pt; }
+  .dt tr.open td { color: #475569; font-style: italic; }
+  .dt .sub-line { font-size: 7.4pt; color: #64748B; }
+  .dt td.neg { color: #166534; }
+
+  /* ---------- fact row (compact facts inside the body) ---------- */
+  .frow { margin-top: 6pt; }
+  .frow td { padding: 5pt 10pt 5pt 0; border-bottom: 0.5pt solid #E2E8F0; vertical-align: top; }
+  .frow .v { font-weight: 700; margin-top: 1pt; }
+  .frow .s { font-size: 7pt; color: #64748B; }
+
+  /* ---------- key-value ---------- */
+  .kv td { padding: 1.6pt 0; vertical-align: top; }
+  .kv td.k { color: #64748B; width: 38%; padding-right: 8pt; }
+  .kv td.v { font-weight: 700; }
+
+  /* ---------- tiles ---------- */
+  .tiles { table-layout: fixed; }
+  .tiles td { padding: 0 6pt 0 0; }
+  .tile { background: #F8FAFC; border-left: 3pt solid #CBD5E1; padding: 7pt 9pt; }
+  .tile .v { font-size: 13pt; font-weight: 700; margin-top: 2pt; white-space: nowrap; }
+  .tile .s { font-size: 7pt; color: #64748B; margin-top: 1pt; }
+  .tile.t-ok { border-left-color: #22A05A; } .tile.t-warn { border-left-color: #D9921A; } .tile.t-bad { border-left-color: #D63B2F; }
+
+  /* ---------- ageing strip ---------- */
+  .ageing { margin-top: 6pt; }
+  .ageing td { border: 0.6pt solid #E2E8F0; padding: 4pt 7pt; width: 16.6%; }
+  .ageing .v { font-weight: 700; margin-top: 1pt; white-space: nowrap; }
+  .ageing td.hot { background: #FEF3F2; }
+
+  /* ---------- payment box ---------- */
+  .pay { margin-top: 10pt; page-break-inside: avoid; }
+  .paystrip { background: #F8FAFC; border-left: 3pt solid #0F172A; }
+  .paystrip td { padding: 6pt 8pt 6pt 8pt; vertical-align: top; }
+  .paystrip td.refcell { background: #EEF2F6; text-align: right; }
+  .pay .ref { font-family: 'Liberation Mono', monospace; font-size: 10.5pt; font-weight: 700; letter-spacing: .03em; white-space: nowrap; }
+
+  /* ---------- remittance slip ---------- */
+  .slip { margin-top: 12pt; page-break-inside: avoid; }
+  .slip .cut { border-top: 0.8pt dashed #94A3B8; padding-top: 1pt; font-size: 6.5pt; color: #94A3B8; text-align: center; }
+  .slip table.in td { padding: 3pt 10pt 0 0; }
+
+  /* ---------- notes / callouts ---------- */
+  .callout { margin-top: 8pt; padding: 6pt 10pt; border-radius: 4pt; page-break-inside: avoid; }
+  .callout.c-info { background: #F1F5FB; border-left: 3pt solid #3B6FD8; }
+  .callout.c-warn { background: #FEF8EC; border-left: 3pt solid #D9921A; }
+  .callout.c-bad  { background: #FEF3F2; border-left: 3pt solid #D63B2F; }
+  .callout.c-warn .t { color: #8A4B08; } .callout.c-bad .t { color: #B42318; }
+  .callout .t { font-weight: 700; margin-bottom: 2pt; }
+  .legal { margin-top: 8pt; font-size: 7pt; color: #64748B; line-height: 1.5; page-break-inside: avoid; }
+
+  /* ---------- signatures ---------- */
+  .sigs { margin-top: 22pt; page-break-inside: avoid; width: auto; }
+  .sigs td.sig { padding: 0 16pt 0 0; vertical-align: top; width: 172pt; }
+  .sig .stamp { font-size: 7pt; color: #166534; border: 0.8pt solid #9CD3AE; background: #F0FAF3; border-radius: 3pt;
+                padding: 3pt 6pt; margin-bottom: 4pt; }
+  .sig .box { height: 34pt; border-bottom: 0.8pt solid #0F172A; }
+  .sig .who { font-weight: 700; margin-top: 3pt; }
+  .sig .role { font-size: 6.7pt; letter-spacing: .09em; text-transform: uppercase; color: #64748B; font-weight: 700; }
+
+  /* ---------- photos ---------- */
+  .photos td { padding: 0 6pt 6pt 0; width: 25%; vertical-align: top; }
+  .photos img { width: 100%; height: 86pt; border-radius: 3pt; }
+  .photos .cap2 { font-size: 6.8pt; color: #64748B; margin-top: 2pt; }
+
+  /* ---------- watermark (DRAFT, REVERSED, VOID, COPY) ---------- */
+  .wm { position: fixed; top: 300pt; left: 0; width: 100%; text-align: center; font-size: 96pt; font-weight: 700;
+        color: #F3E1E0; letter-spacing: .08em; transform: rotate(-28deg); z-index: -1; }
+
+  /* ---------- running header (page 2 on) and footer ---------- */
+  #footer { position: running(footer); font-size: 6.9pt; color: #64748B; line-height: 1.45; }
+  #footer .fp { color: #94A3B8; font-family: 'Liberation Mono', monospace; font-size: 6.3pt; }
+</style>
+</head>
+<body>
+
+<!-- Watermark: only when h.hasWatermark() -->
+<div th:fragment="watermark(h)" th:if="${h.hasWatermark()}" class="wm" th:text="${h.watermark()}">DRAFT</div>
+
+<!-- Running footer: company line, reference, issue time, fingerprint. Page X of Y comes from fragments.html @page. -->
+<div th:fragment="footer(h)" id="footer">
+  <div th:text="${h.footerLine()}">Sunrise Property Holdings (Pty) Ltd · Reg 2015/123456/07 · VAT 4123456789 · ST-2026-00318</div>
+  <div class="faint"><span th:text="${h.issuedLine()}">Issued 1 Dec 2026 09:14 SAST</span><span th:if="${h.poweredBy()}"> · Prepared with HandyFlow</span></div>
+  <div class="fp" th:if="${h.fingerprint() != null}" th:text="${'SHA-256 ' + h.fingerprint()}">SHA-256 1f3a…</div>
+</div>
+
+<!-- Letterhead: logo or company name on the left with address and registration lines; document kind, title and number on the right. -->
+<div th:fragment="letterhead(h, co)">
+  <div class="band accent-bg"></div>
+  <table class="lh">
+    <tr>
+      <td style="width:55%">
+        <img th:if="${brand.hasLogo()}" class="logo" th:src="${brand.logoDataUri()}" alt=""/>
+        <div th:unless="${brand.hasLogo()}" class="co-big accent-text" th:text="${co.name()}">Company</div>
+        <div class="co-name" th:text="${co.legalName()}">Company (Pty) Ltd</div>
+        <div class="co-lines">
+          <div th:each="l : ${co.lines()}" th:text="${l}">Address</div>
+        </div>
+      </td>
+      <td style="text-align:right">
+        <div class="kind accent-text" th:text="${h.kind()}">Statement</div>
+        <div class="title" th:text="${h.title()}">Title</div>
+        <div class="number" th:text="${h.number()}">ST-2026-00001</div>
+        <div class="subtitle" th:if="${h.subtitle() != null}" th:text="${h.subtitle()}">Subtitle</div>
+      </td>
+    </tr>
+  </table>
+  <table class="facts" th:if="${!h.facts().isEmpty()}">
+    <tr>
+      <td th:each="f : ${h.facts()}">
+        <div class="cap" th:text="${f.label()}">Date</div>
+        <div class="v" th:classappend="${f.tone() != null ? 'ink-' + f.tone() : ''}" th:text="${f.value()}">1 Dec 2026</div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<!-- Address block (fits a DL window envelope when it is the first block under the letterhead). -->
+<div th:fragment="address(p)" class="addr">
+  <div class="cap" th:text="${p.heading()}">Statement for</div>
+  <div class="to" th:text="${p.name()}">Name</div>
+  <div class="ln" th:each="l : ${p.lines()}" th:text="${l}">Line</div>
+</div>
+
+<!-- Bank details in one strip, with the payment reference in mono so it is copied exactly. -->
+<div th:fragment="paybox(pay)" class="pay">
+  <table class="paystrip accent-line">
+    <tr>
+      <td><div class="cap">Pay by EFT to</div><div class="b nowrap" th:text="${pay.bank()}">FNB</div></td>
+      <td><div class="cap">Account name</div><div class="b" th:text="${pay.accountName()}">Name</div></td>
+      <td><div class="cap">Account no.</div><div class="b nowrap" th:text="${pay.accountNumber()}">62000000000</div></td>
+      <td><div class="cap">Branch</div><div class="b" th:text="${pay.branchCode()}">250655</div></td>
+      <td class="refcell"><div class="cap">Your reference</div><div class="ref" th:text="${pay.reference()}">LS-2026-00042</div></td>
+    </tr>
+  </table>
+  <div class="small muted" style="margin-top:3pt" th:text="${pay.note()}">Payments without the reference may be allocated late.</div>
+</div>
+
+<!-- Signature blocks. Each sig: role, name, signedLine (nullable: electronic signature evidence). -->
+<table th:fragment="signatures(list)" class="sigs">
+  <tr>
+    <td class="sig" th:each="s : ${list}">
+      <div class="stamp" th:if="${s.signedLine() != null}" th:text="${s.signedLine()}">Signed electronically 1 Dec 2026 10:02 · OTP to 082 *** 4567</div>
+      <div class="box" th:if="${s.signedLine() == null}"></div>
+      <div class="who" th:text="${s.name()}">Name</div>
+      <div class="role" th:text="${s.role()}">Role</div>
+    </td>
+  </tr>
+</table>
+
+<!-- Callout box: kind = info / warn / bad (classes c-*, so they never pick up the shared .warn text colour). -->
+<div th:fragment="callout(n)" th:class="${'callout c-' + n.kind()}">
+  <div class="t" th:text="${n.title()}">Title</div>
+  <div th:text="${n.text()}">Text</div>
+</div>
+
+</body>
+</html>

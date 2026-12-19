@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<!--
+  D-03 Inspection report: move-in, move-out, routine, maintenance. Model: "doc" = PropertyDocModels.InspectionDoc.
+  A move-out report compares every item with the move-in report of the same lease (columns "At move-in" and "Now"),
+  lists what got worse first with an estimated cost, and carries photos and both signatures (Rental Housing Act:
+  joint inspection, attendance recorded). A move-in report hides the comparison column (doc.compare() false).
+  Photos are stored files turned into data URIs by the service; never fetched from a URL.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind() + ' ' + doc.head().number()}">Inspection report</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{property-fragments :: prop-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+<div th:replace="~{property-fragments :: watermark(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: letterhead(${doc.head()}, ${co})}"></div>
+
+<table class="sec keep" style="margin-top:12pt">
+  <tr>
+    <td>
+      <table class="tiles">
+        <tr>
+          <td th:each="t : ${doc.tiles()}">
+            <div th:class="${'tile t-' + t.tone()}">
+              <div class="cap" th:text="${t.label()}">Items</div>
+              <div class="v" th:text="${t.value()}">46</div>
+              <div class="s" th:text="${t.note()}">note</div>
+            </div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<table class="sec keep">
+  <tr>
+    <td style="width:50%;padding-right:16pt">
+      <div class="sec-h">Who was there</div>
+      <table class="kv" style="margin-top:4pt">
+        <tr th:each="l : ${doc.attendance()}"><td class="k" th:text="${l.label()}">Tenant</td><td class="v" th:text="${l.value()}">Present</td></tr>
+      </table>
+    </td>
+    <td>
+      <div class="sec-h">Meters and keys</div>
+      <table class="kv" style="margin-top:4pt">
+        <tr th:each="l : ${doc.metersAndKeys()}"><td class="k" th:text="${l.label()}">Electricity</td><td class="v" th:text="${l.value()}">12 456 kWh</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div class="sec" th:if="${!doc.attention().isEmpty()}">
+  <div class="sec-h" th:text="${doc.attentionTitle()}">What changed since move-in</div>
+  <table class="dt">
+    <thead>
+      <tr><th style="width:15%">Room</th><th style="width:16%">Item</th><th style="width:10%" th:if="${doc.compare()}">Move-in</th>
+          <th style="width:10%">Now</th><th>Finding</th><th style="width:8%">Photos</th><th class="num" style="width:11%">Est. cost</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="r : ${doc.attention()}">
+        <td th:text="${r.room()}">Lounge</td>
+        <td class="b" th:text="${r.item()}">Walls</td>
+        <td th:if="${doc.compare()}"><span th:class="${'chip tone-' + r.beforeTone()}" th:text="${r.before()}">Good</span></td>
+        <td><span th:class="${'chip tone-' + r.nowTone()}" th:text="${r.now()}">Damaged</span></td>
+        <td th:text="${r.notes()}">Crack</td>
+        <td class="muted" th:text="${r.photos()}">P1</td>
+        <td class="num b" th:text="${r.cost()}">R850.00</td>
+      </tr>
+      <tr class="total">
+        <td th:colspan="${doc.compare() ? 6 : 5}">Estimated cost to restore (fair wear and tear excluded)</td>
+        <td class="num" th:text="${doc.totalCost()}">R4,380.00</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="sec" th:classappend="${doc.compare() ? 'newpage' : ''}">
+  <div class="sec-h">Room by room</div>
+  <table class="dt">
+    <thead>
+      <tr><th style="width:24%">Item</th><th style="width:11%" th:if="${doc.compare()}">Move-in</th><th style="width:11%">Now</th><th>Notes</th><th style="width:8%">Photos</th></tr>
+    </thead>
+    <tbody th:each="room : ${doc.rooms()}">
+      <tr class="group"><td th:colspan="${doc.compare() ? 5 : 4}" th:text="${room.name()}">Lounge</td></tr>
+      <tr th:each="r : ${room.items()}">
+        <td th:text="${r.item()}">Walls</td>
+        <td th:if="${doc.compare()}"><span th:class="${'chip tone-' + r.beforeTone()}" th:text="${r.before()}">Good</span></td>
+        <td><span th:class="${'chip tone-' + r.nowTone()}" th:text="${r.now()}">Good</span></td>
+        <td th:text="${r.notes()}">—</td>
+        <td class="muted" th:text="${r.photos()}"></td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="small muted" style="margin-top:4pt" th:text="${doc.conditionKey()}">Condition key</div>
+</div>
+
+<div class="sec" th:if="${!doc.photoRows().isEmpty()}">
+  <div class="sec-h" th:text="${doc.photoTitle()}">Photos</div>
+  <table class="photos" style="margin-top:6pt">
+    <tr th:each="row : ${doc.photoRows()}">
+      <td th:each="ph : ${row}">
+        <img th:src="${ph.dataUri()}" alt=""/>
+        <div class="cap2"><b th:text="${ph.ref()}">P1</b> <span th:text="${ph.caption()}">Lounge wall</span></div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<div class="sec keep">
+  <div class="sec-h">Declaration</div>
+  <div class="para" th:text="${doc.declaration()}">We inspected the unit together…</div>
+  <table th:replace="~{property-fragments :: signatures(${doc.signatures()})}"></table>
+</div>
+
+<div class="legal" th:text="${doc.legalLine()}">Rental Housing Act 50 of 1999, section 5.</div>
+</body>
+</html>

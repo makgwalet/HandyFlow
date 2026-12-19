@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!--
+  D-04 Lease agreement: schedule of particulars and signature page. The schedule sits at the front of the lease;
+  the clauses come from the tenant's attorney-approved template in Contracting (signed there with OTP), and the
+  signed PDF is stored on the lease. Model: "doc" = PropertyDocModels.LeaseScheduleDoc.
+  ID numbers print masked here; the full ID appears only where the template's signature page requires it.
+  Parties are separated by spacer cells (heading "gap") so the cards share one height. "Initials" shows only for paper signing.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind() + ' ' + doc.head().number()}">Lease</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{property-fragments :: prop-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  .sched { margin-top: 6pt; }
+  .sched td { padding: 5pt 8pt 5pt 0; border-bottom: 0.5pt solid #E2E8F0; vertical-align: top; }
+  .sched td.no { width: 5%; color: #94A3B8; font-weight: 700; }
+  .sched td.k { width: 27%; color: #475569; font-weight: 700; }
+  .sched td.v .sub-line { font-size: 7.4pt; color: #64748B; }
+  table.party { border-collapse: separate; border-spacing: 0 0; }
+  .party td.pc { vertical-align: top; width: 32%; border: 0.8pt solid #CBD5E1; border-radius: 5pt; padding: 8pt 10pt; }
+  .party td.gap { width: 2%; border: 0; padding: 0; }
+  .pcard .name { font-weight: 700; font-size: 9.6pt; margin-top: 2pt; }
+  .pcard .ln { font-size: 7.8pt; color: #475569; }
+  .initials { margin-top: 10pt; text-align: right; font-size: 7.4pt; color: #64748B; }
+  .initials span { display: inline-block; width: 46pt; border-bottom: 0.6pt solid #64748B; margin-left: 6pt; }
+</style>
+</head>
+<body>
+<div th:replace="~{property-fragments :: watermark(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: letterhead(${doc.head()}, ${co})}"></div>
+
+<div class="sec">
+  <div class="sec-h">The parties</div>
+  <table class="party" style="margin-top:6pt">
+    <tr>
+      <td th:each="p : ${doc.parties()}" th:class="${p.heading() == 'gap' ? 'gap' : 'pc'}">
+        <div class="cap accent-text" th:if="${p.heading() != 'gap'}" th:text="${p.heading()}">Landlord</div>
+        <div class="name" th:text="${p.name()}">Name</div>
+        <div class="ln" th:each="l : ${p.lines()}" th:text="${l}">Line</div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<div class="sec" th:each="g : ${doc.groups()}">
+  <div class="sec-h" th:text="${g.title()}">Premises</div>
+  <table class="sched">
+    <tr th:each="r : ${g.rows()}">
+      <td class="no" th:text="${r.no()}">1.1</td>
+      <td class="k" th:text="${r.label()}">Property</td>
+      <td class="v"><span th:text="${r.value()}">Value</span>
+        <div class="sub-line" th:if="${r.note() != null}" th:text="${r.note()}">note</div></td>
+    </tr>
+  </table>
+</div>
+
+<div th:each="n : ${doc.messages()}"><div th:replace="~{property-fragments :: callout(${n})}"></div></div>
+
+<div class="sec keep">
+  <div class="sec-h">Signatures</div>
+  <div class="para" th:text="${doc.declaration()}">By signing…</div>
+  <table th:replace="~{property-fragments :: signatures(${doc.signatures()})}"></table>
+</div>
+
+<div class="initials" th:if="${doc.paper()}">Initials <span></span><span></span><span></span></div>
+<div class="legal" th:text="${doc.legalLine()}">Rental Housing Act; Consumer Protection Act.</div>
+</body>
+</html>

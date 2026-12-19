@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.bookings.domain.model.Booking;
 import za.co.handyflow.platform.bookings.domain.model.BookingOnlineSettings;
+import za.co.handyflow.platform.bookings.domain.model.CustomerMatch;
 import za.co.handyflow.platform.bookings.domain.model.OnlineBookingRules;
 import za.co.handyflow.platform.bookings.domain.repository.BookingOnlineSettingsRepository;
 import za.co.handyflow.platform.bookings.domain.repository.BookingRepository;

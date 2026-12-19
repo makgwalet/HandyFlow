@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.supplychain.application.internal;
 
+import za.co.handyflow.platform.supplychain.application.internal.documents.ScmPdfService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,8 +30,6 @@ import za.co.handyflow.platform.supplychain.dto.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Slf4j
 @Service
@@ -68,9 +67,7 @@ public class ScmService {
     private final ScSupplierItemRepository    supplierItemRepo;
     private final ScmNotificationService      notificationService;
     private final JdbcTemplate                jdbc;
-    private final ScPoPdfGenerator            poPdfGenerator;
-    private final ScGrnPdfGenerator           grnPdfGenerator;
-    private final ScRemittanceAdvicePdfGenerator remittanceAdvicePdfGenerator;
+    private final ScmPdfService               pdfService;   // PO, GRN and remittance PDFs on the shared HTML renderer
 
     private final TenantSequenceService       sequenceService;
     private final za.co.handyflow.platform.controls.application.ControlExceptionFacade controlExceptionFacade;
@@ -481,55 +478,41 @@ public class ScmService {
     }
 
     /**
-     * Formal Purchase Order PDF. Tenant address deliberately not attempted — Tenant.address
-     * is a JSONB map with unverified key names; tenantVat IS a flat column.
+     * The purchase order as the supplier receives it: tenant letterhead and logo, supplier / deliver-to / invoice-to,
+     * lines in the order's currency, VAT per rate, conditions, approval stamp. See ScmPdfService / ScmDocuments.
      */
     @Transactional(readOnly = true)
     public byte[] generatePoPdf(TenantId tenantId, UUID poId) {
+        return poPdfFile(tenantId, poId).bytes();
+    }
+
+    /** As {@link #generatePoPdf} with the download name ("PO-00042 rev 2 Acme Supplies.pdf"). */
+    @Transactional(readOnly = true)
+    public ScmPdfService.PdfFile poPdfFile(TenantId tenantId, UUID poId) {
         ScPurchaseOrder po = getPurchaseOrder(tenantId, poId);
         ScSupplier supplier = getSupplier(tenantId, po.getSupplierId());
-        return buildPoPdfBytes(tenantId, po, supplier);
+        return pdfService.purchaseOrder(tenantId, po, supplier);
     }
 
     private byte[] buildPoPdfBytes(TenantId tenantId, ScPurchaseOrder po, ScSupplier supplier) {
-        List<ScPoLine> lines = poLineRepo.findByPurchaseOrderId(po.getId());
-        String[] tenantDetails = findTenantDetails(tenantId.getValue());
-        return poPdfGenerator.generate(po, lines, tenantDetails[0], tenantDetails[1],
-                formatSupplierAddress(supplier), supplier.getContactName(), supplier.getContactPhone());
+        return pdfService.purchaseOrder(tenantId, po, supplier).bytes();
     }
 
-    /** Goods Received Note PDF — see generatePoPdf() for the tenant-address scoping decision. */
+    /** Goods received note PDF. */
     @Transactional(readOnly = true)
     public byte[] generateGrnPdf(TenantId tenantId, UUID grId) {
+        return grnPdfFile(tenantId, grId).bytes();
+    }
+
+    @Transactional(readOnly = true)
+    public ScmPdfService.PdfFile grnPdfFile(TenantId tenantId, UUID grId) {
         UUID tid = tenantId.getValue();
         ScGoodsReceipt gr = grRepo.findByTenantIdAndId(tid, grId)
                 .orElseThrow(() -> new HandyFlowException("Goods receipt not found",
                         HttpStatus.NOT_FOUND, "NOT_FOUND"));
         List<ScGrLine> lines = grLineRepo.findByGoodsReceiptId(gr.getId());
         ScSupplier supplier = getSupplier(tenantId, gr.getSupplierId());
-        String[] tenantDetails = findTenantDetails(tid);
-
-        String poNumber = null;
-        if (gr.getPurchaseOrderId() != null) {
-            poNumber = poRepo.findByTenantIdAndId(tid, gr.getPurchaseOrderId())
-                    .map(ScPurchaseOrder::getOrderNumber)
-                    .orElse(null);
-        }
-
-        String locationName = null;
-        String locationAddress = null;
-        if (gr.getReceivedTo() != null) {
-            var loc = locationRepo.findActiveByTenantIdAndId(tid, gr.getReceivedTo()).orElse(null);
-            if (loc != null) {
-                locationName = loc.getName();
-                locationAddress = loc.getAddress();
-            }
-        }
-
-        return grnPdfGenerator.generate(gr, lines, tenantDetails[0], tenantDetails[1],
-                poNumber, locationName, locationAddress,
-                supplier.getName(), formatSupplierAddress(supplier),
-                supplier.getContactName(), supplier.getContactPhone());
+        return pdfService.goodsReceipt(tenantId, gr, lines, supplier);
     }
 
     // ── Goods Receipts ────────────────────────────────────────────────────────
@@ -705,22 +688,25 @@ public class ScmService {
         return invoiceRepo.save(inv);
     }
 
-    /** Remittance advice — PAID invoices only; see ScRemittanceAdvicePdfGenerator. */
+    /** Remittance advice — PAID invoices only. */
     @Transactional(readOnly = true)
     public byte[] generateRemittanceAdvicePdf(TenantId tenantId, UUID invoiceId) {
+        return remittancePdfFile(tenantId, invoiceId).bytes();
+    }
+
+    @Transactional(readOnly = true)
+    public ScmPdfService.PdfFile remittancePdfFile(TenantId tenantId, UUID invoiceId) {
         ScSupplierInvoice inv = invoiceRepo.findByTenantIdAndId(tenantId.getValue(), invoiceId)
                 .orElseThrow(() -> new HandyFlowException("Invoice not found",
                         HttpStatus.NOT_FOUND, "NOT_FOUND"));
         if (inv.getStatus() != InvoiceStatus.PAID) {
-            throw new IllegalArgumentException(
-                    "Remittance advice is only available for paid invoices — current status: " + inv.getStatus());
+            // CHANGED: was IllegalArgumentException (a 500 or generic 400 depending on the handler); now a clear 409.
+            throw new HandyFlowException(
+                    "Remittance advice is only available for paid invoices — current status: " + inv.getStatus(),
+                    HttpStatus.CONFLICT, "INVOICE_NOT_PAID");
         }
         ScSupplier supplier = getSupplier(tenantId, inv.getSupplierId());
-        String[] tenantDetails = findTenantDetails(tenantId.getValue());
-
-        return remittanceAdvicePdfGenerator.generate(inv, tenantDetails[0], tenantDetails[1],
-                supplier.getName(), formatSupplierAddress(supplier),
-                supplier.getContactName(), supplier.getContactPhone());
+        return pdfService.remittance(tenantId, inv, supplier);
     }
 
     /**
@@ -992,27 +978,6 @@ public class ScmService {
         BigDecimal vat = lines.stream().map(ScPoLine::getVatAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         po.recalculateTotals(sub, vat, sub.add(vat));
-    }
-
-    /** Returns [tenantName, tenantVat]. */
-    private String[] findTenantDetails(UUID tenantId) {
-        try {
-            var row = jdbc.queryForMap(
-                    "SELECT name, vat_number FROM tenants WHERE tenant_id = ?", tenantId);
-            return new String[]{
-                    (String) row.getOrDefault("name", "HandyFlow Tenant"),
-                    (String) row.get("vat_number")
-            };
-        } catch (Exception e) {
-            log.warn("[SCM] Could not fetch tenant details for PO PDF, tenant={}: {}", tenantId, e.getMessage());
-            return new String[]{"HandyFlow Tenant", null};
-        }
-    }
-
-    private String formatSupplierAddress(ScSupplier s) {
-        return Stream.of(s.getStreet(), s.getSuburb(), s.getCity(), s.getProvince(), s.getPostalCode())
-                .filter(v -> v != null && !v.isBlank())
-                .collect(Collectors.joining(", "));
     }
 
     // performThreeWayMatch() and MATCH_TOLERANCE were removed — see InvoiceMatchingService,

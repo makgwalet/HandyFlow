@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<!--
+  D-05 Deposit statement. Two uses: during the lease (proof of the deposit and interest, the tenant's right under the
+  Rental Housing Act) and at the end (refund statement with deductions and the refund deadline).
+  Model: "doc" = PropertyDocModels.DepositDoc. doc.settlement() false hides the deductions and refund parts.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind() + ' ' + doc.head().number()}">Deposit statement</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{property-fragments :: prop-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+<div th:replace="~{property-fragments :: watermark(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: letterhead(${doc.head()}, ${co})}"></div>
+
+<table class="addr-row">
+  <tr>
+    <td class="addr"><div th:replace="~{property-fragments :: address(${doc.tenant()})}"></div></td>
+    <td>
+      <table class="sumbox">
+        <tr th:each="w : ${doc.waterfall()}" th:class="${w.first() ? 'first' : ''}">
+          <td class="muted" th:text="${w.label()}">Deposit received</td>
+          <td class="num" th:classappend="${w.tone() != null ? 'ink-' + w.tone() : ''}" th:text="${w.value()}">R17,000.00</td>
+        </tr>
+        <tr class="due">
+          <td><div class="due-lbl" th:text="${doc.resultLabel()}">Refund to you</div>
+              <div class="small muted" th:text="${doc.resultNote()}">Paid 9 Mar 2027 by EFT</div></td>
+          <td class="num"><div class="due-amt" th:text="${doc.resultAmount()}">R13,904.66</div></td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div th:each="n : ${doc.messages()}"><div th:replace="~{property-fragments :: callout(${n})}"></div></div>
+
+<div class="sec" th:if="${doc.settlement()}">
+  <div class="sec-h">Deductions</div>
+  <table class="dt">
+    <thead>
+      <tr><th style="width:4%">#</th><th>Item and reason</th><th style="width:26%">Evidence</th><th class="num" style="width:14%">Amount</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="d : ${doc.deductions()}">
+        <td class="muted" th:text="${d.no()}">1</td>
+        <td><span class="b" th:text="${d.item()}">Lounge wall</span><div class="sub-line" th:text="${d.reason()}">reason</div></td>
+        <td class="small" th:text="${d.evidence()}">IN-2027-00031 P1; quote</td>
+        <td class="num b" th:text="${d.amount()}">R850.00</td>
+      </tr>
+      <tr class="total"><td colspan="3">Total deductions</td><td class="num" th:text="${doc.totalDeductions()}">R3,707.68</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<table class="sec keep" th:if="${doc.settlement()}">
+  <tr>
+    <td>
+      <div class="sec-h">Timeline</div>
+      <table class="frow">
+        <tr>
+          <td th:each="f : ${doc.timeline()}">
+            <div class="cap" th:text="${f.label()}">Lease ended</div>
+            <div class="v" th:text="${f.value()}">28 Feb 2027</div>
+            <div class="s" th:if="${f.note() != null}" th:text="${f.note()}">note</div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div class="sec">
+  <div class="sec-h" th:text="${doc.interestTitle()}">Interest earned on your deposit</div>
+  <table class="dt">
+    <thead>
+      <tr><th style="width:28%">Month</th><th class="num" style="width:22%">Rate a year</th>
+          <th class="num" style="width:24%">Interest</th><th class="num">Balance</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="i : ${doc.interest()}">
+        <td th:text="${i.month()}">Mar 2026</td>
+        <td class="num" th:text="${i.rate()}">6.15%</td>
+        <td class="num" th:text="${i.interest()}">R85.92</td>
+        <td class="num b" th:text="${i.balance()}">R17,085.92</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="legal" th:text="${doc.legalLine()}">Rental Housing Act 50 of 1999, section 5(3).</div>
+
+<div th:if="${doc.settlement()}"><table th:replace="~{property-fragments :: signatures(${doc.signatures()})}"></table></div>
+</body>
+</html>

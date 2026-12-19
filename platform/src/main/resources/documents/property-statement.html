@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<!--
+  D-01 Tenant statement. Model: "doc" = PropertyDocModels.StatementDoc, "co" = Company, "brand" = DocumentBranding.
+  Layout: letterhead and facts; tenant address (DL window position) beside the account summary with the amount due;
+  notices; transactions with running balance; ageing; how to pay; tear-off remittance slip.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind() + ' ' + doc.head().number()}">Statement</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{property-fragments :: prop-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+<div th:replace="~{property-fragments :: watermark(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: letterhead(${doc.head()}, ${co})}"></div>
+
+<table class="addr-row">
+  <tr>
+    <td class="addr"><div th:replace="~{property-fragments :: address(${doc.tenant()})}"></div></td>
+    <td>
+      <table class="sumbox">
+        <tr class="first"><td class="muted">Balance brought forward</td><td class="num" th:text="${doc.opening()}">R2,150.00</td></tr>
+        <tr><td class="muted">Charges this period</td><td class="num" th:text="${doc.charges()}">R9,336.40</td></tr>
+        <tr><td class="muted">Payments and credits</td><td class="num ink-ok" th:text="${doc.payments()}">−R8,950.00</td></tr>
+        <tr class="due">
+          <td><div class="due-lbl" th:text="${doc.dueLabel()}">Amount due by 1 Jan 2027</div>
+              <div class="small muted" th:text="${doc.dueNote()}">Includes R2,150.00 overdue</div></td>
+          <td class="num"><div class="due-amt" th:text="${doc.dueAmount()}">R2,536.40</div></td>
+        </tr>
+      </table>
+      <div class="small muted" style="margin-top:4pt" th:if="${doc.depositLine() != null}" th:text="${doc.depositLine()}">Deposit held for you</div>
+    </td>
+  </tr>
+</table>
+
+<div th:each="n : ${doc.messages()}"><div th:replace="~{property-fragments :: callout(${n})}"></div></div>
+
+<div class="sec">
+  <div class="sec-h">Account activity</div>
+  <table class="dt">
+    <thead>
+      <tr>
+        <th style="width:11%">Date</th><th style="width:14%">Reference</th><th>Description</th>
+        <th class="num" style="width:11%">Charges</th><th class="num" style="width:11%">Payments</th><th class="num" style="width:12%">Balance</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr th:each="r : ${doc.rows()}" th:class="${r.kind() == 'OPENING' ? 'open' : ''}">
+        <td class="nowrap" th:text="${r.date()}">1 Dec 2026</td>
+        <td class="nowrap" th:text="${r.reference()}">TI-2026-0412</td>
+        <td><span th:text="${r.description()}">Rent December 2026</span>
+            <div class="sub-line" th:if="${r.detail() != null}" th:text="${r.detail()}">detail</div></td>
+        <td class="num" th:text="${r.charge()}">R8,500.00</td>
+        <td class="num neg" th:text="${r.payment()}"></td>
+        <td class="num b" th:text="${r.balance()}">R10,650.00</td>
+      </tr>
+      <tr class="total">
+        <td colspan="3">Closing balance</td>
+        <td class="num" th:text="${doc.charges()}">R9,336.40</td>
+        <td class="num" th:text="${doc.payments()}">−R8,950.00</td>
+        <td class="num" th:text="${doc.dueAmount()}">R2,536.40</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<table class="keep" style="margin-top:8pt">
+  <tr>
+    <td>
+      <table class="ageing">
+        <tr>
+          <td th:each="a : ${doc.ageing()}" th:classappend="${a.hot() ? 'hot' : ''}">
+            <div class="cap" th:text="${a.label()}">Current</div>
+            <div class="v" th:classappend="${a.hot() ? 'ink-bad' : ''}" th:text="${a.amount()}">R386.40</div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div th:replace="~{property-fragments :: paybox(${doc.pay()})}"></div>
+
+<div class="legal" th:text="${doc.contactLine()}">Questions about this statement? …</div>
+
+<div class="slip">
+  <div class="cut">Remittance advice — detach and keep with your proof of payment</div>
+  <table class="in">
+    <tr>
+      <td><div class="cap">Tenant</div><div class="b" th:text="${doc.slip().tenant()}">Name</div></td>
+      <td><div class="cap">Property and unit</div><div class="b" th:text="${doc.slip().unit()}">Unit</div></td>
+      <td><div class="cap">Reference</div><div class="b" style="font-family:'Liberation Mono',monospace" th:text="${doc.slip().reference()}">LS</div></td>
+      <td><div class="cap">Due</div><div class="b" th:text="${doc.slip().dueDate()}">1 Jan 2027</div></td>
+      <td class="num"><div class="cap">Amount due</div><div class="b" style="font-size:11pt" th:text="${doc.slip().amountDue()}">R2,536.40</div></td>
+      <td style="width:20%"><div class="cap">Amount paid</div><div style="border-bottom:0.8pt solid #0F172A;height:14pt"></div></td>
+    </tr>
+  </table>
+</div>
+</body>
+</html>

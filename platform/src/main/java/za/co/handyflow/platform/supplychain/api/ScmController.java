@@ -281,11 +281,11 @@ public class ScmController {
     @PreAuthorize("hasAuthority('SCM_READ')")
     @Operation(summary = "Download a formal Purchase Order PDF")
     public ResponseEntity<byte[]> downloadPoPdf(@PathVariable UUID id) {
-        byte[] pdf = scmService.generatePoPdf(TenantContext.getTenantIdAsObject(), id);
+        var file = scmService.poPdfFile(TenantContext.getTenantIdAsObject(), id);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + id + ".pdf\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, file.contentDisposition())
                 .contentType(MediaType.APPLICATION_PDF)
-                .body(pdf);
+                .body(file.bytes());
     }
 
     // NEW: backs the goods-receipt picker in the Record Invoice form —
@@ -352,11 +352,11 @@ public class ScmController {
     @PreAuthorize("hasAuthority('SCM_READ')")
     @Operation(summary = "Download a Goods Received Note PDF")
     public ResponseEntity<byte[]> downloadGrnPdf(@PathVariable UUID id) {
-        byte[] pdf = scmService.generateGrnPdf(TenantContext.getTenantIdAsObject(), id);
+        var file = scmService.grnPdfFile(TenantContext.getTenantIdAsObject(), id);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + id + ".pdf\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, file.contentDisposition())
                 .contentType(MediaType.APPLICATION_PDF)
-                .body(pdf);
+                .body(file.bytes());
     }
 
     // ── Supplier Invoices ─────────────────────────────────────────────────────
@@ -491,10 +491,10 @@ public class ScmController {
     @PreAuthorize("hasAuthority('SCM_READ')")
     @Operation(summary = "Download a remittance advice PDF for a paid supplier invoice")
     public ResponseEntity<byte[]> downloadRemittanceAdvice(@PathVariable UUID id) {
-        byte[] pdf = scmService.generateRemittanceAdvicePdf(TenantContext.getTenantIdAsObject(), id);
+        var file = scmService.remittancePdfFile(TenantContext.getTenantIdAsObject(), id);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + id + ".pdf\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, file.contentDisposition())
                 .contentType(MediaType.APPLICATION_PDF)
-                .body(pdf);
+                .body(file.bytes());
     }
 }

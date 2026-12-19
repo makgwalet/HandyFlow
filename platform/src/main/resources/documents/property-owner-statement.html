@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<!--
+  D-08 Owner statement (Agency tier): what the agency collected for an owner, what it deducted (commission with VAT,
+  costs with supplier invoices), what it held back, and what it paid out. Model: "doc" = PropertyDocModels.OwnerStatementDoc.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind() + ' ' + doc.head().number()}">Owner statement</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{property-fragments :: prop-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+<div th:replace="~{property-fragments :: watermark(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: letterhead(${doc.head()}, ${co})}"></div>
+
+<table class="addr-row">
+  <tr>
+    <td class="addr"><div th:replace="~{property-fragments :: address(${doc.owner()})}"></div></td>
+    <td>
+      <table class="sumbox">
+        <tr th:each="w : ${doc.waterfall()}" th:class="${w.first() ? 'first' : ''}">
+          <td class="muted" th:text="${w.label()}">Rent collected</td>
+          <td class="num" th:classappend="${w.tone() != null ? 'ink-' + w.tone() : ''}" th:text="${w.value()}">R48,200.00</td>
+        </tr>
+        <tr class="due">
+          <td><div class="due-lbl" th:text="${doc.payoutLabel()}">Paid to you</div>
+              <div class="small muted" th:text="${doc.payoutNote()}">EFT on 7 Jan 2027</div></td>
+          <td class="num"><div class="due-amt" th:text="${doc.payoutAmount()}">R41,120.25</div></td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div class="sec">
+  <div class="sec-h">Income by unit</div>
+  <table class="dt">
+    <thead>
+      <tr><th style="width:15%">Unit</th><th style="width:22%">Tenant</th><th class="num">Charged</th><th class="num">Collected</th>
+          <th class="num">Arrears</th><th style="width:16%">Status</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="r : ${doc.units()}">
+        <td class="b" th:text="${r.unit()}">1A</td>
+        <td th:text="${r.tenant()}">Name</td>
+        <td class="num" th:text="${r.charged()}">R8,500.00</td>
+        <td class="num b" th:text="${r.collected()}">R8,500.00</td>
+        <td class="num" th:classappend="${r.arrears() == 'R0.00' ? 'muted' : 'ink-bad'}" th:text="${r.arrears()}">R0.00</td>
+        <td><span th:class="${'chip tone-' + r.tone()}" th:text="${r.status()}">Paid</span></td>
+      </tr>
+      <tr class="total"><td colspan="2">Total</td><td class="num" th:text="${doc.totalCharged()}">R</td>
+        <td class="num" th:text="${doc.totalCollected()}">R</td><td class="num" th:text="${doc.totalArrears()}">R</td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="sec">
+  <div class="sec-h">Deductions and payments on your behalf</div>
+  <table class="dt">
+    <thead>
+      <tr><th style="width:13%">Date</th><th>Description</th><th style="width:20%">Supplier / invoice</th>
+          <th class="num" style="width:12%">Excl. VAT</th><th class="num" style="width:10%">VAT</th><th class="num" style="width:13%">Amount</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="r : ${doc.deductions()}">
+        <td class="nowrap" th:text="${r.date()}">31 Dec</td>
+        <td th:text="${r.description()}">Commission</td>
+        <td class="small" th:text="${r.supplier()}">—</td>
+        <td class="num" th:text="${r.excl()}">R</td>
+        <td class="num" th:text="${r.vat()}">R</td>
+        <td class="num b" th:text="${r.amount()}">R</td>
+      </tr>
+      <tr class="total"><td colspan="5">Total deductions</td><td class="num" th:text="${doc.totalDeductions()}">R</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<table class="sec keep">
+  <tr><td>
+    <div class="sec-h">Year to date (March to December)</div>
+    <table class="frow">
+      <tr>
+        <td th:each="f : ${doc.ytd()}">
+          <div class="cap" th:text="${f.label()}">Collected</div>
+          <div class="v" th:text="${f.value()}">R</div>
+          <div class="s" th:if="${f.note() != null}" th:text="${f.note()}">note</div>
+        </td>
+      </tr>
+    </table>
+  </td></tr>
+</table>
+
+<div class="legal" th:text="${doc.legalLine()}">Trust account statement.</div>
+</body>
+</html>
