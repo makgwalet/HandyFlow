@@ -214,6 +214,31 @@ public final class InsBrokRules {
         return e.subtract(c);
     }
 
+    // ---- change history ----
+
+    /**
+     * What changed between two snapshots (label to value, in a fixed order). With showValues the old and new values are given
+     * ("premium 1000 → 1200"); without, only the field names ("Changed: email, address"), for details that are personal.
+     * Returns null when nothing changed.
+     */
+    public static String changeSummary(java.util.Map<String, Object> before, java.util.Map<String, Object> after, boolean showValues) {
+        List<String> parts = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, Object> e : after.entrySet()) {
+            Object b = before.get(e.getKey()), a = e.getValue();
+            boolean same = b instanceof BigDecimal bb && a instanceof BigDecimal aa ? bb.compareTo(aa) == 0 : java.util.Objects.equals(b, a);
+            if (same) continue;
+            parts.add(showValues ? e.getKey() + " " + show(b) + " → " + show(a) : e.getKey());
+        }
+        if (parts.isEmpty()) return null;
+        String out = showValues ? String.join("; ", parts) : "Changed: " + String.join(", ", parts);
+        return out.length() > 480 ? out.substring(0, 477) + "..." : out;
+    }
+
+    private static String show(Object v) {
+        if (v == null) return "none";
+        return v instanceof BigDecimal b ? b.stripTrailingZeros().toPlainString() : v.toString();
+    }
+
     private static boolean negative(BigDecimal v) {
         return v != null && v.signum() < 0;
     }

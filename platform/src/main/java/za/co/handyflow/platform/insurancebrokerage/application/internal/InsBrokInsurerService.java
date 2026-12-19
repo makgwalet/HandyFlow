@@ -18,6 +18,7 @@ import java.util.UUID;
 public class InsBrokInsurerService {
 
     private final InsBrokInsurerRepository repository;
+    private final InsBrokHistoryService history;
 
     @Transactional(readOnly = true)
     public Page<InsBrokInsurer> list(TenantId tenantId, Pageable pageable) {
@@ -39,29 +40,49 @@ public class InsBrokInsurerService {
                                   String contactPhone, String notes) {
         InsBrokInsurer insurer = InsBrokInsurer.create(tenantId.getValue(), name, contactName, contactEmail,
                 contactPhone, notes);
-        return repository.save(insurer);
+        InsBrokInsurer saved = repository.save(insurer);
+        history.record(tenantId, "INSURER", saved.getId(), "CREATED", "Insurer created");
+        return saved;
     }
 
     @Transactional
     public InsBrokInsurer update(TenantId tenantId, UUID id, String name, String contactName, String contactEmail,
                                   String contactPhone, String notes) {
         InsBrokInsurer insurer = findActive(tenantId, id);
+        java.util.Map<String, Object> before = snapshot(insurer);
         insurer.update(name, contactName, contactEmail, contactPhone, notes);
-        return repository.save(insurer);
+        InsBrokInsurer saved = repository.save(insurer);
+        history.record(tenantId, "INSURER", saved.getId(), "UPDATED",
+                za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokRules.changeSummary(before, snapshot(saved), false));
+        return saved;
     }
 
     @Transactional
     public InsBrokInsurer deactivate(TenantId tenantId, UUID id) {
         InsBrokInsurer insurer = findActive(tenantId, id);
         insurer.deactivate();
-        return repository.save(insurer);
+        InsBrokInsurer saved = repository.save(insurer);
+        history.record(tenantId, "INSURER", saved.getId(), "DEACTIVATED", "Insurer deactivated");
+        return saved;
     }
 
     @Transactional
     public InsBrokInsurer reactivate(TenantId tenantId, UUID id) {
         InsBrokInsurer insurer = findActive(tenantId, id);
         insurer.reactivate();
-        return repository.save(insurer);
+        InsBrokInsurer saved = repository.save(insurer);
+        history.record(tenantId, "INSURER", saved.getId(), "REACTIVATED", "Insurer reactivated");
+        return saved;
+    }
+
+    private static java.util.Map<String, Object> snapshot(InsBrokInsurer i) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("name", i.getName());
+        m.put("contact name", i.getContactName());
+        m.put("contact email", i.getContactEmail());
+        m.put("contact phone", i.getContactPhone());
+        m.put("notes", i.getNotes());
+        return m;
     }
 
     /** Package-private: read by InsBrokPolicyService to check a quote's insurer belongs to this company. */

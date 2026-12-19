@@ -17,6 +17,7 @@ import java.util.UUID;
 public class InsBrokSettingsService {
 
     private final JdbcTemplate jdbc;
+    private final InsBrokHistoryService history;
 
     @Transactional(readOnly = true)
     public BigDecimal vatRatePct(TenantId tenantId) {
@@ -38,6 +39,12 @@ public class InsBrokSettingsService {
     public void update(TenantId tenantId, BigDecimal vatRatePct, Boolean clientInvoiceOnActivation, UUID userId) {
         InsBrokRules.requireVatRate(vatRatePct);
         boolean invoice = clientInvoiceOnActivation != null ? clientInvoiceOnActivation : clientInvoiceOnActivation(tenantId);
+        java.util.Map<String, Object> before = new java.util.LinkedHashMap<>(), after = new java.util.LinkedHashMap<>();
+        before.put("VAT rate", vatRatePct(tenantId));
+        before.put("client invoice on activation", clientInvoiceOnActivation(tenantId));
+        after.put("VAT rate", vatRatePct);
+        after.put("client invoice on activation", invoice);
+        history.record(tenantId, "SETTINGS", tenantId.getValue(), "UPDATED", InsBrokRules.changeSummary(before, after, true));
         jdbc.update("INSERT INTO insbrok_settings (tenant_id, vat_rate_pct, client_invoice_on_activation, updated_by, updated_at) "
                 + "VALUES (?, ?, ?, ?, now()) ON CONFLICT (tenant_id) DO UPDATE SET vat_rate_pct = EXCLUDED.vat_rate_pct, "
                 + "client_invoice_on_activation = EXCLUDED.client_invoice_on_activation, "

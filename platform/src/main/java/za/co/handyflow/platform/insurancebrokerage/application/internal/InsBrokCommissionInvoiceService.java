@@ -59,6 +59,7 @@ public class InsBrokCommissionInvoiceService {
     private final AccountingFacade accountingFacade;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final InsBrokSettingsService settingsService;
+    private final InsBrokHistoryService history;
 
     // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
@@ -118,6 +119,7 @@ public class InsBrokCommissionInvoiceService {
         invoice = repository.save(invoice);
 
         postCommissionRevenueJournal(tenantId, invoice, commission, vatAmount);
+        history.record(tenantId, "COMMISSION_INVOICE", invoice.getId(), "ISSUED", "Commission invoice " + invoiceNumber + " issued for R" + invoice.getTotal());
 
         log.info("[InsuranceBrokerage] Commission invoice {} issued tenant={} client={} policy={} amount={}",
                 invoiceNumber, tenantId.getValue(), client.getId(), policy.getId(), invoice.getTotal());
@@ -137,6 +139,7 @@ public class InsBrokCommissionInvoiceService {
         invoice.recordPayment(amount);
         invoice = repository.save(invoice);
         repository.flush();
+        history.record(tenantId, "COMMISSION_INVOICE", invoice.getId(), "PAYMENT_RECORDED", "Payment of R" + amount + " recorded");
         jdbc.update("INSERT INTO insbrok_commission_payments (id, tenant_id, invoice_id, amount, recorded_by) VALUES (?, ?, ?, ?, ?)",
                 UUID.randomUUID(), tenantId.getValue(), invoice.getId(), amount, recordedBy);
         return invoice;

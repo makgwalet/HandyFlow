@@ -253,4 +253,40 @@ class InsBrokRulesTest {
         assertThat(InsBrokRules.netExpected(d("100"), null).compareTo(d("100"))).isEqualTo(0);
         assertThat(InsBrokRules.netExpected(null, null).compareTo(d("0"))).isEqualTo(0);
     }
+
+    private static java.util.Map<String, Object> snap(Object premium, Object rate, Object email) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("premium", premium);
+        m.put("commission rate", rate);
+        m.put("contact email", email);
+        return m;
+    }
+
+    @Test
+    void aChangeSummaryShowsOldAndNewValuesWhenAsked() {
+        String s = InsBrokRules.changeSummary(snap(d("1000.00"), d("10"), "a@x"), snap(d("1200"), d("10.0"), "a@x"), true);
+        assertThat(s).isEqualTo("premium 1000 → 1200");
+        String two = InsBrokRules.changeSummary(snap(d("1000"), d("10"), null), snap(d("1000"), d("12.5"), null), true);
+        assertThat(two).isEqualTo("commission rate 10 → 12.5");
+        assertThat(InsBrokRules.changeSummary(snap(null, null, null), snap(d("5"), null, null), true)).isEqualTo("premium none → 5");
+    }
+
+    @Test
+    void aChangeSummaryWithoutValuesNeverContainsThem() {
+        String s = InsBrokRules.changeSummary(snap(d("1"), d("1"), "old@secret.example"), snap(d("1"), d("1"), "new@secret.example"), false);
+        assertThat(s).isEqualTo("Changed: contact email");
+        assertThat(s.contains("secret")).isFalse();
+    }
+
+    @Test
+    void noChangeMeansNoSummary() {
+        assertThat(InsBrokRules.changeSummary(snap(d("100"), d("10"), "a"), snap(d("100.00"), d("10.0"), "a"), true)).isNull();
+    }
+
+    @Test
+    void aLongChangeSummaryIsCut() {
+        java.util.Map<String, Object> a = new java.util.LinkedHashMap<>(), b = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < 60; i++) { a.put("field number " + i, "x"); b.put("field number " + i, "y"); }
+        assertThat(InsBrokRules.changeSummary(a, b, true).length() <= 480).isTrue();
+    }
 }

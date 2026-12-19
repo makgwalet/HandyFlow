@@ -25,6 +25,7 @@ public class InsBrokCommissionAgreementService {
 
     private final JdbcTemplate jdbc;
     private final InsBrokInsurerService insurerService;
+    private final InsBrokHistoryService history;
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(TenantId tenantId, UUID insurerId) {
@@ -56,6 +57,8 @@ public class InsBrokCommissionAgreementService {
                 + "effective_to, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, tenantId.getValue(), insurerId, line,
                 ratePct, Date.valueOf(from), to == null ? null : Date.valueOf(to),
                 notes == null || notes.isBlank() ? null : notes.trim(), userId);
+        history.record(tenantId, "AGREEMENT", id, "CREATED", "Agreement added: " + ratePct.stripTrailingZeros().toPlainString() + "% from " + from
+                + (to == null ? "" : " to " + to) + (line == null ? ", all covers" : ", " + line));
         return id;
     }
 
@@ -70,6 +73,7 @@ public class InsBrokCommissionAgreementService {
         }
         jdbc.update("UPDATE insbrok_commission_agreements SET effective_to = ? WHERE tenant_id = ? AND id = ?",
                 Date.valueOf(endDate), tenantId.getValue(), id);
+        history.record(tenantId, "AGREEMENT", id, "ENDED", "Agreement ended on " + endDate);
     }
 
     /** The agreement rate in force for an insurer, cover and date, or null when none applies. */

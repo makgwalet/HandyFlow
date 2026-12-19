@@ -39,6 +39,7 @@ public class InsBrokPolicyService {
     private final InsBrokClientService clientService;
     private final InsBrokInsurerService insurerService;
     private final InsBrokSettingsService settingsService;
+    private final InsBrokHistoryService history;
     private final InsBrokExpectedCommissionService expectedCommissionService;
 
     @Transactional(readOnly = true)
@@ -89,7 +90,9 @@ public class InsBrokPolicyService {
                 quoteReference != null ? quoteReference : numberGenerator.nextPolicyReference(tenantId),
                 lineOfBusiness, assetType, assetReference, sumInsured, premiumAmount, premiumFrequency, excessAmount,
                 commissionRatePct, startDate, expiryDate, notes);
-        return repository.save(policy);
+        InsBrokPolicy saved = repository.save(policy);
+        history.record(tenantId, "POLICY", saved.getId(), "QUOTE_CREATED", "Quote created");
+        return saved;
     }
 
     @Transactional
@@ -101,16 +104,22 @@ public class InsBrokPolicyService {
                 commissionRatePct, startDate, expiryDate);
         InsBrokPolicy policy = findActive(tenantId, id);
         if (!insurerId.equals(policy.getInsurerId())) insurerService.findActive(tenantId, insurerId);
+        java.util.Map<String, Object> before = snapshot(policy);
         policy.update(insurerId, lineOfBusiness, assetType, assetReference, sumInsured, premiumAmount,
                 premiumFrequency, excessAmount, commissionRatePct, startDate, expiryDate, notes);
-        return repository.save(policy);
+        InsBrokPolicy saved = repository.save(policy);
+        history.record(tenantId, "POLICY", saved.getId(), "UPDATED",
+                InsBrokRules.changeSummary(before, snapshot(saved), true));
+        return saved;
     }
 
     @Transactional
     public InsBrokPolicy bind(TenantId tenantId, UUID id, String policyNumber) {
         InsBrokPolicy policy = findActive(tenantId, id);
         policy.bind(policyNumber);
-        return repository.save(policy);
+        InsBrokPolicy saved = repository.save(policy);
+        history.record(tenantId, "POLICY", saved.getId(), "BOUND", "Bound as policy " + saved.getPolicyNumber());
+        return saved;
     }
 
     /** Activates the policy and immediately issues the one commission invoice for this term. */
@@ -120,6 +129,7 @@ public class InsBrokPolicyService {
         policy.activate();
         policy = repository.save(policy);
         issueCommission(tenantId, policy);
+        history.record(tenantId, "POLICY", policy.getId(), "ACTIVATED", "Activated");
         return policy;
     }
 
@@ -127,14 +137,18 @@ public class InsBrokPolicyService {
     public InsBrokPolicy markLapsed(TenantId tenantId, UUID id) {
         InsBrokPolicy policy = findActive(tenantId, id);
         policy.markLapsed();
-        return repository.save(policy);
+        InsBrokPolicy saved = repository.save(policy);
+        history.record(tenantId, "POLICY", saved.getId(), "LAPSED", "Marked as lapsed");
+        return saved;
     }
 
     @Transactional
     public InsBrokPolicy reinstate(TenantId tenantId, UUID id) {
         InsBrokPolicy policy = findActive(tenantId, id);
         policy.reinstate();
-        return repository.save(policy);
+        InsBrokPolicy saved = repository.save(policy);
+        history.record(tenantId, "POLICY", saved.getId(), "REINSTATED", "Reinstated");
+        return saved;
     }
 
     @Transactional
@@ -143,6 +157,7 @@ public class InsBrokPolicyService {
         policy.cancel(reason);
         InsBrokPolicy saved = repository.save(policy);
         expectedCommissionService.voidForPolicy(tenantId, saved.getId());
+        history.record(tenantId, "POLICY", saved.getId(), "CANCELLED", "Cancelled" + (reason == null || reason.isBlank() ? "" : ": " + reason.trim()));
         return saved;
     }
 
@@ -172,6 +187,8 @@ public class InsBrokPolicyService {
         repository.save(current);
 
         issueCommission(tenantId, renewal);
+        history.record(tenantId, "POLICY", renewal.getId(), "RENEWED", "Renewed from policy " + current.getPolicyNumber());
+        history.record(tenantId, "POLICY", current.getId(), "RENEWED_AS", "Renewed as policy " + renewal.getPolicyNumber());
 
         log.info("[InsuranceBrokerage] Policy {} renewed as {} tenant={} client={}",
                 current.getId(), renewal.getId(), tenantId.getValue(), current.getClientId());
@@ -187,6 +204,21 @@ public class InsBrokPolicyService {
         if (settingsService.clientInvoiceOnActivation(tenantId)) {
             commissionInvoiceService.issueForPolicy(tenantId, policy);
         }
+    }
+
+    /** The details whose change is worth recording, with plain labels. Money, dates and codes only. */
+    private static java.util.Map<String, Object> snapshot(InsBrokPolicy p) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("insurer", p.getInsurerId());
+        m.put("cover", p.getLineOfBusiness());
+        m.put("sum insured", p.getSumInsured());
+        m.put("premium", p.getPremiumAmount());
+        m.put("premium frequency", p.getPremiumFrequency());
+        m.put("excess", p.getExcessAmount());
+        m.put("commission rate", p.getCommissionRatePct());
+        m.put("start date", p.getStartDate());
+        m.put("end date", p.getExpiryDate());
+        return m;
     }
 
     /** A new quote's client and insurer must belong to this company, and be switched on (BRK-07). */

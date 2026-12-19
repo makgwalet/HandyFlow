@@ -20,6 +20,7 @@ import java.util.UUID;
 public class InsBrokClientService {
 
     private final InsBrokClientRepository repository;
+    private final InsBrokHistoryService history;
 
     @Transactional(readOnly = true)
     public Page<InsBrokClient> list(TenantId tenantId, Pageable pageable) {
@@ -45,7 +46,9 @@ public class InsBrokClientService {
         InsBrokClient client = InsBrokClient.create(tenantId.getValue(), clientName, clientType,
                 registrationOrIdNumber, contactName, contactEmail, contactPhone, address,
                 defaultCommissionRatePct, notes);
-        return repository.save(client);
+        InsBrokClient saved = repository.save(client);
+        history.record(tenantId, "CLIENT", saved.getId(), "CREATED", "Client created");
+        return saved;
     }
 
     @Transactional
@@ -55,23 +58,45 @@ public class InsBrokClientService {
                                  String notes) {
         InsBrokRules.requireClient(clientType, defaultCommissionRatePct);
         InsBrokClient client = findActive(tenantId, id);
+        java.util.Map<String, Object> before = snapshot(client);
         client.update(clientName, clientType, registrationOrIdNumber, contactName, contactEmail, contactPhone,
                 address, defaultCommissionRatePct, notes);
-        return repository.save(client);
+        InsBrokClient saved = repository.save(client);
+        // Field names only: client details are personal, so the record never holds the values themselves.
+        history.record(tenantId, "CLIENT", saved.getId(), "UPDATED", InsBrokRules.changeSummary(before, snapshot(saved), false));
+        return saved;
     }
 
     @Transactional
     public InsBrokClient deactivate(TenantId tenantId, UUID id) {
         InsBrokClient client = findActive(tenantId, id);
         client.deactivate();
-        return repository.save(client);
+        InsBrokClient saved = repository.save(client);
+        history.record(tenantId, "CLIENT", saved.getId(), "DEACTIVATED", "Client deactivated");
+        return saved;
     }
 
     @Transactional
     public InsBrokClient reactivate(TenantId tenantId, UUID id) {
         InsBrokClient client = findActive(tenantId, id);
         client.reactivate();
-        return repository.save(client);
+        InsBrokClient saved = repository.save(client);
+        history.record(tenantId, "CLIENT", saved.getId(), "REACTIVATED", "Client reactivated");
+        return saved;
+    }
+
+    private static java.util.Map<String, Object> snapshot(InsBrokClient c) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("name", c.getClientName());
+        m.put("type", c.getClientType());
+        m.put("id or registration number", c.getRegistrationOrIdNumber());
+        m.put("contact name", c.getContactName());
+        m.put("contact email", c.getContactEmail());
+        m.put("contact phone", c.getContactPhone());
+        m.put("address", c.getAddress());
+        m.put("default commission rate", c.getDefaultCommissionRatePct());
+        m.put("notes", c.getNotes());
+        return m;
     }
 
     /** Package-private: read by InsBrokCommissionInvoiceService to resolve the default commission rate. */

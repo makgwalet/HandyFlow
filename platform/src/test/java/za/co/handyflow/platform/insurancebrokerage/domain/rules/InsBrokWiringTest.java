@@ -271,4 +271,60 @@ class InsBrokWiringTest {
         String s = Files.readString(Path.of("src/main/resources/db/migration/V1376__insbrok_clawbacks.sql"));
         assertThat(s).contains("CHECK (amount > 0)").contains("tenant_id").contains("WITHDRAWN").contains("IF NOT EXISTS");
     }
+
+    private static final String POL = "application/internal/InsBrokPolicyService.java";
+
+    @Test
+    void everyPolicyStepIsRecorded() throws IOException {
+        for (String sig : new String[] {"public InsBrokPolicy createQuote(", "public InsBrokPolicy update(", "public InsBrokPolicy bind(", "public InsBrokPolicy activate(",
+                "public InsBrokPolicy markLapsed(", "public InsBrokPolicy reinstate(", "public InsBrokPolicy cancel(", "public InsBrokPolicy renew("}) {
+            assertThat(method(POL, sig)).as(sig).contains("history.record(");
+        }
+    }
+
+    @Test
+    void aPolicyEditRecordsWhatChangedWithValues() throws IOException {
+        String m = method(POL, "public InsBrokPolicy update(");
+        assertThat(m).contains("snapshot(policy)").contains("InsBrokRules.changeSummary(before, snapshot(saved), true)");
+    }
+
+    @Test
+    void personalDetailsAreRecordedAsFieldNamesOnly() throws IOException {
+        String c = method("application/internal/InsBrokClientService.java", "public InsBrokClient update(");
+        assertThat(c).contains("changeSummary(before, snapshot(saved), false)");
+        String i = method("application/internal/InsBrokInsurerService.java", "public InsBrokInsurer update(");
+        assertThat(i).contains("snapshot(saved), false)");
+    }
+
+    @Test
+    void theHistoryIsAppendOnlyAndNeverBlocksAScheduledJob() throws IOException {
+        String s = src("application/internal/InsBrokHistoryService.java");
+        assertThat(s).doesNotContain("UPDATE insbrok_history").doesNotContain("DELETE FROM insbrok_history");
+        assertThat(s).contains("catch (IllegalStateException e)").contains("return null");
+        assertThat(method("application/internal/InsBrokHistoryService.java", "public List<Map<String, Object>> list(")).contains("h.tenant_id = ?");
+    }
+
+    @Test
+    void moneyAndSettingsAndCommissionRecordsAreRecorded() throws IOException {
+        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount, UUID recordedBy)")).contains("history.record(");
+        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public InsBrokCommissionInvoice issueForPolicy(")).contains("history.record(");
+        assertThat(method("application/internal/InsBrokSettingsService.java", "public void update(")).contains("history.record(");
+        assertThat(src("application/internal/InsBrokCommissionAgreementService.java").split("history.record\\(", -1).length - 1).isEqualTo(2);
+        assertThat(src("application/internal/InsBrokExpectedCommissionService.java").split("history.record\\(", -1).length - 1).isEqualTo(2);
+        assertThat(src(STM).split("history.record\\(", -1).length - 1).isEqualTo(2);
+    }
+
+    @Test
+    void onlyManagersMayReadTheHistory() throws IOException {
+        String c = src("api/InsBrokHistoryController.java");
+        int at = c.indexOf("@GetMapping");
+        assertThat(c.substring(at, at + 140)).contains("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')");
+        assertThat(c.contains("INSURANCEBROKERAGE_READ'")).isFalse();
+    }
+
+    @Test
+    void theHistoryMigrationIsPerTenantAndIndexed() throws IOException {
+        String s = Files.readString(Path.of("src/main/resources/db/migration/V1377__insbrok_history.sql"));
+        assertThat(s).contains("tenant_id").contains("idx_insbrok_history_entity").contains("IF NOT EXISTS");
+    }
 }

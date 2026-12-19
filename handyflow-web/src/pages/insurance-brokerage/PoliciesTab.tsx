@@ -12,6 +12,7 @@ import {
 } from "../insurance/insurance.logic"
 import { ExpiryNote, Input, Pager, Pick, RenewDialog, RenewalHistory, Row, StatusPill, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups } from "./lookups"
+import HistoryDialog from "./HistoryDialog"
 
 interface Policy {
   id: string; clientId: string; insurerId: string; policyNumber: string | null; quoteReference: string | null; lineOfBusiness: string; assetType: string | null; assetReference: string | null
@@ -80,6 +81,8 @@ function Detail({ policy: p, canWrite, lookups, onClose, onEdit, onOpen }:
   { policy: Policy; canWrite: boolean; lookups: ReturnType<typeof useLookups>; onClose: () => void; onEdit: () => void; onOpen: (id: string) => void }) {
   const refresh = useRefresh()
   const [dialog, setDialog] = useState<"bind" | "cancel" | "renew" | "activate" | null>(null)
+  const [showHistory, setShowHistory] = useState(false)
+  const isManager = usePermissions(["INSURANCEBROKERAGE_MANAGE", "INSURANCEBROKERAGE_ADMIN"])
   const actions = canWrite ? actionsFor(p.status, true) : []
   const simple = useMutation({
     mutationFn: async (path: "lapse" | "reinstate") => (await apiClient.post(`${P}/${p.id}/${path}`)).data as Policy,
@@ -94,6 +97,7 @@ function Detail({ policy: p, canWrite, lookups, onClose, onEdit, onOpen }:
   return (
     <Dialog title={<>{label(p)} <StatusPill status={p.status} /></>} onClose={onClose} width={660}
       footer={<>
+        {isManager && <Btn onClick={() => setShowHistory(true)}>History</Btn>}
         {actions.includes("edit") && <Btn onClick={onEdit}>Edit</Btn>}
         {actions.includes("bind") && <Btn kind="primary" onClick={() => setDialog("bind")}>Bind</Btn>}
         {actions.includes("activate") && <Btn kind="primary" onClick={() => setDialog("activate")}>Activate</Btn>}
@@ -125,6 +129,7 @@ function Detail({ policy: p, canWrite, lookups, onClose, onEdit, onOpen }:
         <Dialog title="Start cover" onClose={() => setDialog(null)} footer={<><Btn onClick={() => setDialog(null)}>Not yet</Btn><Btn kind="primary" disabled={activate.isPending} onClick={() => activate.mutate()}>{activate.isPending ? "Starting…" : "Start cover"}</Btn></>}>
           <div style={{ lineHeight: 1.5, fontSize: 13 }}>This marks {label(p)} as in force and raises this term's commission invoice. The invoice cannot be undone from here.</div>
         </Dialog>)}
+      {showHistory && <HistoryDialog entityType="POLICY" entityId={p.id} onClose={() => setShowHistory(false)} />}
       {dialog === "cancel" && (
         <ReasonDialog title={`Cancel ${label(p)}`} confirm="Cancel policy" danger label="Reason" intro="A cancelled policy cannot be edited or renewed. Its commission invoice is not changed: review it afterwards on the Commission screen."
           onSubmit={async reason => { await apiClient.post(`${P}/${p.id}/cancel`, { reason }); toast.success("Policy cancelled"); refresh() }} onClose={() => setDialog(null)} />)}

@@ -28,6 +28,7 @@ public class InsBrokStatementService {
 
     private final JdbcTemplate jdbc;
     private final InsBrokInsurerService insurerService;
+    private final InsBrokHistoryService history;
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(TenantId tenantId, UUID insurerId) {
@@ -53,6 +54,7 @@ public class InsBrokStatementService {
         } catch (org.springframework.dao.DuplicateKeyException e) {
             throw new IllegalArgumentException("This insurer already has a statement with that reference");
         }
+        history.record(tenantId, "STATEMENT", id, "CREATED", "Statement " + reference.trim() + " added");
         return id;
     }
 
@@ -135,6 +137,7 @@ public class InsBrokStatementService {
         requireOpen(tenantId, statementId);
         jdbc.update("UPDATE insbrok_statements SET status = 'CLOSED', closed_at = now() WHERE tenant_id = ? AND id = ?",
                 tenantId.getValue(), statementId);
+        history.record(tenantId, "STATEMENT", statementId, "CLOSED", "Statement closed");
     }
 
     private List<InsBrokRules.MatchCandidate> candidates(TenantId tenantId, UUID insurerId) {

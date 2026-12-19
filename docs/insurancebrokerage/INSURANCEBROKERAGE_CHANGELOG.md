@@ -1,5 +1,19 @@
 # Insurance Brokerage changelog
 
+## 0840 — Change history (V1377)
+
+Addresses BRK-13 (nothing recorded who changed what) and the policy half of BRK-05 (a policy's premium or commission rate could change after activation without a trace).
+
+- New append-only table `insbrok_history`. Rows are only added, never changed or deleted by the code. A row is written in the same transaction as the change it describes, so they stand or fall together.
+- Recorded: policy quote created, edited, bound, activated, lapsed, reinstated, cancelled (with the reason), renewed (on both terms); client and insurer created, edited, deactivated, reactivated; commission invoice issued and each payment; settings changes; agreements added and ended; clawbacks recorded and withdrawn; statements added and closed.
+- A policy edit records the old and new values of insurer, cover, sum insured, premium, frequency, excess, commission rate and dates. A client or insurer edit records field names only (for example "Changed: contact email"), never the values, because they are personal.
+- If no person is behind a change (a scheduled job, or a read-only support session) the actor is left empty and shown as "The system"; recording never blocks the change.
+- `GET /api/v1/insurance-brokerage/history` with `entityType` and `entityId` for one record, or the latest 100 across the brokerage. Manage or admin only, because it shows what colleagues did.
+- Web: a History button for managers in the policy dialog.
+- Changes made before this patch are not in the history. Editing a policy after activation is still allowed and still does not touch the invoice already raised; it is now recorded.
+- Not built: history on the client and insurer screens (the endpoint supports it), a brokerage-wide activity screen, filters.
+- Tests: 31 rule, 39 wiring, 23 web. Not run: Maven, a browser.
+
 ## 0839 — Clawbacks and cancellation warnings (V1376)
 
 Your decisions: staff enter the clawback amount (no formula is guessed); nothing happens automatically to the client commission invoice when a policy is cancelled, it is flagged instead; a lapsed policy's expected commission is kept and shown as at risk.

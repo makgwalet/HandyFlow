@@ -30,6 +30,7 @@ public class InsBrokExpectedCommissionService {
     private final JdbcTemplate jdbc;
     private final InsBrokCommissionAgreementService agreementService;
     private final InsBrokClientService clientService;
+    private final InsBrokHistoryService history;
 
     /** Records the expectation for an activated policy term once. If no rate can be found, nothing is recorded and that is logged. */
     @Transactional
@@ -86,6 +87,7 @@ public class InsBrokExpectedCommissionService {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO insbrok_clawbacks (id, tenant_id, expected_id, amount, reason, created_by) VALUES (?, ?, ?, ?, ?, ?)",
                 id, tenantId.getValue(), expectedId, amount, reason.trim(), userId);
+        history.record(tenantId, "EXPECTED_COMMISSION", expectedId, "CLAWBACK_RECORDED", "Clawback of R" + amount + " recorded: " + reason.trim());
         return id;
     }
 
@@ -95,6 +97,7 @@ public class InsBrokExpectedCommissionService {
         int n = jdbc.update("UPDATE insbrok_clawbacks SET status = 'WITHDRAWN', withdrawn_by = ?, withdrawn_at = now() "
                 + "WHERE tenant_id = ? AND id = ? AND status = 'ACTIVE'", userId, tenantId.getValue(), clawbackId);
         if (n == 0) throw new za.co.handyflow.platform.shared.ResourceNotFoundException("InsBrokClawback", clawbackId.toString());
+        history.record(tenantId, "CLAWBACK", clawbackId, "WITHDRAWN", "Clawback withdrawn");
     }
 
     @Transactional(readOnly = true)
