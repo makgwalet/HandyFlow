@@ -1,247 +1,195 @@
-// src/pages/property/InspectionsTab.tsx
+// Inspection reports: room by room, with photos, a move-in comparison on move-out, and a signature that locks the report.
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { Plus, X, ClipboardList, CheckCircle, AlertTriangle, Clock } from "lucide-react"
+import { inspectionApi, reportPaths, STANDARD_ROOMS, COND_LABEL, TYPE_LABEL, type Cond, type ItemIn, type ReportView, type ReportRow } from "../../api/propertyInspections.api"
+import { toast, errorMessage } from "../../store/toast.store"
+import { usePermission } from "../../hooks/usePermission"
+import { downloadFile } from "../agriculture/agDownload"
+import { money, day, parseAmount } from "./format"
+import PhotoStrip from "./PhotoStrip"
+import { Btn, Pill, Banner, Empty, Field, Table, th, td, inp } from "./ui"
 
-const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return p?.content ?? p ?? [] }
-const fmtDT  = (d: any) => d ? new Date(d).toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" }) : "—"
-
-const TYPE_CFG: Record<string, { color: string; bg: string; label: string }> = {
-  MOVE_IN:     { color: "var(--hf-success-text-strong)", bg: "var(--hf-success-soft-strong)", label: "Move-in"    },
-  MOVE_OUT:    { color: "var(--hf-danger-text)", bg: "var(--hf-danger-soft)", label: "Move-out"   },
-  ROUTINE:     { color: "var(--hf-info-text)", bg: "var(--hf-info-soft)", label: "Routine"    },
-  MAINTENANCE: { color: "var(--hf-warning-text)", bg: "var(--hf-warning-soft)", label: "Maintenance"},
-}
-const CONDITION_CFG: Record<string, { color: string; icon: React.ElementType }> = {
-  EXCELLENT: { color: "var(--hf-success-text-strong)", icon: CheckCircle  },
-  GOOD:      { color: "var(--hf-accent-text)", icon: CheckCircle  },
-  FAIR:      { color: "var(--hf-warning-text)", icon: Clock        },
-  POOR:      { color: "var(--hf-danger-text)", icon: AlertTriangle },
-}
-
-const inp: React.CSSProperties = { width: "100%", padding: "9px 12px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 14, boxSizing: "border-box" as const, outline: "none", background: "var(--hf-surface)" }
-const lbl: React.CSSProperties = { display: "block", fontSize: 13, fontWeight: 600, color: "var(--hf-text-secondary)", marginBottom: 5 }
+const unwrapList = (r: any) => { const p = r.data?.data ?? r.data; const x = p?.content ?? p ?? []; return Array.isArray(x) ? x : [] }
+const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) }
+const TONE: Record<Cond, "ok" | "warn" | "bad" | undefined> = { GOOD: "ok", FAIR: "warn", POOR: "bad", DAMAGED: "bad", NA: undefined }
 
 export default function InspectionsTab() {
+  const [unit, setUnit] = useState<any | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  const units = useQuery<any[]>({ queryKey: ["units-all"], queryFn: async () => unwrapList(await apiClient.get("/api/v1/property/units?size=200")) })
+  if (unit && open) return <Editor unit={unit} id={open} onBack={() => setOpen(null)} />
+  return (
+    <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+      <div style={{ width: 240, flexShrink: 0 }}>
+        <div style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-text-faint)", textTransform: "uppercase", marginBottom: 8 }}>Unit</div>
+        {(units.data ?? []).map(u => (
+          <button key={u.id} onClick={() => setUnit(u)} style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", marginBottom: 5, borderRadius: 8, cursor: "pointer",
+            border: `1px solid ${unit?.id === u.id ? "var(--hf-primary)" : "var(--hf-border)"}`, background: unit?.id === u.id ? "var(--hf-info-soft)" : "var(--hf-surface)" }}>
+            <b style={{ fontSize: 13 }}>Unit {u.unitNumber}</b> <span style={{ fontSize: 11, color: "var(--hf-text-muted)" }}>{u.status}</span></button>))}
+        {(units.data ?? []).length === 0 && <Empty>{units.isLoading ? "Loading…" : "No units."}</Empty>}
+      </div>
+      <div style={{ flex: 1, minWidth: 280 }}>{unit ? <Reports unit={unit} onOpen={setOpen} /> : <Empty>Choose a unit to see its inspection reports.</Empty>}</div>
+    </div>
+  )
+}
+
+function Reports({ unit, onOpen }: { unit: any; onOpen: (id: string) => void }) {
   const qc = useQueryClient()
-  const [selectedUnit, setUnit] = useState<any | null>(null)
-  const [showCreate, setCreate] = useState(false)
-  const [error, setError]       = useState("")
-
-  const [form, setForm] = useState({
-    leaseId: "", type: "ROUTINE", inspectedAt: new Date().toISOString().slice(0,16),
-    inspectedBy: "", overallCondition: "GOOD", notes: "",
-    rooms: [{ room: "Living Room", condition: "Good", notes: "" }],
-  })
-
-  const { data: units = [] } = useQuery<any[]>({
-    queryKey: ["units-all"],
-    queryFn: async () => unwrap(await apiClient.get("/api/v1/property/units?size=200")),
-  })
-
-  const { data: leases = [] } = useQuery<any[]>({
-    queryKey: ["leases-for-unit", selectedUnit?.id],
-    enabled: !!selectedUnit,
-    queryFn: async () => {
-      const all = unwrap(await apiClient.get(`/api/v1/property/leases?size=50`))
-      return (all as any[]).filter(l => l.unitId === selectedUnit?.id)
-    },
-  })
-
-  const { data: inspections = [], isLoading } = useQuery<any[]>({
-    queryKey: ["inspections", selectedUnit?.id],
-    enabled: !!selectedUnit,
-    queryFn: async () => unwrap(await apiClient.get(`/api/v1/property/units/${selectedUnit.id}/inspections?size=50`)),
-  })
-
-  const createInspection = useMutation({
-    mutationFn: (body: any) => apiClient.post(`/api/v1/property/units/${selectedUnit?.id}/inspections`, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["inspections"] }); setCreate(false); setError("") },
-    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to save inspection"),
-  })
-
-  const addRoom = () => setForm(f => ({ ...f, rooms: [...f.rooms, { room: "", condition: "Good", notes: "" }] }))
-  const removeRoom = (i: number) => setForm(f => ({ ...f, rooms: f.rooms.filter((_, idx) => idx !== i) }))
-  const updateRoom = (i: number, field: string, value: string) =>
-    setForm(f => ({ ...f, rooms: f.rooms.map((r, idx) => idx === i ? { ...r, [field]: value } : r) }))
-
+  const can = usePermission("PROPERTY_LEASE")
+  const [adding, setAdding] = useState(false)
+  const q = useQuery<ReportRow[]>({ queryKey: ["inspection-reports", unit.id], queryFn: () => inspectionApi.list(unit.id) })
   return (
     <div>
-      <div style={{ display: "flex", gap: 16 }}>
-        {/* Unit selector */}
-        <div style={{ width: 260, flexShrink: 0 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-text-faint)", textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 10 }}>Select unit</div>
-          <div style={{ display: "flex", flexDirection: "column" as const, gap: 5 }}>
-            {(units as any[]).map(u => (
-              <button key={u.id} onClick={() => setUnit(u)}
-                style={{ width: "100%", textAlign: "left" as const, padding: "10px 12px", border: `1px solid ${selectedUnit?.id === u.id ? "var(--hf-primary)" : "var(--hf-border)"}`, background: selectedUnit?.id === u.id ? "var(--hf-indigo-soft)" : "var(--hf-surface)", borderRadius: 9, cursor: "pointer" }}>
-                <div style={{ fontWeight: 700, fontSize: 13, color: "var(--hf-text)" }}>Unit {u.unitNumber}</div>
-                <div style={{ fontSize: 11, color: "var(--hf-text-muted)" }}>{u.status}</div>
-              </button>
-            ))}
-            {(units as any[]).length === 0 && <div style={{ fontSize: 13, color: "var(--hf-text-faint)" }}>No units found</div>}
-          </div>
-        </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+        <b>Unit {unit.unitNumber} · inspection reports</b>
+        {can && <Btn onClick={() => setAdding(true)}>New report</Btn>}
+      </div>
+      {adding && <NewReport unit={unit} onCancel={() => setAdding(false)} onCreated={id => { setAdding(false); qc.invalidateQueries({ queryKey: ["inspection-reports"] }); onOpen(id) }} />}
+      {(q.data ?? []).length === 0 ? <Empty>{q.isLoading ? "Loading…" : "No reports yet."}</Empty> : (
+        <Table><thead><tr><th style={th}>Date</th><th style={th}>Type</th><th style={th}>Report</th><th style={th}>Lines</th><th style={th}>Photos</th><th style={th} /></tr></thead>
+          <tbody>{(q.data ?? []).map(r => (
+            <tr key={r.id}><td style={td}>{day(r.inspectedAt)}</td><td style={td}>{TYPE_LABEL[r.type] ?? r.type}</td>
+              <td style={td}>{r.status === "SIGNED" ? <><Pill tone="ok">Signed</Pill> {r.number}</> : r.status === "DRAFT" ? <Pill tone="warn">Draft</Pill> : <Pill>Old record</Pill>}</td>
+              <td style={td}>{r.items}</td><td style={td}>{r.photos}</td>
+              <td style={td}>{r.status !== "LEGACY" && <Btn kind="ghost" onClick={() => onOpen(r.id)}>{r.status === "DRAFT" && can ? "Continue" : "Open"}</Btn>}</td></tr>))}</tbody></Table>)}
+    </div>
+  )
+}
 
-        {/* Inspection list */}
-        <div style={{ flex: 1 }}>
-          {!selectedUnit ? (
-            <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--hf-text-faint)" }}>
-              <ClipboardList size={36} style={{ marginBottom: 12, opacity: 0.3 }} />
-              <div>Select a unit to view its inspection history</div>
-            </div>
-          ) : (
-            <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-                <div style={{ fontWeight: 700, fontSize: 15, color: "var(--hf-text)" }}>Unit {selectedUnit.unitNumber} — Inspections</div>
-                <button onClick={() => { setCreate(true); setError("") }}
-                  style={{ display: "flex", alignItems: "center", gap: 6, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-                  <Plus size={13} /> Log Inspection
-                </button>
-              </div>
+function NewReport({ unit, onCancel, onCreated }: { unit: any; onCancel: () => void; onCreated: (id: string) => void }) {
+  const [type, setType] = useState("MOVE_IN"); const [lease, setLease] = useState(""); const [at, setAt] = useState(nowLocal()); const [by, setBy] = useState("")
+  const leases = useQuery<any[]>({ queryKey: ["leases-of-unit", unit.id], queryFn: async () => (unwrapList(await apiClient.get("/api/v1/property/leases?size=100")) as any[]).filter(l => l.unitId === unit.id) })
+  const needLease = type === "MOVE_IN" || type === "MOVE_OUT"
+  const create = useMutation({
+    mutationFn: () => inspectionApi.create(unit.id, { type, leaseId: lease || undefined, inspectedAt: at + ":00", inspectedBy: by.trim() || undefined }),
+    onSuccess: r => onCreated(r.id), onError: e => toast.error(errorMessage(e, "Could not start the report.")),
+  })
+  return (
+    <div style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 14, marginBottom: 12 }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <Field label="Kind of inspection"><select style={inp} value={type} onChange={e => setType(e.target.value)}>{Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+        <Field label={needLease ? "Lease" : "Lease (if any)"}><select style={inp} value={lease} onChange={e => setLease(e.target.value)}><option value="">{needLease ? "Choose…" : "None"}</option>
+          {(leases.data ?? []).map(l => <option key={l.id} value={l.id}>{l.lesseeName} · {l.status}</option>)}</select></Field>
+        <Field label="Date and time"><input style={inp} type="datetime-local" value={at} onChange={e => setAt(e.target.value)} /></Field>
+        <Field label="Inspected by"><input style={inp} value={by} onChange={e => setBy(e.target.value)} /></Field>
+      </div>
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}><Btn kind="ghost" onClick={onCancel}>Cancel</Btn><Btn disabled={create.isPending || !at || (needLease && !lease)} onClick={() => create.mutate()}>Start report</Btn></div>
+    </div>
+  )
+}
 
-              {isLoading ? (
-                <div style={{ textAlign: "center", padding: 40, color: "var(--hf-text-faint)" }}>Loading...</div>
-              ) : (inspections as any[]).length === 0 ? (
-                <div style={{ textAlign: "center", padding: "40px 20px", border: "1px dashed var(--hf-border)", borderRadius: 10, color: "var(--hf-text-faint)", fontSize: 13 }}>
-                  No inspections recorded for this unit.
-                </div>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column" as const, gap: 10 }}>
-                  {(inspections as any[]).map((ins: any) => {
-                    const tc = TYPE_CFG[ins.type] ?? TYPE_CFG.ROUTINE
-                    const cc = CONDITION_CFG[ins.overallCondition ?? "GOOD"]
-                    const CondIcon = cc.icon
-                    return (
-                      <div key={ins.id} style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 10, padding: "14px 16px" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <span style={{ background: tc.bg, color: tc.color, padding: "2px 9px", borderRadius: 20, fontSize: 11, fontWeight: 700 }}>{tc.label}</span>
-                            <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, color: cc.color, fontWeight: 600 }}>
-                              <CondIcon size={13} />{ins.overallCondition ?? "—"}
-                            </span>
-                          </div>
-                          <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{fmtDT(ins.inspectedAt)}</div>
-                        </div>
-                        {ins.inspectedBy && <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginBottom: 6 }}>Inspected by: <strong>{ins.inspectedBy}</strong></div>}
-                        {ins.notes && <div style={{ fontSize: 13, color: "var(--hf-text-tertiary)", lineHeight: 1.6, marginBottom: ins.items?.length > 0 ? 10 : 0 }}>{ins.notes}</div>}
-                        {ins.items?.length > 0 && (
-                          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px,1fr))", gap: 7 }}>
-                            {ins.items.map((item: any, i: number) => (
-                              <div key={i} style={{ background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 7, padding: "7px 10px" }}>
-                                <div style={{ fontWeight: 600, fontSize: 12, color: "var(--hf-text-secondary)" }}>{item.room}</div>
-                                <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{item.condition}</div>
-                                {item.notes && <div style={{ fontSize: 11, color: "var(--hf-text-muted)", marginTop: 2 }}>{item.notes}</div>}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </>
-          )}
-        </div>
+interface Line extends ItemIn { key: string; before?: Cond | null; worse?: boolean }
+
+function Editor({ unit, id, onBack }: { unit: any; id: string; onBack: () => void }) {
+  const qc = useQueryClient()
+  const can = usePermission("PROPERTY_LEASE")
+  const q = useQuery<ReportView>({ queryKey: ["inspection-report", id], queryFn: () => inspectionApi.get(unit.id, id) })
+  if (!q.data) return <div><Btn kind="ghost" onClick={onBack}>Back</Btn><Empty>{q.isLoading ? "Loading…" : "Could not load the report."}</Empty></div>
+  return <EditorBody key={q.data.status + q.data.items.length} unit={unit} r={q.data} can={can} onBack={onBack} refresh={() => { qc.invalidateQueries({ queryKey: ["inspection-report", id] }); qc.invalidateQueries({ queryKey: ["inspection-reports"] }) }} />
+}
+
+function EditorBody({ unit, r, can, onBack, refresh }: { unit: any; r: ReportView; can: boolean; onBack: () => void; refresh: () => void }) {
+  const draft = r.status === "DRAFT" && can
+  const [lines, setLines] = useState<Line[]>(() => r.items.map(i => ({ id: i.id, key: i.id, room: i.room, item: i.item, condition: i.condition, notes: i.notes ?? "", estCost: i.estCost, before: i.moveInCondition, worse: i.worse })))
+  const [d, setD] = useState({ tenantPresent: r.tenantPresent, tenantRep: r.tenantRep ?? "", agentName: r.agentName ?? r.inspectedBy ?? "", electricity: r.electricity ?? "", water: r.water ?? "", keys: r.keysHanded == null ? "" : String(r.keysHanded), notes: r.notes ?? "" })
+  const [sign, setSign] = useState(false); const [tenantName, setTenantName] = useState(r.lessee ?? "")
+  const [dirty, setDirty] = useState(false)
+  const body = () => ({ tenantPresent: d.tenantPresent, tenantRep: d.tenantRep, agentName: d.agentName, electricity: d.electricity, water: d.water, keysHanded: d.keys === "" ? null : Number(d.keys), notes: d.notes,
+    items: lines.map(l => ({ id: l.id, room: l.room, item: l.item, condition: l.condition, notes: l.notes, estCost: l.estCost ?? null })) })
+  const save = useMutation({ mutationFn: () => inspectionApi.save(unit.id, r.id, body()), onSuccess: () => { toast.success("Saved."); setDirty(false); refresh() }, onError: e => toast.error(errorMessage(e, "Could not save.")) })
+  const doSign = useMutation({
+    mutationFn: async () => { await inspectionApi.save(unit.id, r.id, body()); return inspectionApi.sign(unit.id, r.id, { tenantPresent: d.tenantPresent === true, tenantName: tenantName.trim() || undefined, agentName: d.agentName.trim() }) },
+    onSuccess: s => { toast.success(`Signed as ${s.number}.`); setSign(false); refresh() }, onError: e => toast.error(errorMessage(e, "Could not sign.")),
+  })
+  const remove = useMutation({ mutationFn: () => inspectionApi.remove(unit.id, r.id), onSuccess: () => { refresh(); onBack() }, onError: e => toast.error(errorMessage(e, "Could not delete.")) })
+  const move = (fn: (l: Line[]) => Line[]) => { setLines(fn); setDirty(true) }
+  const upd = (key: string, patch: Partial<Line>) => move(ls => ls.map(l => l.key === key ? { ...l, ...patch } : l))
+  const addRoom = (name: string, items: string[]) => move(ls => [...ls, ...items.map(it => ({ key: `${name}-${it}-${Math.random()}`, room: name, item: it, condition: "GOOD" as Cond, notes: "", estCost: null }))])
+  const fromMoveIn = useMutation({
+    mutationFn: async () => {
+      const all = await inspectionApi.list(unit.id)
+      const mi = all.find(x => x.type === "MOVE_IN" && x.status === "SIGNED")
+      if (!mi) throw new Error("There is no signed move-in report for this unit.")
+      return inspectionApi.get(unit.id, mi.id)
+    },
+    onSuccess: mi => move(ls => [...ls, ...mi.items.map(i => ({ key: `mi-${i.id}`, room: i.room, item: i.item, condition: i.condition, notes: "", estCost: null }))]),
+    onError: e => toast.error(errorMessage(e, "Could not copy the move-in lines.")),
+  })
+  const rooms = Array.from(new Set(lines.map(l => l.room)))
+  const worse = lines.filter(l => l.worse).length
+  const compare = r.type === "MOVE_OUT" && !!r.moveInNumber
+  const cost = lines.filter(l => compare ? l.worse : l.condition === "POOR" || l.condition === "DAMAGED").reduce((s, l) => s + (l.estCost ?? 0), 0)
+  const canSign = !!d.agentName.trim() && lines.length > 0 && (d.tenantPresent !== true || !!tenantName.trim()) && d.tenantPresent !== null
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
+        <Btn kind="ghost" onClick={onBack}>Back</Btn>
+        <b>{TYPE_LABEL[r.type]} · Unit {unit.unitNumber} · {day(r.inspectedAt)}</b>
+        {r.status === "SIGNED" ? <Pill tone="ok">Signed {r.number}</Pill> : <Pill tone="warn">Draft</Pill>}
+        <span style={{ flex: 1 }} />
+        <Btn kind="ghost" onClick={() => downloadFile(reportPaths.pdf(unit.id, r.id), {}, "Inspection report.pdf")}>PDF</Btn>
+      </div>
+      {compare && <Banner tone="info">Compared with the move-in report {r.moveInNumber}. Lines marked "worse" count towards the cost.</Banner>}
+      {r.type === "MOVE_OUT" && !r.moveInNumber && <Banner tone="warn">There is no signed move-in report for this lease, so nothing can be compared.</Banner>}
+      {r.status === "SIGNED" && <Banner tone="info">This report is signed and locked.</Banner>}
+
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "10px 0" }}>
+        <Field label="Inspected by (landlord or agent)"><input style={inp} disabled={!draft} value={d.agentName} onChange={e => { setD({ ...d, agentName: e.target.value }); setDirty(true) }} /></Field>
+        <Field label="Tenant present?"><select style={inp} disabled={!draft} value={d.tenantPresent == null ? "" : d.tenantPresent ? "Y" : "N"} onChange={e => { setD({ ...d, tenantPresent: e.target.value === "" ? null : e.target.value === "Y" }); setDirty(true) }}>
+          <option value="">Choose…</option><option value="Y">Yes</option><option value="N">No</option></select></Field>
+        <Field label="Electricity reading"><input style={inp} disabled={!draft} value={d.electricity} onChange={e => { setD({ ...d, electricity: e.target.value }); setDirty(true) }} /></Field>
+        <Field label="Water reading"><input style={inp} disabled={!draft} value={d.water} onChange={e => { setD({ ...d, water: e.target.value }); setDirty(true) }} /></Field>
+        <Field label="Keys handed over"><input style={inp} disabled={!draft} inputMode="numeric" value={d.keys} onChange={e => { setD({ ...d, keys: e.target.value }); setDirty(true) }} /></Field>
       </div>
 
-      {/* Create inspection modal */}
-      {showCreate && selectedUnit && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
-          <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 640, maxHeight: "92vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 22 }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "var(--hf-text)" }}>Log Inspection — Unit {selectedUnit.unitNumber}</h3>
-              <button onClick={() => setCreate(false)} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button>
-            </div>
+      {draft && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+        <span style={{ fontSize: 12, alignSelf: "center" }}>Add a room:</span>
+        {Object.entries(STANDARD_ROOMS).map(([n, it]) => <Btn key={n} kind="ghost" onClick={() => addRoom(n, it)}>{n}</Btn>)}
+        <Btn kind="ghost" onClick={() => addRoom("New room", ["Walls", "Floor"])}>Other room</Btn>
+        {r.type === "MOVE_OUT" && <Btn kind="ghost" disabled={fromMoveIn.isPending} onClick={() => fromMoveIn.mutate()}>Copy lines from move-in</Btn>}
+      </div>}
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 20 }}>
-              <div>
-                <label style={lbl}>Inspection type *</label>
-                <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))} style={{ ...inp, background: "var(--hf-surface)" }}>
-                  {Object.entries(TYPE_CFG).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                </select>
-              </div>
-              <div>
-                <label style={lbl}>Overall condition</label>
-                <select value={form.overallCondition} onChange={e => setForm(f => ({ ...f, overallCondition: e.target.value }))} style={{ ...inp, background: "var(--hf-surface)" }}>
-                  {["EXCELLENT","GOOD","FAIR","POOR"].map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </div>
-              <div>
-                <label style={lbl}>Inspected at *</label>
-                <input type="datetime-local" value={form.inspectedAt} onChange={e => setForm(f => ({ ...f, inspectedAt: e.target.value }))} style={inp} />
-              </div>
-              <div>
-                <label style={lbl}>Inspected by</label>
-                <input value={form.inspectedBy} onChange={e => setForm(f => ({ ...f, inspectedBy: e.target.value }))} placeholder="Name of inspector" style={inp} />
-              </div>
-              {leases.length > 0 && (
-                <div>
-                  <label style={lbl}>Related lease</label>
-                  <select value={form.leaseId} onChange={e => setForm(f => ({ ...f, leaseId: e.target.value }))} style={{ ...inp, background: "var(--hf-surface)" }}>
-                    <option value="">None</option>
-                    {(leases as any[]).map(l => <option key={l.id} value={l.id}>{l.lesseeName} · {l.status}</option>)}
-                  </select>
-                </div>
-              )}
-              <div style={{ gridColumn: "1/-1" }}>
-                <label style={lbl}>General notes</label>
-                <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={3} style={{ ...inp, resize: "vertical" as const }} />
-              </div>
-            </div>
+      {lines.length === 0 ? <Empty>No lines yet. Add a room above.</Empty> : rooms.map(room => (
+        <div key={room} style={{ marginBottom: 14 }}>
+          <div style={{ fontWeight: 700, fontSize: 13, margin: "6px 0" }}>{draft ? <input aria-label={`Room name ${room}`} style={{ ...inp, maxWidth: 220 }} value={room} onChange={e => move(ls => ls.map(l => l.room === room ? { ...l, room: e.target.value } : l))} /> : room}</div>
+          <Table><tbody>{lines.filter(l => l.room === room).map(l => (
+            <tr key={l.key}>
+              <td style={td}>{draft ? <input aria-label="Item" style={inp} value={l.item} onChange={e => upd(l.key, { item: e.target.value })} /> : l.item}</td>
+              {compare && <td style={td}>{l.before ? COND_LABEL[l.before] : "—"}</td>}
+              <td style={td}>{draft ? <select aria-label="Condition" style={inp} value={l.condition} onChange={e => upd(l.key, { condition: e.target.value as Cond })}>{(Object.keys(COND_LABEL) as Cond[]).map(c => <option key={c} value={c}>{COND_LABEL[c]}</option>)}</select>
+                : <Pill tone={TONE[l.condition]}>{COND_LABEL[l.condition]}</Pill>}{l.worse && <Pill tone="bad">worse</Pill>}</td>
+              <td style={td}>{draft ? <input aria-label="Notes" style={inp} value={l.notes ?? ""} onChange={e => upd(l.key, { notes: e.target.value })} /> : l.notes}</td>
+              <td style={{ ...td, width: 90 }}>{draft ? <input aria-label="Cost" style={inp} inputMode="decimal" placeholder="R" defaultValue={l.estCost ?? ""} onBlur={e => upd(l.key, { estCost: e.target.value.trim() === "" ? null : parseAmount(e.target.value) })} /> : (l.estCost ? money(l.estCost) : "")}</td>
+              <td style={{ ...td, width: 150 }}>{l.id
+                ? <PhotoStrip listPath={reportPaths.photos(unit.id, r.id)} canAdd={draft} canDelete={draft} max={60} extra={{ itemId: l.id, room: l.room }} label="Photo" onlyItem={l.id} />
+                : <span style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>Save to add photos</span>}</td>
+              <td style={td}>{draft && <Btn kind="ghost" onClick={() => move(ls => ls.filter(x => x.key !== l.key))}>Remove</Btn>}</td>
+            </tr>))}</tbody></Table>
+        </div>))}
+      {draft && lines.length > 0 && <Btn kind="ghost" onClick={() => addRoom(rooms[rooms.length - 1], ["New item"])}>Add a line to {rooms[rooms.length - 1]}</Btn>}
 
-            {/* Room-by-room items */}
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.06em" }}>Room-by-room condition</div>
-                <button onClick={addRoom} style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 10px", background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer", color: "var(--hf-text-secondary)" }}>
-                  <Plus size={11} /> Add room
-                </button>
-              </div>
-              <div style={{ display: "flex", flexDirection: "column" as const, gap: 8 }}>
-                {form.rooms.map((room, i) => (
-                  <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 140px 1fr 32px", gap: 8, alignItems: "end" }}>
-                    <div>
-                      {i === 0 && <label style={lbl}>Room</label>}
-                      <input value={room.room} onChange={e => updateRoom(i, "room", e.target.value)} placeholder="Living Room" style={inp} />
-                    </div>
-                    <div>
-                      {i === 0 && <label style={lbl}>Condition</label>}
-                      <select value={room.condition} onChange={e => updateRoom(i, "condition", e.target.value)} style={{ ...inp, background: "var(--hf-surface)" }}>
-                        {["Excellent","Good","Fair","Poor"].map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      {i === 0 && <label style={lbl}>Notes</label>}
-                      <input value={room.notes} onChange={e => updateRoom(i, "notes", e.target.value)} placeholder="Optional notes" style={inp} />
-                    </div>
-                    <button onClick={() => removeRoom(i)} style={{ padding: "9px", background: "var(--hf-danger-soft)", border: "none", borderRadius: 8, cursor: "pointer", color: "var(--hf-danger-text)", marginTop: i === 0 ? 20 : 0 }}>
-                      <X size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
+      <h4 style={{ margin: "16px 0 6px" }}>All photos on this report</h4>
+      <PhotoStrip listPath={reportPaths.photos(unit.id, r.id)} canAdd={draft} canDelete={draft} max={60} label="Photo" />
 
-            {error && <div style={{ marginBottom: 12, padding: "10px 14px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text)" }}>{error}</div>}
-            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button onClick={() => setCreate(false)} style={{ padding: "9px 18px", border: "1px solid var(--hf-border)", borderRadius: 9, background: "var(--hf-surface)", fontSize: 14, cursor: "pointer", color: "var(--hf-text-secondary)" }}>Cancel</button>
-              <button onClick={() => createInspection.mutate({
-                leaseId: form.leaseId || null, type: form.type,
-                inspectedAt: new Date(form.inspectedAt).toISOString(),
-                inspectedBy: form.inspectedBy || null, overallCondition: form.overallCondition,
-                notes: form.notes || null,
-                items: form.rooms.filter(r => r.room),
-              })} disabled={createInspection.isPending}
-                style={{ padding: "9px 22px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
-                {createInspection.isPending ? "Saving..." : "Save Inspection"}
-              </button>
-            </div>
-          </div>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", margin: "14px 0", fontSize: 13 }}>
+        <span>{lines.length} lines</span>{compare && <span>{worse} worse than at move-in</span>}<span>Estimated cost: <b>{money(cost)}</b></span>
+      </div>
+      {draft && <div style={{ display: "flex", gap: 8 }}>
+        <Btn disabled={save.isPending || !dirty} onClick={() => save.mutate()}>Save</Btn>
+        <Btn kind="ghost" disabled={lines.length === 0} onClick={() => setSign(true)}>Sign and lock</Btn>
+        <Btn kind="ghost" onClick={() => { if (window.confirm("Delete this draft and its photos?")) remove.mutate() }}>Delete draft</Btn>
+      </div>}
+      {sign && <div style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 14, marginTop: 12 }}>
+        <Banner tone="warn">Signing locks the report. Nothing can be changed after this. The report gets its number.</Banner>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <Field label="Landlord or agent name"><input aria-label="Agent name" style={inp} value={d.agentName} onChange={e => setD({ ...d, agentName: e.target.value })} /></Field>
+          {d.tenantPresent === true && <Field label="Tenant name (they agree in person)"><input aria-label="Tenant name" style={inp} value={tenantName} onChange={e => setTenantName(e.target.value)} /></Field>}
         </div>
-      )}
+        {d.tenantPresent === null && <Banner tone="bad">Say whether the tenant was present.</Banner>}
+        {d.tenantPresent === false && <p style={{ fontSize: 12 }}>The tenant did not attend. Give them a copy of the PDF.</p>}
+        <div style={{ display: "flex", gap: 8 }}><Btn kind="ghost" onClick={() => setSign(false)}>Cancel</Btn><Btn disabled={!canSign || doSign.isPending} onClick={() => doSign.mutate()}>Sign</Btn></div>
+      </div>}
     </div>
   )
 }

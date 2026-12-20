@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!--
+  D-09 Lease agreement and amendment. Model: "doc" = LeaseDocBuilder.LeaseDoc. The company's own lease terms are printed as written (paragraphs
+  split on blank lines). Each party's drawn signature (a PNG data URI made by the signing service, never a URL) and the signing evidence print
+  under the terms. Until both have signed, the page carries an UNSIGNED watermark.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind() + ' ' + doc.head().number()}">Lease agreement</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{property-fragments :: prop-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+<div th:replace="~{property-fragments :: watermark(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{property-fragments :: letterhead(${doc.head()}, ${co})}"></div>
+
+<table class="sec keep" style="margin-top:12pt">
+  <tr>
+    <td th:each="p : ${doc.parties()}" style="width:50%;padding-right:16pt">
+      <div class="sec-h" th:text="${p.heading()}">Landlord</div>
+      <div class="b" th:text="${p.name()}">Name</div>
+      <div th:each="ln : ${p.lines()}" th:text="${ln}">Address line</div>
+    </td>
+  </tr>
+</table>
+
+<div class="sec keep">
+  <div class="sec-h">Schedule of terms</div>
+  <table class="kv" style="margin-top:4pt">
+    <tr th:each="l : ${doc.schedule()}"><td class="k" th:text="${l.label()}">Monthly rent</td><td class="v" th:text="${l.value()}">R 8 500.00</td></tr>
+  </table>
+</div>
+
+<div class="sec" th:if="${doc.amendmentNote() != null}">
+  <div class="sec-h">What this amendment changes</div>
+  <div class="para" th:text="${doc.amendmentNote()}">Rent changes from 1 January 2027.</div>
+</div>
+
+<div class="sec" th:if="${!doc.clauseParagraphs().isEmpty()}">
+  <div class="sec-h">Terms of the lease</div>
+  <div class="para" th:each="p : ${doc.clauseParagraphs()}" th:text="${p}" style="margin-bottom:6pt;white-space:pre-line">Clause</div>
+</div>
+
+<div class="sec keep">
+  <div class="sec-h">Signatures</div>
+  <table class="sigs">
+    <tr>
+      <td class="sig" th:each="s : ${doc.signatures()}">
+        <div th:if="${s.signed()}"><img th:src="${s.dataUri()}" style="height:48pt;max-width:160pt" alt="Signature"/></div>
+        <div class="box" th:if="${!s.signed()}"></div>
+        <div class="who" th:text="${s.name()}">Name</div>
+        <div class="role" th:text="${s.role()}">Role</div>
+        <div class="stamp" th:if="${s.signed()}" th:text="${s.evidence()}">Signed electronically</div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<div class="legal" th:text="${doc.integrityLine()}">Fingerprint</div>
+<div class="legal" th:text="${doc.legalLine()}">Signing</div>
+</body>
+</html>

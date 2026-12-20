@@ -60,7 +60,7 @@ public class WhsePortalService {
                     EmailTemplates.portalInvite(
                             client.getTradingName(),
                             "Warehousing",
-                            frontendUrl + "/warehousing/portal/auth/register?token=" + grant.getInviteToken()));
+                            frontendUrl + "/warehousing/portal/auth/accept-invite?token=" + grant.getInviteToken()));
         } catch (Exception e) {
             log.error("[Warehousing] Failed to send portal invite email to={} client={}: {}", email, clientId,
                     e.getMessage(), e);

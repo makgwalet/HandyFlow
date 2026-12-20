@@ -3,6 +3,10 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Plus, X, ChevronDown, ChevronUp, FileText, RefreshCw, TrendingUp, KeyRound, Ban } from "lucide-react"
+import { ordinal } from "./dateHelpers"
+import LeaseWizard from "./LeaseWizard"
+import { toast } from "../../store/toast.store"
+import LeaseDetail from "./LeaseDetail"
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return p?.content ?? p ?? [] }
 const fmtR   = (n: any) => n != null ? `R ${Number(n).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}` : "—"
 const fmtD   = (d: any) => d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
@@ -27,6 +31,7 @@ export default function LeasesTab({ initialFilter }: { initialFilter?: string })
   const [statusFilter, setStatus] = useState(initialFilter ?? "")
   const [expanded, setExpanded]   = useState<string | null>(null)
   const [showCreate, setCreate]   = useState(false)
+  const [detail, setDetail]       = useState<any | null>(null)
   const [showRenew, setRenew]     = useState<any | null>(null)
   const [showEscalate, setEscalate] = useState<any | null>(null)
   const [showTerminate, setTerminate] = useState<any | null>(null)
@@ -36,12 +41,6 @@ export default function LeasesTab({ initialFilter }: { initialFilter?: string })
   const [portalEmail, setPortalEmail] = useState("")
   const [error, setError] = useState("")
 
-  const INIT = () => ({
-    unitId: "", lesseeName: "", lesseeIdNumber: "", lesseeEmail: "", lesseePhone: "",
-    startDate: "", endDate: "", monthlyRent: "", depositAmount: "0",
-    paymentDay: "1", escalationRate: "0", notes: "",
-  })
-  const [form, setForm] = useState(INIT())
   const [renewForm, setRenewForm]   = useState({ newEndDate: "", newMonthlyRent: "", newEscalationRate: "" })
   const [escalateForm, setEscForm]  = useState({ escalationPercent: "", newMonthlyRent: "" })
   const [terminateReason, setTermReason] = useState("")
@@ -65,18 +64,6 @@ export default function LeasesTab({ initialFilter }: { initialFilter?: string })
     ? (leases as any[]).filter(l => l.expiringSoon)
     : (leases as any[])
 
-  const { data: units = [] } = useQuery<any[]>({
-    queryKey: ["units-all"],
-    queryFn: async () => unwrap(await apiClient.get("/api/v1/property/units?size=200")),
-  })
-
-  const createLease = useMutation({
-    mutationFn: ({ unitId, body }: { unitId: string; body: any }) =>
-      apiClient.post(`/api/v1/property/units/${unitId}/leases`, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["leases"] }); setCreate(false); setForm(INIT()); setError("") },
-    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to create lease"),
-  })
-
   const terminateLease = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       apiClient.post(`/api/v1/property/leases/${id}/terminate?reason=${encodeURIComponent(reason)}`),
@@ -87,14 +74,14 @@ export default function LeasesTab({ initialFilter }: { initialFilter?: string })
   const renewLease = useMutation({
     mutationFn: ({ id, body }: { id: string; body: any }) =>
       apiClient.post(`/api/v1/property/leases/${id}/renew`, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["leases"] }); setRenew(null); setError("") },
+    onSuccess: (r: any) => { if (r?.status === 202) toast.success("Sent for approval. A second person must approve it before the lease is renewed."); qc.invalidateQueries({ queryKey: ["leases"] }); setRenew(null); setError("") },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to renew lease"),
   })
 
   const escalateLease = useMutation({
     mutationFn: ({ id, body }: { id: string; body: any }) =>
       apiClient.post(`/api/v1/property/leases/${id}/escalate`, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["leases"] }); setEscalate(null); setError("") },
+    onSuccess: (r: any) => { if (r?.status === 202) toast.success("Sent for approval. A second person must approve it before the rent changes."); qc.invalidateQueries({ queryKey: ["leases"] }); setEscalate(null); setError("") },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to escalate rent"),
   })
 
@@ -113,8 +100,6 @@ export default function LeasesTab({ initialFilter }: { initialFilter?: string })
     onSuccess: () => qc.invalidateQueries({ queryKey: ["prop-portal-grants", showPortal?.id] }),
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to revoke access"),
   })
-
-  const vacantUnits = (units as any[]).filter(u => u.status === "VACANT")
 
   return (
     <div>
@@ -162,7 +147,7 @@ export default function LeasesTab({ initialFilter }: { initialFilter?: string })
                     <div style={{ fontSize: 12, color: "var(--hf-text-muted)", display: "flex", gap: 14, flexWrap: "wrap" }}>
                       <span>{fmtD(l.startDate)} → {l.endDate ? fmtD(l.endDate) : "Ongoing"}</span>
                       <span style={{ fontWeight: 700, color: "var(--hf-primary-text)" }}>{fmtR(l.monthlyRent)}/mo</span>
-                      {l.paymentDay && <span>Due {l.paymentDay}{["st","nd","rd"][l.paymentDay-1]||"th"}</span>}
+                      {l.paymentDay && <span>Due {ordinal(l.paymentDay)}</span>}
                     </div>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
@@ -177,7 +162,7 @@ export default function LeasesTab({ initialFilter }: { initialFilter?: string })
                         { l: "Monthly rent",    v: fmtR(l.monthlyRent)    },
                         { l: "Deposit",         v: fmtR(l.depositAmount)  },
                         { l: "Escalation",      v: l.escalationRate ? `${l.escalationRate}% pa` : "—" },
-                        { l: "Payment day",     v: `${l.paymentDay}${["st","nd","rd"][l.paymentDay-1]||"th"} of month` },
+                        { l: "Payment day",     v: `${ordinal(l.paymentDay)} of month` },
                         { l: "Lessee email",    v: l.lesseeEmail ?? "—"   },
                         { l: "Lessee phone",    v: l.lesseePhone ?? "—"   },
                         { l: "Deposit paid",    v: l.depositPaid ? "Yes" : "No" },
@@ -189,6 +174,11 @@ export default function LeasesTab({ initialFilter }: { initialFilter?: string })
                       ))}
                     </div>
 
+                    <div style={{ marginBottom: 10 }}>
+                      <button onClick={() => setDetail(l)} style={{ padding: "7px 13px", background: "var(--hf-surface)", color: "var(--hf-primary-text)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                        Open lease page
+                      </button>
+                    </div>
                     {l.status === "ACTIVE" && (
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <button onClick={() => { setRenew(l); setRenewForm({ newEndDate: "", newMonthlyRent: "", newEscalationRate: "" }); setError("") }}
@@ -217,81 +207,8 @@ export default function LeasesTab({ initialFilter }: { initialFilter?: string })
         </div>
       )}
 
-      {/* Create lease modal */}
-      {showCreate && (
-        <ModalShell title="New Lease" onClose={() => setCreate(false)} width={640}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-            <div style={{ gridColumn: "1/-1" }}>
-              <label style={lbl}>Unit *</label>
-              <select value={form.unitId} onChange={e => setForm(f => ({ ...f, unitId: e.target.value }))} style={{ ...inp, background: "var(--hf-surface)" }}>
-                <option value="">Select a vacant unit</option>
-                {vacantUnits.map((u: any) => <option key={u.id} value={u.id}>Unit {u.unitNumber} — {fmtR(u.baseRent)}/mo</option>)}
-              </select>
-              {vacantUnits.length === 0 && <div style={{ fontSize: 12, color: "var(--hf-danger-text)", marginTop: 4 }}>No vacant units available. Add units to a property first.</div>}
-            </div>
-            <div style={{ gridColumn: "1/-1" }}>
-              <label style={lbl}>Lessee full name *</label>
-              <input autoFocus value={form.lesseeName} onChange={e => setForm(f => ({ ...f, lesseeName: e.target.value }))} placeholder="Jane Smith" style={inp} />
-            </div>
-            <div>
-              <label style={lbl}>SA ID / Passport</label>
-              <input value={form.lesseeIdNumber} onChange={e => setForm(f => ({ ...f, lesseeIdNumber: e.target.value }))} placeholder="9001015026083" style={inp} />
-            </div>
-            <div>
-              <label style={lbl}>Email</label>
-              <input type="email" value={form.lesseeEmail} onChange={e => setForm(f => ({ ...f, lesseeEmail: e.target.value }))} placeholder="jane@example.com" style={inp} />
-            </div>
-            <div>
-              <label style={lbl}>Phone</label>
-              <input value={form.lesseePhone} onChange={e => setForm(f => ({ ...f, lesseePhone: e.target.value }))} placeholder="+27 82 123 4567" style={inp} />
-            </div>
-            <div>
-              <label style={lbl}>Monthly rent (R) *</label>
-              <input type="number" value={form.monthlyRent} onChange={e => setForm(f => ({ ...f, monthlyRent: e.target.value }))} placeholder="8500.00" style={inp} />
-            </div>
-            <div>
-              <label style={lbl}>Deposit (R) *</label>
-              <input type="number" value={form.depositAmount} onChange={e => setForm(f => ({ ...f, depositAmount: e.target.value }))} placeholder="17000.00" style={inp} />
-            </div>
-            <div>
-              <label style={lbl}>Start date *</label>
-              <input type="date" value={form.startDate} onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))} style={inp} />
-            </div>
-            <div>
-              <label style={lbl}>End date <span style={{ fontWeight: 400, color: "var(--hf-text-faint)" }}>(leave blank for month-to-month)</span></label>
-              <input type="date" value={form.endDate} min={form.startDate} onChange={e => setForm(f => ({ ...f, endDate: e.target.value }))} style={inp} />
-            </div>
-            <div>
-              <label style={lbl}>Payment day</label>
-              <input type="number" min={1} max={31} value={form.paymentDay} onChange={e => setForm(f => ({ ...f, paymentDay: e.target.value }))} style={inp} />
-            </div>
-            <div>
-              <label style={lbl}>Annual escalation (%)</label>
-              <input type="number" value={form.escalationRate} onChange={e => setForm(f => ({ ...f, escalationRate: e.target.value }))} placeholder="8.5" style={inp} />
-            </div>
-            <div style={{ gridColumn: "1/-1" }}>
-              <label style={lbl}>Notes</label>
-              <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2} style={{ ...inp, resize: "vertical" as const }} />
-            </div>
-          </div>
-          {error && <ErrBox msg={error} />}
-          <div style={{ marginTop: 12, padding: "10px 14px", background: "var(--hf-info-soft)", border: "1px solid var(--hf-info-border)", borderRadius: 8, fontSize: 12, color: "var(--hf-info-text-strong)" }}>
-            Under the Rental Housing Act 50 of 1999, rental deposits must be held in an interest-bearing account. A confirmation email will be sent to the lessee if an email address is provided.
-          </div>
-          <ModalFoot onCancel={() => setCreate(false)} loading={createLease.isPending}
-            disabled={!form.unitId || !form.lesseeName || !form.monthlyRent || !form.startDate} label="Create Lease"
-            onSubmit={() => createLease.mutate({ unitId: form.unitId, body: {
-              lesseeName: form.lesseeName, lesseeIdNumber: form.lesseeIdNumber || null,
-              lesseeEmail: form.lesseeEmail || null, lesseePhone: form.lesseePhone || null,
-              startDate: form.startDate, endDate: form.endDate || null,
-              monthlyRent: parseFloat(form.monthlyRent),
-              depositAmount: parseFloat(form.depositAmount) || 0,
-              paymentDay: parseInt(form.paymentDay) || 1,
-              escalationRate: parseFloat(form.escalationRate) || 0,
-              notes: form.notes || null,
-            }})} />
-        </ModalShell>
-      )}
+      {showCreate && <LeaseWizard onClose={() => setCreate(false)} onDone={() => setCreate(false)} />}
+      {detail && <LeaseDetail lease={detail} onClose={() => setDetail(null)} />}
 
       {/* Renew modal */}
       {showRenew && (

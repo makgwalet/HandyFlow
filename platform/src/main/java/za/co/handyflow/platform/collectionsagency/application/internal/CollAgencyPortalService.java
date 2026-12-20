@@ -72,7 +72,7 @@ public class CollAgencyPortalService {
                     EmailTemplates.portalInvite(
                             client.getTradingName(),
                             "Collections Agency",
-                            frontendUrl + "/collections-agency/portal/auth/register?token=" + grant.getInviteToken()));
+                            frontendUrl + "/collections-agency/portal/auth/accept-invite?token=" + grant.getInviteToken()));
         } catch (Exception e) {
             // Same principle as every other portal invite hookup in this codebase: the
             // grant is already saved — an email failure here must not undo it. Staff

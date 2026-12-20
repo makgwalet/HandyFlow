@@ -517,6 +517,7 @@ export const BOOKINGS_SECTIONS: ModuleSections = {
       sections: [
         { id: 'calendar', label: 'Calendar', icon: Calendar },
         { id: 'bookings', label: 'Bookings', icon: Clock, liveBadge: 'bookings-pending' },
+        { id: 'report', label: 'Reports', icon: BarChart3, anyPermission: ['BOOKINGS_MANAGE', 'BOOKINGS_ADMIN'] },
       ],
     },
     {
@@ -524,6 +525,7 @@ export const BOOKINGS_SECTIONS: ModuleSections = {
       sections: [
         { id: 'services', label: 'Services', icon: Briefcase },
         { id: 'staff', label: 'Staff', icon: Users },
+        { id: 'rooms', label: 'Rooms', icon: DoorOpen },
         { id: 'availability', label: 'Availability', icon: Settings },
         { id: 'online', label: 'Online booking', icon: Globe },
         { id: 'privacy', label: 'Privacy', icon: ShieldCheck },

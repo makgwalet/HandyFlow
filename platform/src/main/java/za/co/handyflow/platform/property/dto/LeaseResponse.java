@@ -9,5 +9,6 @@ public record LeaseResponse(
         boolean depositPaid, Integer paymentDay,
         BigDecimal escalationRate, String status,
         boolean monthToMonth, boolean expiringSoon,
-        Instant createdAt
+        Instant createdAt,
+        String vatTreatment
 ) {}

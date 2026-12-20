@@ -7,10 +7,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import za.co.handyflow.platform.accounting.application.AccountingFacade;
-import za.co.handyflow.platform.accounting.application.PostingKeys;
-import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
-import za.co.handyflow.platform.accounting.dto.JournalEntryResponse;
 import za.co.handyflow.platform.property.domain.model.*;
 import za.co.handyflow.platform.property.domain.repository.*;
 import za.co.handyflow.platform.property.dto.*;
@@ -25,9 +21,11 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * FIX: backlog 1.6 — createPaymentRecord()/recordPayment() now post to
@@ -50,18 +48,11 @@ public class PropertyService {
     private final LeasePaymentRepository paymentRepository;
     private final InspectionRepository   inspectionRepository;
     private final EmailService           emailService;
-    // FIX: backlog 1.6 — was referenced by postRentalRevenueJournal()
-    // but never actually declared. Direct call, no event indirection —
-    // confirmed no circular dependency between property and accounting.
-    private final AccountingFacade       accountingFacade;
-
-    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
-    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private za.co.handyflow.platform.billing.Seams seams;
-
-    private static final String AR_ACCOUNT_CODE      = "1100";
-    private static final String REVENUE_ACCOUNT_CODE = "4000";
+    // Every money event on a lease (charges, receipts, credits, journals) goes through the ledger.
+    private final LedgerService          ledger;
+    private final LeaseWorkflowSettings  workflow;
+    private final LeaseHistory           leaseHistory;
+    private final PropertyScopeService   scope;
 
     // ── Properties ────────────────────────────────────────────────────────────
 
@@ -76,7 +67,9 @@ public class PropertyService {
                                 ((Number) row[3]).longValue()
                         }));
 
-        return propertyRepository.findAllActive(tenantId, pageable)
+        List<UUID> only = scope.allowed(tenantId);
+        var found = only.isEmpty() ? propertyRepository.findAllActive(tenantId, pageable) : propertyRepository.findAllActiveIn(tenantId, only, pageable);
+        return found
                 .map(p -> {
                     long[] counts = countsByProperty.getOrDefault(p.getId(), new long[]{0L, 0L, 0L});
                     return toPropertyResponse(p, List.of(), counts[0], counts[1], counts[2]);
@@ -117,6 +110,8 @@ public class PropertyService {
             throw new HandyFlowException(
                     "Cannot delete a property with active leases. Terminate all leases first.",
                     HttpStatus.CONFLICT, "PROPERTY_HAS_ACTIVE_LEASES");
+        // The units go with the property, so they cannot be leased or listed afterwards.
+        property.getUnits().stream().filter(u -> !u.isDeleted()).forEach(u -> u.softDelete(null));
         property.softDelete(null);
         propertyRepository.save(property);
     }
@@ -126,8 +121,15 @@ public class PropertyService {
     @Transactional(readOnly = true)
     public Page<UnitResponse> getUnits(TenantId tenantId, UUID propertyId,
                                        String status, Pageable pageable) {
-        if (propertyId != null)
-            return unitRepository.findByProperty(propertyId, pageable).map(this::toUnitResponse);
+        List<UUID> only = scope.allowed(tenantId);
+        if (propertyId != null) {
+            if (!PropertyScopeRules.allows(only, propertyId))
+                throw new HandyFlowException("You do not have access to this property", HttpStatus.FORBIDDEN, "PROPERTY_SCOPE");
+            return unitRepository.findByProperty(tenantId, propertyId, pageable).map(this::toUnitResponse);
+        }
+        if (!only.isEmpty())
+            return (status != null ? unitRepository.findByStatusIn(tenantId, only, status.toUpperCase(), pageable)
+                                   : unitRepository.findAllActiveIn(tenantId, only, pageable)).map(this::toUnitResponse);
         if (status != null)
             return unitRepository.findByStatus(tenantId, status.toUpperCase(), pageable).map(this::toUnitResponse);
         return unitRepository.findAllActive(tenantId, pageable).map(this::toUnitResponse);
@@ -138,8 +140,7 @@ public class PropertyService {
         Property property = propertyRepository.findActiveById(tenantId, propertyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Property", propertyId.toString()));
 
-        if (unitRepository.existsByPropertyIdAndUnitNumberAndDeletedAtIsNull(
-                propertyId, req.unitNumber().toUpperCase()))
+        if (unitRepository.unitNumberTaken(tenantId, propertyId, req.unitNumber().trim().toUpperCase()))
             throw new IllegalArgumentException(
                     "Unit number " + req.unitNumber() + " already exists in this property");
 
@@ -154,9 +155,11 @@ public class PropertyService {
 
     @Transactional(readOnly = true)
     public Page<LeaseResponse> getLeases(TenantId tenantId, String status, Pageable pageable) {
-        var page = (status == null || status.isBlank())
-                ? leaseRepository.findAllActive(tenantId, pageable)
-                : leaseRepository.findByStatus(tenantId, status.toUpperCase(), pageable);
+        List<UUID> only = scope.allowed(tenantId);
+        boolean all = status == null || status.isBlank();
+        var page = only.isEmpty()
+                ? (all ? leaseRepository.findAllActive(tenantId, pageable) : leaseRepository.findByStatus(tenantId, status.toUpperCase(), pageable))
+                : (all ? leaseRepository.findAllActiveIn(tenantId, only, pageable) : leaseRepository.findByStatusIn(tenantId, only, status.toUpperCase(), pageable));
         return page.map(this::toLeaseResponse);
     }
 
@@ -172,7 +175,12 @@ public class PropertyService {
         Unit unit = unitRepository.findActiveById(tenantId, unitId)
                 .orElseThrow(() -> new ResourceNotFoundException("Unit", unitId.toString()));
 
-        leaseRepository.findActiveLease(unitId).ifPresent(existing -> {
+        String datesProblem = PropertyRules.leaseDatesProblem(req.startDate(), req.endDate());
+        if (datesProblem != null)
+            throw new HandyFlowException(datesProblem, HttpStatus.BAD_REQUEST, "INVALID_LEASE_DATES");
+
+        boolean governed = workflow.enabled(tenantId);
+        if (!governed) leaseRepository.findActiveLease(unitId).ifPresent(existing -> {
             throw new IllegalStateException(
                     "Unit already has an active lease. Terminate it before creating a new one.");
         });
@@ -181,37 +189,76 @@ public class PropertyService {
                 req.lesseeName(), req.lesseeIdNumber(), req.lesseeEmail(),
                 req.lesseePhone(), req.startDate(), req.endDate(),
                 req.monthlyRent(), req.depositAmount(), req.paymentDay(),
-                req.escalationRate());
-        leaseRepository.save(lease);
-
-        unit.occupy();
-        unitRepository.save(unit);
-
-        if (req.lesseeEmail() != null && !req.lesseeEmail().isBlank()) {
-            emailService.send(
-                    req.lesseeEmail(),
-                    "Your lease agreement — " + unit.getProperty().getName(),
-                    EmailTemplates.leaseCreated(
-                            req.lesseeName(),
-                            unit.getProperty().getName(),
-                            unit.getUnitNumber(),
-                            req.startDate().toString(),
-                            req.endDate() != null ? req.endDate().toString() : "Month-to-month",
-                            req.monthlyRent().toString(),
-                            req.paymentDay()));
-        }
+                req.escalationRate(), req.notes());
+        lease.setVatTreatment(vatFor(unit, req.vatTreatment()));
+        if (governed) lease.setLifecycleStatus("DRAFT");   // the lease is not live until it is reviewed, signed and has started
+        leaseRepository.saveAndFlush(lease);
+        leaseHistory.record(tenantId, lease.getId(), null, governed ? "DRAFT" : "ACTIVE", "Lease created", null, currentUser(), governed ? "CREATED" : "CREATED (no workflow)");
+        if (!governed) startLease(tenantId, lease, unit);
 
         log.info("Lease created unit={} lessee={}", unitId, req.lesseeName());
         return toLeaseResponse(lease);
     }
 
+    /**
+     * Makes a lease live: the first rent term, the deposit charge, the unit marked occupied and the welcome email.
+     * Without the lifecycle this happens when the lease is created; with it, when the lease becomes ACTIVE (its start date, once signed).
+     */
+    private void startLease(TenantId tenantId, Lease lease, Unit unit) {
+        ledger.recordTerm(tenantId, lease.getId(), lease.getStartDate(), lease.getMonthlyRent(), "OPENING");
+        // The deposit is a charge on the lease (a liability, not income); receipts matched to it make up the deposit register.
+        if (lease.getDepositAmount() != null && lease.getDepositAmount().signum() > 0)
+            ledger.postCharge(tenantId, ledger.lease(tenantId, lease.getId()), "DEPOSIT", "Deposit", null, null, lease.getStartDate(),
+                    lease.getDepositAmount(), "EXEMPT", null, currentUser(), null);
+
+        unit.occupy();
+        unitRepository.save(unit);
+
+        if (lease.getLesseeEmail() != null && !lease.getLesseeEmail().isBlank()) {
+            final String propertyName = unit.getProperty().getName();
+            final String unitNumber = unit.getUnitNumber();
+            // Sent only once the lease has really been saved (an insert that fails at commit must not have emailed anyone).
+            afterCommit(() -> emailService.send(
+                    lease.getLesseeEmail(),
+                    "Your lease agreement — " + propertyName,
+                    EmailTemplates.leaseCreated(
+                            lease.getLesseeName(),
+                            propertyName,
+                            unitNumber,
+                            lease.getStartDate().toString(),
+                            lease.getEndDate() != null ? lease.getEndDate().toString() : "Month-to-month",
+                            lease.getMonthlyRent().toString(),
+                            lease.getPaymentDay())));
+        }
+    }
+
+    /** Called by the lifecycle when a signed lease reaches its start date. The lease row is already ACTIVE. */
     @Transactional
-    public LeaseResponse terminateLease(TenantId tenantId, UUID leaseId, String reason) {
+    public void commenceLease(TenantId tenantId, UUID leaseId) {
+        Lease lease = leaseRepository.findActiveById(tenantId, leaseId)
+                .orElseThrow(() -> new ResourceNotFoundException("Lease", leaseId.toString()));
+        Unit unit = unitRepository.findActiveById(tenantId, lease.getUnitId())
+                .orElseThrow(() -> new ResourceNotFoundException("Unit", lease.getUnitId().toString()));
+        leaseRepository.findActiveLease(lease.getUnitId()).ifPresent(other -> {
+            if (!other.getId().equals(leaseId))
+                throw new IllegalStateException("The unit already has another active lease. End it before this one starts.");
+        });
+        startLease(tenantId, lease, unit);
+    }
+
+    @Transactional
+    public LeaseResponse terminateLease(TenantId tenantId, UUID leaseId, String reason) { return terminateLease(tenantId, leaseId, reason, true); }
+
+    /** recordHistory is false when the lifecycle makes the move, because it writes the history row itself with the evidence. */
+    @Transactional
+    public LeaseResponse terminateLease(TenantId tenantId, UUID leaseId, String reason, boolean recordHistory) {
         Lease lease = leaseRepository.findActiveById(tenantId, leaseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lease", leaseId.toString()));
 
+        String was = lease.getStatus();
         lease.terminate(reason);
         leaseRepository.save(lease);
+        if (recordHistory) leaseHistory.record(tenantId, leaseId, was, "TERMINATED", reason, null, currentUser(), "TERMINATE");
 
         unitRepository.findActiveById(tenantId, lease.getUnitId()).ifPresent(unit -> {
             unit.vacate();
@@ -219,10 +266,10 @@ public class PropertyService {
         });
 
         if (lease.getLesseeEmail() != null && !lease.getLesseeEmail().isBlank()) {
-            emailService.send(
+            afterCommit(() -> emailService.send(
                     lease.getLesseeEmail(),
                     "Lease termination notice",
-                    EmailTemplates.leaseTerminated(lease.getLesseeName(), reason));
+                    EmailTemplates.leaseTerminated(lease.getLesseeName(), reason)));
         }
 
         return toLeaseResponse(lease);
@@ -239,7 +286,12 @@ public class PropertyService {
 
     @Transactional(readOnly = true)
     public List<PaymentResponse> getOutstandingPayments(TenantId tenantId) {
-        return paymentRepository.findOutstanding(tenantId).stream()
+        // Arrears are charges past their due date (plus the grace days); next month's rent is not arrears (R-ARR-02).
+        int grace = ledger.settings(tenantId).graceDays();
+        LocalDate today = LocalDate.now();
+        List<UUID> only = scope.allowed(tenantId);
+        return (only.isEmpty() ? paymentRepository.findOutstanding(tenantId) : paymentRepository.findOutstandingIn(tenantId, only)).stream()
+                .filter(p -> RentEngine.overdue(p.getDueDate(), grace, today))
                 .map(this::toPaymentResponse).toList();
     }
 
@@ -249,21 +301,17 @@ public class PropertyService {
         leaseRepository.findActiveById(tenantId, leaseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lease", leaseId.toString()));
 
+        String exists = "Payment record already exists for " + req.periodYear() + "/" + req.periodMonth();
         paymentRepository.findByPeriod(leaseId, req.periodYear(), req.periodMonth())
-                .ifPresent(existing -> {
-                    throw new IllegalArgumentException(
-                            "Payment record already exists for " + req.periodYear() + "/" + req.periodMonth());
-                });
+                .ifPresent(existing -> { throw new IllegalArgumentException(exists); });
 
-        LeasePayment payment = LeasePayment.create(tenantId, leaseId,
-                req.periodYear(), req.periodMonth(), req.amountDue(), req.dueDate());
-        paymentRepository.save(payment);
-
-        // FIX: backlog 1.6 — was previously nothing here; rental revenue
-        // for this billing period never reached the general ledger.
-        postRentalRevenueJournal(tenantId, payment, req.amountDue());
-
-        return toPaymentResponse(payment);
+        // The rent charge goes into the lease ledger (which posts the journal, with VAT on standard-rated leases) and the monthly
+        // row the screens read is written from it. The amount is the rent before VAT.
+        UUID chargeId = ledger.postCharge(tenantId, ledger.lease(tenantId, leaseId), "RENT",
+                "Rent " + req.periodYear() + "-" + String.format("%02d", req.periodMonth()), req.periodYear(), req.periodMonth(),
+                req.dueDate(), req.amountDue(), null, null, currentUser(), req.notes());
+        if (chargeId == null) throw new IllegalArgumentException(exists);
+        return ledger.paymentForCharge(tenantId, leaseId, chargeId);
     }
 
     @Transactional
@@ -272,80 +320,58 @@ public class PropertyService {
         Lease lease = leaseRepository.findActiveById(tenantId, leaseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lease", leaseId.toString()));
 
-        LeasePayment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Payment", paymentId.toString()));
+        // The payment must belong to THIS landlord and THIS lease; an id from anywhere else is "not found".
+        LedgerService.LegacyPayment current = ledger.legacyPayment(tenantId, leaseId, paymentId);
+        PaymentResponse before = current.response();
 
-        payment.recordPayment(req.amountPaid(), req.paidDate(), req.paymentMethod(), req.reference());
-        paymentRepository.save(payment);
+        String problem = PropertyRules.paymentProblem(before.status(), before.balance(), req.amountPaid(), req.paidDate(), LocalDate.now());
+        if (problem != null)
+            throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "PAYMENT_NOT_ALLOWED");
 
-        // FIX: backlog 1.6 — was previously nothing here; a rent payment
-        // never reached the general ledger.
-        postRentPaymentJournal(tenantId, payment, req.amountPaid(), req.bankAccountId());
+        // The receipt is allocated to this month first, and posts one journal into the bank account chosen.
+        ledger.receive(tenantId, leaseId, req.amountPaid(), req.paidDate(), req.paymentMethod(), req.reference(),
+                req.bankAccountId(), current.chargeId(), currentUser());
+        PaymentResponse after = ledger.legacyPayment(tenantId, leaseId, paymentId).response();
 
-        log.info("Payment recorded lease={} amount={} status={}", leaseId, req.amountPaid(), payment.getStatus());
+        log.info("Payment recorded lease={} amount={} status={}", leaseId, req.amountPaid(), after.status());
 
-        if ("PAID".equals(payment.getStatus()) && lease.getLesseeEmail() != null) {
-            emailService.send(
+        if ("PAID".equals(after.status()) && lease.getLesseeEmail() != null) {
+            final String period = monthName(after.periodMonth()) + " " + after.periodYear();
+            afterCommit(() -> emailService.send(
                     lease.getLesseeEmail(),
-                    "Payment receipt — " + monthName(payment.getPeriodMonth()) + " " + payment.getPeriodYear(),
+                    "Payment receipt — " + period,
                     EmailTemplates.rentReceipt(
                             lease.getLesseeName(),
                             req.amountPaid().toString(),
-                            monthName(payment.getPeriodMonth()) + " " + payment.getPeriodYear(),
+                            period,
                             req.paidDate().toString(),
-                            req.reference()));
+                            req.reference())));
         }
 
-        return toPaymentResponse(payment);
+        return after;
     }
 
-    /**
-     * FIX: backlog 1.6. Same "bankAccountId absent → log and skip,
-     * never guess" treatment already applied everywhere else this
-     * session.
-     */
-    private void postRentPaymentJournal(TenantId tenantId, LeasePayment payment,
-                                        BigDecimal amountPaid, UUID bankAccountId) {
-        if (seams != null && seams.skip(tenantId, "accounting", "property:rent-payment")) return;
-        try {
-            if (bankAccountId == null) {
-                log.warn("Rent payment recorded for payment={} tenant={} with no bankAccountId — " +
-                                "cannot post a directed payment journal without knowing which account received the funds.",
-                        payment.getId(), tenantId);
-                return;
-            }
-            Optional<UUID> bankGl = accountingFacade.resolveBankAccountGL(tenantId, bankAccountId);
-            if (bankGl.isEmpty()) {
-                log.warn("Bank account={} for tenant={} not found or not linked — payment={} not posted",
-                        bankAccountId, tenantId, payment.getId());
-                return;
-            }
-            UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
-            if (arAccountId == null) {
-                log.warn("Chart of Accounts missing AR ({}) for tenant={} — payment not posted", AR_ACCOUNT_CODE, tenantId);
-                return;
-            }
+    private UUID currentUser() {
+        try { return za.co.handyflow.platform.shared.TenantContext.getCurrentUserId(); } catch (RuntimeException e) { return null; }
+    }
 
-            List<CreateJournalEntryRequest.JournalLineRequest> lines = List.of(
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            bankGl.get(), "Rent received " + payment.getPeriodMonth() + "/" + payment.getPeriodYear(),
-                            amountPaid, null),
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            arAccountId, "Rent received " + payment.getPeriodMonth() + "/" + payment.getPeriodYear(),
-                            null, amountPaid));
+    /** Commercial lettings by a VAT vendor are standard-rated, dwellings are exempt (R-VAT-01/02). Staff can set it on the request. */
+    private String vatFor(Unit unit, String requested) {
+        if (requested != null && !requested.isBlank()) return requested.trim().toUpperCase();
+        return unit.getProperty() != null && PropertyRules.isCommercial(unit.getProperty().getPropertyType()) ? "STANDARD" : "EXEMPT";
+    }
 
-            CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    LocalDate.now(), "Rent payment received: payment " + payment.getId(),
-                    payment.getId().toString(), "PAYMENT", lines);
-
-            // Finance patch F4: own transaction, failures queued in Accounting. No payment record id exists yet, so the key
-            // is a fresh id per payment: it makes a retry from the queue safe, but not a second click (see finance backlog).
-            JournalEntryResponse created = accountingFacade.postOnceOrRecord(tenantId,
-                    PostingKeys.of("property", "rent-payment-received", java.util.UUID.randomUUID()), req);
-            log.info("Posted rent payment journal for payment={} tenant={}", payment.getId(), tenantId);
-        } catch (Exception e) {
-            log.error("Failed to post rent payment journal for payment={} tenant={}: {}",
-                    payment.getId(), tenantId, e.getMessage(), e);
+    /** Runs the action after the surrounding transaction has committed (at once when there is none). A failure is logged, never thrown. */
+    private void afterCommit(Runnable action) {
+        Runnable safe = () -> {
+            try { action.run(); } catch (Exception e) { log.error("[Property] Email after commit failed: {}", e.getMessage(), e); }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { safe.run(); }
+            });
+        } else {
+            safe.run();
         }
     }
 
@@ -364,6 +390,14 @@ public class PropertyService {
         unitRepository.findActiveById(tenantId, unitId)
                 .orElseThrow(() -> new ResourceNotFoundException("Unit", unitId.toString()));
 
+        // A lease named on the inspection must be this landlord's, and must be a lease of this very unit.
+        if (req.leaseId() != null) {
+            Lease forInspection = leaseRepository.findActiveById(tenantId, req.leaseId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Lease", req.leaseId().toString()));
+            if (!unitId.equals(forInspection.getUnitId()))
+                throw new HandyFlowException("That lease is not for this unit.", HttpStatus.BAD_REQUEST, "LEASE_UNIT_MISMATCH");
+        }
+
         Inspection inspection = Inspection.create(tenantId, unitId, req.leaseId(),
                 req.type(), req.inspectedAt(), req.inspectedBy(),
                 req.overallCondition(), req.notes(), req.items());
@@ -377,12 +411,20 @@ public class PropertyService {
     public LeaseResponse updateLease(TenantId tenantId, UUID leaseId, UpdateLeaseRequest req) {
         Lease lease = leaseRepository.findActiveById(tenantId, leaseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lease", leaseId.toString()));
-        if (!lease.isActive())
+        if (!lease.isActive() && !(workflow.enabled(tenantId) && "DRAFT".equals(lease.getStatus())))
             throw new HandyFlowException("Only active leases can be updated",
                     HttpStatus.BAD_REQUEST, "LEASE_NOT_ACTIVE");
+        String datesProblem = PropertyRules.leaseDatesProblem(lease.getStartDate(), req.endDate());
+        if (datesProblem != null)
+            throw new HandyFlowException(datesProblem, HttpStatus.BAD_REQUEST, "INVALID_LEASE_DATES");
+        BigDecimal rentBefore = lease.getMonthlyRent();
         lease.updateTerms(req.monthlyRent(), req.endDate(),
                 req.paymentDay(), req.escalationRate(), req.notes());
-        leaseRepository.save(lease);
+        if (req.vatTreatment() != null && !req.vatTreatment().isBlank()) lease.setVatTreatment(req.vatTreatment().trim().toUpperCase());
+        leaseRepository.saveAndFlush(lease);
+        // A new rent applies from this month if it has not been charged yet, otherwise from next month; posted charges never change.
+        if (lease.isActive() && req.monthlyRent() != null && req.monthlyRent().compareTo(rentBefore) != 0)
+            ledger.recordRentChange(tenantId, leaseId, lease.getMonthlyRent(), LocalDate.now(), "MANUAL");
         return toLeaseResponse(lease);
     }
 
@@ -393,6 +435,13 @@ public class PropertyService {
         if ("TERMINATED".equals(lease.getStatus()))
             throw new HandyFlowException("Terminated leases cannot be renewed. Create a new lease instead.",
                     HttpStatus.BAD_REQUEST, "LEASE_TERMINATED");
+        if (workflow.enabled(tenantId) && !lease.isActive())
+            throw new HandyFlowException("Only a running lease can be renewed. For a lease that has ended, create a new lease for the tenant.",
+                    HttpStatus.BAD_REQUEST, "LEASE_NOT_RUNNING");
+
+        String renewalProblem = PropertyRules.renewalProblem(lease.getEndDate(), req.newEndDate(), LocalDate.now());
+        if (renewalProblem != null)
+            throw new HandyFlowException(renewalProblem, HttpStatus.BAD_REQUEST, "INVALID_RENEWAL");
 
         BigDecimal newRent = req.newMonthlyRent();
         if (newRent == null && lease.getEscalationRate() != null
@@ -403,21 +452,28 @@ public class PropertyService {
                     .setScale(2, RoundingMode.HALF_UP);
         }
 
+        BigDecimal rentBeforeRenewal = lease.getMonthlyRent();
+        String wasLifecycle = leaseHistory.lifecycleOf(tenantId, leaseId);
         lease.renew(req.newEndDate(), newRent, req.newEscalationRate());
-        leaseRepository.save(lease);
+        leaseRepository.saveAndFlush(lease);
+        leaseHistory.clearStage(tenantId, leaseId);
+        leaseHistory.record(tenantId, leaseId, wasLifecycle, "ACTIVE", "Renewed to " + req.newEndDate(), null, currentUser(), "RENEW");
+        if (lease.getMonthlyRent().compareTo(rentBeforeRenewal) != 0)
+            ledger.recordRentChange(tenantId, leaseId, lease.getMonthlyRent(), LocalDate.now(), "RENEWAL");
 
         unitRepository.findActiveById(tenantId, lease.getUnitId()).ifPresent(unit -> {
             if (!unit.isOccupied()) { unit.occupy(); unitRepository.save(unit); }
         });
 
         if (lease.getLesseeEmail() != null) {
-            emailService.send(
+            final BigDecimal rentShown = newRent != null ? newRent : lease.getMonthlyRent();
+            afterCommit(() -> emailService.send(
                     lease.getLesseeEmail(),
                     "Your lease has been renewed",
                     EmailTemplates.leaseRenewed(
                             lease.getLesseeName(),
                             req.newEndDate().toString(),
-                            newRent != null ? newRent.toString() : lease.getMonthlyRent().toString()));
+                            rentShown.toString())));
         }
 
         log.info("Renewed lease={} new end={} new rent={}", leaseId, req.newEndDate(), newRent);
@@ -435,6 +491,8 @@ public class PropertyService {
         BigDecimal oldRent = lease.getMonthlyRent();
 
         if (req.newMonthlyRent() != null) {
+            if (req.newMonthlyRent().signum() <= 0)
+                throw new HandyFlowException("The new rent must be more than zero.", HttpStatus.BAD_REQUEST, "INVALID_RENT");
             lease.setMonthlyRent(req.newMonthlyRent());
         } else if (req.escalationPercent() != null) {
             BigDecimal newRent = lease.applyEscalation(req.escalationPercent());
@@ -444,76 +502,22 @@ public class PropertyService {
                     HttpStatus.BAD_REQUEST, "MISSING_ESCALATION");
         }
 
-        leaseRepository.save(lease);
+        leaseRepository.saveAndFlush(lease);
+        // The new rent starts on the first of next month, as the notice says; charges already posted do not change.
+        ledger.recordTerm(tenantId, leaseId, LocalDate.now().plusMonths(1).withDayOfMonth(1), lease.getMonthlyRent(), "MANUAL");
 
         if (lease.getLesseeEmail() != null) {
-            emailService.send(
+            afterCommit(() -> emailService.send(
                     lease.getLesseeEmail(),
                     "Rent escalation notice",
                     EmailTemplates.rentEscalation(
                             lease.getLesseeName(),
                             oldRent.toString(),
                             lease.getMonthlyRent().toString(),
-                            LocalDate.now().plusMonths(1).withDayOfMonth(1).toString()));
+                            LocalDate.now().plusMonths(1).withDayOfMonth(1).toString())));
         }
 
         return toLeaseResponse(lease);
-    }
-
-    // ── GL posting helpers ───────────────────────────────────────────────────
-
-    /**
-     * FIX: backlog 1.6. See createPaymentRecord()'s own call-site
-     * comment for the full rationale. No VAT line — nothing in
-     * CreatePaymentRequest suggests rental income here carries VAT, and
-     * rental income is commonly VAT-exempt under South African law;
-     * fabricating a VAT split with no evidence would be a worse error
-     * than omitting it.
-     */
-    private void postRentalRevenueJournal(TenantId tenantId, LeasePayment payment, BigDecimal amountDue) {
-        if (seams != null && seams.skip(tenantId, "accounting", "property:rent-due")) return;
-        try {
-            UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
-            UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
-            if (arAccountId == null || revenueAccountId == null) {
-                log.warn("Chart of Accounts missing account {} or {} for tenant={} — payment record={} revenue not posted",
-                        AR_ACCOUNT_CODE, REVENUE_ACCOUNT_CODE, tenantId, payment.getId());
-                return;
-            }
-
-            List<CreateJournalEntryRequest.JournalLineRequest> lines = List.of(
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            arAccountId, "Rent due " + payment.getPeriodMonth() + "/" + payment.getPeriodYear(),
-                            amountDue, null),
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            revenueAccountId, "Rental income " + payment.getPeriodMonth() + "/" + payment.getPeriodYear(),
-                            null, amountDue));
-
-            CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    LocalDate.now(), "Rent due: " + payment.getPeriodMonth() + "/" + payment.getPeriodYear(),
-                    payment.getId().toString(), "MANUAL", lines);
-
-            // Finance patch F3/F4: posted once per business event, in its own transaction; a failure is queued in Accounting.
-            JournalEntryResponse created = accountingFacade.postOnceOrRecord(tenantId, PostingKeys.of("property", "rent-charged", payment.getId()), req);
-            log.info("Posted rental revenue journal for payment={} tenant={}", payment.getId(), tenantId);
-        } catch (Exception e) {
-            log.error("Failed to post rental revenue journal for payment={} tenant={}: {}",
-                    payment.getId(), tenantId, e.getMessage(), e);
-        }
-    }
-
-    /**
-     * FIX: backlog 1.6 — was referenced by postRentalRevenueJournal()
-     * (already present from an earlier pass) but never actually
-     * defined anywhere in this file — a live "cannot resolve method"
-     * compile error until this was added.
-     */
-    private UUID findAccountByCode(TenantId tenantId, String code) {
-        return accountingFacade.getAccounts(tenantId).stream()
-                .filter(a -> code.equals(a.accountCode()))
-                .map(a -> a.id())
-                .findFirst()
-                .orElse(null);
     }
 
     // ── Mappers ───────────────────────────────────────────────────────────────
@@ -543,7 +547,7 @@ public class PropertyService {
                 l.getLesseeName(), l.getLesseeEmail(), l.getLesseePhone(),
                 l.getStartDate(), l.getEndDate(), l.getMonthlyRent(), l.getDepositAmount(),
                 l.isDepositPaid(), l.getPaymentDay(), l.getEscalationRate(), l.getStatus(),
-                l.isMonthToMonth(), l.isExpiringSoon(), l.getCreatedAt());
+                l.isMonthToMonth(), l.isExpiringSoon(), l.getCreatedAt(), l.getVatTreatment());
     }
 
     private PaymentResponse toPaymentResponse(LeasePayment p) {

@@ -22,6 +22,14 @@ public interface LeaseRepository extends JpaRepository<Lease, UUID> {
     @Query("SELECT l FROM Lease l WHERE l.tenantId = :tenantId AND l.id = :id AND l.deletedAt IS NULL")
     Optional<Lease> findActiveById(TenantId tenantId, UUID id);
 
+    // For the tenant portal, which has no landlord tenant in scope: the grant proves access, this only hides deleted leases.
+    @Query("SELECT l FROM Lease l WHERE l.id = :id AND l.deletedAt IS NULL")
+    Optional<Lease> findLiveById(UUID id);
+
+    // Fixed-term leases whose end date has passed (the nightly job turns them into month to month).
+    @Query("SELECT l FROM Lease l WHERE l.deletedAt IS NULL AND l.status = 'ACTIVE' AND l.endDate IS NOT NULL AND l.endDate < :today")
+    List<Lease> findAllActiveEndedBefore(LocalDate today);
+
     @Query("SELECT l FROM Lease l WHERE l.unitId = :unitId AND l.status = 'ACTIVE' AND l.deletedAt IS NULL")
     Optional<Lease> findActiveLease(UUID unitId);
 
@@ -39,7 +47,13 @@ public interface LeaseRepository extends JpaRepository<Lease, UUID> {
     @Query("""
             SELECT l FROM Lease l
             WHERE l.deletedAt IS NULL AND l.status = 'ACTIVE'
-              AND l.endDate IS NOT NULL AND l.endDate <= :cutoff
+              AND l.endDate IS NOT NULL AND l.endDate >= :today AND l.endDate <= :cutoff
             """)
-    List<Lease> findAllActiveExpiringBy(LocalDate cutoff);
+    List<Lease> findAllActiveExpiringBy(LocalDate today, LocalDate cutoff);
+
+    @Query("SELECT l FROM Lease l WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL AND l.unitId IN (SELECT u.id FROM Unit u WHERE u.property.id IN :ids) ORDER BY l.startDate DESC")
+    Page<Lease> findAllActiveIn(TenantId tenantId, java.util.Collection<UUID> ids, Pageable pageable);
+
+    @Query("SELECT l FROM Lease l WHERE l.tenantId = :tenantId AND l.status = :status AND l.deletedAt IS NULL AND l.unitId IN (SELECT u.id FROM Unit u WHERE u.property.id IN :ids) ORDER BY l.startDate DESC")
+    Page<Lease> findByStatusIn(TenantId tenantId, java.util.Collection<UUID> ids, String status, Pageable pageable);
 }

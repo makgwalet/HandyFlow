@@ -45,4 +45,8 @@ public interface PropertyRepository extends JpaRepository<Property, UUID> {
 
     @Query("SELECT p FROM Property p WHERE p.tenantId = :tenantId AND p.id = :id AND p.deletedAt IS NULL")
     Optional<Property> findActiveById(TenantId tenantId, UUID id);
+
+    // Staff with a property scope see only their properties.
+    @Query("SELECT p FROM Property p WHERE p.tenantId = :tenantId AND p.id IN :ids AND p.deletedAt IS NULL ORDER BY p.name")
+    Page<Property> findAllActiveIn(TenantId tenantId, java.util.Collection<UUID> ids, Pageable pageable);
 }

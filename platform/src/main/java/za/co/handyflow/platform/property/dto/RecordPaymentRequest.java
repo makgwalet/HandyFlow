@@ -20,7 +20,7 @@ import java.util.UUID;
 public record RecordPaymentRequest(
         @NotNull @Positive BigDecimal amountPaid,
         @NotNull LocalDate paidDate,
-        @NotNull String paymentMethod,
-        String reference,
+        @NotNull @jakarta.validation.constraints.Size(max = 50) String paymentMethod,
+        @jakarta.validation.constraints.Size(max = 100) String reference,
         UUID bankAccountId          // NEW — nullable; see class Javadoc
 ) {}

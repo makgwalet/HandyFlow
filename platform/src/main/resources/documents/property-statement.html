@@ -82,7 +82,7 @@
   </tr>
 </table>
 
-<div th:replace="~{property-fragments :: paybox(${doc.pay()})}"></div>
+<div th:if="${doc.pay() != null}"><div th:replace="~{property-fragments :: paybox(${doc.pay()})}"></div></div>
 
 <div class="legal" th:text="${doc.contactLine()}">Questions about this statement? …</div>
 

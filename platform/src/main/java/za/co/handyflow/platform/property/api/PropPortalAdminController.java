@@ -42,7 +42,7 @@ public class PropPortalAdminController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_LEASE')")
     @Operation(summary = "Invite a lease's tenant to the portal")
     public ResponseEntity<ApiResponse<PortalAccessGrantResponse>> invite(@PathVariable UUID leaseId,
             @Valid @RequestBody InvitePortalUserRequest req) {
@@ -53,7 +53,7 @@ public class PropPortalAdminController {
     }
 
     @PostMapping("/{grantId}/revoke")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_LEASE')")
     public ResponseEntity<ApiResponse<PortalAccessGrantResponse>> revoke(@PathVariable UUID leaseId,
             @PathVariable UUID grantId) {
         featureGuard.requireModule("property");

@@ -42,6 +42,7 @@ public class PropertyController {
 
     private final PropertyService propertyService;
     private final FeatureGuard    featureGuard;
+    private final za.co.handyflow.platform.property.application.internal.PropertyGovernanceService governance;
 
     // ── Properties ────────────────────────────────────────────────────────────
 
@@ -65,7 +66,7 @@ public class PropertyController {
     }
 
     @PostMapping("/properties")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_SETUP')")
     @Operation(summary = "Register a new property")
     public ResponseEntity<ApiResponse<PropertyResponse>> createProperty(
             @Valid @RequestBody CreatePropertyRequest request
@@ -102,7 +103,7 @@ public class PropertyController {
     }
 
     @PostMapping("/properties/{id}/units")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_SETUP')")
     @Operation(summary = "Add a unit to a property — validates unit number uniqueness")
     public ResponseEntity<ApiResponse<UnitResponse>> addUnit(
             @PathVariable UUID id,
@@ -138,7 +139,7 @@ public class PropertyController {
     }
 
     @PostMapping("/units/{id}/leases")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_LEASE')")
     @Operation(summary = "Create a lease for a unit — sets unit to OCCUPIED")
     public ResponseEntity<ApiResponse<LeaseResponse>> createLease(
             @PathVariable UUID id,
@@ -152,7 +153,7 @@ public class PropertyController {
     }
 
     @PostMapping("/leases/{id}/terminate")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_LEASE')")
     @Operation(summary = "Terminate a lease — sets unit back to VACANT")
     public ResponseEntity<ApiResponse<LeaseResponse>> terminateLease(
             @PathVariable UUID id,
@@ -164,36 +165,42 @@ public class PropertyController {
     }
 
     @PutMapping("/leases/{id}")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_LEASE')")
     @Operation(summary = "Update lease terms — rent, end date, payment day, escalation rate")
-    public ResponseEntity<ApiResponse<LeaseResponse>> updateLease(
+    public ResponseEntity<ApiResponse<?>> updateLease(
             @PathVariable UUID id,
-            @RequestBody UpdateLeaseRequest req) {
+            @Valid @RequestBody UpdateLeaseRequest req) {
         featureGuard.requireModule("property");
+        UUID approval = governance.gateRent(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId());
+        if (approval != null) return ResponseEntity.accepted().body(ApiResponse.success("Sent for approval: a second person must approve before it is done", approval));
         return ResponseEntity.ok(ApiResponse.success("Lease updated",
                 propertyService.updateLease(
                         TenantContext.getTenantIdAsObject(), id, req)));
     }
 
     @PostMapping("/leases/{id}/renew")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_LEASE')")
     @Operation(summary = "Renew a lease — extend end date, auto-apply escalation if no new rent given")
-    public ResponseEntity<ApiResponse<LeaseResponse>> renewLease(
+    public ResponseEntity<ApiResponse<?>> renewLease(
             @PathVariable UUID id,
             @Valid @RequestBody RenewLeaseRequest req) {
         featureGuard.requireModule("property");
+        UUID approval = governance.gateRenew(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId());
+        if (approval != null) return ResponseEntity.accepted().body(ApiResponse.success("Sent for approval: a second person must approve before it is done", approval));
         return ResponseEntity.ok(ApiResponse.success("Lease renewed",
                 propertyService.renewLease(
                         TenantContext.getTenantIdAsObject(), id, req)));
     }
 
     @PostMapping("/leases/{id}/escalate")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_LEASE')")
     @Operation(summary = "Apply rent escalation — percentage increase or fixed new amount")
-    public ResponseEntity<ApiResponse<LeaseResponse>> escalateLease(
+    public ResponseEntity<ApiResponse<?>> escalateLease(
             @PathVariable UUID id,
-            @RequestBody EscalateLeaseRequest req) {
+            @Valid @RequestBody EscalateLeaseRequest req) {
         featureGuard.requireModule("property");
+        UUID approval = governance.gateEscalate(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId());
+        if (approval != null) return ResponseEntity.accepted().body(ApiResponse.success("Sent for approval: a second person must approve before it is done", approval));
         return ResponseEntity.ok(ApiResponse.success("Rent escalated",
                 propertyService.escalateLease(
                         TenantContext.getTenantIdAsObject(), id, req)));
@@ -222,7 +229,7 @@ public class PropertyController {
     }
 
     @PostMapping("/leases/{id}/payments")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_FINANCE')")
     @Operation(summary = "Create a payment record for a rental period")
     public ResponseEntity<ApiResponse<PaymentResponse>> createPayment(
             @PathVariable UUID id,
@@ -236,7 +243,7 @@ public class PropertyController {
     }
 
     @PostMapping("/leases/{leaseId}/payments/{paymentId}/record")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_FINANCE')")
     @Operation(summary = "Record a rent payment — auto-computes PAID/PARTIAL status")
     public ResponseEntity<ApiResponse<PaymentResponse>> recordPayment(
             @PathVariable UUID leaseId,
@@ -263,7 +270,7 @@ public class PropertyController {
     }
 
     @PostMapping("/units/{id}/inspections")
-    @PreAuthorize("hasAuthority('PROPERTY_MANAGE')")
+    @PreAuthorize("hasAuthority('PROPERTY_LEASE')")
     @Operation(summary = "Record a move-in, move-out, or routine inspection")
     public ResponseEntity<ApiResponse<InspectionResponse>> createInspection(
             @PathVariable UUID id,

@@ -7,13 +7,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.shared.EmailService;
-import za.co.handyflow.platform.shared.EmailTemplates;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.property.domain.model.Lease;
 import za.co.handyflow.platform.property.domain.model.PropPortalAccessGrant;
 import za.co.handyflow.platform.property.domain.repository.LeaseRepository;
+import za.co.handyflow.platform.property.domain.repository.UnitRepository;
 import za.co.handyflow.platform.property.domain.repository.PropPortalAccessGrantRepository;
 import za.co.handyflow.platform.property.dto.PortalAccessGrantResponse;
 
@@ -38,6 +38,8 @@ public class PropPortalService {
     private final LeaseRepository leaseRepository;
 
     private final EmailService emailService;
+    private final UnitRepository unitRepository;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Value("${app.frontend.url:http://localhost:5173}")
     private String frontendUrl;
@@ -60,11 +62,14 @@ public class PropPortalService {
         grantRepo.save(grant);
 
         try {
-            emailService.send(email, "You've been invited to your tenant portal",
-                    EmailTemplates.portalInvite(
-                            lease.getLesseeName(),
-                            "Property",
-                            frontendUrl + "/property/portal/auth/register?token=" + grant.getInviteToken()));
+            String landlord = landlordName(tenantId);
+            var unit = unitRepository.findActiveById(tenantId, lease.getUnitId()).orElse(null);
+            String propertyName = unit != null && unit.getProperty() != null ? unit.getProperty().getName() : null;
+            String unitNumber = unit != null ? unit.getUnitNumber() : null;
+            // The link goes to the page the web app really has (/accept-invite); /register does not exist as a page.
+            emailService.send(email.trim(), PropertyEmailText.inviteSubject(landlord),
+                    PropertyEmailText.portalInvite(lease.getLesseeName(), landlord, propertyName, unitNumber,
+                            frontendUrl + "/property/portal/auth/accept-invite?token=" + grant.getInviteToken()));
         } catch (Exception e) {
             log.error("[Property] Failed to send portal invite email to={} lease={}: {}", email, leaseId,
                     e.getMessage(), e);
@@ -72,6 +77,14 @@ public class PropPortalService {
 
         log.info("[Property] Portal invite sent: {} -> lease={}", email, leaseId);
         return toGrantResponse(grant);
+    }
+
+    private String landlordName(TenantId tenantId) {
+        try {
+            return jdbc.queryForObject("SELECT name FROM tenants WHERE id = ?", String.class, tenantId.getValue());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @Transactional(readOnly = true)

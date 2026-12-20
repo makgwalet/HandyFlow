@@ -19,11 +19,18 @@ public interface LeasePaymentRepository extends JpaRepository<LeasePayment, UUID
     @Query("SELECT p FROM LeasePayment p WHERE p.leaseId = :leaseId ORDER BY p.periodYear DESC, p.periodMonth DESC")
     Page<LeasePayment> findByLease(UUID leaseId, Pageable pageable);
 
+    // The payment must belong to this landlord AND to this lease: an id from anywhere else finds nothing.
+    @Query("SELECT p FROM LeasePayment p WHERE p.id = :id AND p.tenantId = :tenantId AND p.leaseId = :leaseId")
+    Optional<LeasePayment> findForLease(TenantId tenantId, UUID leaseId, UUID id);
+
     @Query("SELECT p FROM LeasePayment p WHERE p.leaseId = :leaseId AND p.periodYear = :year AND p.periodMonth = :month")
     Optional<LeasePayment> findByPeriod(UUID leaseId, int year, int month);
 
     @Query("SELECT p FROM LeasePayment p WHERE p.tenantId = :tenantId AND p.status IN ('PENDING','OVERDUE','PARTIAL') ORDER BY p.dueDate ASC")
     List<LeasePayment> findOutstanding(TenantId tenantId);
+
+    @Query("SELECT p FROM LeasePayment p WHERE p.tenantId = :tenantId AND p.status IN ('PENDING','OVERDUE','PARTIAL') AND p.leaseId IN (SELECT l.id FROM Lease l WHERE l.unitId IN (SELECT u.id FROM Unit u WHERE u.property.id IN :ids)) ORDER BY p.dueDate ASC")
+    List<LeasePayment> findOutstandingIn(TenantId tenantId, java.util.Collection<UUID> ids);
 
     // NEW: backs PropertyScheduler's overdue-marking job. LeasePayment.
     // markOverdue() already existed and was already correctly implemented

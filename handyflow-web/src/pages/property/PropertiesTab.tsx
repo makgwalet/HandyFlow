@@ -1,5 +1,6 @@
 // src/pages/property/PropertiesTab.tsx
 import { useState } from "react"
+import PropertyDetail from "./PropertyDetail"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Plus, X, ChevronDown, ChevronUp, Building2, MapPin, Layers } from "lucide-react"
@@ -30,6 +31,7 @@ export default function PropertiesTab() {
   const [expanded, setExpanded]     = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
   const [showAddUnit, setShowUnit]  = useState<string | null>(null)
+  const [detailOf, setDetailOf]     = useState<{ id: string; name: string } | null>(null)
   const [error, setError]           = useState("")
 
   const [form, setForm] = useState({
@@ -178,7 +180,11 @@ export default function PropertiesTab() {
                       )}
                     </div>
 
-                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <button onClick={() => setDetailOf({ id: p.id, name: p.name })}
+                        style={{ padding: "6px 14px", background: "var(--hf-surface)", color: "var(--hf-primary-text)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                        Open property page
+                      </button>
                       <button onClick={() => deleteProperty.mutate(p.id)}
                         style={{ padding: "6px 14px", background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", border: "1px solid var(--hf-danger-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         Delete Property
@@ -191,6 +197,8 @@ export default function PropertiesTab() {
           })}
         </div>
       )}
+
+      {detailOf && <PropertyDetail propertyId={detailOf.id} name={detailOf.name} onClose={() => setDetailOf(null)} />}
 
       {/* Create property modal */}
       {showCreate && (

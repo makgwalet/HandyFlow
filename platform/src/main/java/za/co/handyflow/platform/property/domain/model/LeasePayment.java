@@ -57,6 +57,9 @@ public class LeasePayment {
 
     private String notes;
 
+    @Version
+    private Long version;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -66,7 +69,14 @@ public class LeasePayment {
     public static LeasePayment create(TenantId tenantId, UUID leaseId,
                                       int periodYear, int periodMonth,
                                       BigDecimal amountDue, LocalDate dueDate) {
+        return create(tenantId, leaseId, periodYear, periodMonth, amountDue, dueDate, null);
+    }
+
+    public static LeasePayment create(TenantId tenantId, UUID leaseId,
+                                      int periodYear, int periodMonth,
+                                      BigDecimal amountDue, LocalDate dueDate, String notes) {
         LeasePayment p = new LeasePayment();
+        p.notes       = notes == null || notes.isBlank() ? null : notes.trim();
         p.tenantId    = tenantId;
         p.leaseId     = leaseId;
         p.periodYear  = periodYear;

@@ -51,7 +51,7 @@ public class PropPortalDataService {
     @Transactional(readOnly = true)
     public List<PropPortalLeaseSummaryResponse> getMyLeases(UUID portalUserId) {
         return grantRepo.findActiveGrantsForUser(portalUserId).stream()
-                .map(g -> leaseRepository.findById(g.getLeaseId()).orElse(null))
+                .map(g -> leaseRepository.findLiveById(g.getLeaseId()).orElse(null))
                 .filter(Objects::nonNull)
                 .map(this::toLeaseSummary)
                 .toList();
@@ -74,7 +74,8 @@ public class PropPortalDataService {
     @Transactional(readOnly = true)
     public List<PropPortalInspectionResponse> getMyInspections(UUID portalUserId, UUID leaseId) {
         Lease lease = requireAccess(portalUserId, leaseId);
-        return inspectionRepository.findByUnit(lease.getUnitId(), Pageable.unpaged()).stream()
+        // Only inspections recorded against THIS lease: the unit's earlier tenants' reports are not theirs to see.
+        return inspectionRepository.findByLease(lease.getId(), Pageable.unpaged()).stream()
                 .map(this::toInspectionResponse)
                 .toList();
     }
@@ -83,7 +84,7 @@ public class PropPortalDataService {
         grantRepo.findActiveGrant(portalUserId, leaseId)
                 .orElseThrow(() -> new HandyFlowException(
                         "You don't have access to this lease", HttpStatus.FORBIDDEN, "NO_ACCESS"));
-        return leaseRepository.findById(leaseId)
+        return leaseRepository.findLiveById(leaseId)
                 .orElseThrow(() -> new HandyFlowException("Lease not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }
 

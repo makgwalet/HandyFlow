@@ -5,203 +5,126 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.identity.TenantDetails;
+import za.co.handyflow.platform.identity.TenantFacade;
 import za.co.handyflow.platform.property.domain.model.Lease;
 import za.co.handyflow.platform.property.domain.model.LeasePayment;
-import za.co.handyflow.platform.property.domain.model.Property;
-import za.co.handyflow.platform.property.domain.model.Unit;
 import za.co.handyflow.platform.property.domain.repository.LeasePaymentRepository;
 import za.co.handyflow.platform.property.domain.repository.LeaseRepository;
-import za.co.handyflow.platform.property.domain.repository.UnitRepository;
-import za.co.handyflow.platform.shared.EmailService;
-import za.co.handyflow.platform.shared.EmailTemplates;
+import za.co.handyflow.platform.shared.SchedulerLease;
+import za.co.handyflow.platform.shared.TenantContext;
+import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
-import java.time.format.TextStyle;
-import java.time.temporal.ChronoUnit;
+import java.time.ZoneId;
 import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
 
 /**
- * NEW: previously didn't exist at all. Lease.isExpiringSoon() (a single
- * 60-day boolean, used only for display badges) was the only expiry-related
- * logic anywhere in the module — nothing ever actually notified anyone.
- * This was the original module review's own #1 "fix now" priority.
- * <p>
- * Also wires up LeasePayment.markOverdue() — found, while chasing a
- * separate report of payments staying PENDING forever, to be fully
- * implemented and completely uncalled anywhere in the codebase (confirmed
- * by grep: the only match for markOverdue() was its own definition). Same
- * story for EmailTemplates.rentOverdueReminder() — built, never invoked.
- * Both are wired up together here, since marking a payment overdue without
- * telling the tenant is only half the fix.
- * <p>
- * Follows the same shape ScmNotificationService already proved out for
- * Supply Chain: a nightly @Scheduled job in SAST, try-catch around each
- * item so one bad lease/payment can't take down the whole batch, and a
- * plain tenant-contact-email lookup for the "admin/landlord" side rather
- * than anything more elaborate.
+ * Property's nightly and weekly jobs. Each runs on one node only (SchedulerLease), only for tenants who have the module, and one failing
+ * lease or tenant never stops the rest. Tenants are no longer emailed by the calendar when a lease nears its end: the CPA window decides
+ * when notice may be given, so staff are alerted instead and press send themselves (PropertyCommsService.cpaAlerts).
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class PropertyScheduler {
 
-    private final LeaseRepository        leaseRepository;
-    private final LeasePaymentRepository leasePaymentRepository;
-    private final UnitRepository         unitRepository;
-    private final EmailService           emailService;
-    private final JdbcTemplate           jdbc;
+    private static final ZoneId SA = ZoneId.of("Africa/Johannesburg");
 
-    // Sent at 90, 60, and 30 days before a lease's end date. A lease only
-    // ever gets one notice per crossing into a MORE urgent bucket than
-    // whatever it was last notified at — see shouldNotify() below.
-    private static final int[] THRESHOLDS_DESC = {90, 60, 30};
+    private final LeaseRepository leaseRepository;
+    private final LeasePaymentRepository leasePaymentRepository;
+    private final JdbcTemplate jdbc;
+    private final SchedulerLease schedulerLease;
+    private final TenantFacade tenantFacade;
+    private final FeatureGuard featureGuard;
+    private final BillingRunService billing;
+    private final PropertyCommsService comms;
+    private final PropertyPrivacyService privacy;
+    private final LateChargeService lateCharges;
+    private final LeaseLifecycleService lifecycle;
 
     @Scheduled(cron = "0 0 6 * * *", zone = "Africa/Johannesburg")
-    @Transactional
-    public void checkExpiringLeases() {
-        LocalDate cutoff = LocalDate.now().plusDays(90);
-        List<Lease> expiring = leaseRepository.findAllActiveExpiringBy(cutoff);
-        log.info("[Property] Checking {} active lease(s) within 90 days of expiry", expiring.size());
+    public void nightly() {
+        schedulerLease.runExclusively("property-nightly", Duration.ofMinutes(45), () -> runNightly(LocalDate.now(SA)));
+    }
 
-        for (Lease lease : expiring) {
+    @Scheduled(cron = "0 0 7 * * MON", zone = "Africa/Johannesburg")
+    public void weeklyDigest() {
+        schedulerLease.runExclusively("property-digest", Duration.ofMinutes(20), () -> forEachTenant("digest", (t, today) -> comms.digest(t, today, false)));
+    }
+
+    /** Public so it can be called from a test or by an operator. */
+    public void runNightly(LocalDate today) {
+        rollEndedLeases(today);
+        markOverduePayments(today);
+        forEachTenant("lease-lifecycle", lifecycle::runSystemMoves);
+        forEachTenant("billing", this::autoBill);
+        forEachTenant("reminders", comms::runReminders);
+        forEachTenant("cpa-alerts", comms::cpaAlerts);
+        if (today.getDayOfMonth() == 1) forEachTenant("late-charges", (t, d) -> { LocalDate prev = d.minusMonths(1); lateCharges.run(t, prev.getYear(), prev.getMonthValue(), d, null); });
+        forEachTenant("id-encryption", (t, d) -> privacy.encryptExistingIds(t));
+        forEachTenant("retention", (t, d) -> privacy.runRetention(t, d, null));
+    }
+
+    private interface TenantJob { void run(TenantId tenantId, LocalDate today) throws Exception; }
+
+    private void forEachTenant(String what, TenantJob job) {
+        LocalDate today = LocalDate.now(SA);
+        for (TenantDetails t : tenantFacade.findAllActive()) {
+            TenantId id = TenantId.of(t.id());
+            String previous = TenantContext.getTenantId();
             try {
-                processLease(lease);
+                if (!featureGuard.hasModuleFor(id, "property") || !hasLeases(t.id())) continue;
+                TenantContext.setTenantId(t.id().toString());
+                job.run(id, today);
             } catch (Exception e) {
-                // One bad lease (missing unit, bad email, whatever) must
-                // never stop the rest of the batch from being checked.
-                log.error("[Property] Failed to process expiry check for lease={}: {}",
-                        lease.getId(), e.getMessage(), e);
+                log.error("[Property] {} failed for tenant={}: {}", what, t.id(), e.getMessage(), e);
+            } finally {
+                if (previous == null) TenantContext.clear(); else TenantContext.setTenantId(previous);
             }
         }
     }
 
-    private void processLease(Lease lease) {
-        long daysRemaining = ChronoUnit.DAYS.between(LocalDate.now(), lease.getEndDate());
-        Integer threshold = currentThreshold(daysRemaining);
-        if (threshold == null) return; // more than 90 days out — findAllActiveExpiringBy already filters most of this, but guards the exact boundary
+    private boolean hasLeases(java.util.UUID tenantId) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM (SELECT 1 FROM leases WHERE tenant_id = ? LIMIT 1) x", Integer.class, tenantId);
+        return n != null && n > 0;
+    }
 
-        if (!shouldNotify(lease, threshold)) return;
-
-        Optional<Unit> unit = unitRepository.findActiveById(lease.getTenantId(), lease.getUnitId());
-        if (unit.isEmpty()) {
-            log.warn("[Property] Lease={} references a unit that's missing or deleted — skipping expiry notice",
-                    lease.getId());
-            return;
-        }
-        Property property = unit.get().getProperty();
-        String propertyName = property != null ? property.getName() : "Unknown property";
-        String unitNumber   = unit.get().getUnitNumber();
-        String endDateStr   = lease.getEndDate().toString();
-
-        boolean tenantSent = trySend(
-                lease.getLesseeEmail(),
-                "Your lease is ending soon — " + propertyName,
-                EmailTemplates.leaseExpiringTenant(
-                        lease.getLesseeName(), propertyName, unitNumber, endDateStr, (int) daysRemaining));
-
-        boolean landlordSent = fetchTenantAdminEmail(lease.getTenantId().getValue())
-                .map(adminEmail -> trySend(
-                        adminEmail,
-                        "Lease expiring in " + daysRemaining + " days — " + propertyName,
-                        EmailTemplates.leaseExpiringLandlord(
-                                lease.getLesseeName(), propertyName, unitNumber, endDateStr, (int) daysRemaining)))
-                .orElse(false);
-
-        // Recorded even if one of the two sends failed — the goal is "don't
-        // spam the same threshold daily", not "guarantee both sends
-        // succeeded". A failed send is logged inside trySend() either way.
-        if (tenantSent || landlordSent) {
-            lease.recordExpiryNotice(threshold);
-            leaseRepository.save(lease);
+    /** When a tenant has automatic billing on and this month is not billed, bill it. It catches up on any day, not only the 1st. */
+    private void autoBill(TenantId tenantId, LocalDate today) {
+        if (billing.autoBillingDue(tenantId, today)) {
+            var r = billing.post(tenantId, today.getYear(), today.getMonthValue(), null);
+            log.info("[Property] tenant={} automatic billing run {}: {} charge(s), {} failed", tenantId.getValue(), r.status(), r.chargesMade(), r.failed());
         }
     }
 
-    /** Only notify when crossing into a MORE urgent bucket than last notified — never the same or a less urgent one. */
-    private boolean shouldNotify(Lease lease, int threshold) {
-        Integer last = lease.getLastExpiryNoticeDays();
-        return last == null || threshold < last;
-    }
-
-    private Integer currentThreshold(long daysRemaining) {
-        for (int t : THRESHOLDS_DESC) {
-            if (daysRemaining <= t) return t;
+    /** A fixed-term lease past its end date that was not renewed carries on month to month (Consumer Protection Act s14). Each lease is its own transaction. */
+    private void rollEndedLeases(LocalDate today) {
+        List<Lease> ended = leaseRepository.findAllActiveEndedBefore(today);
+        for (Lease lease : ended) {
+            try {
+                lease.rollToMonthToMonth(today);
+                leaseRepository.save(lease);
+            } catch (Exception e) {
+                log.error("[Property] Could not roll lease={} to month to month: {}", lease.getId(), e.getMessage(), e);
+            }
         }
-        return null;
+        if (!ended.isEmpty()) log.info("[Property] {} lease(s) past their end date carry on month to month", ended.size());
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    // Overdue payment marking — see class-level comment for how this was found
-    // ═══════════════════════════════════════════════════════════════════════
-
-    // Offset 30 minutes from the expiry check purely so the two jobs don't
-    // contend for the same connection pool slot at the exact same second —
-    // no functional dependency between them.
-    @Scheduled(cron = "0 30 6 * * *", zone = "Africa/Johannesburg")
-    @Transactional
-    public void markOverduePayments() {
-        LocalDate today = LocalDate.now();
+    /** Keeps the old per-month rent view's OVERDUE flag in step. It sends nothing: tenants are reminded by PropertyCommsService.runReminders. */
+    private void markOverduePayments(LocalDate today) {
         List<LeasePayment> pastDue = leasePaymentRepository.findAllPastDueUnmarked(today);
-        log.info("[Property] Marking {} past-due payment(s) as overdue", pastDue.size());
-
         for (LeasePayment payment : pastDue) {
             try {
-                processOverduePayment(payment, today);
+                payment.markOverdue();
+                leasePaymentRepository.save(payment);
             } catch (Exception e) {
-                log.error("[Property] Failed to process overdue payment={}: {}",
-                        payment.getId(), e.getMessage(), e);
+                log.error("[Property] Failed to mark payment={} overdue: {}", payment.getId(), e.getMessage(), e);
             }
         }
-    }
-
-    private void processOverduePayment(LeasePayment payment, LocalDate today) {
-        payment.markOverdue();
-        leasePaymentRepository.save(payment);
-
-        leaseRepository.findActiveById(payment.getTenantId(), payment.getLeaseId()).ifPresent(lease -> {
-            long daysOverdue = ChronoUnit.DAYS.between(payment.getDueDate(), today);
-            String period = monthName(payment.getPeriodMonth()) + " " + payment.getPeriodYear();
-            trySend(
-                    lease.getLesseeEmail(),
-                    "Rent payment overdue — " + period,
-                    EmailTemplates.rentOverdueReminder(
-                            lease.getLesseeName(),
-                            payment.getBalance().toString(),
-                            period,
-                            String.valueOf(daysOverdue)));
-        });
-    }
-
-    private String monthName(int month) {
-        return java.time.Month.of(month).getDisplayName(TextStyle.FULL, Locale.ENGLISH);
-    }
-
-    private boolean trySend(String to, String subject, String html) {
-        if (to == null || to.isBlank()) return false;
-        try {
-            emailService.send(to, subject, html);
-            return true;
-        } catch (Exception e) {
-            log.error("[Property] Failed to send expiry notice to={}: {}", to, e.getMessage(), e);
-            return false;
-        }
-    }
-
-    // Same "tenant's own registered contact email" lookup pattern already
-    // proven in ScmNotificationService.findAdminEmail() — just via
-    // JdbcTemplate instead of a native EntityManager query, matching the
-    // more common pattern for this kind of lookup elsewhere in this
-    // codebase (Creative/Marketing/POS all use JdbcTemplate the same way).
-    private Optional<String> fetchTenantAdminEmail(java.util.UUID tenantId) {
-        try {
-            String email = jdbc.queryForObject(
-                    "SELECT email FROM tenants WHERE id = ?", String.class, tenantId);
-            return Optional.ofNullable(email).filter(e -> !e.isBlank());
-        } catch (Exception e) {
-            log.warn("[Property] Could not look up admin email for tenant={}: {}", tenantId, e.getMessage());
-            return Optional.empty();
-        }
+        if (!pastDue.isEmpty()) log.info("[Property] Marked {} past-due payment(s) as overdue", pastDue.size());
     }
 }

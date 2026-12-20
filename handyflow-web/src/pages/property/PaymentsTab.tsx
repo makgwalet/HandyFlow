@@ -3,6 +3,8 @@ import { useState, useEffect } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Plus, X, AlertTriangle, CheckCircle, Clock, CreditCard } from "lucide-react"
+import { fetchBankAccounts } from "../../api/bankAccounts"
+import { todayLocal, ordinal } from "./dateHelpers"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return p?.content ?? p ?? [] }
 const fmtR   = (n: any) => n != null ? `R ${Number(n).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}` : "—"
@@ -34,9 +36,17 @@ export default function PaymentsTab({ initialLeaseId }: { initialLeaseId?: strin
     amountDue: "", dueDate: "",
   })
   const [recordForm, setRecordForm] = useState({
-    amountPaid: "", paidDate: new Date().toISOString().split("T")[0],
-    paymentMethod: "EFT", reference: "",
+    amountPaid: "", paidDate: todayLocal(),
+    paymentMethod: "EFT", reference: "", bankAccountId: "",
   })
+
+  // Bank accounts for the "paid into" choice. With one account the server picks it; with several the user must choose.
+  const { data: bankAccounts = [] } = useQuery({
+    queryKey: ["bank-accounts-options"],
+    queryFn: fetchBankAccounts,
+    staleTime: 60_000,
+  })
+  const activeBanks = bankAccounts.filter(b => b.active !== false)
 
   const { data: leases = [] } = useQuery<any[]>({
     queryKey: ["leases", "ACTIVE"],
@@ -152,7 +162,7 @@ export default function PaymentsTab({ initialLeaseId }: { initialLeaseId?: strin
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 15, color: "var(--hf-text)" }}>{selectedLease.lesseeName}</div>
-                  <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{fmtR(selectedLease.monthlyRent)}/mo · Due on {selectedLease.paymentDay}{["st","nd","rd"][selectedLease.paymentDay-1]||"th"}</div>
+                  <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{fmtR(selectedLease.monthlyRent)}/mo · Due on {ordinal(selectedLease.paymentDay)}</div>
                 </div>
                 <button onClick={() => { setCreate(true); setCreateForm({ periodYear: String(now.getFullYear()), periodMonth: String(now.getMonth()+1), amountDue: selectedLease.monthlyRent, dueDate: "" }); setError("") }}
                   style={{ display: "flex", alignItems: "center", gap: 6, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
@@ -188,7 +198,7 @@ export default function PaymentsTab({ initialLeaseId }: { initialLeaseId?: strin
                           </div>
                           <span style={{ background: cfg.bg, color: cfg.color, padding: "2px 8px", borderRadius: 20, fontSize: 11, fontWeight: 700 }}>{p.status}</span>
                           {(p.status === "PENDING" || p.status === "PARTIAL" || p.status === "OVERDUE") && (
-                            <button onClick={() => { setRecord(p); setRecordForm({ amountPaid: String(Number(p.amountDue) - Number(p.amountPaid)), paidDate: new Date().toISOString().split("T")[0], paymentMethod: "EFT", reference: "" }); setError("") }}
+                            <button onClick={() => { setRecord(p); setRecordForm({ amountPaid: String(Number(p.amountDue) - Number(p.amountPaid)), paidDate: todayLocal(), paymentMethod: "EFT", reference: "", bankAccountId: "" }); setError("") }}
                               style={{ padding: "5px 10px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                               Record
                             </button>
@@ -258,6 +268,15 @@ export default function PaymentsTab({ initialLeaseId }: { initialLeaseId?: strin
                 {["EFT","CASH","CARD","DEBIT_ORDER","OTHER"].map(m => <option key={m} value={m}>{m.replace("_"," ")}</option>)}
               </select>
             </div>
+            {activeBanks.length > 1 && (
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label style={lbl}>Paid into *</label>
+                <select value={recordForm.bankAccountId} onChange={e => setRecordForm(f => ({ ...f, bankAccountId: e.target.value }))} style={{ ...inp, background: "var(--hf-surface)" }}>
+                  <option value="">Choose a bank account…</option>
+                  {activeBanks.map(b => <option key={b.id} value={b.id}>{b.bankName} · {b.accountName}{b.accountNumber ? ` (${b.accountNumber})` : ""}</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <label style={lbl}>Reference</label>
               <input value={recordForm.reference} onChange={e => setRecordForm(f => ({ ...f, reference: e.target.value }))} placeholder="Bank ref / transaction ID" style={inp} />
@@ -265,10 +284,11 @@ export default function PaymentsTab({ initialLeaseId }: { initialLeaseId?: strin
           </div>
           {error && <ErrBox msg={error} />}
           <ModalFoot onCancel={() => setRecord(null)} loading={recordPayment.isPending}
-            disabled={!recordForm.amountPaid || !recordForm.paidDate} label="Record Payment"
+            disabled={!recordForm.amountPaid || !recordForm.paidDate || (activeBanks.length > 1 && !recordForm.bankAccountId)} label="Record Payment"
             onSubmit={() => recordPayment.mutate({ paymentId: showRecord.id, body: {
               amountPaid: parseFloat(recordForm.amountPaid), paidDate: recordForm.paidDate,
               paymentMethod: recordForm.paymentMethod, reference: recordForm.reference || null,
+              bankAccountId: recordForm.bankAccountId || null,
             }})} />
         </ModalShell>
       )}

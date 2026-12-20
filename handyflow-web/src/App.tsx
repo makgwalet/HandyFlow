@@ -138,6 +138,7 @@ import { CareersListPage } from "./pages/careers/CareersListPage"
 import { JobApplyPage }    from "./pages/careers/JobApplyPage"
 import { CreateVariableHoursContractPage } from "./pages/invoicing/CreateVariableHoursContractPage"
 import { BookingAgencyPage } from "./pages/booking-agency/BookingAgencyPage"
+import { AgentConsolePage } from "./pages/booking-agency/AgentConsolePage"
 import { RecruitmentAgencyPortalAcceptInvitePage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalAcceptInvitePage"
 import { RecruitmentAgencyPortalClientDetailPage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalClientDetailPage"
 import { RecruitmentAgencyPortalHomePage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalHomePage"
@@ -523,6 +524,7 @@ export default function App() {
             <Route path="/accountant/:section?" element={<AccountantPage />} />
             <Route path="/ap/:section?" element={<AccountsPayablePage />} />
             <Route path="/booking-agency"       element={<BookingAgencyPage />} />
+            <Route path="/booking-agency/console" element={<AgentConsolePage />} />
             <Route path="/payroll-bureau"         element={<BureauApp />} />
             <Route path="/profile"                element={<ProfilePage />} />
             <Route path="/invoices/retainer/new"  element={<CreateRetainerPage />} />

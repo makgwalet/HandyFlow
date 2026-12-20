@@ -10,9 +10,11 @@
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
-import { Home, LogOut, ChevronRight, ChevronLeft, Calendar, Wallet, ClipboardCheck } from "lucide-react"
+import { Home, LogOut, ChevronRight, ChevronLeft, Calendar, ClipboardCheck } from "lucide-react"
 import { apiClient } from "../../api/client"
+import { toast } from "../../store/toast.store"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
+import PropPortalAccount, { usePortalAccount } from "./PropPortalAccount"
 
 const ACCENT = "var(--hf-accent)"
 const ACCENT_TEXT = "var(--hf-accent-text)";
@@ -32,15 +34,9 @@ interface InspectionReport {
   overallCondition: string; notes: string | null; photoUrls: string[] | null
 }
 
+const unwrapList = <T,>(r: { data?: unknown }): T[] => { const d = (r.data as { data?: unknown })?.data ?? r.data; return Array.isArray(d) ? (d as T[]) : [] }
 const fmtR = (n: number) => `R ${n.toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 const fmtDate = (s: string | null) => s ? new Date(s).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
-const MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-const STATUS_COLOR: Record<string, { bg: string; color: string }> = {
-  PENDING: { bg: "var(--hf-warning-soft)", color: "var(--hf-warning-text-strong)" }, PARTIAL: { bg: "var(--hf-warning-soft)", color: "var(--hf-warning-text-strong)" },
-  PAID: { bg: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)" }, OVERDUE: { bg: "var(--hf-danger-soft)", color: "var(--hf-danger-text)" },
-}
-
 export function PropPortalHomePage() {
   const navigate = useNavigate()
   const logout = usePortalAuthStore(s => s.logout)
@@ -49,7 +45,7 @@ export function PropPortalHomePage() {
 
   const { data: leases = [], isLoading } = useQuery<LeaseSummary[]>({
     queryKey: ["prop-portal-my-leases"],
-    queryFn: async () => (await apiClient.get("/api/v1/property/portal/leases")).data,
+    queryFn: async () => unwrapList(await apiClient.get("/api/v1/property/portal/leases")),
   })
 
   // Exactly one lease — go straight to its detail, no extra click.
@@ -114,14 +110,16 @@ export function PropPortalHomePage() {
 function LeaseDetail({ lease, onBack }: { lease: LeaseSummary; onBack?: () => void }) {
   const { data: payments = [] } = useQuery<Payment[]>({
     queryKey: ["prop-portal-payments", lease.leaseId],
-    queryFn: async () => (await apiClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/payments`)).data,
+    queryFn: async () => unwrapList(await apiClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/payments`)),
   })
   const { data: inspections = [] } = useQuery<InspectionReport[]>({
     queryKey: ["prop-portal-inspections", lease.leaseId],
-    queryFn: async () => (await apiClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/inspections`)).data,
+    queryFn: async () => unwrapList(await apiClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/inspections`)),
   })
 
-  const outstanding = payments.filter(p => p.status !== "PAID").reduce((s, p) => s + (p.amountDue - p.amountPaid), 0)
+  const { data: account } = usePortalAccount(lease.leaseId)
+  const legacyOutstanding = payments.filter(p => p.status !== "PAID").reduce((s, p) => s + (p.amountDue - p.amountPaid), 0)
+  const outstanding = account ? Math.max(account.balance, 0) : legacyOutstanding
 
   return (
     <div>
@@ -164,27 +162,14 @@ function LeaseDetail({ lease, onBack }: { lease: LeaseSummary; onBack?: () => vo
         </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-        <Wallet size={14} style={{ color: ACCENT_TEXT }} />
-        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--hf-text-secondary)", textTransform: "uppercase" as const, letterSpacing: 0.4 }}>Payment History</span>
+      <PropPortalAccount leaseId={lease.leaseId} depositAmount={lease.depositAmount} />
+
+      <div style={{ marginBottom: 14 }}>
+        <button type="button" onClick={async () => {
+          try { const r = await apiClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/signed-lease`, { responseType: "blob" }); window.open(URL.createObjectURL(r.data as Blob), "_blank") }
+          catch { toast.error("There is no signed lease on file yet.") }
+        }} style={{ background: "transparent", border: "1px solid var(--hf-border)", borderRadius: 8, padding: "8px 14px", cursor: "pointer", fontWeight: 600 }}>Download my signed lease</button>
       </div>
-      {payments.length === 0 ? (
-        <p style={{ fontSize: 12, color: "var(--hf-text-faint)", marginBottom: 24 }}>No payment records yet.</p>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 24 }}>
-          {payments.map(p => {
-            const sc = STATUS_COLOR[p.status] ?? STATUS_COLOR.PENDING
-            return (
-              <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 8, padding: "10px 14px", fontSize: 13 }}>
-                <span>{MONTHS[p.periodMonth]} {p.periodYear}</span>
-                <span style={{ color: "var(--hf-text-faint)" }}>Due {fmtDate(p.dueDate)}</span>
-                <span style={{ fontWeight: 700 }}>{fmtR(p.amountDue)}</span>
-                <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 20, background: sc.bg, color: sc.color }}>{p.status}</span>
-              </div>
-            )
-          })}
-        </div>
-      )}
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
         <ClipboardCheck size={14} style={{ color: ACCENT_TEXT }} />

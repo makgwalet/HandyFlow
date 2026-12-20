@@ -44,10 +44,24 @@ public class PropPortalAuthService {
                     HttpStatus.BAD_REQUEST, "INVITE_EXPIRED");
         }
 
-        if (portalUserRepo.findByEmail(grant.getInviteEmail()).isPresent()) {
-            throw new HandyFlowException(
-                    "An account already exists for this email — please log in instead",
-                    HttpStatus.CONFLICT, "ACCOUNT_EXISTS");
+        // Someone who already has a portal account (another lease, or another HandyFlow portal) accepts with their existing
+        // password instead of being locked out.
+        var existing = portalUserRepo.findByEmail(grant.getInviteEmail());
+        if (existing.isPresent()) {
+            PortalUser u = existing.get();
+            if (!u.isActive()) {
+                throw new HandyFlowException("This account has been disabled", HttpStatus.UNAUTHORIZED, "ACCOUNT_DISABLED");
+            }
+            if (!passwordEncoder.matches(password, u.getPasswordHash())) {
+                throw new HandyFlowException("An account already exists for this email. Enter its current password to accept this invite.",
+                        HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
+            }
+            grant.acceptInvite(u.getId());
+            grantRepo.save(grant);
+            u.recordLogin();
+            portalUserRepo.save(u);
+            log.info("[Property] Invite accepted by existing portal user: {}", u.getEmail());
+            return new PortalAuthResponse(portalJwtService.generateToken(u.getId(), u.getEmail()), u.getId(), u.getEmail(), u.getFullName());
         }
 
         PortalUser user = PortalUser.create(grant.getInviteEmail(), passwordEncoder.encode(password), fullName);
