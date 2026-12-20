@@ -6,6 +6,7 @@ import { toast, errorMessage } from "../../store/toast.store"
 import { usePermission } from "../../hooks/usePermission"
 import { money, parseAmount } from "./format"
 import LeasePicker from "./LeasePicker"
+import RecoveryPanel from "./RecoveryPanel"
 import { Btn, Pill, Banner, Empty, Field, Table, Tile, th, td, inp } from "./ui"
 
 export default function CommercialTab({ part }: { part: "commercial" | "late" }) {
@@ -60,6 +61,7 @@ function Commercial() {
   const [lease, setLease] = useState<string>()
   return (
     <div>
+      <RecoveryPanel />
       <Banner tone="info">For commercial leases: the tenant's share of the building's running costs (with a yearly true-up) and rent based on turnover.</Banner>
       <div style={{ margin: "12px 0", maxWidth: 420 }}><Field label="Tenant"><LeasePicker value={lease} statuses={["ACTIVE"]} onChange={l => setLease(l.id)} /></Field></div>
       {lease && <LeaseCommercial key={lease} leaseId={lease} />}

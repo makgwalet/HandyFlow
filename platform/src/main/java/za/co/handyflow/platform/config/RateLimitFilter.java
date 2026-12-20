@@ -112,6 +112,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             new Limit("recagencycandidate:register", "/api/v1/recruitment-agency/portal/auth/candidate/register", 5, 60 * 60 * 1_000L),
             new Limit("recagencyportal:login", "/api/v1/recruitment-agency/portal/auth/login", 10, 10 * 60 * 1_000L),
             new Limit("propportal:register", "/api/v1/property/portal/auth/register", 5, 60 * 60 * 1_000L),
+            new Limit("propportal:owner-register", "/api/v1/property/portal/auth/owner-register", 5, 60 * 60 * 1_000L),
             new Limit("propportal:login", "/api/v1/property/portal/auth/login", 10, 10 * 60 * 1_000L),
             new Limit("pmportal:register", "/api/v1/project-client/portal/auth/register", 5, 60 * 60 * 1_000L),
             new Limit("pmportal:login", "/api/v1/project-client/portal/auth/login", 10, 10 * 60 * 1_000L),

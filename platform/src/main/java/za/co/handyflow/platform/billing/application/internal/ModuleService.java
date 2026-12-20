@@ -15,7 +15,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import za.co.handyflow.platform.billing.dto.CancelPreviewResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Map;
 
 import java.util.List;
 import java.util.UUID;
@@ -265,7 +264,7 @@ public class ModuleService {
             case "security"    -> countRows("security_guards", tenantId);
             case "fleet"       -> countRows("fleet_vehicles",  tenantId);
             case "fuel"        -> countRows("fuel_tanks",       tenantId);
-            case "property"    -> countRows("property_properties", tenantId);
+            case "property"    -> countRows("properties", tenantId);
             case "clinic"      -> countRows("clinic_patients", tenantId);
             case "bookings"    -> countRows("bookings",        tenantId);
             case "events"      -> countRows("events",          tenantId);

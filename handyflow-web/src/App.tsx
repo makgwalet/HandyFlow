@@ -69,6 +69,11 @@ import VideoDockProvider                from './pages/clinic/VideoDockProvider'
 import { EventsPage }                   from './pages/events/EventsPage'
 import ContractingPage                  from './pages/contracting/ContractingPage'
 import SigningPage                      from './pages/contracting/SigningPage'
+import PropertySignPage from "./pages/property/PropertySignPage"
+import ListingApplyPage from "./pages/property-public/ListingApplyPage"
+import ContractorJobPage from "./pages/property-public/ContractorJobPage"
+import TrustAuditPage from "./pages/property-public/TrustAuditPage"
+import { OwnerPortalLoginPage, OwnerPortalAcceptPage, OwnerPortalHomePage } from "./pages/property-owner/OwnerPortalPages"
 import InterviewReplyPage              from './pages/recruitment-agency-portal/InterviewReplyPage'
 import ConfirmationAnswerPage          from './pages/confirmation-public/ConfirmationAnswerPage'
 import NegotiationPage                 from './pages/contracting/NegotiationPage'
@@ -138,7 +143,6 @@ import { CareersListPage } from "./pages/careers/CareersListPage"
 import { JobApplyPage }    from "./pages/careers/JobApplyPage"
 import { CreateVariableHoursContractPage } from "./pages/invoicing/CreateVariableHoursContractPage"
 import { BookingAgencyPage } from "./pages/booking-agency/BookingAgencyPage"
-import { AgentConsolePage } from "./pages/booking-agency/AgentConsolePage"
 import { RecruitmentAgencyPortalAcceptInvitePage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalAcceptInvitePage"
 import { RecruitmentAgencyPortalClientDetailPage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalClientDetailPage"
 import { RecruitmentAgencyPortalHomePage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalHomePage"
@@ -427,6 +431,9 @@ export default function App() {
           <Route path="/property/portal" element={
               <PropPortalProtectedRoute><PropPortalHomePage /></PropPortalProtectedRoute>
           } />
+          <Route path="/property-owner/login" element={<OwnerPortalLoginPage />} />
+          <Route path="/property-owner/accept" element={<OwnerPortalAcceptPage />} />
+          <Route path="/property-owner" element={<OwnerPortalHomePage />} />
 
           {/* NEW: Stage 3 — external auditor portal. Tenant-scoped, not
               client-scoped — routes reflect that: /tenants/:tenantId,
@@ -440,6 +447,10 @@ export default function App() {
           <Route path="/book/:slug"                    element={<PublicBookingPage />} />
           <Route path="/booking/:token"                element={<PublicBookingManagePage />} />
           <Route path="/sign/:token"                   element={<SigningPage />} />
+          <Route path="/sign/property/:token"          element={<PropertySignPage />} />
+          <Route path="/apply/:token"                  element={<ListingApplyPage />} />
+          <Route path="/job/:token"                    element={<ContractorJobPage />} />
+          <Route path="/trust-audit/:token"            element={<TrustAuditPage />} />
           <Route path="/interview-reply/:token"        element={<InterviewReplyPage />} />
           <Route path="/confirm/:token"                element={<ConfirmationAnswerPage />} />
           <Route path="/negotiate/:token"              element={<NegotiationPage />} />
@@ -524,7 +535,6 @@ export default function App() {
             <Route path="/accountant/:section?" element={<AccountantPage />} />
             <Route path="/ap/:section?" element={<AccountsPayablePage />} />
             <Route path="/booking-agency"       element={<BookingAgencyPage />} />
-            <Route path="/booking-agency/console" element={<AgentConsolePage />} />
             <Route path="/payroll-bureau"         element={<BureauApp />} />
             <Route path="/profile"                element={<ProfilePage />} />
             <Route path="/invoices/retainer/new"  element={<CreateRetainerPage />} />

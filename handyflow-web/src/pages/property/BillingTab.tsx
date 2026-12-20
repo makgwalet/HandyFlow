@@ -6,6 +6,7 @@ import { toast, errorMessage } from "../../store/toast.store"
 import { usePermission } from "../../hooks/usePermission"
 import { money, day } from "./format"
 import UtilitiesPanel from "./UtilitiesPanel"
+import SchemePanel from "./SchemePanel"
 import { Btn, Tile, Pill, Banner, Empty, Table, th, td, num, inp, lbl } from "./ui"
 
 export default function BillingTab() {
@@ -86,6 +87,7 @@ export default function BillingTab() {
         </Table>
       )}
       <UtilitiesPanel />
+      <SchemePanel />
     </div>
   )
 }

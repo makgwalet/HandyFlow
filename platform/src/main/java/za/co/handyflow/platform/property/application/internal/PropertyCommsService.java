@@ -11,7 +11,6 @@ import za.co.handyflow.platform.property.application.document.PropertyDocFormat;
 import za.co.handyflow.platform.property.application.internal.LedgerService.LeaseRow;
 import za.co.handyflow.platform.property.application.internal.PropertyEmailText.DigestSection;
 import za.co.handyflow.platform.property.application.internal.PropertyMailer.Outcome;
-import za.co.handyflow.platform.property.domain.model.CpaNoticeCalculator;
 import za.co.handyflow.platform.property.domain.model.RentEngine;
 import za.co.handyflow.platform.property.domain.model.ReminderPlan;
 import za.co.handyflow.platform.property.dto.CommsDtos.*;

@@ -884,6 +884,45 @@ export const PROPERTY_SECTIONS: ModuleSections = {
       sections: [
         { id: 'payments', label: 'Payments', icon: CreditCard },
         { id: 'inspections', label: 'Inspections', icon: ClipboardList },
+        { id: 'maintenance', label: 'Maintenance', icon: HardHat },
+      ],
+    },
+    {
+      label: 'Money',
+      sections: [
+        { id: 'billing', label: 'Billing run', icon: Calculator },
+        { id: 'ledger', label: 'Tenant accounts', icon: Receipt },
+        { id: 'arrears', label: 'Arrears', icon: AlertTriangle },
+        { id: 'deposits', label: 'Deposits', icon: Wallet },
+        { id: 'bank', label: 'Bank import', icon: Receipt },
+        { id: 'debit', label: 'Debit orders', icon: CreditCard },
+      ],
+    },
+    {
+      label: 'Compliance',
+      sections: [
+        { id: 'notices', label: 'Notices', icon: Gavel },
+        { id: 'screening', label: 'Screening', icon: ShieldCheck },
+        { id: 'commercial', label: 'Commercial leases', icon: Building2 },
+        { id: 'late', label: 'Late fees and interest', icon: Clock },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ],
+    },
+    {
+      label: 'Owners',
+      sections: [
+        { id: 'owners', label: 'Owners', icon: Users },
+        { id: 'ownerstatements', label: 'Owner statements', icon: FileText },
+        { id: 'trust', label: 'Trust account', icon: Wallet },
+      ],
+    },
+    {
+      label: 'Control',
+      sections: [
+        { id: 'access', label: 'Staff access', icon: Users },
+        { id: 'approvals', label: 'Approvals', icon: CheckCircle2 },
+        { id: 'rules', label: 'Approval rules', icon: Settings },
+        { id: 'privacy', label: 'Privacy (POPIA)', icon: ShieldCheck },
       ],
     },
   ],

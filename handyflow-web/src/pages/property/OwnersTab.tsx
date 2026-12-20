@@ -10,6 +10,7 @@ import OwnerGlStatus from "./OwnerGlStatus"
 import OwnerPortalAccess from "./OwnerPortalAccess"
 import OwnerSpendLimit from "./OwnerSpendLimit"
 import OwnerBankPanel from "./OwnerBankPanel"
+import AgencyPanel from "./AgencyPanel"
 import { money, day, parseAmount } from "./format"
 import { Btn, Pill, Banner, Empty, Field, Modal, Table, Tile, th, td, inp } from "./ui"
 
@@ -18,7 +19,7 @@ const right = { textAlign: "right" as const }
 const STATUS: Record<string, string> = { DRAFT: "Draft", ISSUED: "Issued", PAID: "Paid" }
 
 export default function OwnersTab({ part }: { part: "owners" | "statements" | "trust" }) {
-  return part === "owners" ? <Owners /> : part === "statements" ? <Statements /> : <Trust />
+  return part === "owners" ? <Owners /> : part === "statements" ? <Statements /> : <><Trust /><AgencyPanel /></>
 }
 
 function Owners() {

@@ -7,10 +7,11 @@ import { toast, errorMessage } from "../../store/toast.store"
 import { usePermission } from "../../hooks/usePermission"
 import { money, day, parseAmount } from "./format"
 import LeasePicker from "./LeasePicker"
+import ApplicationsPanel from "./ApplicationsPanel"
 import { Btn, Pill, Banner, Empty, Field, Modal, Table, th, td, inp } from "./ui"
 
 export default function CollectionsTab({ part }: { part: "bank" | "debit" | "screening" }) {
-  return part === "bank" ? <Bank /> : part === "debit" ? <Debit /> : <Screenings />
+  return part === "bank" ? <Bank /> : part === "debit" ? <Debit /> : <><ApplicationsPanel /><Screenings /></>
 }
 
 const LINE: Record<string, string> = { NEW: "Not matched", MATCHED: "Matched", POSTED: "Posted", IGNORED: "Ignored" }
