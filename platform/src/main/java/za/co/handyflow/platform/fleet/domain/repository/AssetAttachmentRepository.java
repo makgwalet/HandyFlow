@@ -31,4 +31,9 @@ public interface AssetAttachmentRepository extends JpaRepository<AssetAttachment
     @Query("SELECT COUNT(a) > 0 FROM AssetAttachment a WHERE a.tenantId = :tenantId " +
             "AND LOWER(a.serialNumber) = LOWER(:serial) AND a.id <> :excludeId")
     boolean existsOtherWithSerial(TenantId tenantId, String serial, UUID excludeId);
+
+    /** Implements still in use: everything that is not retired. Counts toward the plan's trailer-and-implement allowance. */
+    @Query("SELECT COUNT(a) FROM AssetAttachment a WHERE a.tenantId = :tenantId " +
+            "AND a.status <> za.co.handyflow.platform.fleet.domain.model.AttachmentStatus.RETIRED")
+    long countInService(TenantId tenantId);
 }

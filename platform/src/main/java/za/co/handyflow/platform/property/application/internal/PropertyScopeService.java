@@ -19,12 +19,12 @@ public class PropertyScopeService {
     /** A piece of SQL that limits rows to the user's properties, and its arguments. Empty when the user has no limits. */
     public record Limit(String sql, List<Object> args) {}
 
-    /** {@code leaseColumn} is the SQL column holding a lease id, for example "c.lease_id". The fragment starts with " AND ". */
+    /** {@code leaseColumn} is the SQL column holding a lease id, for example "c.lease_id". The fragment starts and ends with a space (a space alone when there are no limits), so it is safe to put before a text block that begins with ORDER BY. */
     public Limit byLease(TenantId tenant, String leaseColumn) {
         List<UUID> only = allowed(tenant);
-        if (only.isEmpty()) return new Limit("", List.of());
+        if (only.isEmpty()) return new Limit(" ", List.of());
         String marks = za.co.handyflow.platform.property.domain.model.PropertyScopeRules.placeholders(only.size());
-        return new Limit(" AND " + leaseColumn + " IN (SELECT ls.id FROM leases ls JOIN property_units pu ON pu.id = ls.unit_id WHERE pu.property_id IN (" + marks + "))", new java.util.ArrayList<Object>(only));
+        return new Limit(" AND " + leaseColumn + " IN (SELECT ls.id FROM leases ls JOIN property_units pu ON pu.id = ls.unit_id WHERE pu.property_id IN (" + marks + ")) ", new java.util.ArrayList<Object>(only));
     }
 
     /** The properties this user is limited to, or an empty list for a user with no limits (or a request with no signed-in user). */

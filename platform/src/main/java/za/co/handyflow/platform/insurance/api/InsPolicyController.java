@@ -12,7 +12,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.insurance.application.internal.InsApprovalService;
+import za.co.handyflow.platform.insurance.application.internal.InsEntityService;
 import za.co.handyflow.platform.insurance.application.internal.InsPolicyService;
+import za.co.handyflow.platform.insurance.dto.InsApprovalDtos.Outcome;
 import za.co.handyflow.platform.insurance.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -39,10 +42,17 @@ import java.util.UUID;
 public class InsPolicyController {
 
     private final InsPolicyService policyService;
+    private final InsApprovalService approvals;
+    private final InsEntityService entityService;
     private final FeatureGuard featureGuard;
 
+    /** 200 when the change was made; 202 when it was sent for a second person's approval instead. */
+    private static ResponseEntity<ApiResponse<InsPolicyResponse>> reply(Outcome o) {
+        return ResponseEntity.status(o.pending() ? HttpStatus.ACCEPTED : HttpStatus.OK).body(ApiResponse.success(o.message(), o.policy()));
+    }
+
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('INSURANCE_READ','INSURANCE_MANAGE','INSURANCE_ADMIN')")
+    @PreAuthorize(InsPermissions.POLICY_READ)
     public ResponseEntity<ApiResponse<Page<InsPolicyResponse>>> list(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String lineOfBusiness,
@@ -53,23 +63,47 @@ public class InsPolicyController {
                 policyService.search(TenantContext.getTenantIdAsObject(), status, lineOfBusiness, search, pageable)));
     }
 
+    @GetMapping("/entities")
+    @PreAuthorize(InsPermissions.POLICY_READ)
+    public ResponseEntity<ApiResponse<java.util.List<InsEntityService.EntityOption>>> entityOptions() {
+        featureGuard.requireModule("insurance");
+        return ResponseEntity.ok(ApiResponse.success(entityService.options(TenantContext.getTenantIdAsObject())));
+    }
+
+    public record EntityRequest(java.util.UUID legalEntityId) {}
+
+    @PutMapping("/{id}/entity")
+    @PreAuthorize(InsPermissions.POLICY_MANAGE)
+    public ResponseEntity<ApiResponse<InsEntityService.PolicyEntity>> changeEntity(@PathVariable java.util.UUID id, @RequestBody EntityRequest req) {
+        featureGuard.requireModule("insurance");
+        return ResponseEntity.ok(ApiResponse.success(entityService.change(TenantContext.getTenantIdAsObject(), id, req.legalEntityId())));
+    }
+
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('INSURANCE_READ','INSURANCE_MANAGE','INSURANCE_ADMIN')")
+    @PreAuthorize(InsPermissions.POLICY_READ)
     public ResponseEntity<ApiResponse<InsPolicyResponse>> get(@PathVariable UUID id) {
         featureGuard.requireModule("insurance");
         return ResponseEntity.ok(ApiResponse.success(policyService.get(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @GetMapping("/{id}/renewal-chain")
-    @PreAuthorize("hasAnyAuthority('INSURANCE_READ','INSURANCE_MANAGE','INSURANCE_ADMIN')")
+    @PreAuthorize(InsPermissions.POLICY_READ)
     @Operation(summary = "Every policy row linked to this one via renewalOfPolicyId — the full term-by-term history")
     public ResponseEntity<ApiResponse<List<InsPolicyResponse>>> renewalChain(@PathVariable UUID id) {
         featureGuard.requireModule("insurance");
         return ResponseEntity.ok(ApiResponse.success(policyService.renewalChain(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/{id}/events")
+    @PreAuthorize(InsPermissions.POLICY_READ)
+    @Operation(summary = "Who changed what on this policy, newest first")
+    public ResponseEntity<ApiResponse<List<InsPolicyEventResponse>>> events(@PathVariable UUID id) {
+        featureGuard.requireModule("insurance");
+        return ResponseEntity.ok(ApiResponse.success(policyService.events(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('INSURANCE_MANAGE','INSURANCE_ADMIN')")
+    @PreAuthorize(InsPermissions.POLICY_MANAGE)
     public ResponseEntity<ApiResponse<InsPolicyResponse>> create(@Valid @RequestBody CreateInsPolicyRequest req) {
         featureGuard.requireModule("insurance");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
@@ -77,24 +111,22 @@ public class InsPolicyController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('INSURANCE_MANAGE','INSURANCE_ADMIN')")
+    @PreAuthorize(InsPermissions.POLICY_MANAGE)
     public ResponseEntity<ApiResponse<InsPolicyResponse>> update(@PathVariable UUID id, @Valid @RequestBody UpdateInsPolicyRequest req) {
         featureGuard.requireModule("insurance");
-        return ResponseEntity.ok(ApiResponse.success(
-                "Policy updated", policyService.update(TenantContext.getTenantIdAsObject(), id, req)));
+        return reply(approvals.updateOrRequest(TenantContext.getTenantIdAsObject(), id, req));
     }
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("hasAnyAuthority('INSURANCE_MANAGE','INSURANCE_ADMIN')")
+    @PreAuthorize(InsPermissions.POLICY_MANAGE)
     public ResponseEntity<ApiResponse<InsPolicyResponse>> cancel(@PathVariable UUID id, @RequestBody(required = false) CancelInsPolicyRequest req) {
         featureGuard.requireModule("insurance");
         CancelInsPolicyRequest body = req != null ? req : new CancelInsPolicyRequest(null, null);
-        return ResponseEntity.ok(ApiResponse.success(
-                "Policy cancelled", policyService.cancel(TenantContext.getTenantIdAsObject(), id, body)));
+        return reply(approvals.cancelOrRequest(TenantContext.getTenantIdAsObject(), id, body));
     }
 
     @PostMapping("/{id}/lapse")
-    @PreAuthorize("hasAnyAuthority('INSURANCE_MANAGE','INSURANCE_ADMIN')")
+    @PreAuthorize(InsPermissions.POLICY_MANAGE)
     public ResponseEntity<ApiResponse<InsPolicyResponse>> markLapsed(@PathVariable UUID id) {
         featureGuard.requireModule("insurance");
         return ResponseEntity.ok(ApiResponse.success(
@@ -102,7 +134,7 @@ public class InsPolicyController {
     }
 
     @PostMapping("/{id}/reinstate")
-    @PreAuthorize("hasAnyAuthority('INSURANCE_MANAGE','INSURANCE_ADMIN')")
+    @PreAuthorize(InsPermissions.POLICY_MANAGE)
     public ResponseEntity<ApiResponse<InsPolicyResponse>> reinstate(@PathVariable UUID id) {
         featureGuard.requireModule("insurance");
         return ResponseEntity.ok(ApiResponse.success(
@@ -110,7 +142,7 @@ public class InsPolicyController {
     }
 
     @PostMapping("/{id}/renew")
-    @PreAuthorize("hasAnyAuthority('INSURANCE_MANAGE','INSURANCE_ADMIN')")
+    @PreAuthorize(InsPermissions.POLICY_MANAGE)
     public ResponseEntity<ApiResponse<InsPolicyResponse>> renew(@PathVariable UUID id, @Valid @RequestBody RenewInsPolicyRequest req) {
         featureGuard.requireModule("insurance");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(

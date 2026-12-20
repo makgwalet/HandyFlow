@@ -13,9 +13,7 @@ import za.co.handyflow.platform.pos.domain.model.PosTransaction;
 import za.co.handyflow.platform.pos.domain.model.PosTransactionItem;
 import za.co.handyflow.platform.pos.domain.repository.*;
 import za.co.handyflow.platform.pos.dto.ProcessRefundRequest;
-import za.co.handyflow.platform.pos.dto.ProcessSaleRequest;
 import za.co.handyflow.platform.pos.dto.TransactionResponse;
-import za.co.handyflow.platform.pos.dto.VoidTransactionRequest;
 import za.co.handyflow.platform.shared.BusinessException;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.VatRateProvider;
@@ -29,7 +27,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -73,6 +70,8 @@ class PosDispositionRefundTest {
             return l;
         });
         when(transactionRepo.findByIdAndTenantId(any(), any())).thenAnswer(i ->
+                txns.stream().filter(t -> t.getId().equals(i.<UUID>getArgument(0))).findFirst());
+        when(transactionRepo.findByIdAndTenantIdForUpdate(any(), any())).thenAnswer(i ->
                 txns.stream().filter(t -> t.getId().equals(i.<UUID>getArgument(0))).findFirst());
         when(transactionItemRepo.findByTransactionId(any())).thenAnswer(i ->
                 lines.stream().filter(l -> l.getTransactionId().equals(i.<UUID>getArgument(0))).toList());

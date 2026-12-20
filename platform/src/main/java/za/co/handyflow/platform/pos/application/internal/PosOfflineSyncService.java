@@ -61,14 +61,29 @@ public class PosOfflineSyncService {
     private final AuditTrailFacade trail;
     private final ObjectMapper objectMapper;
 
+    /** POS-7 (B12): optional, so hand-built tests keep the old constructor. Null means secrets are not checked. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PosDeviceSecrets deviceSecrets;
+
+    /** Without a secret to check (in-process callers and tests). The web endpoint always uses the overload below. */
     public SyncResponse sync(TenantId tenantId, UUID userId, String staffName, SyncRequest req) {
+        return sync(tenantId, userId, staffName, req, null, false);
+    }
+
+    public SyncResponse sync(TenantId tenantId, UUID userId, String staffName, SyncRequest req, String deviceSecret) {
+        return sync(tenantId, userId, staffName, req, deviceSecret, true);
+    }
+
+    private SyncResponse sync(TenantId tenantId, UUID userId, String staffName, SyncRequest req, String deviceSecret, boolean checkSecret) {
         if (req == null || req.sales() == null || req.sales().isEmpty()) throw new BusinessException("There are no sales to receive.");
         if (req.sales().size() > MAX_BATCH) throw new BusinessException("Send at most " + MAX_BATCH + " sales at a time.");
 
         var settings = offline.settings(tenantId);
         String deviceKey = PosOfflineRules.normaliseDeviceId(req.clientDeviceId());
         PosOfflineDevice device = deviceKey == null ? null : devices.findByTenantIdAndClientDeviceId(tenantId, deviceKey).orElse(null);
-        boolean usable = settings.ready() && device != null && !device.isRevoked();
+        boolean secretOk = !checkSecret || device == null || deviceSecrets == null || deviceSecrets.accepts(tenantId, device.getId(), deviceSecret);
+        if (!secretOk) LOG.warn("[POS] Offline upload for till {} refused: the till's secret was missing or wrong (tenant {})", deviceKey, tenantId);
+        boolean usable = settings.ready() && device != null && !device.isRevoked() && secretOk;
 
         Map<UUID, BigDecimal> prices = usable ? currentPrices(tenantId) : Map.of();
         Optional<CashSessionResponse> openShift = usable ? pos.getOpenSession(tenantId, device.getTillId()) : Optional.empty();

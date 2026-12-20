@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Plus, Package, AlertTriangle, TrendingUp, ChevronDown, ChevronUp } from "lucide-react"
 import { Modal, ErrBox, ModalFooter, Field } from "./scm.shared"
+import NewLocationDialog from "./NewLocationDialog"
+import StockMoveDialog from "./StockMoveDialog"
 
 interface Location { id: string; name: string; locationType: string; isDefault: boolean }
 interface InventoryItem {
@@ -43,6 +45,9 @@ export function InventoryTab() {
   const [selectedLocation, setSelectedLocation] = useState<string>("")
   const [expandedItem, setExpandedItem] = useState<string | null>(null)
   const [showOpening, setShowOpening] = useState(false)
+  const [showNewLocation, setShowNewLocation] = useState(false)
+  const [showMove, setShowMove] = useState(false)
+  const [notice, setNotice] = useState("")
   const [err, setErr] = useState("")
   // NEW (Tier 1 gap analysis): drives the catalogue-item search picker —
   // previously "Set Opening Stock" required typing a raw catalogue-item
@@ -127,6 +132,8 @@ export function InventoryTab() {
               <AlertTriangle size={13} /> {lowCount} low stock
             </div>
           )}
+          <button onClick={() => { setShowMove(true); setNotice("") }} style={{ padding: "6px 14px", borderRadius: 8, fontSize: 12, cursor: "pointer", border: "1px solid var(--hf-border)", background: "var(--hf-surface)" }}>Move or adjust stock</button>
+          <button onClick={() => setShowNewLocation(true)} style={{ padding: "6px 14px", borderRadius: 8, fontSize: 12, cursor: "pointer", border: "1px solid var(--hf-border)", background: "var(--hf-surface)" }}>Add location</button>
           <button onClick={() => { setShowOpening(true); setErr(""); setItemQuery(""); setShowItemDropdown(false) }}
             style={{ display: "flex", alignItems: "center", gap: 5, padding: "8px 14px", background: ACCENT, color: "var(--hf-text-on-solid)", border: "none", borderRadius: 9, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
             <Plus size={14} /> Set Opening Stock
@@ -222,6 +229,12 @@ export function InventoryTab() {
               })}
             </div>
       }
+
+      {notice && <div role="status" style={{ marginTop: 10, fontSize: 12, color: "var(--hf-success-text)" }}>{notice}</div>}
+      {showMove && <StockMoveDialog items={catalogueItems.map(c => ({ id: c.id, name: c.name }))} locations={locations} rows={inventory}
+        onClose={() => setShowMove(false)}
+        onSaved={(m) => { setShowMove(false); setNotice(m); qc.invalidateQueries({ queryKey: ["scm-inventory"] }); qc.invalidateQueries({ queryKey: ["scm-movements"] }) }} />}
+      {showNewLocation && <NewLocationDialog onClose={() => setShowNewLocation(false)} onSaved={() => { setShowNewLocation(false); qc.invalidateQueries({ queryKey: ["scm-locations"] }) }} />}
 
       {/* Opening Stock Modal */}
       {showOpening && (

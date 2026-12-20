@@ -1,6 +1,5 @@
 package za.co.handyflow.platform.pos.application.internal;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -8,15 +7,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import za.co.handyflow.platform.pos.domain.model.PosPayment;
 import za.co.handyflow.platform.pos.domain.model.PosTransaction;
 import za.co.handyflow.platform.pos.domain.model.PosTransactionItem;
 import za.co.handyflow.platform.pos.domain.repository.*;
 import za.co.handyflow.platform.pos.dto.*;
-import za.co.handyflow.platform.shared.BusinessException;
-import za.co.handyflow.platform.shared.NotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
-import za.co.handyflow.platform.shared.VatRateProvider;
 
 import java.math.BigDecimal;
 import org.springframework.data.domain.Page;
@@ -25,7 +20,6 @@ import org.springframework.data.domain.PageRequest;
 import java.time.Instant;
 
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,8 +28,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
-
-import java.util.Optional;
 
 
 /** A linked customer's purchase history through the service (phase 3, C2). */
@@ -97,5 +89,14 @@ class PosCustomerHistoryServiceTest {
         assertThat(r.rows()).isEmpty();
         assertThat(r.size()).isEqualTo(50);
         assertThat(r.page()).isEqualTo(2);
+    }
+
+    @Test void lookingAtTheFirstPageIsRecordedButPagingIsNot() {
+        when(transactionRepo.customerSalesTotals(tenant, customer)).thenReturn(java.util.Collections.singletonList(new Object[]{0L, BigDecimal.ZERO, null}));
+        when(transactionRepo.customerRefundTotals(tenant, customer)).thenReturn(java.util.Collections.singletonList(new Object[]{0L, BigDecimal.ZERO, null}));
+        when(transactionRepo.customerHistory(eq(tenant), eq(customer), any())).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+        service.customerPurchases(tenant, customer, 0, 20);
+        service.customerPurchases(tenant, customer, 1, 20);
+        org.mockito.Mockito.verify(trail, org.mockito.Mockito.times(1)).record(eq(tenant), eq("POS_CUSTOMER_HISTORY_VIEWED"), eq("CUSTOMER"), eq(customer), any(), any());
     }
 }

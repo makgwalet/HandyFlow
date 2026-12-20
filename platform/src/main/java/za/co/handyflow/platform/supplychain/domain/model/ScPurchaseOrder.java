@@ -187,6 +187,14 @@ public class ScPurchaseOrder {
         touch();
     }
 
+    /** SC-1: ends a part-received order whose rest will not be delivered. */
+    public void closeShort() {
+        if (status != PoStatus.PARTIALLY_RECEIVED)
+            throw new IllegalStateException("Only PARTIALLY_RECEIVED orders can be closed short — current: " + status);
+        status = PoStatus.CLOSED;
+        touch();
+    }
+
     public void cancel() {
         if (status == PoStatus.FULLY_RECEIVED || status == PoStatus.INVOICED)
             throw new IllegalStateException("Cannot cancel a " + status + " order");

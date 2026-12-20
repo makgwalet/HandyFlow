@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 class OwnerStatementRulesTest {
     private static BigDecimal bd(String s) { return new BigDecimal(s); }
 

@@ -7,6 +7,8 @@ import za.co.handyflow.platform.property.application.document.PropertyDocBuilder
 import java.time.Instant;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 class LeaseDocTest {
     private static final Landlord L = new Landlord("Acme Lettings", "Acme Lettings (Pty) Ltd", List.of("1 Main Rd"), null, null, null, null, null, null);
     private static final LeaseContent C = new LeaseContent("LEASE", 1, "L-A1B2C3-v1", null, "Mr Owner", List.of("owner@x.co.za"), "Thandi Nkosi", List.of("thandi@x.co.za"), "Unit 4B",

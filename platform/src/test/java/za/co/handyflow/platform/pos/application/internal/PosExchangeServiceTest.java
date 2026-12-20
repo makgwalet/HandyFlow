@@ -14,7 +14,6 @@ import za.co.handyflow.platform.pos.domain.model.PosTransactionItem;
 import za.co.handyflow.platform.pos.domain.repository.*;
 import za.co.handyflow.platform.pos.dto.*;
 import za.co.handyflow.platform.shared.BusinessException;
-import za.co.handyflow.platform.shared.NotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.VatRateProvider;
 
@@ -66,6 +65,8 @@ class PosExchangeServiceTest {
         when(transactionRepo.save(any())).thenAnswer(i -> { PosTransaction t = i.getArgument(0); if (!txns.contains(t)) txns.add(t); return t; });
         when(transactionItemRepo.save(any())).thenAnswer(i -> { PosTransactionItem l = i.getArgument(0); if (!lines.contains(l)) lines.add(l); return l; });
         when(transactionRepo.findByIdAndTenantId(any(), any())).thenAnswer(i ->
+                txns.stream().filter(t -> t.getId().equals(i.<UUID>getArgument(0))).findFirst());
+        when(transactionRepo.findByIdAndTenantIdForUpdate(any(), any())).thenAnswer(i ->
                 txns.stream().filter(t -> t.getId().equals(i.<UUID>getArgument(0))).findFirst());
         when(transactionItemRepo.findByTransactionId(any())).thenAnswer(i ->
                 lines.stream().filter(l -> l.getTransactionId().equals(i.<UUID>getArgument(0))).toList());

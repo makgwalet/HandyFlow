@@ -18,7 +18,6 @@ import za.co.handyflow.platform.pos.domain.model.PosStockMovement;
 import za.co.handyflow.platform.pos.domain.repository.*;
 import za.co.handyflow.platform.pos.dto.CashSessionResponse;
 import za.co.handyflow.platform.pos.dto.CloseCashSessionRequest;
-import za.co.handyflow.platform.pos.dto.SplitPaymentLine;
 import za.co.handyflow.platform.pos.domain.model.PosTransaction;
 import za.co.handyflow.platform.pos.dto.OpenCashSessionRequest;
 import za.co.handyflow.platform.pos.dto.ProcessSaleRequest;
@@ -111,6 +110,18 @@ class PosServiceCharacterisationTest {
     }
 
     // ── Sales ────────────────────────────────────────────────────────────────
+
+    /** POS-2: a new business cannot sell until an administrator confirms the setup checklist. */
+    @Test
+    void sale_isRefusedWhileSetupIsNotConfirmed() {
+        when(posSettingsService.setupPending(tenant)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.processSale(tenant, user, "Ann",
+                sale("CARD", null, null, BigDecimal.ONE, new BigDecimal("100"))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("setup is not finished");
+        verify(transactionRepo, never()).save(any());
+    }
 
     @Test
     void cashSale_isRefusedWithoutAnOpenSession() {
@@ -324,6 +335,7 @@ class PosServiceCharacterisationTest {
     private PosCashSession closeSetup(boolean accurate) {
         PosCashSession open = PosCashSession.open(tenant, "SES00001", user, "Ann", new BigDecimal("500.00"), null);
         when(cashSessionRepo.findByIdAndTenantId(open.getId(), tenant)).thenReturn(Optional.of(open));
+        when(cashSessionRepo.findByIdAndTenantIdForUpdate(open.getId(), tenant)).thenReturn(Optional.of(open));
         when(posSettingsService.accurateCashUp(tenant)).thenReturn(accurate);
         when(transactionRepo.sumTotalSalesBySession(open.getId())).thenReturn(BigDecimal.ZERO);
         return open;
@@ -339,6 +351,20 @@ class PosServiceCharacterisationTest {
 
         assertThat(r.expectedCash()).isEqualByComparingTo("300.00");
         verify(transactionRepo, never()).sumCashRefundsBySession(any());
+    }
+
+    /** POS-1 (B13): a shift is closed by the person who opened it, or by a manager. */
+    @Test
+    void closeSession_isForTheOpenerOrAManager() {
+        PosCashSession open = closeSetup(false);
+        UUID someoneElse = UUID.randomUUID();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.closeCashSession(tenant, open.getId(), someoneElse, "Bob",
+                new CloseCashSessionRequest(new BigDecimal("500.00"), null), false))
+                .isInstanceOf(za.co.handyflow.platform.shared.BusinessException.class);
+        verify(cashSessionRepo, never()).save(any());
+        CashSessionResponse r = service.closeCashSession(tenant, open.getId(), someoneElse, "Boss",
+                new CloseCashSessionRequest(new BigDecimal("500.00"), null), true);
+        assertThat(r).isNotNull();
     }
 
     @Test

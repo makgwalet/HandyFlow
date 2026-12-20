@@ -1,7 +1,7 @@
 // Loyalty: find a customer's membership, enrol them, see their points, withdraw them; settings and a points report for those allowed.
 import { useEffect, useState } from "react"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { usePermission, usePermissions } from "../../hooks/usePermission"
 import PosCustomerPicker from "./PosCustomerPicker"
 import type { CustomerPick } from "./posCustomer"
 import {
@@ -141,9 +141,9 @@ function Report() {
 }
 
 export default function PosLoyalty() {
-  const canMember = usePermission("POS_SELL") || usePermission("POS_READ")
+  const canMember = usePermissions(["POS_SELL", "POS_READ"])
   const canAdmin = usePermission("POS_LOYALTY_ADMIN")
-  const canReport = usePermission("POS_LOYALTY_ADMIN") || usePermission("POS_MANAGE") || usePermission("POS_ADMIN")
+  const canReport = usePermissions(["POS_LOYALTY_ADMIN", "POS_MANAGE", "POS_ADMIN"])
   return (
     <div style={{ maxWidth: 760 }}>
       <h2 style={{ margin: "0 0 4px", fontSize: 18 }}>Loyalty</h2>

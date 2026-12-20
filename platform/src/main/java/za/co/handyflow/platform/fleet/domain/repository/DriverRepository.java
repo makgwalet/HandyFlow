@@ -24,4 +24,12 @@ public interface DriverRepository extends JpaRepository<Driver, UUID> {
     // VehicleRepository.findAllActiveExcludingStatus.
     @Query("SELECT d FROM Driver d WHERE d.deletedAt IS NULL AND d.status = 'ACTIVE'")
     List<Driver> findAllActiveAcrossTenants();
+
+    // ── Import: what is already on file (live drivers only) ─────────────────
+
+    @Query("SELECT UPPER(d.idNumber) FROM Driver d WHERE d.tenantId = :tenantId AND d.deletedAt IS NULL AND d.idNumber IS NOT NULL")
+    List<String> findAllIdNumbers(TenantId tenantId);
+
+    @Query("SELECT UPPER(d.licenseNumber) FROM Driver d WHERE d.tenantId = :tenantId AND d.deletedAt IS NULL AND d.licenseNumber IS NOT NULL")
+    List<String> findAllLicenseNumbers(TenantId tenantId);
 }

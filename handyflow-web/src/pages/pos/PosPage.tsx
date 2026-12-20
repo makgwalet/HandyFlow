@@ -8,6 +8,9 @@ import { getStoredTill, setStoredTill, withTill } from './posTill'
 import PosSettingsMore, { type MoreSettings } from './PosSettingsMore'
 import PosAttentionBanner from './PosAttentionBanner'
 import PosSalesReport from './PosSalesReport'
+import PosSuspiciousReport from './PosSuspiciousReport'
+import PosLaybys from './PosLaybys'
+import PosPromotions from './PosPromotions'
 import PosReconciliation from './PosReconciliation'
 import PosMarginReport from './PosMarginReport'
 import PosRunningLow from './PosRunningLow'
@@ -30,6 +33,14 @@ import { PosSaleInvoice } from './PosSaleInvoice'
 import { estimateReturned, exchangeHint, exchangeBody, exchangeBlock } from './posExchange'
 import PosCashMovementDialog from './PosCashMovementDialog'
 import PosTillPicker from './PosTillPicker'
+import PosVoidButton from './PosVoidButton'
+import PosDocumentButtons from './PosDocumentButtons'
+import PosCloseResult, { type CloseResult } from './PosCloseResult'
+import { printSlip } from './posPrint'
+import PosSplitTender from './PosSplitTender'
+import PosCustomItem from './PosCustomItem'
+import PosHeldSales from './PosHeldSales'
+import { saleLines, parseSaleDiscount, newLeg, splitProblem, legsBody, type Leg } from './posCart'
 import PosPaymentsList, { type PaymentRow } from './PosPaymentsList'
 import type { Till } from './PosTillsPanel'
 import {
@@ -90,6 +101,7 @@ interface CartItem {
   unitPrice: number
   qty: number
   discountPct: number
+  taxClass?: string   // custom items only
 }
 
 interface CashSession {
@@ -434,6 +446,8 @@ export function PosPage() {
   const { section } = useParams<{ section?: string }>()
   const tab: Tab = section === 'stock' || section === 'transactions' || section === 'orders' ? section : 'sell'
   const [cart,        setCart]      = useState<CartItem[]>([])
+  const [saleDiscount, setSaleDiscount] = useState('')          // whole-sale discount, percent, as typed
+  const [legs,        setLegs]      = useState<Leg[]>([newLeg('CASH'), newLeg('CARD')])   // split payment parts
   const [payment,     setPayment]   = useState('CASH')
   const [tendered,    setTendered]  = useState('')
   const [paymentRef,  setPaymentRef] = useState('')
@@ -454,6 +468,7 @@ export function PosPage() {
   const [showPO,       setShowPO]      = useState(false)
   const [showReceive,  setShowReceive] = useState<PurchaseOrder | null>(null)
   const [showRefund,   setShowRefund]  = useState<Transaction | null>(null)
+  const [closeResult, setCloseResult] = useState<CloseResult | null>(null)
   const [showReceipt,  setShowReceipt] = useState<Transaction | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [settingsForm, setSettingsForm] = useState<PosSettings | null>(null)
@@ -596,8 +611,9 @@ export function PosPage() {
     }
   }, [openSession])
 
-  const { data: catalogueItems = [] } = useQuery({
+  const { data: catalogueItems = [], isError: catalogueFailed } = useQuery({
     queryKey: ['catalogue-items-pos'],
+    retry: 1,
     queryFn: async () => {
       try {
         const r = await apiClient.get('/api/v1/catalogue/items')
@@ -607,8 +623,8 @@ export function PosPage() {
         if (Array.isArray(payload)) return payload
         if (Array.isArray(payload?.content)) return payload.content
         return []
-      } catch {
-        return []
+      } catch (e) {
+        throw e   // POS-3a: let the page say the list could not be loaded (it used to show an empty list silently)
       }
     },
   })
@@ -642,6 +658,7 @@ export function PosPage() {
       saleKey.renew()
       invalidateAll()
       setCart([]); setTendered(''); setCustomer(''); setCustomerPick(null); setPaymentRef(''); setCardCode(''); setCardBalance(null); setSaleErr('')
+      setSaleDiscount(''); setLegs([newLeg('CASH'), newLeg('CARD')])
       setShowReceipt(r.data?.data ?? r.data)
     },
     onError: (e: any) => { afterPosWriteError(saleKey, e); setSaleErr(extractError(e)) },
@@ -683,7 +700,8 @@ export function PosPage() {
   const closeSeshMut = useMutation({
     mutationFn: ({ id, body }: any) =>
       apiClient.post(`/api/v1/pos/cash-sessions/${id}/close`, body),
-    onSuccess: () => {
+    onSuccess: (r: any) => {
+      setCloseResult(r?.data?.data ?? r?.data ?? null)   // the count is blind: the result is shown only now
       setLocalSession(null)             // instant orange banner
       qc.setQueryData(['pos-session'], null)
       setCashModal(null); setErrMsg('')
@@ -842,11 +860,14 @@ export function PosPage() {
     { subtotal: 0, discount: 0, vat: 0, total: 0 },
   )
 
+  const saleDiscParsed = parseSaleDiscount(saleDiscount)
+  const saleDisc = Number.isNaN(saleDiscParsed) ? 0 : saleDiscParsed
+
   // T3: the server prices the cart; the browser's sums above are the fallback while the answer is on its way or if it fails.
   const { data: priced } = useQuery<PriceCartResponse | null>({
-    queryKey: ['pos-price-cart', JSON.stringify(priceCartBody(cart))],
+    queryKey: ['pos-price-cart', JSON.stringify(priceCartBody(cart, saleDisc || 0))],
     queryFn: async () => {
-      const r = await apiClient.post('/api/v1/pos/price-cart', priceCartBody(cart))
+      const r = await apiClient.post('/api/v1/pos/price-cart', priceCartBody(cart, saleDisc || 0))
       return (r.data?.data ?? r.data) as PriceCartResponse
     },
     enabled: cart.length > 0,
@@ -861,10 +882,12 @@ export function PosPage() {
     : null
 
   // With VAT-inclusive prices the browser's own sums are not valid, so charging waits for the server's totals.
-  const waitingForPrice = !!posSettings?.pricesIncludeVat && cart.length > 0 && !priced
+  const waitingForPrice = (!!posSettings?.pricesIncludeVat || saleDisc > 0) && cart.length > 0 && !priced
   const canCharge =
     cart.length > 0 &&
     !waitingForPrice &&
+    !Number.isNaN(saleDiscParsed) &&
+    !(payment === 'SPLIT' && splitProblem(shown.total, legs) !== null) &&
     !saleMut.isPending &&
     !(payment === 'CASH' && tendered !== '' && Number(tendered) < shown.total) &&
     !(payment === 'GIFT_CARD' && cardTenderProblem(cardCode, shown.total, cardBalance) !== null)
@@ -1032,6 +1055,7 @@ export function PosPage() {
                         title="Confirm barcode">
                         <Scan size={14} />
                       </button>
+                      <PosCustomItem onAdd={line => setCart(prev => [...prev, line])} />
                     </div>
 
                     {/* Product grid */}
@@ -1094,11 +1118,15 @@ export function PosPage() {
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                       <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--hf-text)' }}>Current Sale</span>
-                      {cart.length > 0 && (
-                        <button onClick={() => setCart([])} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hf-text-faint)', fontSize: 12 }}>
-                          Clear
-                        </button>
-                      )}
+                      <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                        <PosHeldSales cart={cart} customer={customer} onHold={() => { setCart([]); setCustomer(''); setCustomerPick(null); setSaleDiscount('') }}
+                          onResume={(lines, who) => { setCart(lines); setCustomer(who); setCustomerPick(null) }} />
+                        {cart.length > 0 && (
+                          <button onClick={() => { setCart([]); setSaleDiscount('') }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hf-text-faint)', fontSize: 12 }}>
+                            Clear
+                          </button>
+                        )}
+                      </span>
                     </div>
 
                     {/* Cart items */}
@@ -1167,6 +1195,16 @@ export function PosPage() {
                       )}
                     </div>
 
+                    {cart.length > 0 && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, fontSize: 11 }}>
+                        <span style={{ color: 'var(--hf-text-faint)' }}>Sale discount %</span>
+                        <input type="number" min="0" max="100" aria-label="Sale discount percent" value={saleDiscount}
+                          onChange={e => setSaleDiscount(e.target.value)} placeholder="0"
+                          style={{ width: 56, padding: '2px 6px', border: `1px solid ${Number.isNaN(saleDiscParsed) ? 'var(--hf-danger)' : 'var(--hf-border)'}`, borderRadius: 4, fontSize: 11, textAlign: 'center', background: 'var(--hf-surface)' }} />
+                        {Number.isNaN(saleDiscParsed) && <span style={{ color: 'var(--hf-danger-text)' }}>0 to 100</span>}
+                      </div>
+                    )}
+
                     {/* Totals */}
                     {cart.length > 0 && (
                       <div style={{ borderTop: '1px solid var(--hf-border-subtle)', paddingTop: 10, marginBottom: 10 }}>
@@ -1196,8 +1234,8 @@ export function PosPage() {
                         onPick={setCustomerPick}
                         style={{ ...inp, fontSize: 12 }}
                       />
-                      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cardsOn ? 5 : 4}, 1fr)`, gap: 5 }}>
-                        {['CASH', 'CARD', 'EFT', 'ACCOUNT', ...(cardsOn ? ['GIFT_CARD'] : [])].map(m => (
+                      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cardsOn ? 6 : 5}, 1fr)`, gap: 5 }}>
+                        {['CASH', 'CARD', 'EFT', 'ACCOUNT', 'SPLIT', ...(cardsOn ? ['GIFT_CARD'] : [])].map(m => (
                           <button key={m} onClick={() => { setPayment(m); if (m !== 'GIFT_CARD') { setCardCode(''); setCardBalance(null) } }} style={{
                             padding: '7px 4px',
                             border: `1px solid ${payment === m ? 'var(--hf-primary)' : 'var(--hf-border)'}`,
@@ -1213,6 +1251,9 @@ export function PosPage() {
                       </div>
                       {payment === 'GIFT_CARD' && (
                         <PosGiftCardTender total={shown.total} code={cardCode} onCode={setCardCode} balance={cardBalance} onBalance={setCardBalance} />
+                      )}
+                      {payment === 'SPLIT' && (
+                        <PosSplitTender total={shown.total} legs={legs} onLegs={setLegs} />
                       )}
                       {payment === 'CASH' && (
                         <input
@@ -1258,14 +1299,11 @@ export function PosPage() {
                         customerId: customerPick?.id ?? undefined,
                         clientTransactionId: saleKey.key(),
                         paymentMethod: payment,
-                        amountTendered: payment === 'GIFT_CARD' ? null : tendered ? Number(tendered) : null,
-                        paymentRef: payment === 'GIFT_CARD' ? cardCode.trim() : paymentRef || null,
-                        items: cart.map(i => ({
-                          catalogueItemId: i.catalogueItemId,
-                          qty: i.qty,
-                          unitPrice: i.unitPrice,
-                          discountPct: i.discountPct,
-                        })),
+                        amountTendered: payment === 'GIFT_CARD' || payment === 'SPLIT' ? null : tendered ? Number(tendered) : null,
+                        paymentRef: payment === 'GIFT_CARD' ? cardCode.trim() : payment === 'SPLIT' ? null : paymentRef || null,
+                        ...(payment === 'SPLIT' ? { splitPayments: legsBody(legs) } : {}),
+                        ...(saleDisc > 0 ? { transactionDiscountPct: saleDisc } : {}),
+                        items: saleLines(cart),
                       })}
                       style={{
                         background: canCharge ? 'var(--hf-accent)' : 'var(--hf-text-faint)',
@@ -1431,6 +1469,9 @@ export function PosPage() {
                                     <Printer size={13} /> Receipt
                                   </button>
                                   {t.status === 'COMPLETED' && (
+                                    <PosVoidButton saleId={t.id} saleNumber={t.transactionNumber} onDone={invalidateAll} />
+                                  )}
+                                  {t.status === 'COMPLETED' && (
                                     <button
                                       onClick={() => { setShowRefund(t); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setAsCredit(false); setErrMsg(''); setExchangeOn(false); setXTendered(''); setXRef('') }}
                                       style={{ ...btnSecondary, fontSize: 12, color: 'var(--hf-warning-text)', borderColor: 'var(--hf-warning-border)' }}>
@@ -1519,7 +1560,9 @@ export function PosPage() {
               )}
             </>
           )
-          case 'reports': return <PosSalesReport />
+          case 'reports': return <><PosSalesReport /><PosSuspiciousReport /></>
+          case 'laybys': return <PosLaybys />
+          case 'promotions': return <PosPromotions />
           case 'cash-ups': return <PosReconciliation />
           case 'margin': return <PosMarginReport />
           case 'ledger-check': return <PosLedgerRecon />
@@ -1583,16 +1626,59 @@ export function PosPage() {
                 {localSession && localSession !== 'loading' && (
                   <div style={{ marginBottom: 14, padding: '12px 14px', background: 'var(--hf-success-soft)', border: '1px solid var(--hf-success-border)', borderRadius: 8, fontSize: 13 }}>
                     {[
-                      ['Session',            (localSession as CashSession).sessionNumber],
-                      ['Opening float',      fmtR((localSession as CashSession).openingFloat)],
-                      ['Cash sales',         fmtR((localSession as CashSession).expectedCash ?? 0)],
-                      ['Expected in drawer', fmtR(((localSession as CashSession).openingFloat ?? 0) + ((localSession as CashSession).expectedCash ?? 0))],
+                      ['Session',       (localSession as CashSession).sessionNumber],
+                      ['Opening float', fmtR((localSession as CashSession).openingFloat)],
                     ].map(([l, v]) => (
                       <div key={l} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
                         <span style={{ color: 'var(--hf-text-secondary)' }}>{l}</span>
                         <span style={{ fontWeight: 600 }}>{v}</span>
                       </div>
                     ))}
+                    <div style={{ marginTop: 6, fontSize: 12, color: 'var(--hf-text-secondary)' }}>
+                      Count the drawer first. What it should hold is shown after you close.
+                    </div>
+                  </div>
+                )}
+                <div style={{ marginBottom: 12 }}>
+                  <label style={lbl}>Physical cash count *</label>
+                  <input
+                    type="number" value={closeFloat}
+                    onChange={e => setCloseFloat(e.target.value)}
+                    placeholder="e.g. 685.00" style={inp} autoFocus
+                  />
+                </div>
+                <div style={{ marginBottom: 18 }}>
+                  <label style={lbl}>Notes</label>
+                  <input value={sNotes} onChange={e => setSNotes(e.target.value)} placeholder="e.g. Morning shift — Thabang" style={inp} />
+                </div>
+                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                  <button onClick={() => setCashModal(null)} style={btnCancel}>Cancel</button>
+                  <button
+                    disabled={!openFloat || openSeshMut.isPending}
+                    onClick={() => openSeshMut.mutate({ openingFloat: Number(openFloat), notes: sNotes || null })}
+                    style={btnPrimary('var(--hf-accent)')}>
+                    {openSeshMut.isPending ? 'Opening…' : 'Open Session'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {cashModal === 'close' && (
+              <>
+                {localSession && localSession !== 'loading' && (
+                  <div style={{ marginBottom: 14, padding: '12px 14px', background: 'var(--hf-success-soft)', border: '1px solid var(--hf-success-border)', borderRadius: 8, fontSize: 13 }}>
+                    {[
+                      ['Session',       (localSession as CashSession).sessionNumber],
+                      ['Opening float', fmtR((localSession as CashSession).openingFloat)],
+                    ].map(([l, v]) => (
+                      <div key={l} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
+                        <span style={{ color: 'var(--hf-text-secondary)' }}>{l}</span>
+                        <span style={{ fontWeight: 600 }}>{v}</span>
+                      </div>
+                    ))}
+                    <div style={{ marginTop: 6, fontSize: 12, color: 'var(--hf-text-secondary)' }}>
+                      Count the drawer first. What it should hold is shown after you close.
+                    </div>
                   </div>
                 )}
                 <div style={{ marginBottom: 12 }}>
@@ -1651,6 +1737,11 @@ export function PosPage() {
                   onChange={(id) => setStockForm(p => ({ ...p, catalogueItemId: id }))}
                   placeholder="Search catalogue items…"
                 />
+                {catalogueFailed && (
+                  <div role="alert" style={{ color: 'var(--hf-danger-text)', fontSize: 11, marginTop: 4 }}>
+                    The catalogue could not be loaded. You may not have permission to read it, or the server did not answer.
+                  </div>
+                )}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
@@ -1952,6 +2043,8 @@ export function PosPage() {
       {creditFor && <PosStoreCreditIssue refundId={creditFor.id} refundNumber={creditFor.number} onClose={() => setCreditFor(null)} />}
 
       {/* Receipt modal */}
+      {closeResult && <PosCloseResult result={closeResult} onClose={() => setCloseResult(null)} />}
+
       {showReceipt && (
         <div style={MODAL_BG}>
           <div style={modalBox(420)}>
@@ -2013,9 +2106,12 @@ export function PosPage() {
                 </div>
               </div>
             )}
+            {receiptData && showReceipt && (
+              <PosDocumentButtons transactionId={showReceipt.id} total={Number(receiptData.totalAmount ?? 0)} vatRegistered={!!receiptData.tenantVatNumber} />
+            )}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
               <button onClick={() => setShowReceipt(null)} style={btnCancel}>Close</button>
-              <button onClick={() => window.print()} style={btnPrimary()} disabled={!receiptData}>
+              <button onClick={() => printSlip(receiptData)} style={btnPrimary()} disabled={!receiptData}>
                 <Printer size={13} /> Print
               </button>
             </div>

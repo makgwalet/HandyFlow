@@ -27,7 +27,18 @@ public class ContractScheduler {
     private final JdbcTemplate jdbc;
     private final ScmNotificationService notifications;
 
+    /** SC-1 (B15): with several servers running, only one runs each job. No lease bean (tests) means run directly. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease schedulerLease;
+
+    private void leased(String name, Runnable task) {
+        if (schedulerLease == null) task.run();
+        else schedulerLease.runExclusively(name, java.time.Duration.ofMinutes(30), task);
+    }
+
     @Scheduled(cron = "0 15 6 * * *", zone = "Africa/Johannesburg")
+    public void runLeased() { leased("sc-contracts", this::run); }
+
     public void run() {
         LocalDate today = LocalDate.now();
         expireOrRenew(today);

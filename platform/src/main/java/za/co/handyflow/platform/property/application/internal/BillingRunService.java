@@ -27,7 +27,7 @@ import java.util.UUID;
  * its own transaction, so one lease failing never stops the others. Running it again only raises what is missing.
  */
 @Slf4j
-@Service
+@Service("propertyBillingRunService")
 @RequiredArgsConstructor
 public class BillingRunService {
 

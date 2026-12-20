@@ -51,7 +51,7 @@ public class ScmSavingsService {
                            AND c.status IN ('ACTIVE','EXPIRED') AND po.order_date BETWEEN c.start_date AND c.end_date
                            AND cl.catalogue_item_id = pl.catalogue_item_id) k ON TRUE
                  WHERE po.tenant_id = ? AND po.order_date BETWEEN ? AND ?
-                   AND po.status IN ('APPROVED','SENT','ACKNOWLEDGED','PARTIALLY_RECEIVED','FULLY_RECEIVED','INVOICED')
+                   AND po.status IN ('APPROVED','SENT','ACKNOWLEDGED','PARTIALLY_RECEIVED','FULLY_RECEIVED','INVOICED','CLOSED')
                  LIMIT ?
                 """,
                 (rs, n) -> {

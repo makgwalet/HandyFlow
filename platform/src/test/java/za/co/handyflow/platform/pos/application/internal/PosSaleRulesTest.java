@@ -2,6 +2,7 @@ package za.co.handyflow.platform.pos.application.internal;
 
 import org.junit.jupiter.api.Test;
 import za.co.handyflow.platform.pos.dto.ProcessSaleRequest;
+import za.co.handyflow.platform.pos.dto.SplitPaymentLine;
 import za.co.handyflow.platform.shared.BusinessException;
 
 import java.math.BigDecimal;
@@ -28,9 +29,35 @@ class PosSaleRulesTest {
     }
 
     @Test void everyKnownPaymentMethodIsAccepted() {
-        for (String m : List.of("CASH", "CARD", "EFT", "ACCOUNT", "SPLIT", "VOUCHER")) {
+        for (String m : List.of("CASH", "CARD", "EFT", "ACCOUNT", "VOUCHER")) {
             assertThatCode(() -> PosSaleRules.validate(req(m, ONE, TEN, null, null))).doesNotThrowAnyException();
         }
+        assertThatCode(() -> PosSaleRules.validate(split(leg("CASH", "6"), leg("CARD", "4")))).doesNotThrowAnyException();
+    }
+
+    private static SplitPaymentLine leg(String method, String amount) { return new SplitPaymentLine(method, amount == null ? null : new BigDecimal(amount), null, null); }
+
+    private static ProcessSaleRequest split(SplitPaymentLine... legs) {
+        return new ProcessSaleRequest(null, null, List.of(new ProcessSaleRequest.SaleLineItem(null, "Mug", ONE, TEN, null)),
+                "SPLIT", null, null, List.of(legs), null, null, null);
+    }
+
+    /** POS-1 (B3): a negative leg lowered expected cash and let a cashier take the difference from the drawer. */
+    @Test void splitLegsMustBeMoneyIn() {
+        assertThatThrownBy(() -> PosSaleRules.validate(split(leg("CASH", "-900"), leg("CARD", "1000")))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> PosSaleRules.validate(split(leg("CASH", "0"), leg("CARD", "10")))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> PosSaleRules.validate(split(leg("CASH", null), leg("CARD", "10")))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> PosSaleRules.validate(split(leg("BANANA", "5"), leg("CARD", "5")))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> PosSaleRules.validate(split(leg("SPLIT", "5"), leg("CARD", "5")))).isInstanceOf(BusinessException.class);
+    }
+
+    @Test void aSplitSaleNeedsLegsAndOtherSalesTakeNone() {
+        assertThat(PosSaleRules.splitProblem("SPLIT", null)).isNotNull();
+        assertThat(PosSaleRules.splitProblem("SPLIT", List.of())).isNotNull();
+        assertThat(PosSaleRules.splitProblem("CASH", List.of(leg("CASH", "5")))).isNotNull();
+        assertThat(PosSaleRules.splitProblem("CASH", null)).isNull();
+        assertThat(PosSaleRules.splitProblem("CASH", List.of())).isNull();
+        assertThat(PosSaleRules.splitProblem("SPLIT", List.of(leg("VOUCHER", "10")))).isNull();
     }
 
     @Test void unknownOrMissingPaymentMethodIsRejected() {

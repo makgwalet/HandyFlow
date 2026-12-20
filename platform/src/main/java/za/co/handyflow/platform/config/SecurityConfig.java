@@ -227,6 +227,8 @@ public class SecurityConfig {
                                 // except the code request needs the session from confirming an emailed one-time code, and every document
                                 // request is re-checked with the owning module. Rate limited per IP and per link inside the services.
                                 "/api/public/access/**",
+                                // Insurance broker private link (INS-14): the 256-bit secret in the address is the credential, hashed in the database, rate limited per IP, expiring and revocable.
+                                "/api/public/insurance-broker/**",
                                 // Contract signing links (PublicSigningController): opened by an external signer with no login. The HMAC token is
                                 // checked against its stored hash on every request; rate limited per IP and token in PublicSigningRateLimiter.
                                 "/api/v1/sign/**",

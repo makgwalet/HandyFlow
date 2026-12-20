@@ -39,6 +39,7 @@ const SC: Record<string, { bg: string; color: string }> = {
   ACKNOWLEDGED:        { bg: "var(--hf-violet-soft-strong)", color: "var(--hf-violet-text)" },
   PARTIALLY_RECEIVED:  { bg: "var(--hf-violet-soft-strong)", color: "var(--hf-violet-text)" },
   FULLY_RECEIVED:      { bg: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)" },
+  CLOSED:              { bg: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)" },
   INVOICED:            { bg: "var(--hf-violet-soft-strong)", color: "var(--hf-violet-text)" },
   CANCELLED:           { bg: "var(--hf-danger-soft)", color: "var(--hf-danger-text)" },
   RECEIVED:            { bg: "var(--hf-surface-sunken)", color: "var(--hf-text-tertiary)" },

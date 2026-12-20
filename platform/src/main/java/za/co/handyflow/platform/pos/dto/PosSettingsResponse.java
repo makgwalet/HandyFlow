@@ -29,5 +29,6 @@ public record PosSettingsResponse(
         boolean useCompanyVat,
         boolean pricesIncludeVat,
         boolean requireCustomerForAccount,
-        boolean invoiceAccountSales
+        boolean invoiceAccountSales,
+        boolean setupConfirmed
 ) {}

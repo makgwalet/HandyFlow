@@ -4,10 +4,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Plus, ChevronLeft, Send, CheckCircle, XCircle, Package, Download } from "lucide-react"
 import { Modal, ErrBox, ModalFooter, Field } from "./scm.shared"
+import ReceiveGoodsDialog from "./ReceiveGoodsDialog"
 
 interface Supplier { id: string; name: string; paymentTermsDays: number }
 interface Location { id: string; name: string; locationType: string }
-interface PoLine { id: string; itemName: string; supplierSku: string | null; qtyOrdered: number; qtyReceived: number; unitCost: number; vatRate: number; lineTotal: number; lineTotalIncl: number; isFullyReceived: boolean }
+interface PoLine { id: string; catalogueItemId?: string | null; itemName: string; supplierSku: string | null; qtyOrdered: number; qtyReceived: number; unitCost: number; vatRate: number; lineTotal: number; lineTotalIncl: number; isFullyReceived: boolean }
 // NEW: backs the Goods Receipts section in the PO detail view.
 interface GoodsReceipt { id: string; receiptNumber: string; status: string; receivedDate: string }
 interface PO {
@@ -32,6 +33,7 @@ const STATUS_CFG: Record<string, { bg: string; color: string; label: string }> =
   ACKNOWLEDGED:       { bg: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)",  label: "Acknowledged" },
   PARTIALLY_RECEIVED: { bg: "var(--hf-warning-soft)", color: "var(--hf-warning-text-deep)",  label: "Partially Received" },
   FULLY_RECEIVED:     { bg: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)",  label: "Fully Received" },
+  CLOSED:             { bg: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)",  label: "Closed short" },
   INVOICED:           { bg: "var(--hf-info-soft-strong)", color: "var(--hf-info-text-strong)",  label: "Invoiced" },
   CANCELLED:          { bg: "var(--hf-danger-soft-strong)", color: "var(--hf-danger-text)",  label: "Cancelled" },
 }
@@ -46,6 +48,15 @@ export function PurchaseOrdersTab() {
   const [showAddLine, setShowAddLine] = useState(false)
   const [showReject, setShowReject]  = useState(false)
   const [rejectReason, setRejectReason] = useState("")
+  const [showCancel, setShowCancel] = useState(false)
+  const [cancelReason, setCancelReason] = useState("")
+  const [showClose, setShowClose] = useState(false)
+  const [showReceive, setShowReceive] = useState(false)
+  const [reverseGr, setReverseGr] = useState<GoodsReceipt | null>(null)
+  const [reverseReason, setReverseReason] = useState("")
+  const [catQ, setCatQ] = useState("")
+  const [pickedCat, setPickedCat] = useState<{ id: string; name: string } | null>(null)
+  const [closeReason, setCloseReason] = useState("")
   const [err, setErr]         = useState("")
 
   const initPO = () => ({ supplierId: "", deliverToLocation: "", requiredByDate: "", projectRef: "", notes: "", internalNotes: "", projectId: "", projectBudgetLineId: "" })
@@ -80,6 +91,20 @@ export function PurchaseOrdersTab() {
     staleTime: 30_000,
   })
 
+  // SC-2: PO lines can be linked to a catalogue item; only linked lines move stock when received.
+  const { data: catalogue = [] } = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["scm-po-catalogue"],
+    enabled: showAddLine,
+    staleTime: 120_000,
+    retry: false,
+    queryFn: async () => {
+      const r = await apiClient.get("/api/v1/catalogue/items")
+      const d = r.data?.data ?? r.data
+      return Array.isArray(d) ? d : Array.isArray(d?.content) ? d.content : []
+    },
+  })
+  const catMatches = catQ.trim().length >= 2 ? catalogue.filter(i => i.name?.toLowerCase().includes(catQ.trim().toLowerCase()) && i.id !== pickedCat?.id).slice(0, 6) : []
+
   interface CostTarget { projectId: string; projectNumber: string; projectName: string; lines: { id: string; label: string }[] }
   const { data: costTargets = [] } = useQuery<CostTarget[]>({
     queryKey: ["po-project-targets"],
@@ -107,11 +132,12 @@ export function PurchaseOrdersTab() {
   })
 
   const invalidate = () => { qc.invalidateQueries({ queryKey: ["scm-pos"] }); qc.invalidateQueries({ queryKey: ["scm-summary"] }) }
+  const afterReceipt = () => { invalidate(); qc.invalidateQueries({ queryKey: ["scm-po-lines", detail?.id] }); qc.invalidateQueries({ queryKey: ["scm-po-goods-receipts-detail", detail?.id] }); qc.invalidateQueries({ queryKey: ["scm-receipts-posted"] }) }
   const invalidateLines = () => qc.invalidateQueries({ queryKey: ["scm-po-lines", detail?.id] })
 
   const createMut  = useMutation({ mutationFn: (b: any) => apiClient.post("/api/v1/supply-chain/purchase-orders", b), onSuccess: (r) => { invalidate(); setShowCreate(false); setPoForm(initPO()); setErr(""); const po = r.data?.data ?? r.data; if (po) setDetail(po) }, onError: (e: any) => setErr(e.response?.data?.message || "Failed to create PO") })
-  const addLineMut = useMutation({ mutationFn: (b: any) => apiClient.post(`/api/v1/supply-chain/purchase-orders/${detail!.id}/lines`, b), onSuccess: (r) => { invalidateLines(); invalidate(); setShowAddLine(false); setLineForm(initLine()); setErr(""); const po = r.data?.data ?? r.data; if (po) setDetail(po) }, onError: (e: any) => setErr(e.response?.data?.message || "Failed to add line") })
-  const actionMut  = useMutation({ mutationFn: ({ action, body }: { action: string; body?: any }) => apiClient.post(`/api/v1/supply-chain/purchase-orders/${detail!.id}/${action}`, body), onSuccess: (r) => { invalidate(); const po = r.data?.data ?? r.data; if (po?.id) setDetail(po); setShowReject(false); setRejectReason("") }, onError: (e: any) => setErr(e.response?.data?.message || "Action failed") })
+  const addLineMut = useMutation({ mutationFn: (b: any) => apiClient.post(`/api/v1/supply-chain/purchase-orders/${detail!.id}/lines`, b), onSuccess: (r) => { invalidateLines(); invalidate(); setShowAddLine(false); setLineForm(initLine()); setPickedCat(null); setCatQ(""); setErr(""); const po = r.data?.data ?? r.data; if (po) setDetail(po) }, onError: (e: any) => setErr(e.response?.data?.message || "Failed to add line") })
+  const actionMut  = useMutation({ mutationFn: ({ action, body }: { action: string; body?: any }) => apiClient.post(`/api/v1/supply-chain/purchase-orders/${detail!.id}/${action}`, body), onSuccess: (r) => { invalidate(); const po = r.data?.data ?? r.data; if (po?.id) setDetail(po); setShowReject(false); setRejectReason(""); setShowCancel(false); setCancelReason(""); setShowClose(false); setCloseReason("") }, onError: (e: any) => setErr(e.response?.data?.message || "Action failed") })
 
   // NEW (gap analysis): "the single most common missing artifact" for a
   // procurement system. Blob download rather than a plain <a href> —
@@ -232,6 +258,15 @@ export function PurchaseOrdersTab() {
                 <ActionBtn onClick={() => { setShowReject(true); setErr("") }} color="var(--hf-danger-text)" bg="var(--hf-danger-soft-strong)" border="var(--hf-danger-border)" icon={XCircle}>Reject</ActionBtn>
               </>
             )}
+            {["APPROVED", "SENT", "ACKNOWLEDGED", "PARTIALLY_RECEIVED"].includes(detail.status) && (
+              <ActionBtn onClick={() => { setShowReceive(true); setErr("") }} color="var(--hf-success-text-strong)" bg="var(--hf-success-soft-strong)" border="var(--hf-success-border)" icon={Package}>Receive goods</ActionBtn>
+            )}
+            {detail.status === "PARTIALLY_RECEIVED" && (
+              <ActionBtn onClick={() => { setShowClose(true); setErr("") }} color="var(--hf-danger-text)" bg="var(--hf-danger-soft-strong)" border="var(--hf-danger-border)" icon={XCircle}>Close short</ActionBtn>
+            )}
+            {["DRAFT", "PENDING_APPROVAL", "APPROVED", "SENT", "ACKNOWLEDGED"].includes(detail.status) && (
+              <ActionBtn onClick={() => { setShowCancel(true); setErr("") }} color="var(--hf-danger-text)" bg="var(--hf-danger-soft-strong)" border="var(--hf-danger-border)" icon={XCircle}>Cancel order</ActionBtn>
+            )}
             {detail.status === "APPROVED" && (
               <ActionBtn onClick={() => { setErr(""); actionMut.mutate({ action: "send" }) }} color="var(--hf-violet-text)" bg="var(--hf-violet-soft-strong)" border="var(--hf-violet-border)" icon={Send}>Mark as Sent</ActionBtn>
             )}
@@ -300,6 +335,12 @@ export function PurchaseOrdersTab() {
                       {gr.status}
                     </span>
                   </div>
+                  {gr.status === "POSTED" && (
+                    <button onClick={() => { setReverseGr(gr); setReverseReason(""); setErr("") }}
+                      style={{ padding: "5px 10px", background: "var(--hf-surface)", border: "1px solid var(--hf-danger-border)", borderRadius: 7, fontSize: 11, fontWeight: 600, color: "var(--hf-danger-text)", cursor: "pointer", marginLeft: "auto", marginRight: 8 }}>
+                      Reverse
+                    </button>
+                  )}
                   <button onClick={() => downloadGrn(gr)} disabled={downloadingGrnId === gr.id}
                     style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 11, fontWeight: 600, color: "var(--hf-text-secondary)", cursor: "pointer" }}>
                     <Download size={11} /> {downloadingGrnId === gr.id ? "Downloading…" : "Download GRN"}
@@ -324,6 +365,52 @@ export function PurchaseOrdersTab() {
           </div>
         </div>
 
+        {/* Receive goods (SC-2) */}
+        {showReceive && (
+          <ReceiveGoodsDialog poId={detail.id} orderNumber={detail.orderNumber} lines={lines} locations={locations}
+            onClose={() => setShowReceive(false)} onDone={() => { setShowReceive(false); afterReceipt(); apiClient.get(`/api/v1/supply-chain/purchase-orders/${detail.id}`).then(r => { const po = r.data?.data ?? r.data; if (po?.id) setDetail(po) }).catch(() => {}) }} />
+        )}
+
+        {/* Reverse a posted receipt (SC-2): stock and the order's received quantities go back. */}
+        {reverseGr && (
+          <Modal title={`Reverse ${reverseGr.receiptNumber}`} onClose={() => setReverseGr(null)}>
+            <p style={{ fontSize: 13, color: "var(--hf-text-muted)", marginTop: 0 }}>The stock comes back out and the order's received quantities go back down. Use this for a receipt captured by mistake.</p>
+            <textarea aria-label="Reason for reversing" value={reverseReason} onChange={e => setReverseReason(e.target.value)} placeholder="e.g. Wrong delivery captured." autoFocus maxLength={300} style={{ ...inp, minHeight: 80, resize: "vertical" }} />
+            {err && <ErrBox msg={err} />}
+            <ModalFooter onCancel={() => setReverseGr(null)} label="Reverse receipt" accent="var(--hf-danger)"
+              onConfirm={() => {
+                if (reverseReason.trim().length < 3) { setErr("Give a reason, at least 3 characters"); return }
+                apiClient.post(`/api/v1/supply-chain/goods-receipts/${reverseGr.id}/reverse`, { reason: reverseReason.trim() })
+                  .then(() => { setReverseGr(null); afterReceipt(); apiClient.get(`/api/v1/supply-chain/purchase-orders/${detail.id}`).then(r => { const po = r.data?.data ?? r.data; if (po?.id) setDetail(po) }).catch(() => {}) })
+                  .catch((e: any) => setErr(e.response?.data?.message || "The receipt could not be reversed"))
+              }} />
+          </Modal>
+        )}
+
+        {/* Cancel modal (SC-1): frees the budget and project commitment. Refused once goods are received or an invoice is logged. */}
+        {showCancel && (
+          <Modal title="Cancel this purchase order" onClose={() => setShowCancel(false)}>
+            <p style={{ fontSize: 13, color: "var(--hf-text-muted)", marginTop: 0 }}>The budget and project commitment are released. Tell the supplier yourself if the order was already sent.</p>
+            <textarea aria-label="Reason for cancelling" value={cancelReason} onChange={e => setCancelReason(e.target.value)}
+              placeholder="e.g. Ordered from the wrong supplier." autoFocus maxLength={300}
+              style={{ ...inp, minHeight: 80, resize: "vertical" }} />
+            {err && <ErrBox msg={err} />}
+            <ModalFooter onCancel={() => setShowCancel(false)} onConfirm={() => actionMut.mutate({ action: "cancel", body: { reason: cancelReason } })} label="Cancel order" accent="var(--hf-danger)" />
+          </Modal>
+        )}
+
+        {/* Close short (SC-1): the supplier will not deliver the rest. Lines are cut back to what was received; the commitment falls. */}
+        {showClose && (
+          <Modal title="Close this order short" onClose={() => setShowClose(false)}>
+            <p style={{ fontSize: 13, color: "var(--hf-text-muted)", marginTop: 0 }}>Every line is cut back to what was received, the order total falls and the budget and project commitment fall with it. This cannot be undone.</p>
+            <textarea aria-label="Reason for closing short" value={closeReason} onChange={e => setCloseReason(e.target.value)}
+              placeholder="e.g. Supplier cannot deliver the balance." autoFocus maxLength={300}
+              style={{ ...inp, minHeight: 80, resize: "vertical" }} />
+            {err && <ErrBox msg={err} />}
+            <ModalFooter onCancel={() => setShowClose(false)} onConfirm={() => actionMut.mutate({ action: "close", body: { reason: closeReason } })} label="Close order" accent="var(--hf-danger)" />
+          </Modal>
+        )}
+
         {/* Reject modal */}
         {showReject && (
           <Modal title="Return PO for Revision" onClose={() => setShowReject(false)}>
@@ -339,6 +426,14 @@ export function PurchaseOrdersTab() {
         {showAddLine && (
           <Modal title="Add Line Item" onClose={() => { setShowAddLine(false); setErr("") }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <Field label="Catalogue item (links the line to stock)" span={2}>
+                {pickedCat
+                  ? <div style={{ fontSize: 13 }}>{pickedCat.name} <button type="button" aria-label="Unlink catalogue item" onClick={() => setPickedCat(null)}>×</button></div>
+                  : <>
+                      <input aria-label="Find catalogue item" value={catQ} onChange={e => setCatQ(e.target.value)} placeholder="Type 2 letters to search…" style={inp} />
+                      {catMatches.map(m => <div key={m.id}><button type="button" onClick={() => { setPickedCat({ id: m.id, name: m.name }); setCatQ(""); slf("itemName", m.name) }}>Use {m.name}</button></div>)}
+                    </>}
+              </Field>
               <Field label="Item Name *" span={2}><input value={lineForm.itemName} onChange={e => slf("itemName", e.target.value)} placeholder="Concrete blocks 190mm" style={inp} autoFocus /></Field>
               <Field label="Supplier SKU"><input value={lineForm.supplierSku} onChange={e => slf("supplierSku", e.target.value)} placeholder="CB-190" style={inp} /></Field>
               <Field label="VAT Rate (%)"><input type="number" value={lineForm.vatRate} onChange={e => slf("vatRate", e.target.value)} style={inp} /></Field>
@@ -348,7 +443,9 @@ export function PurchaseOrdersTab() {
             {err && <ErrBox msg={err} />}
             <ModalFooter onCancel={() => { setShowAddLine(false); setErr("") }} onConfirm={() => {
               if (!lineForm.itemName.trim() || !lineForm.qtyOrdered || !lineForm.unitCost) { setErr("Item name, quantity and unit cost are required"); return }
-              addLineMut.mutate({ itemName: lineForm.itemName.trim(), supplierSku: lineForm.supplierSku || null, qtyOrdered: parseFloat(lineForm.qtyOrdered), unitCost: parseFloat(lineForm.unitCost), vatRate: parseFloat(lineForm.vatRate) || 15 })
+              if (!(parseFloat(lineForm.qtyOrdered) > 0)) { setErr("The quantity must be more than zero"); return }
+              if (parseFloat(lineForm.unitCost) < 0) { setErr("The unit cost cannot be negative"); return }
+              addLineMut.mutate({ catalogueItemId: pickedCat?.id ?? null, itemName: lineForm.itemName.trim(), supplierSku: lineForm.supplierSku || null, qtyOrdered: parseFloat(lineForm.qtyOrdered), unitCost: parseFloat(lineForm.unitCost), vatRate: parseFloat(lineForm.vatRate) || 15 })
             }} label={addLineMut.isPending ? "Adding…" : "Add Line"} loading={addLineMut.isPending} accent={ACCENT} />
           </Modal>
         )}

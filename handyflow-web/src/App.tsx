@@ -57,7 +57,8 @@ import { FmPortalHomePage } from "./pages/fm-portal/FmPortalHomePage"
 import { CsPortalLoginPage } from "./pages/cs-portal/CsPortalLoginPage"
 import { CsPortalAcceptInvitePage } from "./pages/cs-portal/CsPortalAcceptInvitePage"
 import { CsPortalHomePage } from "./pages/cs-portal/CsPortalHomePage"
-import { InsurancePage } from "./pages/insurance/InsurancePage"
+import { InsurancePage, PolicyRedirect } from "./pages/insurance/InsurancePage"
+import { BrokerPortalPage } from "./pages/insurance/BrokerPortalPage"
 import { LegalPracticePage } from "./pages/legalpractice/LegalPracticePage"
 import { InsuranceBrokeragePage } from "./pages/insurance-brokerage/InsuranceBrokeragePage"
 import { BookingsPage }                 from './pages/bookings/BookingsPage'
@@ -346,6 +347,7 @@ export default function App() {
           <Route path="/projects/client-portal" element={<ProjectClientPortalProtectedRoute><ClientPortalHomePage /></ProjectClientPortalProtectedRoute>} />
           <Route path="/projects/client-portal/projects/:projectId" element={<ProjectClientPortalProtectedRoute><ClientPortalProjectPage /></ProjectClientPortalProtectedRoute>} />
           <Route path="/projects/portal/:token" element={<ClientPortalPage />} />
+          <Route path="/insurance-broker/:token" element={<BrokerPortalPage />} />
           <Route path="/portal/:token" element={<ClientPortalPage />} />
           <Route path="/site-portal/:token" element={<SecuritySitePortalPage />} />
           <Route path="/secure/share/:token" element={<RecipientTransmittalPage />} />
@@ -513,6 +515,7 @@ export default function App() {
             <Route path="/accounting/:section?" element={<AccountingPage />} />
             <Route path="/bookkeeping/:section?" element={<BookkeepingPage />} />
             <Route path="/legal-practice/:section?" element={<LegalPracticePage />} />
+            <Route path="/insurance/policies/:policyId" element={<PolicyRedirect />} />
             <Route path="/insurance/:section?" element={<InsurancePage />} />
             <Route path="/insurance-brokerage/:section?" element={<InsuranceBrokeragePage />} />
             <Route path="/settings"    element={<SettingsPage />} />

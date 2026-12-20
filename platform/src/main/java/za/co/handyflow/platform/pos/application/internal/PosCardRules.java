@@ -230,13 +230,23 @@ final class PosCardRules {
      * Null when these card settings may be saved. Turning cards on needs the owner's lock numbers (no default exists); the limits and the expiry period are
      * optional, and when given must be sensible.
      */
+    /** POS-7 (B11): a prepaid card stays valid for at least three years (Consumer Protection Act s63). */
+    static final int MIN_EXPIRY_MONTHS = 36;
+
+    /** The months a new card really gets: a setting saved before the minimum existed is lifted to it. Null stays "never expires". */
+    static Integer effectiveExpiryMonths(Integer configured) {
+        return configured == null ? null : Math.max(configured, MIN_EXPIRY_MONTHS);
+    }
+
     static String settingsProblem(boolean enabled, Integer lockFailures, Integer lockMinutes, BigDecimal maxSingle, BigDecimal maxDaily, Integer expiryMonths) {
         if (lockFailures != null && lockFailures < 1) return "The number of wrong codes before a lock must be at least 1";
         if (lockMinutes != null && lockMinutes < 1) return "The lock period must be at least 1 minute";
         if (maxSingle != null && maxSingle.signum() <= 0) return "The most one card may hold must be more than zero";
         if (maxDaily != null && maxDaily.signum() <= 0) return "The daily limit must be more than zero";
         if (maxSingle != null && maxDaily != null && maxSingle.compareTo(maxDaily) > 0) return "The most one card may hold cannot be above the daily limit";
-        if (expiryMonths != null && (expiryMonths < 1 || expiryMonths > 120)) return "The expiry period must be between 1 and 120 months";
+        if (expiryMonths != null && (expiryMonths < MIN_EXPIRY_MONTHS || expiryMonths > 120)) {
+            return "The expiry period must be between " + MIN_EXPIRY_MONTHS + " and 120 months. The Consumer Protection Act keeps a gift card valid for three years";
+        }
         if (enabled && (lockFailures == null || lockMinutes == null)) return "Set how many wrong codes lock lookups, and for how long, before turning gift cards on";
         return null;
     }

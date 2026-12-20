@@ -77,6 +77,13 @@ public class ScPoLine {
         this.isFullyReceived = this.qtyReceived.compareTo(this.qtyOrdered) >= 0;
     }
 
+    /** SC-1: the order is closed short, so what was received is all that was ever ordered. */
+    public void shortClose() {
+        this.qtyOrdered = this.qtyReceived;
+        this.isFullyReceived = true;
+        recalculate();
+    }
+
     private void recalculate() {
         this.lineTotal     = qtyOrdered.multiply(unitCost).setScale(2, RoundingMode.HALF_UP);
         this.vatAmount     = lineTotal.multiply(vatRate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);

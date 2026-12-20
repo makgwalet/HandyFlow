@@ -71,6 +71,9 @@ public class RfqService {
     private final ScmService scmService;
     private final TenantSequenceService sequenceService;
     private final EmailService emailService;
+    /** SC-5: supplier mail as the company. Absent in hand-built tests, where the old plain email is used. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ScmMailer mailer;
     private final VatRateProvider vatRateProvider;
     private final ProcurementPolicy procurementPolicy;
 
@@ -471,6 +474,20 @@ public class RfqService {
         String subject = "Request for quotation " + rfq.getRfqNumber() + " — " + rfq.getTitle();
         List<String> recipients = invites.stream().map(ScRfqInvitation::getContactEmail).filter(e -> e != null && !e.isBlank()).toList();
         Runnable send = () -> recipients.forEach(to -> {
+            if (mailer != null) {
+                try {
+                    var facts = lines.stream().map(l -> new za.co.handyflow.platform.shared.email.CustomerEmail.Fact(l.getItemName(), plain(l.getQuantity()))).toList();
+                    var paras = new java.util.ArrayList<String>();
+                    if (rfq.getDescription() != null && !rfq.getDescription().isBlank()) paras.add(rfq.getDescription());
+                    paras.add("Closing: " + WHEN.format(rfq.getClosesAt()) + (rfq.getRequiredByDate() != null ? ". Required by: " + ScmMailRules.day(rfq.getRequiredByDate()) : "") + ".");
+                    paras.add("Please reply with your unit prices, any discount, delivery cost, lead time, warranty and how long your quotation is valid, quoting "
+                            + rfq.getRfqNumber() + ". Your contact is " + buyer + ".");
+                    var content = new za.co.handyflow.platform.shared.email.CustomerEmail.Content(subject, "Request for quotation " + rfq.getRfqNumber(),
+                            "You are invited to quote for " + rfq.getTitle() + ".", paras, facts, null, null, "Quantities are as requested; this email carries no estimates or other suppliers' prices.");
+                    mailer.sendToSupplier(za.co.handyflow.platform.shared.TenantId.of(rfq.getTenantId()), to, subject, content, null, null);
+                    return;
+                } catch (RuntimeException e) { log.warn("[SCM] Branded RFQ email to {} failed, using the plain one: {}", to, e.getMessage()); }
+            }
             try { emailService.send(to, subject, html); } catch (Exception e) { log.warn("[SCM] RFQ invitation e-mail to {} failed: {}", to, e.getMessage()); }
         });
         if (TransactionSynchronizationManager.isSynchronizationActive()) {

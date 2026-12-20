@@ -6,6 +6,7 @@ import { propertyApi } from "../../api/propertyLedger.api"
 import { ownersApi } from "../../api/propertyOwners.api"
 import { money } from "./format"
 import { Banner, Empty, Modal, Pill, Table, Tile, th, td } from "./ui"
+import { CoverBadge } from "../insurance/CoverBadge"
 
 export default function PropertyDetail({ propertyId, name, onClose }: { propertyId: string; name: string; onClose: () => void }) {
   const prop = useQuery<any>({ queryKey: ["property", propertyId], queryFn: async () => { const r = await apiClient.get(`/api/v1/property/properties/${propertyId}`); return (r.data as any)?.data ?? r.data } })
@@ -24,6 +25,7 @@ export default function PropertyDetail({ propertyId, name, onClose }: { property
   return (
     <Modal title={name} onClose={onClose}>
       {owner && <p style={{ fontSize: 13, margin: "0 0 10px" }}>Owner: <b>{owner.name}</b> · commission {owner.commissionPercent}%{owner.commissionVat ? " + VAT" : ""}</p>}
+      <div style={{ marginBottom: 10 }}><CoverBadge source="property" assetId={propertyId} /></div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
         <Tile label="Occupied" value={`${occupied.length} of ${units.length}`} />
         <Tile label="Rent roll" value={money(rentRoll)} sub="a month" />

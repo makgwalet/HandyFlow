@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { actionsFor, brokerPolicyProblem, brokerPolicyRequest, clientProblem, daysToExpiry, emptyBrokerPolicy, emptyClient, emptyPolicy, expiryNote, paymentProblem, policyProblem, policyRequest, renewalDefaults, termProblem } from "./insurance.logic"
+import { STATUS_LABEL, statusTone, actionsFor, brokerPolicyProblem, brokerPolicyRequest, clientProblem, daysToExpiry, emptyBrokerPolicy, emptyClient, emptyPolicy, expiryNote, paymentProblem, policyProblem, policyRequest, renewalDefaults, termProblem } from "./insurance.logic"
 
 const at = (s: string) => new Date(s + "T09:30:00")
 
@@ -86,5 +86,17 @@ describe("clients and payments", () => {
     expect(paymentProblem(100, "100.01")).toMatch(/more than/)
     expect(paymentProblem(100, "100")).toBeNull()
     expect(paymentProblem(100, "40.5")).toBeNull()
+  })
+})
+
+describe("a policy that starts later", () => {
+  it("can be corrected or cancelled, but not lapsed or renewed yet", () => {
+    expect(actionsFor("SCHEDULED", false)).toEqual(["edit", "cancel"])
+    expect(actionsFor("SCHEDULED", true)).toEqual(["edit", "cancel"])
+  })
+  it("has its own label, and no 'runs out' warning while it is not in force", () => {
+    expect(STATUS_LABEL.SCHEDULED).toBe("Starts later")
+    expect(statusTone("SCHEDULED")).toBe("info")
+    expect(expiryNote("SCHEDULED", "2026-11-05", at("2026-11-04"))).toBeNull()
   })
 })

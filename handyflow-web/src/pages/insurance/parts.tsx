@@ -14,6 +14,9 @@ export const pageOf = <T,>(r: any): { content: T[]; totalPages: number; totalEle
   return { content: d?.content ?? [], totalPages: d?.totalPages ?? 0, totalElements: d?.totalElements ?? 0 }
 }
 
+/** The server answers 409 with this wording when the same insurer and policy number are already on file. */
+export const isDuplicate = (e: unknown) => (e as any)?.response?.status === 409 && /already on file/i.test(String((e as any)?.response?.data?.message ?? ""))
+
 export function StatusPill({ status }: { status: string }) { return <Pill tone={statusTone(status)}>{STATUS_LABEL[status] ?? status}</Pill> }
 
 export function ExpiryNote({ status, expiry }: { status: string; expiry: string | null }) {
@@ -54,19 +57,21 @@ export function Row({ k, children }: { k: string; children: React.ReactNode }) {
 
 /** The new term of a policy: the number, premium, sum insured and dates. Everything else carries forward on the server. */
 export function RenewDialog({ policy, onSubmit, onClose }:
-  { policy: { policyNumber: string | null; expiryDate: string | null; sumInsured: number | null; premiumAmount: number | null }; onSubmit: (req: ReturnType<typeof termRequest>) => Promise<unknown>; onClose: () => void }) {
+  { policy: { policyNumber: string | null; expiryDate: string | null; sumInsured: number | null; premiumAmount: number | null }; onSubmit: (req: ReturnType<typeof termRequest> & { allowDuplicate?: boolean }) => Promise<unknown>; onClose: () => void }) {
   const [f, setF] = useState<TermForm>(() => renewalDefaults(policy.expiryDate, policy.sumInsured, policy.premiumAmount))
-  const [busy, setBusy] = useState(false), [err, setErr] = useState("")
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [dup, setDup] = useState(false)
   const problem = termProblem(f)
   const set = (k: keyof TermForm) => (v: string) => setF(s => ({ ...s, [k]: v }))
   const go = async () => {
     setBusy(true); setErr("")
-    try { await onSubmit(termRequest(f)); onClose() } catch (e) { setErr(await errorText(e, "Could not renew the policy")) } finally { setBusy(false) }
+    try { await onSubmit({ ...termRequest(f), ...(dup ? { allowDuplicate: true } : {}) }); onClose() } catch (e) {
+      setErr(await errorText(e, "Could not renew the policy")); setDup(isDuplicate(e))
+    } finally { setBusy(false) }
   }
   return (
     <Dialog title={`Renew ${policy.policyNumber ?? "policy"}`} onClose={onClose}
-      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || busy} onClick={go}>{busy ? "Renewing…" : "Renew policy"}</Btn></>}>
-      <div style={{ ...muted, marginBottom: 12, lineHeight: 1.5 }}>The insurer, cover type, asset and excess carry over. Enter what changes for the new term; the old term is marked Renewed.</div>
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || busy} onClick={go}>{busy ? "Renewing…" : dup ? "Renew anyway" : "Renew policy"}</Btn></>}>
+      <div style={{ ...muted, marginBottom: 12, lineHeight: 1.5 }}>The insurer, cover type, asset and excess carry over. Enter what changes for the new term. If the new term starts later, the old one stays in force until then.</div>
       <Input label="New policy number" value={f.policyNumber} onChange={set("policyNumber")} autoFocus />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         <Input label="Start date" type="date" value={f.startDate} onChange={set("startDate")} />
@@ -77,6 +82,28 @@ export function RenewDialog({ policy, onSubmit, onClose }:
       {problem && <div style={muted}>{problem}</div>}
       {err && <ErrorLine text={err} />}
     </Dialog>
+  )
+}
+
+interface PolicyEvent { id: string; eventType: string; summary: string; oldValue: string | null; newValue: string | null; actorName: string | null; createdAt: string }
+/** Who changed what on a policy, newest first. */
+export function PolicyHistory({ url }: { url: string }) {
+  const { data = [], isLoading, isError } = useQuery<PolicyEvent[]>({ queryKey: ["ins-events", url], queryFn: async () => list<PolicyEvent>(await apiClient.get(url)) })
+  if (isLoading) return <div style={muted}>Loading history…</div>
+  if (isError) return <div style={muted}>Could not load the history.</div>
+  if (data.length === 0) return <div style={muted}>No changes recorded yet.</div>
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr><th style={th}>When</th><th style={th}>Who</th><th style={th}>What</th></tr></thead>
+        <tbody>{data.map(e => (
+          <tr key={e.id}>
+            <td style={td}>{day(e.createdAt)}</td>
+            <td style={td}>{e.actorName ?? "—"}</td>
+            <td style={td}>{e.summary}{e.oldValue != null && e.newValue != null && e.eventType !== "CREATED" ? <div style={muted}>{e.oldValue || "—"} → {e.newValue || "—"}</div> : null}</td>
+          </tr>))}</tbody>
+      </table>
+    </div>
   )
 }
 

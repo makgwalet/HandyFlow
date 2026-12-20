@@ -73,6 +73,9 @@ public class ScmNotificationService {
     // FIX: backlog 9.3 — replaces findAdminEmail()'s raw native SQL
     // query against the tenants table.
     private final TenantAdminRecipients tenantAdminRecipients;
+    /** SC-5: supplier-facing mail as the company. Absent in hand-built tests, where the old plain email is used. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ScmMailer mailer;
 
     @PersistenceContext
     private EntityManager em;
@@ -120,6 +123,14 @@ public class ScmNotificationService {
     public void notifyPoSentToSupplier(UUID tenantId, String supplierEmail, String supplierName,
                                        String poNumber, BigDecimal totalAmount, LocalDate requiredByDate,
                                        byte[] pdfBytes) {
+        notifyPoSentToSupplier(tenantId, supplierEmail, supplierName, poNumber, totalAmount, "ZAR", requiredByDate, pdfBytes);
+    }
+
+    /** SC-5: as the company (name, logo, signature, replies to the company) and in the order's currency. */
+    @Async("notificationExecutor")
+    public void notifyPoSentToSupplier(UUID tenantId, String supplierEmail, String supplierName,
+                                       String poNumber, BigDecimal totalAmount, String currency, LocalDate requiredByDate,
+                                       byte[] pdfBytes) {
         if (!notificationsEnabled) {
             log.debug("[SCM] Notifications disabled — skipping supplier PO email: {}", poNumber);
             return;
@@ -128,6 +139,25 @@ public class ScmNotificationService {
             log.info("[SCM] No contact email on file for supplier={} — cannot send PO {} to them",
                     supplierName, poNumber);
             return;
+        }
+        if (mailer != null) {
+            try {
+                String company = findTenantName(tenantId).orElse(null);
+                var facts = new java.util.ArrayList<za.co.handyflow.platform.shared.email.CustomerEmail.Fact>();
+                facts.add(new za.co.handyflow.platform.shared.email.CustomerEmail.Fact("Purchase order", poNumber));
+                facts.add(new za.co.handyflow.platform.shared.email.CustomerEmail.Fact("Total (incl. VAT)", ScmMailRules.money(totalAmount, currency)));
+                if (requiredByDate != null) facts.add(new za.co.handyflow.platform.shared.email.CustomerEmail.Fact("Required by", ScmMailRules.day(requiredByDate)));
+                var content = new za.co.handyflow.platform.shared.email.CustomerEmail.Content(
+                        "Purchase order " + poNumber, "Purchase order " + poNumber, "Dear " + (supplierName == null ? "supplier" : supplierName) + ",",
+                        java.util.List.of("Please find our purchase order" + (pdfBytes != null ? " attached as a PDF" : "") + ".",
+                                "Please confirm that you have received it and when you can deliver. Just reply to this email."),
+                        facts, null, null, null);
+                mailer.sendToSupplier(za.co.handyflow.platform.shared.TenantId.of(tenantId), supplierEmail,
+                        ScmMailRules.poSubject(poNumber, company), content, poNumber + ".pdf", pdfBytes);
+                return;
+            } catch (RuntimeException e) {
+                log.error("[SCM] Branded PO email failed for {}, using the plain one: {}", poNumber, e.getMessage());
+            }
         }
         try {
             String tenantName = findTenantName(tenantId).orElse("HandyFlow");
@@ -186,7 +216,27 @@ public class ScmNotificationService {
      * and doesn't require building a fake TenantId for each tenant.
      * The query is tenant-scoped because it joins to each row's tenant_id.
      */
+    /** SC-1 (B15): with several servers running, only one runs each job. No lease bean (tests) means run directly. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease schedulerLease;
+
+    private void leased(String name, Runnable task) {
+        if (schedulerLease == null) task.run();
+        else schedulerLease.runExclusively(name, java.time.Duration.ofMinutes(30), task);
+    }
+
     @Scheduled(cron = "0 0 7 * * *", zone = "Africa/Johannesburg")
+    @Transactional(readOnly = true)
+    public void checkOverdueInvoicesLeased() { leased("sc-overdue-invoices", this::checkOverdueInvoices); }
+
+    @Scheduled(cron = "0 0 6 * * MON", zone = "Africa/Johannesburg")
+    @Transactional(readOnly = true)
+    public void checkLowStockLeased() { leased("sc-low-stock", this::checkLowStock); }
+
+    @Scheduled(cron = "0 30 6 * * MON", zone = "Africa/Johannesburg")
+    @Transactional(readOnly = true)
+    public void checkBbbeeExpiryLeased() { leased("sc-bbbee", this::checkBbbeeExpiry); }
+
     @Transactional(readOnly = true)
     public void checkOverdueInvoices() {
         log.info("[SCM] Running overdue invoice check");
@@ -215,7 +265,6 @@ public class ScmNotificationService {
      * A daily alert would become noise; weekly ensures buyers review stock
      * before the working week starts.
      */
-    @Scheduled(cron = "0 0 6 * * MON", zone = "Africa/Johannesburg")
     @Transactional(readOnly = true)
     public void checkLowStock() {
         log.info("[SCM] Running low-stock digest check");
@@ -240,7 +289,6 @@ public class ScmNotificationService {
     // the module review). Same weekly Monday cadence as checkLowStock(),
     // offset 30 minutes later so the two jobs don't fire at the exact
     // same instant.
-    @Scheduled(cron = "0 30 6 * * MON", zone = "Africa/Johannesburg")
     @Transactional(readOnly = true)
     public void checkBbbeeExpiry() {
         log.info("[SCM] Running BBBEE certificate expiry check");

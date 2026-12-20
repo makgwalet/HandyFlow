@@ -22,6 +22,11 @@ public interface PosCashSessionRepository extends JpaRepository<PosCashSession, 
 
     Optional<PosCashSession> findByIdAndTenantId(UUID id, TenantId tenantId);
 
+    /** POS-1 (B13): the same, holding a write lock until the transaction ends. Used when a shift is closed. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("SELECT s FROM PosCashSession s WHERE s.id = :id AND s.tenantId = :tenantId")
+    Optional<PosCashSession> findByIdAndTenantIdForUpdate(@org.springframework.data.repository.query.Param("id") UUID id, @org.springframework.data.repository.query.Param("tenantId") TenantId tenantId);
+
     @Query("SELECT COUNT(s) FROM PosCashSession s WHERE s.tenantId = :tenantId AND s.status = 'OPEN'")
     long countOpen(TenantId tenantId);
 

@@ -6,7 +6,9 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.pos.domain.model.PosSettings;
 import za.co.handyflow.platform.pos.domain.repository.PosSettingsRepository;
 import za.co.handyflow.platform.pos.dto.PosSettingsResponse;
+import za.co.handyflow.platform.pos.dto.PosSetupDtos;
 import za.co.handyflow.platform.pos.dto.UpdatePosSettingsRequest;
+import za.co.handyflow.platform.shared.BusinessException;
 import za.co.handyflow.platform.shared.TenantId;
 
 @Service
@@ -14,6 +16,7 @@ import za.co.handyflow.platform.shared.TenantId;
 public class PosSettingsService {
 
     private final PosSettingsRepository settingsRepo;
+    private final PosSettingsAuditLog auditLog;
 
     // Lazy-create on first read/write — avoids needing a hook into module
     // activation just to seed one row of sane defaults. Every existing
@@ -34,6 +37,7 @@ public class PosSettingsService {
     @Transactional
     public PosSettingsResponse updateSettings(TenantId tenantId, UpdatePosSettingsRequest req) {
         PosSettings s = getOrCreate(tenantId);
+        java.util.Map<String, String> before = snapshot(toResponse(s));
         s.update(req.cashVarianceToleranceAmount(), req.cashVarianceTolerancePct(),
                 req.cashVarianceCriticalAmount(), req.cashVarianceCriticalPct());
         s.updateAccurateCashUp(req.accurateCashUp());
@@ -53,7 +57,9 @@ public class PosSettingsService {
         s.updateRequireCustomerForAccount(req.requireCustomerForAccount());
         s.updateInvoiceAccountSales(req.invoiceAccountSales());
         settingsRepo.save(s);
-        return toResponse(s);
+        PosSettingsResponse now = toResponse(s);
+        auditLog.record(tenantId, PosSetupRules.diff(before, snapshot(now)), "SETTINGS");
+        return now;
     }
 
     private PosSettingsResponse toResponse(PosSettings s) {
@@ -63,7 +69,84 @@ public class PosSettingsService {
                 s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
                 s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride(),
                 s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource(), s.isMultiTill(), s.isRecordPayments(), s.isCashMovements(), s.isExchanges(), s.isRestrictVoucherTender(),
-                s.isAutoRetryPosting(), s.getAutoRetryMaxAttempts(), s.getAutoRetryGapMinutes(), s.isJournalOnShiftDate(), s.isUseCompanyVat(), s.isPricesIncludeVat(), s.isRequireCustomerForAccount(), s.isInvoiceAccountSales());
+                s.isAutoRetryPosting(), s.getAutoRetryMaxAttempts(), s.getAutoRetryGapMinutes(), s.isJournalOnShiftDate(), s.isUseCompanyVat(), s.isPricesIncludeVat(), s.isRequireCustomerForAccount(), s.isInvoiceAccountSales(), s.isSetupConfirmed());
+    }
+
+    // ── POS-2: setup checklist, safe profile, history ─────────────────────────────
+
+    /** Every setting as text, in the response's own order. Built from the response record so a new setting is audited without a second list. */
+    static java.util.Map<String, String> snapshot(PosSettingsResponse r) {
+        java.util.Map<String, String> m = PosSetupRules.ordered();
+        try {
+            for (var c : PosSettingsResponse.class.getRecordComponents()) {
+                if ("setupConfirmed".equals(c.getName())) continue;
+                Object v = c.getAccessor().invoke(r);
+                m.put(c.getName(), v == null ? null : v instanceof java.math.BigDecimal b ? b.stripTrailingZeros().toPlainString() : String.valueOf(v));
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot read POS settings", e);
+        }
+        return m;
+    }
+
+    private static PosSetupRules.Flags flags(PosSettings s) {
+        return new PosSetupRules.Flags(s.isEnforcePriceControl(), s.getMaxDiscountPctWithoutOverride(), s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(),
+                s.isAccurateCashUp(), s.isRecordPayments(), s.isNetRefundsInLedger(), s.isRestrictVoucherTender(), s.isRequireCustomerForAccount(),
+                s.isUseCompanyVat(), s.isInvoiceAccountSales(), s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode());
+    }
+
+    private PosSetupDtos.Checklist checklistOf(PosSettings s) {
+        var items = PosSetupRules.checklist(flags(s));
+        return new PosSetupDtos.Checklist(s.isSetupConfirmed(), PosSetupRules.blockers(items).isEmpty(),
+                items.stream().map(i -> new PosSetupDtos.ChecklistItem(i.key(), i.label(), i.ok(), i.blocking(), i.detail())).toList());
+    }
+
+    /** Makes sure the settings row exists (a new business gets the safe profile). */
+    @Transactional
+    public void ensureRow(TenantId tenantId) { getOrCreate(tenantId); }
+
+    @Transactional
+    public PosSetupDtos.Checklist checklist(TenantId tenantId) {
+        return checklistOf(getOrCreate(tenantId));
+    }
+
+    /** An owner confirms the checklist. Refused while any blocking item is wrong. */
+    @Transactional
+    public PosSetupDtos.Checklist confirmSetup(TenantId tenantId) {
+        PosSettings s = getOrCreate(tenantId);
+        if (s.isSetupConfirmed()) return checklistOf(s);
+        String problem = PosSetupRules.confirmProblem(PosSetupRules.checklist(flags(s)));
+        if (problem != null) throw new BusinessException(problem);
+        s.confirmSetup();
+        settingsRepo.save(s);
+        auditLog.record(tenantId, java.util.List.of(new PosSetupRules.Change("setupConfirmed", "false", "true")), "SETUP");
+        return checklistOf(s);
+    }
+
+    /** For a business that already trades: switch the protections on in one step. Each change is in the history. */
+    @Transactional
+    public PosSettingsResponse applySafeProfile(TenantId tenantId) {
+        PosSettings s = getOrCreate(tenantId);
+        java.util.Map<String, String> before = snapshot(toResponse(s));
+        s.applySafeProfile();
+        settingsRepo.save(s);
+        PosSettingsResponse now = toResponse(s);
+        auditLog.record(tenantId, PosSetupRules.diff(before, snapshot(now)), "SAFE_PROFILE");
+        return now;
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<PosSetupDtos.SettingChange> history(TenantId tenantId, int limit) {
+        return auditLog.history(tenantId, limit);
+    }
+
+    /**
+     * True when this business has not confirmed its setup, so a sale must wait. A business with no settings row yet is new
+     * (V1436 gave every trading business a row), so the row is made now, with the safe profile. False for an existing business.
+     */
+    @Transactional
+    public boolean setupPending(TenantId tenantId) {
+        return !getOrCreate(tenantId).isSetupConfirmed();
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */

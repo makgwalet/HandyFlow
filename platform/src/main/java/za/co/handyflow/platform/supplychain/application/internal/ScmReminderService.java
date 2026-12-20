@@ -36,8 +36,22 @@ public class ScmReminderService {
     private final JdbcTemplate jdbc;
     private final EmailService emailService;
     private final ScmNotificationService notifications;
+    /** SC-5: supplier mail as the company. Absent in hand-built tests, where the old plain email is used. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ScmMailer mailer;
+
+    /** SC-1 (B15): with several servers running, only one runs each job. No lease bean (tests) means run directly. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease schedulerLease;
+
+    private void leased(String name, Runnable task) {
+        if (schedulerLease == null) task.run();
+        else schedulerLease.runExclusively(name, java.time.Duration.ofMinutes(30), task);
+    }
 
     @Scheduled(cron = "0 10 * * * *", zone = "Africa/Johannesburg")
+    public void runLeased() { leased("sc-reminders", this::run); }
+
     public void run() {
         Instant now = Instant.now();
         supplierReminders(now);
@@ -47,7 +61,7 @@ public class ScmReminderService {
 
     void supplierReminders(Instant now) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT i.id, i.contact_email, i.supplier_name, i.status AS inv_status, i.reminder_sent_at, r.rfq_number, r.title, r.status AS rfq_status, r.closes_at
+                SELECT i.id, i.tenant_id, i.contact_email, i.supplier_name, i.status AS inv_status, i.reminder_sent_at, r.rfq_number, r.title, r.status AS rfq_status, r.closes_at
                   FROM sc_rfq_invitations i JOIN sc_rfqs r ON r.id = i.rfq_id AND r.tenant_id = i.tenant_id
                  WHERE i.status = 'INVITED' AND i.reminder_sent_at IS NULL AND r.status = 'OPEN' AND r.closes_at > ? AND r.closes_at <= ?
                    AND i.contact_email IS NOT NULL AND i.contact_email <> ''""",
@@ -59,7 +73,17 @@ public class ScmReminderService {
                 String body = "<p>Dear " + esc(r.get("supplier_name")) + ",</p><p>This is a reminder that the request for quotation <strong>" + esc(r.get("rfq_number")) + "</strong> — "
                         + esc(r.get("title")) + " — closes on <strong>" + WHEN.format(closes) + "</strong>. We have not yet received your quotation.</p>"
                         + "<p>If you cannot quote, please let us know so we can plan.</p>";
-                emailService.send((String) r.get("contact_email"), "Reminder: RFQ " + r.get("rfq_number") + " closes " + WHEN.format(closes), body);
+                String reminderSubject = "Reminder: RFQ " + r.get("rfq_number") + " closes " + WHEN.format(closes);
+                if (mailer != null && r.get("tenant_id") != null) {
+                    var content = new za.co.handyflow.platform.shared.email.CustomerEmail.Content(reminderSubject, "Quotation reminder",
+                            "Dear " + r.get("supplier_name") + ",",
+                            java.util.List.of("This is a reminder that the request for quotation " + r.get("rfq_number") + " (" + r.get("title") + ") closes on " + WHEN.format(closes)
+                                    + ". We have not yet received your quotation.", "If you cannot quote, please let us know so we can plan. Just reply to this email."),
+                            null, null, null, null);
+                    mailer.sendToSupplier(za.co.handyflow.platform.shared.TenantId.of((java.util.UUID) r.get("tenant_id")), (String) r.get("contact_email"), reminderSubject, content, null, null);
+                } else {
+                    emailService.send((String) r.get("contact_email"), reminderSubject, body);
+                }
                 jdbc.update("UPDATE sc_rfq_invitations SET reminder_sent_at = now() WHERE id = ?", r.get("id"));
             } catch (Exception e) {
                 log.error("[SCM] RFQ supplier reminder failed for invitation={}: {}", r.get("id"), e.getMessage());

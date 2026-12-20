@@ -62,6 +62,8 @@ class PosPaymentRecordingTest {
         when(transactionItemRepo.save(any())).thenAnswer(i -> { PosTransactionItem l = i.getArgument(0); if (!lines.contains(l)) lines.add(l); return l; });
         when(transactionRepo.findByIdAndTenantId(any(), any())).thenAnswer(i ->
                 txns.stream().filter(t -> t.getId().equals(i.<UUID>getArgument(0))).findFirst());
+        when(transactionRepo.findByIdAndTenantIdForUpdate(any(), any())).thenAnswer(i ->
+                txns.stream().filter(t -> t.getId().equals(i.<UUID>getArgument(0))).findFirst());
         when(transactionItemRepo.findByTransactionId(any())).thenAnswer(i ->
                 lines.stream().filter(l -> l.getTransactionId().equals(i.<UUID>getArgument(0))).toList());
         when(transactionRepo.findByOriginalTransactionIdAndTenantId(any(), any())).thenAnswer(i ->

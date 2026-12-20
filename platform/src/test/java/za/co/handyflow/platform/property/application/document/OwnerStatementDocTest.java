@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.*;
 import static za.co.handyflow.platform.property.application.document.PropertyDocBuilder.*;
 
 class OwnerStatementDocTest {

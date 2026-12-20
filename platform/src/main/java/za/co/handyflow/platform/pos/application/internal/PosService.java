@@ -27,7 +27,6 @@ import za.co.handyflow.platform.notifications.domain.model.NotificationSeverity;
 import za.co.handyflow.platform.accounting.application.AccountingFacade;
 import za.co.handyflow.platform.accounting.application.PostingKeys;
 import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
-import za.co.handyflow.platform.accounting.dto.JournalEntryResponse;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -143,6 +142,23 @@ public class PosService {
     /** G4: gift card tender. Not final, and null in hand-built tests, where a sale without a card is unchanged. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private PosCardRedeemer cardRedeemer;
+    /** POS-6: optional card/EFT/paid-out/drop account codes. Null in hand-built tests, where the shift journal is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PosLedgerCodesService ledgerCodes;
+    /** POS-9c: promotions running today. Null in hand-built tests, where a sale has no promotion. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PosPromotionService promotions;
+
+    /** The promotions in force right now for this business; empty when there are none (or in tests). Never stops a sale. */
+    private List<PosPromotionRules.Promo> runningPromotions(TenantId tenantId) {
+        if (promotions == null) return List.of();
+        try {
+            return promotions.active(tenantId, LocalDate.now(ZONE_SA));
+        } catch (RuntimeException e) {
+            log.warn("[POS] Could not read promotions, selling without them: {}", e.getMessage());
+            return List.of();
+        }
+    }
 
     // FIX (VAT consolidation pass): replaces the private static final
     // BigDecimal.valueOf(15) literal that used to sit above the field
@@ -245,12 +261,27 @@ public class PosService {
         return mapSession(session);
     }
 
+    /** Existing entry point: the caller is treated as a manager, as before POS-1. The controller uses the overload below. */
     @Transactional
     public CashSessionResponse closeCashSession(TenantId tenantId, UUID sessionId,
                                                 UUID userId, String userName,
                                                 CloseCashSessionRequest req) {
-        PosCashSession session = cashSessionRepo.findByIdAndTenantId(sessionId, tenantId)
+        return closeCashSession(tenantId, sessionId, userId, userName, req, true);
+    }
+
+    /**
+     * POS-1 (B13): the person who opened a shift closes it; a manager may close any. The session is locked while it closes, so a sale
+     * cannot land in it after its totals were read.
+     */
+    @Transactional
+    public CashSessionResponse closeCashSession(TenantId tenantId, UUID sessionId,
+                                                UUID userId, String userName,
+                                                CloseCashSessionRequest req, boolean manager) {
+        PosCashSession session = cashSessionRepo.findByIdAndTenantIdForUpdate(sessionId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Cash session not found"));
+        if (!PosTillRules.mayUseSession(session.getOpenedBy(), userId, manager)) {
+            throw new BusinessException("This shift was opened by " + session.getOpenedByName() + ". Only they or a manager can close it.");
+        }
 
         if (session.isClosed()) {
             throw new BusinessException("Session " + session.getSessionNumber() + " is already closed");
@@ -286,6 +317,7 @@ public class PosService {
         // revenue and VAT liability at the moment of sale, which is the
         // actual gap backlog 1.6 identified.
         postSessionSalesJournal(tenantId, session);
+        postCashMovesJournal(tenantId, session);
 
         // FIX: backlog 10.2 — was calling BOTH an old unconditional
         // notification (fired on ANY nonzero variance, from before the
@@ -423,6 +455,9 @@ public class PosService {
         // ── Input checks (always on; reject only values that cannot be a real sale) ──
         PosSaleRules.validate(req);
 
+        // ── POS-2: a new business confirms its setup checklist before its first sale. Existing businesses were confirmed by V1436.
+        if (posSettingsService.setupPending(tenantId)) throw new BusinessException(PosSetupRules.SETUP_PENDING);
+
         // ── Account sale (A1): off unless the tenant turned it on. A sale on account needs a chosen customer who is not blocked.
         String accountProblem = PosSaleRules.accountProblem(req, posSettingsService.requireCustomerForAccount(tenantId), !checkCustomer, customerBlocked);
         if (accountProblem != null) throw new BusinessException(accountProblem);
@@ -503,13 +538,20 @@ public class PosService {
         }
 
         boolean inclusivePrices = pricesIncludeVat(tenantId);
+        // POS-9c: the server applies any promotion running today (a layby collection is already priced and skips them).
+        List<PosPromotionRules.Promo> promos = PosPromotionRules.skipsPromotions(clientTxnId) ? List.of() : runningPromotions(tenantId);
+        LocalDate promoDay = LocalDate.now(ZONE_SA);
+        List<String> promoNames = new ArrayList<>();
         for (ProcessSaleRequest.SaleLineItem line : req.items()) {
             BigDecimal vatRate = resolveVatRate(tenantId, line.catalogueItemId(), line.taxClass());
             String itemName    = resolveItemName(tenantId, line.catalogueItemId(), line.itemName());
             String sku         = resolveItemSku(tenantId, line.catalogueItemId());
+            PosPromotionRules.Match promo = PosPromotionRules.best(promos, line.catalogueItemId(), line.qty(), promoDay);
+            BigDecimal linePct = PosPromotionRules.effectivePct(line.discountPct(), promo);
+            if (promo != null && promo.pct().compareTo(linePct == null ? BigDecimal.ZERO : linePct) == 0) promoNames.add(promo.name());
 
             PosTransactionItem item = buildLine(txn.getId(), tenantId, line.catalogueItemId(), itemName, sku,
-                    line.qty(), line.unitPrice(), vatRate, line.discountPct(), inclusivePrices);
+                    line.qty(), line.unitPrice(), vatRate, linePct, inclusivePrices);
             item.recordTaxClass(taxClassName(tenantId, line.catalogueItemId(), line.taxClass()));
             if (line.catalogueItemId() != null) item.recordCost(lineCosts.get(line.catalogueItemId()));
             transactionItemRepo.save(item);
@@ -561,7 +603,7 @@ public class PosService {
         log.info("[POS] Sale {} completed. Total: {} {}", txnNum, totalAmount, req.paymentMethod());
         audit(tenantId, "POS_SALE", "POS_TRANSACTION", txn.getId(), auditMap(
                 "number", txn.getTransactionNumber(), "total", totalAmount, "method", req.paymentMethod(),
-                "lines", req.items().size(), "saleDiscount", txnDiscountAmt.signum() > 0 ? txnDiscountAmt : null,
+                "lines", req.items().size(), "promotions", promoNames.isEmpty() ? null : String.join(", ", new java.util.LinkedHashSet<>(promoNames)), "saleDiscount", txnDiscountAmt.signum() > 0 ? txnDiscountAmt : null,
                 "session", sessionId));
         if (!overrides.isEmpty()) {
             audit(tenantId, "POS_PRICE_OVERRIDE", "POS_TRANSACTION", txn.getId(), auditMap(
@@ -715,7 +757,15 @@ public class PosService {
                                       UUID userId, String staffName,
                                       ProcessRefundRequest req, boolean managerRights, UUID tillId, boolean viaExchange) {
         PosRefundRules.reasonCodeProblem(req.reasonCode()).ifPresent(msg -> { throw new BusinessException(msg); });
-        PosTransaction original = transactionRepo.findByIdAndTenantId(originalTxnId, tenantId)
+        // POS-1 (B1): an unknown refund method used to reach the database and fail there with a 409; refuse it by name here.
+        PosRefundRules.methodProblem(req.refundMethod()).ifPresent(msg -> { throw new BusinessException(msg); });
+        // POS-1 (B2): zero, negative and repeated lines are refused before they are compared with what was sold.
+        PosRefundRules.linesProblem(req.items() == null ? null : req.items().stream()
+                .map(l -> new PosRefundRules.Line(l.transactionItemId(), l.qtyReturned())).toList())
+                .ifPresent(msg -> { throw new BusinessException(msg); });
+        // POS-1 (B7): the sale is locked for the rest of this transaction, so two refunds (or a refund and a void) of the same sale queue up
+        // and the second one sees what the first one did.
+        PosTransaction original = transactionRepo.findByIdAndTenantIdForUpdate(originalTxnId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Transaction not found"));
 
         if (original.isVoided()) {
@@ -798,6 +848,10 @@ public class PosService {
             // (only CASH ones reduce expected cash; all of them are taken off the session's posted sales).
             sessionId = resolveOpenSession(tenantId, tillId)
                     .map(s -> s.getId()).orElse(null);
+        }
+        // POS-1 (B14): cash leaves the drawer, so a shift must be open for the cash-up to see it (a cash sale already needs one).
+        if ("CASH".equals(refundMethod) && sessionId == null) {
+            throw new BusinessException(noOpenSessionMessage(tenantId, tillId).replace("before processing CASH sales", "before refunding in CASH"));
         }
 
         int    seq    = numberAllocator.next(tenantId, transactionRepo.findMaxTransactionSequence(tenantId));
@@ -936,9 +990,11 @@ public class PosService {
     }
 
     /** A linked customer's sales and refunds, newest first, with totals over all of them (phase 3, C2). POS's own records only. */
-    @Transactional(readOnly = true)
+    @Transactional
     public CustomerPurchasesResponse customerPurchases(TenantId tenantId, UUID customerId, Integer page, Integer size) {
         int p = PosCustomerHistoryRules.page(page), n = PosCustomerHistoryRules.size(size);
+        // POS-7 (POPIA): who looked at a customer's purchases is recorded (first page only, so paging does not flood the trail).
+        if (p == 0) audit(tenantId, "POS_CUSTOMER_HISTORY_VIEWED", "CUSTOMER", customerId, auditMap("customerId", customerId));
         Object[] s = firstRow(transactionRepo.customerSalesTotals(tenantId, customerId));
         Object[] r = firstRow(transactionRepo.customerRefundTotals(tenantId, customerId));
         BigDecimal salesTotal = money(s[1]), refundsTotal = money(r[1]);
@@ -987,7 +1043,7 @@ public class PosService {
                 || req.newItems() == null || req.newItems().isEmpty()) {
             throw new BusinessException("An exchange needs at least one item coming back and one going out.");
         }
-        PosTransaction original = transactionRepo.findByIdAndTenantId(originalTxnId, tenantId)
+        PosTransaction original = transactionRepo.findByIdAndTenantIdForUpdate(originalTxnId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Transaction not found"));
         if (cardRedeemer != null) cardRedeemer.refuseIfPaidByCard(tenantId, original.getId());
         if (original.getOriginalTransactionId() != null) {
@@ -1067,7 +1123,7 @@ public class PosService {
     @Transactional
     public TransactionResponse voidTransaction(TenantId tenantId, UUID id,
                                                VoidTransactionRequest req, UUID userId) {
-        PosTransaction txn = transactionRepo.findByIdAndTenantId(id, tenantId)
+        PosTransaction txn = transactionRepo.findByIdAndTenantIdForUpdate(id, tenantId)
                 .orElseThrow(() -> new NotFoundException("Transaction not found"));
 
         if (txn.isVoided()) {
@@ -1084,6 +1140,12 @@ public class PosService {
             // Part of this sale was already given back as store credit; putting all the card money back as well would pay it twice.
             throw new BusinessException("Part of this gift-card sale was already refunded as store credit, so it cannot be voided. Ask a manager.");
         }
+        // POS-6 (B8): a sale in a closed shift is refunded, not voided, so the ledger and the cash-up stay right.
+        boolean hasSession = txn.getCashSessionId() != null;
+        boolean sessionClosed = hasSession && cashSessionRepo.findByIdAndTenantId(txn.getCashSessionId(), tenantId).map(PosCashSession::isClosed).orElse(false);
+        LocalDate madeOn = txn.getCreatedAt() == null ? null : txn.getCreatedAt().atZone(ZONE_SA).toLocalDate();
+        PosVoidRules.refusal(hasSession, sessionClosed, txn.getInvoiceId() != null, madeOn, LocalDate.now(ZONE_SA))
+                .ifPresent(msg -> { throw new BusinessException(msg); });
         if (cardRedeemer != null) cardRedeemer.returnForVoid(tenantId, txn.getId(), userId);
 
         // Reverse stock movements
@@ -1645,6 +1707,52 @@ public class PosService {
         cashSessionRepo.save(session);
     }
 
+    /**
+     * POS-6: paid-outs (Dr expense) and cash drops (Dr safe or bank) leave the drawer, so they leave the cash account too. A separate journal
+     * under its own key, only for types the business gave an account for. A failure is queued in Accounting and never undoes the close.
+     */
+    private void postCashMovesJournal(TenantId tenantId, PosCashSession session) {
+        if (ledgerCodes == null) return;
+        String key = PostingKeys.of("pos", "session-cash-moves", session.getId());
+        try {
+            if (seams != null && seams.skip(tenantId, "accounting", "pos:session-closed")) return;
+            var codes = ledgerCodes.get(tenantId);
+            var totals = ledgerCodes.movementTotals(session.getId());
+            var plan = PosCashMovesRules.plan(totals.get("PAID_OUT"), totals.get("DROP"), codes.paidOut() != null, codes.drop() != null);
+            if (plan == null) return;
+            PosSettingsService.LedgerConfig cfg = posSettingsService.ledgerConfig(tenantId);
+            if (cfg == null) cfg = PosSettingsService.LedgerConfig.DEFAULT;
+            UUID cashId = findAccountingAccountByCode(tenantId, cfg.cashCode());
+            UUID paidId = plan.paidOut().signum() > 0 ? findAccountingAccountByCode(tenantId, codes.paidOut()) : null;
+            UUID dropId = plan.drop().signum() > 0 ? findAccountingAccountByCode(tenantId, codes.drop()) : null;
+            String missing = cashId == null ? cfg.cashCode()
+                    : (plan.paidOut().signum() > 0 && paidId == null) ? codes.paidOut()
+                    : (plan.drop().signum() > 0 && dropId == null) ? codes.drop() : null;
+            if (missing != null) {
+                accountingFacade.recordPostingFailure(tenantId, key, "POS session " + session.getSessionNumber() + " paid-outs and drops were not posted",
+                        "Account " + missing + " is not in the chart of accounts. Use \"Post again\" on the session once it is added.");
+                return;
+            }
+            BigDecimal none = null;
+            String n = session.getSessionNumber();
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
+            if (plan.paidOut().signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(paidId, "POS paid-outs — " + n, plan.paidOut(), none));
+            if (plan.drop().signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(dropId, "POS cash drops — " + n, plan.drop(), none));
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(cashId, "POS cash out of drawer — " + n, none, plan.total()));
+            accountingFacade.postOnceOrRecord(tenantId, key, new CreateJournalEntryRequest(
+                    PosPostingRules.journalDate(posSettingsService.journalOnShiftDate(tenantId), session.getClosedAt(), LocalDate.now()),
+                    "POS paid-outs and drops: " + n, n, "MANUAL", lines));
+        } catch (RuntimeException e) {
+            log.error("[POS] Could not post paid-outs and drops for session={}: {}", session.getSessionNumber(), e.getMessage(), e);
+            try {
+                accountingFacade.recordPostingFailure(tenantId, key, "POS session " + session.getSessionNumber() + " paid-outs and drops were not posted",
+                        (e.getMessage() == null ? "Unexpected error" : e.getMessage()) + ". Use \"Post again\" on the session once it is fixed.");
+            } catch (RuntimeException again) {
+                log.error("[POS] Could not queue that failure either: {}", again.getMessage());
+            }
+        }
+    }
+
     /** What the shift's journal would hold if it were built now (the same sums the post uses); null when there is nothing to post. */
     private PosLedgerRules.Plan currentJournalPlan(PosSettingsService.LedgerConfig cfg, UUID sid) {
         BigDecimal totalSales;
@@ -1695,13 +1803,42 @@ public class PosService {
             String n = session.getSessionNumber();
             BigDecimal none = null;
             List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
+            PosLedgerCodesService.Codes codes = ledgerCodes == null ? PosLedgerCodesService.Codes.NONE : ledgerCodes.get(tenantId);
+            PosTenderRules.Split tender = new PosTenderRules.Split(plan.total(), BigDecimal.ZERO, BigDecimal.ZERO);
+            UUID cardAccountId = null;
+            UUID eftAccountId = null;
+            if (ledgerCodes != null && PosTenderRules.anyCode(codes.card(), codes.eft())) {
+                var net = ledgerCodes.tenderNet(sid, cfg.netRefunds());
+                tender = PosTenderRules.split(plan.total(), plan.reversed(), net.get("CARD"), net.get("EFT"),
+                        codes.card() != null, codes.eft() != null);
+                if (tender.card().signum() > 0) {
+                    cardAccountId = findAccountingAccountByCode(tenantId, codes.card());
+                    if (cardAccountId == null) {
+                        String why = "account " + codes.card() + " (card) is not in the chart of accounts";
+                        ledgerNotPosted(tenantId, key, session, why);
+                        return PosPostingRules.failed(why);
+                    }
+                }
+                if (tender.eft().signum() > 0) {
+                    eftAccountId = findAccountingAccountByCode(tenantId, codes.eft());
+                    if (eftAccountId == null) {
+                        String why = "account " + codes.eft() + " (EFT) is not in the chart of accounts";
+                        ledgerNotPosted(tenantId, key, session, why);
+                        return PosPostingRules.failed(why);
+                    }
+                }
+            }
             if (!plan.reversed()) {
-                lines.add(new CreateJournalEntryRequest.JournalLineRequest(cashAccountId, "POS sales — " + n, plan.total(), none));
+                if (tender.card().signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(cardAccountId, "POS card sales — " + n, tender.card(), none));
+                if (tender.eft().signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(eftAccountId, "POS EFT sales — " + n, tender.eft(), none));
+                if (tender.cash().signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(cashAccountId, "POS sales — " + n, tender.cash(), none));
                 lines.add(new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, "POS revenue — " + n, none, plan.revenue()));
                 if (vatAccountId != null) lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, "POS VAT output — " + n, none, plan.vat()));
             } else {
                 // Refunds in the session exceed its sales: post the difference the other way round.
-                lines.add(new CreateJournalEntryRequest.JournalLineRequest(cashAccountId, "POS net refunds — " + n, none, plan.total()));
+                if (tender.card().signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(cardAccountId, "POS card refunds — " + n, none, tender.card()));
+                if (tender.eft().signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(eftAccountId, "POS EFT refunds — " + n, none, tender.eft()));
+                if (tender.cash().signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(cashAccountId, "POS net refunds — " + n, none, tender.cash()));
                 lines.add(new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, "POS revenue reversed — " + n, plan.revenue(), none));
                 if (vatAccountId != null) lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, "POS VAT output reversed — " + n, plan.vat(), none));
             }
@@ -2081,6 +2218,38 @@ public class PosService {
         return session.getId();
     }
 
+    /**
+     * POS-9b: cash that moves through the open drawer because of a layby (a payment in, or a refund or handover out). Same as
+     * {@link #recordCardSaleCash}: refuses without an open shift, once per key. {@code type} is PAID_IN or PAID_OUT. Returns the session id.
+     */
+    @Transactional
+    UUID recordLaybyCash(TenantId tenantId, UUID userId, String userName, UUID tillId, boolean manager,
+                         String type, BigDecimal amount, String reason, String clientKey) {
+        if (cashMovementRepo == null) throw new BusinessException("Cash cannot be recorded here");
+        PosCashSession session = resolveOpenSession(tenantId, tillId)
+                .orElseThrow(() -> new BusinessException(noOpenSessionMessage(tenantId, tillId)));
+        requireMayUse(session, userId, manager);
+        if (cashMovementRepo.findByKey(tenantId, session.getId(), clientKey).isEmpty()) {
+            cashMovementRepo.save(PosCashMovement.create(tenantId, session.getId(), session.getTillId(), type,
+                    amount, reason, clientKey, userId, userName));
+        }
+        return session.getId();
+    }
+
+    /** POS-9b: takes goods out of stock for a layby (checked first: a short item refuses). The movements name the layby. */
+    @Transactional
+    void holdStockForLayby(TenantId tenantId, List<PosStockPort.Line> lines, java.util.Map<UUID, String> names, UUID laybyId, String number, UUID userId) {
+        PosStockPort port = stock(tenantId);
+        PosStockPort.SalePlan plan = port.checkSale(tenantId, lines, id -> names.getOrDefault(id, "item"));
+        port.issueSale(tenantId, plan, laybyId, number, userId);
+    }
+
+    /** POS-9b: puts a layby's goods back (cancelled, or about to be sold at collection). */
+    @Transactional
+    void releaseStockForLayby(TenantId tenantId, List<PosStockPort.Line> lines, UUID laybyId, String number, String reason, UUID userId) {
+        stock(tenantId).returnForVoid(tenantId, lines, laybyId, number, reason, userId);
+    }
+
     @Transactional(readOnly = true)
     public List<CashMovementResponse> getCashMovements(TenantId tenantId, UUID sessionId) {
         cashSessionRepo.findByIdAndTenantId(sessionId, tenantId).orElseThrow(() -> new NotFoundException("Cash session not found"));
@@ -2192,6 +2361,7 @@ public class PosService {
             throw new BusinessException("Only a closed session can be posted to the ledger");
         }
         postSessionSalesJournal(tenantId, session);
+        postCashMovesJournal(tenantId, session);
         audit(tenantId, "POS_JOURNAL_REPOSTED", "POS_CASH_SESSION", sessionId, auditMap("number", session.getSessionNumber()));
         return mapSession(session);
     }
@@ -2314,12 +2484,15 @@ public class PosService {
     @Transactional(readOnly = true)
     public PriceCartResponse priceCart(TenantId tenantId, PriceCartRequest req) {
         List<PosTransactionItem> items = new ArrayList<>();
+        List<PosPromotionRules.Promo> promos = runningPromotions(tenantId);
+        LocalDate promoDay = LocalDate.now(ZONE_SA);
         for (ProcessSaleRequest.SaleLineItem line : req.items()) {
             String problem = PosPricingRules.lineProblem(line.qty(), line.unitPrice(), line.discountPct());
             if (problem != null) throw new BusinessException(problem);
+            BigDecimal linePct = PosPromotionRules.effectivePct(line.discountPct(), PosPromotionRules.best(promos, line.catalogueItemId(), line.qty(), promoDay));
             items.add(buildLine(null, tenantId, line.catalogueItemId(),
                     resolveItemName(tenantId, line.catalogueItemId(), line.itemName()), null,
-                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId(), line.taxClass()), line.discountPct(),
+                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId(), line.taxClass()), linePct,
                     pricesIncludeVat(tenantId)));
         }
         PosPricingRules.Totals t = PosPricingRules.totals(items, req.transactionDiscountPct());

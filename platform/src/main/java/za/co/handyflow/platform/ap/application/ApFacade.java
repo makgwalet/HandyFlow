@@ -138,4 +138,28 @@ public class ApFacade {
         return creditNoteService.create(tenantId, new CreateApCreditNoteRequest(creditNoteNumber, supplierName, usable, "OTHER",
                 creditDate, reason, amountExclVat, vatAmount), createdBy).id();
     }
+
+    /**
+     * Insurance -> AP hand-off for a premium that is to be paid through Accounts Payable. Returns the bill's id and number so Insurance
+     * never touches AP's entities. Idempotent by (INSURANCE, sourceReference). Starts at DRAFT; AP's own approval and payment controls
+     * apply from here. No VAT is added: insurance premiums are entered as the total payable.
+     */
+    @Transactional
+    public BillRef createBillFromInsurancePremium(TenantId tenantId, String insurerName, String sourceReference, String billNumber,
+                                                  LocalDate billDate, LocalDate dueDate, BigDecimal amount, String description, UUID createdBy) {
+        ApBill bill = billRepository.findBySource(tenantId, "INSURANCE", sourceReference)
+                .orElseGet(() -> billRepository.save(ApBill.createFromSource(tenantId, "INSURANCE", "INSURANCE", insurerName, billNumber, billDate, dueDate,
+                        amount, BigDecimal.ZERO, description, sourceReference, createdBy)));
+        return new BillRef(bill.getId(), bill.getBillNumber());
+    }
+
+    public record BillRef(UUID id, String number) {}
+
+    /** Status of each bill among {@code ids} that exists for this tenant (DRAFT, APPROVED, PAID ...). Missing ids are absent. */
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, String> billStatuses(TenantId tenantId, java.util.Collection<UUID> ids) {
+        java.util.Map<UUID, String> out = new java.util.HashMap<>();
+        for (UUID id : ids) billRepository.findByIdAndTenantId(id, tenantId).ifPresent(b -> out.put(id, b.getStatus()));
+        return out;
+    }
 }

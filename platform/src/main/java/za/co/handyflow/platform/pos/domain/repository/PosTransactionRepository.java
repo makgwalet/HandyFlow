@@ -25,6 +25,11 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
 
     Optional<PosTransaction> findByIdAndTenantId(UUID id, TenantId tenantId);
 
+    /** POS-1 (B7): the same, holding a write lock until the transaction ends. Used by refund, exchange and void. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM PosTransaction t WHERE t.id = :id AND t.tenantId = :tenantId")
+    Optional<PosTransaction> findByIdAndTenantIdForUpdate(@org.springframework.data.repository.query.Param("id") UUID id, @org.springframework.data.repository.query.Param("tenantId") TenantId tenantId);
+
     /** O1: the sale a till already sent under this id, if any. */
     @Query("SELECT t FROM PosTransaction t WHERE t.tenantId = :tenantId AND t.clientTransactionId = :key")
     Optional<PosTransaction> findByClientTransactionId(TenantId tenantId, String key);

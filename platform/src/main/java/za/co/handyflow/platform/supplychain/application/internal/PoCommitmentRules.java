@@ -12,7 +12,7 @@ public final class PoCommitmentRules {
 
     /** From approval until the order is cancelled. A draft, a pending or a rejected order commits nothing. */
     private static final Set<PoStatus> COMMITTING = EnumSet.of(PoStatus.APPROVED, PoStatus.SENT, PoStatus.ACKNOWLEDGED,
-            PoStatus.PARTIALLY_RECEIVED, PoStatus.FULLY_RECEIVED, PoStatus.INVOICED);
+            PoStatus.PARTIALLY_RECEIVED, PoStatus.FULLY_RECEIVED, PoStatus.INVOICED, PoStatus.CLOSED);
 
     private PoCommitmentRules() {}
 

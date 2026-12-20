@@ -90,7 +90,7 @@ public class InsPolicy {
     private LocalDate expiryDate;
 
     @Column(nullable = false, length = 20)
-    private String status; // ACTIVE | LAPSED | CANCELLED | EXPIRED | RENEWED
+    private String status; // SCHEDULED | ACTIVE | LAPSED | CANCELLED | EXPIRED | RENEWED
 
     @Column(name = "renewal_of_policy_id")
     private UUID renewalOfPolicyId;
@@ -104,6 +104,10 @@ public class InsPolicy {
     /** Set the moment {@code InsNotificationScheduler} last sent an expiring-soon reminder — prevents re-notifying every day within the lookahead window. */
     @Column(name = "expiry_reminder_sent_at")
     private Instant expiryReminderSentAt;
+
+    /** Smallest reminder stage (60/30/14/7/1 days) already sent for this term; null = none yet. */
+    @Column(name = "reminder_stage")
+    private Integer reminderStage;
 
     @Column(columnDefinition = "TEXT")
     private String notes;
@@ -131,7 +135,8 @@ public class InsPolicy {
         if (premiumFrequency == null || premiumFrequency.isBlank()) throw new IllegalArgumentException("premiumFrequency is required");
         if (startDate == null) throw new IllegalArgumentException("startDate is required");
         if (expiryDate == null) throw new IllegalArgumentException("expiryDate is required");
-        if (!expiryDate.isAfter(startDate)) throw new IllegalArgumentException("expiryDate must be after startDate");
+        String bad = InsuranceRules.problem(lineOfBusiness, assetType, premiumFrequency, premiumAmount, sumInsured, excessAmount, startDate, expiryDate);
+        if (bad != null) throw new IllegalArgumentException(bad);
 
         InsPolicy p = new InsPolicy();
         p.tenantId = tenantId;
@@ -149,7 +154,8 @@ public class InsPolicy {
         p.expiryDate = expiryDate;
         p.notes = notes;
         p.renewalOfPolicyId = renewalOfPolicyId;
-        p.status = "ACTIVE";
+        // a policy that starts in the future (an early renewal, or next year's cover) is SCHEDULED until its start date
+        p.status = InsuranceRules.statusForStart(startDate, LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")));
         p.createdAt = Instant.now();
         p.updatedAt = Instant.now();
         return p;
@@ -159,6 +165,10 @@ public class InsPolicy {
                         BigDecimal premiumAmount, String premiumFrequency, BigDecimal excessAmount,
                         String brokerOrInsurerContact, LocalDate startDate, LocalDate expiryDate, String notes) {
         requireMutable();
+        String bad = InsuranceRules.problem(this.lineOfBusiness, assetType, premiumFrequency != null && !premiumFrequency.isBlank() ? premiumFrequency : this.premiumFrequency,
+                premiumAmount != null ? premiumAmount : this.premiumAmount, sumInsured, excessAmount,
+                startDate != null ? startDate : this.startDate, expiryDate != null ? expiryDate : this.expiryDate);
+        if (bad != null) throw new IllegalArgumentException(bad);
         if (insurerName != null && !insurerName.isBlank()) this.insurerName = insurerName.trim();
         this.assetType = assetType;
         this.assetReference = assetReference;
@@ -168,14 +178,17 @@ public class InsPolicy {
         this.excessAmount = excessAmount;
         this.brokerOrInsurerContact = brokerOrInsurerContact;
         if (startDate != null) this.startDate = startDate;
-        if (expiryDate != null) this.expiryDate = expiryDate;
+        if (expiryDate != null) {
+            if (!expiryDate.equals(this.expiryDate)) this.reminderStage = null; // new end date: reminders start over
+            this.expiryDate = expiryDate;
+        }
         this.notes = notes;
         this.updatedAt = Instant.now();
     }
 
     public void cancel(LocalDate cancelledDate, String reason) {
-        if (!"ACTIVE".equals(status) && !"LAPSED".equals(status)) {
-            throw new IllegalStateException("Only an ACTIVE or LAPSED policy can be cancelled (was " + status + ")");
+        if (!"ACTIVE".equals(status) && !"LAPSED".equals(status) && !"SCHEDULED".equals(status)) {
+            throw new IllegalStateException("Only a scheduled, active or lapsed policy can be cancelled (was " + status + ")");
         }
         this.status = "CANCELLED";
         this.cancelledDate = cancelledDate != null ? cancelledDate : LocalDate.now();
@@ -213,7 +226,16 @@ public class InsPolicy {
         this.updatedAt = Instant.now();
     }
 
-    public void markExpiryReminderSent() {
+    /** System-driven: a SCHEDULED policy whose start date has arrived goes live. */
+    public void activate() {
+        if (!"SCHEDULED".equals(status)) return;
+        this.status = "ACTIVE";
+        this.updatedAt = Instant.now();
+    }
+
+    /** Records that the reminder for this stage (days before the end) has gone out. */
+    public void markReminderSent(int stage) {
+        this.reminderStage = stage;
         this.expiryReminderSentAt = Instant.now();
     }
 

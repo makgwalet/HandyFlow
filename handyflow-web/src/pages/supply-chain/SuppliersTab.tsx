@@ -5,6 +5,8 @@ import { apiClient } from "../../api/client"
 import { Plus, Search, Users, Phone, Mail, ChevronDown, ChevronUp } from "lucide-react"
 import { Modal, ErrBox, ModalFooter, Field } from "./scm.shared"
 import { SupplierPortalAccess } from "./SupplierPortalAccess"
+import SupplierGovernancePanel from "./SupplierGovernancePanel"
+import SupplierEditDialog from "./SupplierEditDialog"
 
 interface Supplier {
   id: string; name: string; registrationNumber: string | null; vatNumber: string | null
@@ -45,6 +47,7 @@ export function SuppliersTab() {
   const [status, setStatus]   = useState("")
   const [expanded, setExpanded] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
+  const [editing, setEditing] = useState<Supplier | null>(null)
   const [err, setErr]         = useState("")
 
   const initF = () => ({
@@ -186,6 +189,8 @@ export function SuppliersTab() {
                           <Detail label="Currency"     value={s.currency} />
                           <Detail label="Contact"      value={s.contactName} />
                         </div>
+                        <button type="button" onClick={() => setEditing(s)} style={{ marginTop: 10 }}>Edit supplier</button>
+                        <SupplierGovernancePanel supplierId={s.id} status={s.status} onStatusChanged={() => qc.invalidateQueries({ queryKey: ["scm-suppliers"] })} />
                         <SupplierPortalAccess supplierId={s.id} />
                       </div>
                     )}
@@ -194,6 +199,11 @@ export function SuppliersTab() {
               })}
             </div>
       }
+
+      {editing && (
+        <SupplierEditDialog supplier={editing} onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); qc.invalidateQueries({ queryKey: ["scm-suppliers"] }) }} />
+      )}
 
       {/* Create Supplier Modal */}
       {showCreate && (

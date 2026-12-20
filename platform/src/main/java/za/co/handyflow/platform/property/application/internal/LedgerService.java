@@ -44,20 +44,34 @@ public class LedgerService {
     private final VatRateProvider vatRates;
     private final TenantSequenceService sequences;
     private final PropertyScopeService scope;
+    private final org.springframework.transaction.PlatformTransactionManager txManager;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.billing.Seams seams;
 
     // ── Settings ────────────────────────────────────────────────────────────
 
-    @Transactional
+    /**
+     * Read the settings. The first time a tenant asks, the row is created with the defaults. Many callers are read-only
+     * transactions, which cannot insert, so the row is only created when it is missing and the insert is tried in its own transaction.
+     */
     public SettingsResponse settings(TenantId tenantId) {
-        jdbc.update("INSERT INTO property_settings (tenant_id) VALUES (?) ON CONFLICT DO NOTHING", tenantId.getValue());
+        Integer have = jdbc.queryForObject("SELECT count(*) FROM property_settings WHERE tenant_id = ?", Integer.class, tenantId.getValue());
+        if (have == null || have == 0) createSettings(tenantId);
         return jdbc.queryForObject("""
                 SELECT grace_days, ar_account_code, rent_account_code, other_income_code, vat_account_code,
                        deposit_account_code, deposit_interest_code, auto_billing FROM property_settings WHERE tenant_id = ?
                 """, (rs, i) -> new SettingsResponse(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
                 rs.getString(6), rs.getString(7), rs.getBoolean(8)), tenantId.getValue());
+    }
+
+    private void createSettings(TenantId tenantId) {
+        try {
+            new org.springframework.transaction.support.TransactionTemplate(txManager, new org.springframework.transaction.support.DefaultTransactionDefinition(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW))
+                    .executeWithoutResult(st -> jdbc.update("INSERT INTO property_settings (tenant_id) VALUES (?) ON CONFLICT DO NOTHING", tenantId.getValue()));
+        } catch (RuntimeException e) {
+            // another request made the row first, or the database refused; the defaults below are read again either way
+        }
     }
 
     @Transactional

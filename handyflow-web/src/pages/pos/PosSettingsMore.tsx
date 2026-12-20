@@ -2,6 +2,9 @@
 // (The earlier PosSettingsPanel scaffold was never mounted anywhere, so none of these were reachable.)
 import PosStockSourcePanel from "./PosStockSourcePanel"
 import PosTillsPanel from "./PosTillsPanel"
+import PosSetupPanel from "./PosSetupPanel"
+import PosDailySummaryCard from "./PosDailySummaryCard"
+import PosLedgerCodesCard from "./PosLedgerCodesCard"
 
 export interface MoreSettings {
   enforcePriceControl?: boolean
@@ -55,7 +58,10 @@ export default function PosSettingsMore<T extends MoreSettings>({ form, setForm,
 
   return (
     <div style={{ marginTop: 16 }}>
-      <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>Selling rules</div>
+      <PosSetupPanel onChanged={onChanged} />
+      <PosDailySummaryCard />
+      <PosLedgerCodesCard />
+      <div style={{ fontSize: 11, fontWeight: 700, margin: "16px 0 4px" }}>Selling rules</div>
       {flag("enforcePriceControl", "Only managers may change a price or give a big discount")}
       {form.enforcePriceControl && num("maxDiscountPctWithoutOverride", "Largest discount without a manager (%)")}
       {flag("accurateCashUp", "Count card, EFT and split sales in the cash-up", "Changes cash-up variances. Turn on at a quiet time.")}

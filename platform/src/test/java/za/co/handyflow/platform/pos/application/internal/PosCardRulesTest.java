@@ -179,10 +179,14 @@ class PosCardRulesTest {
         assertThat(settingsProblem(true, 0, 15, null, null, null)).contains("at least 1");
         assertThat(settingsProblem(true, 5, 0, null, null, null)).contains("at least 1");
         assertThat(settingsProblem(true, 5, 15, d("500"), d("400"), null)).contains("cannot be above");
-        assertThat(settingsProblem(true, 5, 15, d("500"), d("5000"), 12)).isNull();
+        assertThat(settingsProblem(true, 5, 15, d("500"), d("5000"), 36)).isNull();
+        assertThat(settingsProblem(true, 5, 15, null, null, 35)).contains("between 36 and 120");
+        assertThat(PosCardRules.effectiveExpiryMonths(12)).isEqualTo(36);
+        assertThat(PosCardRules.effectiveExpiryMonths(48)).isEqualTo(48);
+        assertThat(PosCardRules.effectiveExpiryMonths(null)).isNull();
         assertThat(settingsProblem(true, 5, 15, d("-1"), null, null)).isNotNull();
-        assertThat(settingsProblem(true, 5, 15, null, null, 0)).contains("between 1 and 120");
-        assertThat(settingsProblem(true, 5, 15, null, null, 121)).contains("between 1 and 120");
+        assertThat(settingsProblem(true, 5, 15, null, null, 0)).contains("between 36 and 120");
+        assertThat(settingsProblem(true, 5, 15, null, null, 121)).contains("between 36 and 120");
     }
 
     @Test void aCardCanBePaidForInCashByCardOrByEftOnly() {

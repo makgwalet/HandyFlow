@@ -1,7 +1,7 @@
 // Gift cards: sell one, look one up, see what is owed. The code is shown once, at the sale, and kept nowhere (not in storage, not in a cache).
 import { useEffect, useRef, useState } from "react"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { usePermission, usePermissions } from "../../hooks/usePermission"
 import { newKey } from "../fleet/idempotency"
 import { getStoredTill, withTill } from "./posTill"
 import { money } from "./posSalesReport.logic"
@@ -253,7 +253,7 @@ function Settings() {
     <form onSubmit={save} style={box}>
       <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Gift card settings</h3>
       <p style={{ fontSize: 12, opacity: 0.7, margin: "0 0 8px" }}>
-        There are no built-in numbers: you choose them. Leave a limit or the expiry blank for none. Cards also need the code secret set on the server before they can be turned on.
+        There are no built-in numbers: you choose them. Leave a limit blank for none. An expiry must be at least 36 months (the Consumer Protection Act keeps a gift card valid for three years); blank means it never expires. Cards also need the code secret set on the server before they can be turned on.
         Keep them off in a real business until their money reaches the accounts.
       </p>
       <label style={{ fontSize: 13 }}><input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} /> Gift cards are on</label>
@@ -276,7 +276,7 @@ export default function PosGiftCards() {
   const canLook = usePermission("POS_SELL")
   const canAdjust = usePermission("POS_CARD_ADJUST")
   const canSettings = usePermission("POS_ADMIN")
-  const canOwed = usePermission("POS_CARD_ISSUE") || usePermission("POS_CARD_ADJUST") || usePermission("POS_MANAGE") || usePermission("POS_ADMIN")
+  const canOwed = usePermissions(["POS_CARD_ISSUE", "POS_CARD_ADJUST", "POS_MANAGE", "POS_ADMIN"])
   return (
     <div style={{ maxWidth: 760 }}>
       <h2 style={{ margin: "0 0 4px", fontSize: 18 }}>Gift cards</h2>

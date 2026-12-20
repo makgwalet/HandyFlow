@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Plus, FileText, CheckCircle, CreditCard, AlertTriangle, Paperclip, Trash2, Download } from "lucide-react"
 import { Modal, ErrBox, ModalFooter, Field } from "./scm.shared"
+import InvoiceMatchPanel from "./InvoiceMatchPanel"
+import InvoiceCodingPanel from "./InvoiceCodingPanel"
 
 interface Supplier { id: string; name: string }
 interface PO { id: string; orderNumber: string }
@@ -357,6 +359,13 @@ export function InvoicesTab() {
                 3-Way Match: {MATCH_BADGE[selected.matchStatus]?.label}
                 {selected.matchNotes && <div style={{ fontSize: 12, fontWeight: 400, marginTop: 3, opacity: .8 }}>{selected.matchNotes}</div>}
               </div>
+            )}
+
+            <InvoiceMatchPanel invoiceId={selected.id} status={selected.status}
+              onRematched={(inv) => { invalidate(); if (inv && (inv as Invoice).id) setSelected(inv as Invoice) }} />
+
+            {!selected.purchaseOrderId && ["RECEIVED", "UNDER_REVIEW", "DISPUTED"].includes(selected.status) && (
+              <InvoiceCodingPanel invoiceId={selected.id} onSaved={(inv) => { invalidate(); if (inv && (inv as Invoice).id) setSelected(inv as Invoice) }} />
             )}
 
             {/* Detail grid */}

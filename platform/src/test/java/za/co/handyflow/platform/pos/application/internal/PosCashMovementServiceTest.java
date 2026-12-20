@@ -25,7 +25,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -52,6 +51,7 @@ class PosCashMovementServiceTest {
     void openSession() {
         session = PosCashSession.open(tenant, "SES00009", user, "Ann", d("200.00"), null);
         when(cashSessionRepo.findByIdAndTenantId(session.getId(), tenant)).thenReturn(Optional.of(session));
+        when(cashSessionRepo.findByIdAndTenantIdForUpdate(session.getId(), tenant)).thenReturn(Optional.of(session));
         when(posSettingsService.cashMovements(tenant)).thenReturn(true);
         when(transactionRepo.sumCashSalesBySession(session.getId())).thenReturn(d("500.00"));
         when(cashMovementRepo.netBySession(tenant, session.getId())).thenReturn(BigDecimal.ZERO);

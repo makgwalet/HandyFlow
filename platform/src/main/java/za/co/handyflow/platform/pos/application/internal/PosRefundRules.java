@@ -17,7 +17,35 @@ final class PosRefundRules {
     static final java.util.Set<String> REASON_CODES =
             java.util.Set.of("FAULTY", "WRONG_ITEM", "CHANGED_MIND", "PRICE_ERROR", "DUPLICATE_SALE", "OTHER");
 
+    /** Ways a refund can be given. STORE_CREDIT is an exchange or a card-paid sale given back as credit; the rest are how a sale can be paid. */
+    static final java.util.Set<String> REFUND_METHODS =
+            java.util.Set.of("CASH", "CARD", "EFT", "ACCOUNT", "SPLIT", "VOUCHER", "STORE_CREDIT");
+
     private PosRefundRules() {}
+
+    /** Null means "the way the sale was paid". */
+    static Optional<String> methodProblem(String method) {
+        return method == null || REFUND_METHODS.contains(method) ? Optional.empty()
+                : Optional.of("Refund method must be one of " + String.join(", ", new java.util.TreeSet<>(REFUND_METHODS)));
+    }
+
+    /** One line of a refund request: which sale line, and how many come back. */
+    record Line(UUID itemId, BigDecimal qty) {}
+
+    /**
+     * Checks the refund lines on their own, before they are compared with what was sold: at least one line, every quantity above zero,
+     * and no sale line named twice (two lines for the same item would each pass a check against what is already saved, and pay twice).
+     */
+    static Optional<String> linesProblem(List<Line> lines) {
+        if (lines == null || lines.isEmpty()) return Optional.of("Choose at least one item to refund");
+        java.util.Set<UUID> seen = new java.util.HashSet<>();
+        for (Line l : lines) {
+            if (l == null || l.itemId() == null) return Optional.of("A refund line has no item");
+            if (l.qty() == null || l.qty().signum() <= 0) return Optional.of("The quantity to refund must be more than zero");
+            if (!seen.add(l.itemId())) return Optional.of("The same item is on the refund twice. Put the whole quantity on one line.");
+        }
+        return Optional.empty();
+    }
 
     /** Null code is fine (the free-text reason is still required). */
     static Optional<String> reasonCodeProblem(String code) {

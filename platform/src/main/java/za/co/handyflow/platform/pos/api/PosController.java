@@ -26,6 +26,11 @@ public class PosController {
 
     private final PosService posService;
     private final PosSettingsService posSettingsService;
+    private final za.co.handyflow.platform.pos.application.internal.PosDocumentService documents;
+    private final za.co.handyflow.platform.pos.application.internal.PosDocumentMailService documentMail;
+    private final za.co.handyflow.platform.pos.application.internal.PosDailySummaryService dailySummary;
+    private final za.co.handyflow.platform.pos.application.internal.PosLedgerCodesService ledgerCodes;
+    private final za.co.handyflow.platform.pos.application.internal.PosInsightService insight;
     private final za.co.handyflow.platform.pos.application.internal.PosAccountInvoicingService accountInvoicing;
     private final za.co.handyflow.platform.pos.application.internal.PosLoyaltyService loyalty;
 
@@ -79,7 +84,7 @@ public class PosController {
         String userName = TenantContext.getCurrentUserName();
         return ResponseEntity.ok(ApiResponse.success("Cash session closed",
                 posService.closeCashSession(TenantContext.getTenantIdAsObject(), id,
-                        TenantContext.getCurrentUserId(), userName, req)));
+                        TenantContext.getCurrentUserId(), userName, req, isManager())));
     }
 
     @PostMapping("/cash-sessions/{id}/movements")
@@ -127,6 +132,28 @@ public class PosController {
             @RequestParam String groupBy) {
         return ResponseEntity.ok(ApiResponse.success(
                 posService.salesBy(TenantContext.getTenantIdAsObject(), from, to, groupBy)));
+    }
+
+    @GetMapping("/reports/suspicious-activity")
+    @PreAuthorize("hasAnyAuthority('POS_MANAGE','POS_ADMIN')")
+    @Operation(summary = "Who stands out: refunds, voids, discounts, paid-outs and short shifts per cashier against the business (at most 366 days)")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.pos.application.internal.PosInsightService.Fraud>> suspicious(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success(insight.fraud(TenantContext.getTenantIdAsObject(), from, to)));
+    }
+
+    @GetMapping("/exports/transactions.csv")
+    @PreAuthorize("hasAnyAuthority('POS_MANAGE','POS_ADMIN')")
+    @Operation(summary = "Every sale and refund in a date range as a CSV file (at most 366 days and 50 000 rows). Recorded in the audit trail")
+    public ResponseEntity<byte[]> exportTransactions(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        byte[] csv = insight.transactionsCsv(TenantContext.getTenantIdAsObject(), from, to, TenantContext.getCurrentUserId());
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"pos-transactions-" + from + "-to-" + to + ".csv\"")
+                .header("Content-Type", "text/csv; charset=UTF-8")
+                .body(csv);
     }
 
     @GetMapping("/reports/ledger-reconciliation")
@@ -184,8 +211,8 @@ public class PosController {
     }
 
     @GetMapping("/customers/{customerId}/purchases")
-    @PreAuthorize("hasAuthority('POS_READ')")
-    @Operation(summary = "A linked customer's POS sales and refunds, newest first, with totals (voids left out; at most 50 per page)")
+    @PreAuthorize("hasAnyAuthority('POS_MANAGE','POS_ADMIN','POS_REFUND')")
+    @Operation(summary = "A linked customer's POS sales and refunds, newest first, with totals (voids left out; at most 50 per page). Managers, administrators and refund staff only; each first-page look is recorded")
     public ResponseEntity<ApiResponse<CustomerPurchasesResponse>> customerPurchases(
             @PathVariable UUID customerId,
             @RequestParam(required = false) Integer page,
@@ -271,6 +298,79 @@ public class PosController {
     public ResponseEntity<ApiResponse<TransactionResponse>> getTransaction(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(
                 posService.getTransaction(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    private static ResponseEntity<byte[]> pdf(byte[] body, String name) {
+        return ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        org.springframework.http.ContentDisposition.attachment().filename(name).build().toString())
+                .header("X-Content-Type-Options", "nosniff").body(body);
+    }
+
+    @GetMapping("/transactions/{id}/pdf")
+    @PreAuthorize("hasAuthority('POS_READ')")
+    @Operation(summary = "PDF of a sale (till slip, receipt or tax invoice) or a refund (credit note). format = A4 or SLIP. Buyer details are optional and not stored")
+    public ResponseEntity<byte[]> transactionPdf(@PathVariable UUID id,
+                                                 @RequestParam(defaultValue = "A4") String format,
+                                                 @RequestParam(required = false) String buyerName,
+                                                 @RequestParam(required = false) String buyerAddress,
+                                                 @RequestParam(required = false) String buyerVat) {
+        return pdf(documents.transaction(TenantContext.getTenantIdAsObject(), id, format, buyerName, buyerAddress, buyerVat), "pos-document.pdf");
+    }
+
+    @PostMapping("/transactions/{id}/pdf/email")
+    @PreAuthorize("hasAnyAuthority('POS_SELL','POS_MANAGE','POS_ADMIN')")
+    @Operation(summary = "Email the PDF of a sale or credit note to one address. At most 30 a person an hour")
+    public ResponseEntity<ApiResponse<Void>> emailTransactionPdf(@PathVariable UUID id,
+            @RequestBody za.co.handyflow.platform.pos.application.internal.PosDocumentMailService.MailRequest req) {
+        documentMail.sendTransaction(TenantContext.getTenantIdAsObject(), id, req);
+        return ResponseEntity.ok(ApiResponse.success("Sent", null));
+    }
+
+    @PostMapping("/cash-sessions/{id}/z-report/pdf/email")
+    @PreAuthorize("hasAnyAuthority('POS_MANAGE','POS_ADMIN')")
+    @Operation(summary = "Email a shift's Z-report PDF to one address")
+    public ResponseEntity<ApiResponse<Void>> emailZReport(@PathVariable UUID id,
+            @RequestBody za.co.handyflow.platform.pos.application.internal.PosDocumentMailService.MailRequest req) {
+        documentMail.sendZReport(TenantContext.getTenantIdAsObject(), id, req);
+        return ResponseEntity.ok(ApiResponse.success("Sent", null));
+    }
+
+    @GetMapping("/settings/daily-summary")
+    @PreAuthorize("hasAnyAuthority('POS_MANAGE','POS_ADMIN')")
+    @Operation(summary = "The nightly takings email: on or off, and where it goes")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.pos.application.internal.PosDailySummaryService.Settings>> dailySummarySettings() {
+        return ResponseEntity.ok(ApiResponse.success(dailySummary.get(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/settings/daily-summary")
+    @PreAuthorize("hasAuthority('POS_ADMIN')")
+    @Operation(summary = "Turn the nightly takings email on or off and set the address. Recorded in the settings history")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.pos.application.internal.PosDailySummaryService.Settings>> updateDailySummary(
+            @RequestBody za.co.handyflow.platform.pos.application.internal.PosDailySummaryService.Settings req) {
+        return ResponseEntity.ok(ApiResponse.success(dailySummary.update(TenantContext.getTenantIdAsObject(), req)));
+    }
+
+    @GetMapping("/settings/ledger-codes")
+    @PreAuthorize("hasAnyAuthority('POS_MANAGE','POS_ADMIN')")
+    @Operation(summary = "Optional ledger accounts for card and EFT takings, paid-outs and cash drops. Blank = not used")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.pos.application.internal.PosLedgerCodesService.Codes>> ledgerCodes() {
+        return ResponseEntity.ok(ApiResponse.success(ledgerCodes.get(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/settings/ledger-codes")
+    @PreAuthorize("hasAuthority('POS_ADMIN')")
+    @Operation(summary = "Set the optional ledger account codes. Recorded in the settings history")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.pos.application.internal.PosLedgerCodesService.Codes>> updateLedgerCodes(
+            @RequestBody za.co.handyflow.platform.pos.application.internal.PosLedgerCodesService.Codes req) {
+        return ResponseEntity.ok(ApiResponse.success(ledgerCodes.update(TenantContext.getTenantIdAsObject(), req)));
+    }
+
+    @GetMapping("/cash-sessions/{id}/z-report/pdf")
+    @PreAuthorize("hasAnyAuthority('POS_MANAGE','POS_ADMIN')")
+    @Operation(summary = "PDF of a shift's Z-report. format = A4 or SLIP")
+    public ResponseEntity<byte[]> zReportPdf(@PathVariable UUID id, @RequestParam(defaultValue = "A4") String format) {
+        return pdf(documents.zReport(TenantContext.getTenantIdAsObject(), id, format), "z-report.pdf");
     }
 
     @GetMapping("/transactions/{id}/receipt")
@@ -476,11 +576,48 @@ public class PosController {
     }
 
     @PutMapping("/settings")
-    @PreAuthorize("hasAuthority('POS_MANAGE')")
-    @Operation(summary = "Update POS settings — cash-up variance alert thresholds")
+    @PreAuthorize("hasAuthority('POS_ADMIN')")
+    @Operation(summary = "Update POS settings. POS administrators only: these settings switch the shop's controls on and off. Every change is recorded in the history")
     public ResponseEntity<ApiResponse<PosSettingsResponse>> updateSettings(
             @Valid @RequestBody UpdatePosSettingsRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Settings updated",
                 posSettingsService.updateSettings(TenantContext.getTenantIdAsObject(), req)));
+    }
+
+    @GetMapping("/settings/checklist")
+    @PreAuthorize("hasAuthority('POS_READ')")
+    @Operation(summary = "The setup checklist a new business confirms before its first sale")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.pos.dto.PosSetupDtos.Checklist>> setupChecklist() {
+        return ResponseEntity.ok(ApiResponse.success(posSettingsService.checklist(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping("/settings/confirm-setup")
+    @PreAuthorize("hasAuthority('POS_ADMIN')")
+    @Operation(summary = "Confirm the setup checklist so the first sale can be made. Refused while a blocking item is wrong")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.pos.dto.PosSetupDtos.Checklist>> confirmSetup() {
+        return ResponseEntity.ok(ApiResponse.success("Setup confirmed",
+                posSettingsService.confirmSetup(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping("/settings/safe-profile")
+    @PreAuthorize("hasAuthority('POS_ADMIN')")
+    @Operation(summary = "Switch on the recommended controls for a business that already trades. Limits already set are kept")
+    public ResponseEntity<ApiResponse<PosSettingsResponse>> applySafeProfile() {
+        return ResponseEntity.ok(ApiResponse.success("Safe settings applied",
+                posSettingsService.applySafeProfile(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/settings/history")
+    @PreAuthorize("hasAnyAuthority('POS_MANAGE','POS_ADMIN')")
+    @Operation(summary = "Who changed which POS setting, newest first")
+    public ResponseEntity<ApiResponse<java.util.List<za.co.handyflow.platform.pos.dto.PosSetupDtos.SettingChange>>> settingsHistory(
+            @RequestParam(defaultValue = "100") int limit) {
+        return ResponseEntity.ok(ApiResponse.success(posSettingsService.history(TenantContext.getTenantIdAsObject(), limit)));
+    }
+
+    /** True for supervisors (POS_MANAGE or POS_ADMIN). */
+    private static boolean isManager() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
     }
 }

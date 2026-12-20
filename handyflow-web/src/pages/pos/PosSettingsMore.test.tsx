@@ -4,6 +4,9 @@ import PosSettingsMore from "./PosSettingsMore"
 
 vi.mock("./PosStockSourcePanel", () => ({ default: () => null }))
 vi.mock("./PosTillsPanel", () => ({ default: () => null }))
+vi.mock("./PosSetupPanel", () => ({ default: () => null }))
+vi.mock("./PosDailySummaryCard", () => ({ default: () => null }))
+vi.mock("./PosLedgerCodesCard", () => ({ default: () => null }))
 
 afterEach(cleanup)
 

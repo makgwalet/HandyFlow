@@ -39,7 +39,7 @@ public class ThreeWayMatchEngine {
 
     private static final Set<PoStatus> INVOICEABLE = EnumSet.of(
             PoStatus.APPROVED, PoStatus.SENT, PoStatus.ACKNOWLEDGED,
-            PoStatus.PARTIALLY_RECEIVED, PoStatus.FULLY_RECEIVED, PoStatus.INVOICED);
+            PoStatus.PARTIALLY_RECEIVED, PoStatus.FULLY_RECEIVED, PoStatus.INVOICED, PoStatus.CLOSED);
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     public record Input(ScSupplierInvoice invoice,

@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 class ReminderPlanTest {
     @Test void parses_and_cleans() {
         assertEquals(List.of(3, 10, 21), ReminderPlan.parse("21, 3 ,10,10,x,-4"));

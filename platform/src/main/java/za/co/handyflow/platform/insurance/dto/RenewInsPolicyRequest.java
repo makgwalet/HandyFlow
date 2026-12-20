@@ -18,5 +18,6 @@ public record RenewInsPolicyRequest(
         @NotNull BigDecimal premiumAmount,
         BigDecimal sumInsured, // null = carry forward the previous sumInsured
         @NotNull LocalDate startDate,
-        @NotNull LocalDate expiryDate
+        @NotNull LocalDate expiryDate,
+        Boolean allowDuplicate
 ) {}

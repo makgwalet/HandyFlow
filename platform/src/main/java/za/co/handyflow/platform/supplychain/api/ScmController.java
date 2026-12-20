@@ -47,6 +47,15 @@ import java.util.UUID;
 public class ScmController {
 
     private final ScmService scmService;
+    /** SC-1: catches paid-in-AP invoices up before the list is shown. Absent in hand-built tests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.supplychain.application.internal.ScInvoicePaymentSync paymentSync;
+    /** SC-7: records who opened a supplier record that holds bank details. Absent in hand-built tests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.audittrail.application.AuditTrailFacade auditTrail;
+    /** SC-3: used to build the masked supplier view. Absent in hand-built tests (then nothing is masked there). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     // ── Dashboard ─────────────────────────────────────────────────────────────
 
@@ -63,23 +72,47 @@ public class ScmController {
     @GetMapping("/suppliers")
     @PreAuthorize("hasAuthority('SCM_READ')")
     @Operation(summary = "List suppliers — filter by status or search by name/email")
-    public ResponseEntity<ApiResponse<Page<ScSupplier>>> getSuppliers(
+    public ResponseEntity<ApiResponse<Page<Object>>> getSuppliers(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String status,
             @PageableDefault(size = 20, sort = "name") Pageable pageable) {
+        boolean seesBank = canSeeBankDetails();
         return ResponseEntity.ok(ApiResponse.success("Success",
-                scmService.getSuppliers(TenantContext.getTenantIdAsObject(), search, status, pageable)));
+                scmService.getSuppliers(TenantContext.getTenantIdAsObject(), search, status, pageable).map(s -> supplierView(s, seesBank))));
+    }
+
+    /** SC-3: only people who look after suppliers or verify bank changes see the full account number. Others get the last four digits. */
+    private static boolean canSeeBankDetails() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return false;
+        return auth.getAuthorities().stream().map(a -> a.getAuthority())
+                .anyMatch(a -> a.equals("SCM_ADMIN") || a.equals("SCM_SUPPLIER_MANAGE") || a.equals("SCM_SUPPLIER_BANK_VERIFY"));
+    }
+
+    private Object supplierView(ScSupplier s, boolean seesBank) {
+        if (seesBank || objectMapper == null) return s;
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> m = objectMapper.convertValue(s, java.util.Map.class);
+        m.put("bankAccount", za.co.handyflow.platform.supplychain.application.internal.ScPaymentHoldRules.mask((String) m.get("bankAccount")));
+        m.put("bankBranchCode", null);
+        return m;
     }
 
     @GetMapping("/suppliers/{id}")
     @PreAuthorize("hasAuthority('SCM_READ')")
-    public ResponseEntity<ApiResponse<ScSupplier>> getSupplier(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success("Success",
-                scmService.getSupplier(TenantContext.getTenantIdAsObject(), id)));
+    public ResponseEntity<ApiResponse<Object>> getSupplier(@PathVariable UUID id) {
+        ScSupplier supplier = scmService.getSupplier(TenantContext.getTenantIdAsObject(), id);
+        boolean seesBank = canSeeBankDetails();
+        if (seesBank && auditTrail != null && supplier.getBankAccount() != null && !supplier.getBankAccount().isBlank()) {
+            // POPIA: bank details are personal and financial, so each look is on the record (who, not the number itself).
+            auditTrail.record(TenantContext.getTenantIdAsObject(), "SCM_SUPPLIER_BANK_VIEWED", "SUPPLIER", id, null,
+                    java.util.Map.of("by", String.valueOf(TenantContext.getCurrentUserName()), "byId", String.valueOf(TenantContext.getCurrentUserId())));
+        }
+        return ResponseEntity.ok(ApiResponse.success("Success", supplierView(supplier, seesBank)));
     }
 
     @PostMapping("/suppliers")
-    @PreAuthorize("hasAuthority('SCM_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('SCM_SUPPLIER_MANAGE','SCM_ADMIN')")
     @Operation(summary = "Register a new supplier with BBBEE level, banking and payment terms")
     public ResponseEntity<ApiResponse<ScSupplier>> createSupplier(
             @Valid @RequestBody CreateSupplierRequest req) {
@@ -89,7 +122,7 @@ public class ScmController {
     }
 
     @PutMapping("/suppliers/{id}")
-    @PreAuthorize("hasAuthority('SCM_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('SCM_SUPPLIER_MANAGE','SCM_ADMIN')")
     public ResponseEntity<ApiResponse<ScSupplier>> updateSupplier(
             @PathVariable UUID id, @Valid @RequestBody UpdateSupplierRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Supplier updated",
@@ -108,7 +141,7 @@ public class ScmController {
     }
 
     @PostMapping("/suppliers/{id}/items")
-    @PreAuthorize("hasAuthority('SCM_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('SCM_SUPPLIER_MANAGE','SCM_ADMIN')")
     @Operation(summary = "Add an item to a supplier's pricing catalogue")
     public ResponseEntity<ApiResponse<ScSupplierItem>> addSupplierItem(
             @PathVariable UUID id, @Valid @RequestBody AddSupplierItemRequest req) {
@@ -237,7 +270,7 @@ public class ScmController {
     }
 
     @PostMapping("/purchase-orders/{id}/approve")
-    @PreAuthorize("hasAuthority('SCM_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('SCM_PO_APPROVE','SCM_ADMIN')")
     @Operation(summary = "Approve a purchase order (PENDING_APPROVAL → APPROVED)")
     public ResponseEntity<ApiResponse<ScPurchaseOrder>> approvePurchaseOrder(@PathVariable UUID id) {
         // FIX H-1: getCurrentUserName() — was userId.toString()
@@ -250,12 +283,34 @@ public class ScmController {
     }
 
     @PostMapping("/purchase-orders/{id}/reject")
-    @PreAuthorize("hasAuthority('SCM_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('SCM_PO_APPROVE','SCM_ADMIN')")
     @Operation(summary = "Reject a PO — returns to DRAFT with reason")
     public ResponseEntity<ApiResponse<ScPurchaseOrder>> rejectPurchaseOrder(
             @PathVariable UUID id, @Valid @RequestBody RejectPoRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Purchase order rejected",
                 scmService.rejectPurchaseOrder(TenantContext.getTenantIdAsObject(), id, req.reason())));
+    }
+
+    @PostMapping("/purchase-orders/{id}/cancel")
+    @PreAuthorize("hasAnyAuthority('SCM_ORDER','SCM_ADMIN')")
+    @Operation(summary = "Cancel a purchase order nothing has been received or invoiced against; releases its budget and project commitment")
+    public ResponseEntity<ApiResponse<ScPurchaseOrder>> cancelPurchaseOrder(
+            @PathVariable UUID id, @RequestBody RejectPoRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Purchase order cancelled",
+                scmService.cancelPurchaseOrder(TenantContext.getTenantIdAsObject(), id,
+                        req == null ? null : req.reason(),
+                        TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/purchase-orders/{id}/close")
+    @PreAuthorize("hasAnyAuthority('SCM_ORDER','SCM_ADMIN')")
+    @Operation(summary = "Close a part-received order short: lines are cut back to what was received and the commitment falls")
+    public ResponseEntity<ApiResponse<ScPurchaseOrder>> closePurchaseOrderShort(
+            @PathVariable UUID id, @RequestBody RejectPoRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Purchase order closed",
+                scmService.closePurchaseOrderShort(TenantContext.getTenantIdAsObject(), id,
+                        req == null ? null : req.reason(),
+                        TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
 
     @PostMapping("/purchase-orders/{id}/send")
@@ -367,6 +422,7 @@ public class ScmController {
     public ResponseEntity<ApiResponse<Page<ScSupplierInvoice>>> getSupplierInvoices(
             @RequestParam(required = false) String status,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        if (paymentSync != null) paymentSync.syncNow(TenantContext.getTenantIdAsObject());
         return ResponseEntity.ok(ApiResponse.success("Success",
                 scmService.getSupplierInvoices(TenantContext.getTenantIdAsObject(), status, pageable)));
     }

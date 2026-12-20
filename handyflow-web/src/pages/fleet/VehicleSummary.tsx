@@ -12,6 +12,7 @@ import { insuranceLine } from "./vehicleOverview.logic"
 import { serviceDue } from "./vehicleTabs.logic"
 import { fmtOdo } from "./vehicleStatus"
 import type { ListVehicle } from "./fleetBoards.logic"
+import { CoverBadge } from "../insurance/CoverBadge"
 
 const label: React.CSSProperties = { fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "var(--hf-text-faint)", marginBottom: 4 }
 const orderButton: React.CSSProperties = { marginTop: 8, padding: "5px 12px", fontSize: 12, fontWeight: 700, borderRadius: 8, border: "none", background: "var(--hf-brand)", color: "var(--hf-on-brand, #fff)", cursor: "pointer", textDecoration: "none", display: "inline-block" }
@@ -51,6 +52,7 @@ export default function VehicleSummary({ vehicleId, name, vehicle }: { vehicleId
           {s.docs.map(d => <li key={d.label} aria-label={`${d.label}: ${d.text}`} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}><span>{d.label}</span><strong style={{ color: TONE_COLOUR[d.tone] }}>{d.text}</strong></li>)}
         </ul>
         {policy && <div aria-label="Insurance policy" style={{ fontSize: 11.5, color: "var(--hf-text-muted)", marginTop: 6 }}>{policy}</div>}
+        <div style={{ marginTop: 6 }}><CoverBadge source="fleet" assetId={vehicleId} /></div>
       </div>
     </section>)
 }

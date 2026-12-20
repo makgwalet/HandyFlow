@@ -59,6 +59,9 @@ public class ApService {
     private final ApEftBatchRepository  batchRepo;
     private final ApBatchItemRepository batchItemRepo;
     private final ApSupplierBankingRepository supplierBankingRepo;
+    /** SC-3: asked before money is released. Absent when nothing implements it, and in hand-built tests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.ap.application.SupplierPaymentHoldPort paymentHold;
     // Finance patch F10: every payment is its own record (part payments, and a key for the ledger posting).
     private final ApBillPaymentRepository paymentRepo;
     private final JdbcTemplate          jdbc;
@@ -947,6 +950,27 @@ public class ApService {
                 .toList();
         String problem = ApDutyRules.unverifiedProblem(waiting);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "BANKING_NOT_CHECKED");
+        requireNotHeldBySupplierRecord(tenantId, batchId);
+    }
+
+    /**
+     * SC-3: the module that owns the verified supplier record may hold a payment (a bank change is waiting, or the account AP is
+     * about to pay is not the verified one). Does nothing when no such module is present.
+     */
+    private void requireNotHeldBySupplierRecord(TenantId tenantId, UUID batchId) {
+        if (paymentHold == null) return;
+        java.util.Map<String, String> accounts = new java.util.LinkedHashMap<>();
+        for (ApBatchItem item : batchItemRepo.findByBatchId(batchId)) {
+            ApBill bill = billRepo.findByIdAndTenantId(item.getBillId(), tenantId).orElse(null);
+            if (bill == null || bill.getSupplierName() == null || bill.getSupplierName().isBlank()) continue;
+            accounts.put(bill.getSupplierName(), supplierBankingRepo.findByTenantIdAndSupplierName(tenantId, bill.getSupplierName())
+                    .map(ApSupplierBanking::getAccountNumber).orElse(""));
+        }
+        java.util.Map<String, String> held = paymentHold.held(tenantId, accounts);
+        if (held == null || held.isEmpty()) return;
+        String list = held.entrySet().stream().map(e -> e.getKey() + " (" + e.getValue() + ")").sorted().collect(java.util.stream.Collectors.joining("; "));
+        throw new HandyFlowException("Payment held: " + list + ". Sort this out under Supply Chain, Suppliers, before paying",
+                HttpStatus.CONFLICT, "PAYMENT_HELD");
     }
 
     private String[] fetchSupplierBanking(TenantId tenantId, String supplierName) {

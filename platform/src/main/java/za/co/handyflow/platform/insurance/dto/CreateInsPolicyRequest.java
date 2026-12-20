@@ -19,5 +19,7 @@ public record CreateInsPolicyRequest(
         String brokerOrInsurerContact,
         @NotNull LocalDate startDate,
         @NotNull LocalDate expiryDate,
-        String notes
+        String notes,
+        Boolean allowDuplicate, // true = the person has seen the duplicate-number warning and wants to save anyway
+        java.util.UUID legalEntityId // the legal entity that holds the policy; optional
 ) {}

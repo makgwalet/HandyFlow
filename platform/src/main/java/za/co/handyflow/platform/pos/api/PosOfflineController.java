@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.pos.application.internal.PosDeviceSecrets;
 import za.co.handyflow.platform.pos.application.internal.PosOfflineService;
 import za.co.handyflow.platform.pos.application.internal.PosOfflineSnapshotService;
 import za.co.handyflow.platform.pos.application.internal.PosOfflineSyncService;
@@ -26,6 +27,7 @@ public class PosOfflineController {
     private final PosOfflineService service;
     private final PosOfflineSnapshotService snapshots;
     private final PosOfflineSyncService syncService;
+    private final PosDeviceSecrets deviceSecrets;
 
     @GetMapping("/settings")
     @PreAuthorize("hasAuthority('POS_READ')")
@@ -75,9 +77,18 @@ public class PosOfflineController {
     @PostMapping("/sync")
     @PreAuthorize("hasAuthority('POS_SELL')")
     @Operation(summary = "Receive sales made offline. Each is answered on its own: ACCEPTED, DUPLICATE, EXCEPTION (kept for a manager) or REJECTED. A sale is never lost")
-    public ResponseEntity<ApiResponse<SyncResponse>> sync(@RequestBody SyncRequest req) {
+    public ResponseEntity<ApiResponse<SyncResponse>> sync(@RequestBody SyncRequest req,
+                                                          @RequestHeader(value = "X-Pos-Device-Secret", required = false) String deviceSecret) {
         return ResponseEntity.ok(ApiResponse.success(syncService.sync(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(),
-                TenantContext.getCurrentUserName(), req)));
+                TenantContext.getCurrentUserName(), req, deviceSecret)));
+    }
+
+    @PostMapping("/devices/{id}/secret")
+    @PreAuthorize("hasAuthority('POS_ADMIN')")
+    @Operation(summary = "Issue a new secret for a till. It is shown once; the till sends it as the X-Pos-Device-Secret header on every upload. An earlier secret stops working")
+    public ResponseEntity<ApiResponse<PosDeviceSecrets.Issued>> issueSecret(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Secret issued. Copy it now: it cannot be shown again",
+                deviceSecrets.issue(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
     }
 
     @GetMapping("/exceptions")

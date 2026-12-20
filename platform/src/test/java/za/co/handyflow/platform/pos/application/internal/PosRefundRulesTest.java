@@ -70,4 +70,28 @@ class PosRefundRulesTest {
         assertThat(PosRefundRules.refundLimitProblem(d("500.01"), d("500"))).hasValueSatisfying(m -> assertThat(m).contains("500.00").contains("500.01"));
         assertThat(PosRefundRules.refundLimitProblem(d("0.01"), BigDecimal.ZERO)).isPresent();
     }
+
+    // ── POS-1 ───────────────────────────────────────────────────────────────
+
+    private static PosRefundRules.Line line(UUID id, String qty) { return new PosRefundRules.Line(id, qty == null ? null : new BigDecimal(qty)); }
+
+    @Test void everyWayOfRefundingIsKnownAndStoreCreditIsOne() {
+        assertThat(PosRefundRules.methodProblem(null)).isEmpty();
+        for (String m : List.of("CASH", "CARD", "EFT", "ACCOUNT", "SPLIT", "VOUCHER", "STORE_CREDIT")) assertThat(PosRefundRules.methodProblem(m)).isEmpty();
+        assertThat(PosRefundRules.methodProblem("BANANA")).isPresent();
+        assertThat(PosRefundRules.methodProblem("EFT ")).isPresent();
+    }
+
+    /** B2: two lines for one item each passed a check against what was already saved, and the refund paid twice. */
+    @Test void repeatedZeroAndNegativeLinesAreRefused() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        assertThat(PosRefundRules.linesProblem(List.of(line(a, "1"), line(b, "2.5")))).isEmpty();
+        assertThat(PosRefundRules.linesProblem(List.of(line(a, "1"), line(a, "1")))).isPresent();
+        assertThat(PosRefundRules.linesProblem(List.of(line(a, "0")))).isPresent();
+        assertThat(PosRefundRules.linesProblem(List.of(line(a, "-5")))).isPresent();
+        assertThat(PosRefundRules.linesProblem(List.of(line(a, null)))).isPresent();
+        assertThat(PosRefundRules.linesProblem(List.of(line(null, "1")))).isPresent();
+        assertThat(PosRefundRules.linesProblem(List.of())).isPresent();
+        assertThat(PosRefundRules.linesProblem(null)).isPresent();
+    }
 }

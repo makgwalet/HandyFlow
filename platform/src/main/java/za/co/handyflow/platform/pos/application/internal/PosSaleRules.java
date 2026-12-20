@@ -1,9 +1,11 @@
 package za.co.handyflow.platform.pos.application.internal;
 
 import za.co.handyflow.platform.pos.dto.ProcessSaleRequest;
+import za.co.handyflow.platform.pos.dto.SplitPaymentLine;
 import za.co.handyflow.platform.shared.BusinessException;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -56,8 +58,27 @@ final class PosSaleRules {
         // Full card numbers are never captured or stored (decision OD-06/14).
         checkReference(req.paymentRef());
         if (req.splitPayments() != null) {
-            for (var leg : req.splitPayments()) checkReference(leg.paymentRef());
+            for (var leg : req.splitPayments()) checkReference(leg == null ? null : leg.paymentRef());
         }
+        String legProblem = splitProblem(req.paymentMethod(), req.splitPayments());
+        if (legProblem != null) throw new BusinessException(legProblem);
+    }
+
+    /**
+     * Split legs (POS-1, B3). A SPLIT sale needs at least one leg; every leg is money in (above zero) by a real way of paying, never SPLIT itself.
+     * A negative leg would lower expected cash and let a cashier take the difference from the drawer. Other sales take no legs.
+     * @return the first problem, or null
+     */
+    static String splitProblem(String paymentMethod, List<SplitPaymentLine> legs) {
+        boolean has = legs != null && !legs.isEmpty();
+        if (!"SPLIT".equals(paymentMethod)) return has ? "Payment legs belong only to a split payment" : null;
+        if (!has) return "A split payment needs at least one payment leg";
+        for (SplitPaymentLine leg : legs) {
+            if (leg == null || leg.paymentMethod() == null || "SPLIT".equals(leg.paymentMethod()) || !PAYMENT_METHODS.contains(leg.paymentMethod()))
+                return "Each part of a split payment must be CASH, CARD, EFT, ACCOUNT or VOUCHER";
+            if (leg.amount() == null || leg.amount().signum() <= 0) return "Each part of a split payment must be more than zero";
+        }
+        return null;
     }
 
     /** A run of 13 to 19 digits, with single spaces or dashes between them, is the length of a card number. */

@@ -74,6 +74,9 @@ public class ScmService {
 
     private final ApprovalFacade approvalFacade;
     private final VatRateProvider vatRateProvider;
+    /** SC-1 (B9): the supplier document gate also applies to direct purchase orders. Absent in hand-built tests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SupplierComplianceService supplierCompliance;
 
 
     /** app.scm.supplier.require-approval=true -> new suppliers start PENDING_APPROVAL and cannot be used until approved. */
@@ -359,8 +362,10 @@ public class ScmService {
     public ScPurchaseOrder approvePurchaseOrder(TenantId tenantId, UUID id,
                                                 UUID approverId, String approverName) {
         ScPurchaseOrder po = getPurchaseOrder(tenantId, id);
-        enforceSegregation(tenantId, "SCM_ORDER", "ScPurchaseOrder", id, po.getCreatedBy(), approverId, "purchase order");
-        approvalLimits.enforce(tenantId, approverId, ApprovalLimitRules.PURCHASE_ORDER, po.getTotalAmount());
+        enforceSegregation(tenantId, "SCM_ADMIN", "ScPurchaseOrder", id, po.getCreatedBy(), approverId, "purchase order");
+        if (supplierCompliance != null) supplierCompliance.requireCompliant(tenantId, po.getSupplierId());
+        approvalLimits.enforce(tenantId, approverId, ApprovalLimitRules.PURCHASE_ORDER,
+                ScPoRules.inRand(po.getTotalAmount(), po.getCurrency(), po.getExchangeRate()));
         priceOverrideGate.requireNonePending(tenantId, id);
 
         var existing = approvalFacade.getLatestRequestForEntity(tenantId, PO_APPROVALS_MODULE, PO_APPROVALS_ENTITY_TYPE, id);
@@ -435,6 +440,7 @@ public class ScmService {
                     HttpStatus.CONFLICT, "SUPPLIER_NOT_ORDERABLE");
         }
 
+        if (supplierCompliance != null) supplierCompliance.requireCompliant(tenantId, po.getSupplierId());
         po.send();
         ScPurchaseOrder saved = poRepo.save(po);
 
@@ -448,10 +454,65 @@ public class ScmService {
 
         notificationService.notifyPoSentToSupplier(tenantId.getValue(),
                 supplier.getContactEmail(), supplier.getName(),
-                po.getOrderNumber(), po.getTotalAmount(),
+                po.getOrderNumber(), po.getTotalAmount(), po.getCurrency(),
                 po.getRequiredByDate(),
                 pdfBytes);
 
+        return saved;
+    }
+
+    /**
+     * SC-1: cancels an order nothing has been received or invoiced against. The budget and project commitments are released
+     * (budget reads drop a cancelled order; the project commitment is brought back to zero), an open approval is closed, and
+     * the reason is kept on the supplier's history.
+     */
+    @Transactional
+    public ScPurchaseOrder cancelPurchaseOrder(TenantId tenantId, UUID id, String reason, UUID userId, String userName) {
+        ScPurchaseOrder po = getPurchaseOrder(tenantId, id);
+        BigDecimal received = poLineRepo.findByPurchaseOrderId(id).stream()
+                .map(ScPoLine::getQtyReceived).reduce(BigDecimal.ZERO, BigDecimal::add);
+        Long live = jdbc.queryForObject("SELECT count(*) FROM sc_supplier_invoices WHERE tenant_id = ? AND purchase_order_id = ? AND status <> 'CANCELLED'",
+                Long.class, tenantId.getValue(), id);
+        String bad = ScPoRules.cancelProblem(po.getStatus(), received, live == null ? 0 : live, reason);
+        if (bad != null) throw new HandyFlowException(bad, HttpStatus.CONFLICT, "PO_CANNOT_CANCEL");
+
+        var existing = approvalFacade.getLatestRequestForEntity(tenantId, PO_APPROVALS_MODULE, PO_APPROVALS_ENTITY_TYPE, id);
+        if (existing.isPresent() && isPoApprovalOpen(existing.get())) {
+            firstPoPendingStep(existing.get()).ifPresent(step ->
+                    approvalFacade.actOnStep(tenantId, step.id(), currentPoUserId(),
+                            currentUserAuthorities(), "REJECT", "Order cancelled: " + reason.trim(), null));
+        }
+        String from = po.getStatus().name();
+        po.cancel();
+        ScPurchaseOrder saved = poRepo.save(po);
+        poCommitments.sync(tenantId, saved);
+        supplierAudit.record(tenantId.getValue(), po.getSupplierId(), "PO_CANCELLED", from, "CANCELLED",
+                po.getOrderNumber() + ": " + reason.trim(), userId, userName);
+        log.info("[SCM] PO {} cancelled by {}: {}", po.getOrderNumber(), userName, reason.trim());
+        return saved;
+    }
+
+    /**
+     * SC-1: closes a part-received order short. The supplier will not deliver the rest, so each line is cut back to what was
+     * received, the totals fall, and the budget and project commitments fall with them. The order ends CLOSED.
+     */
+    @Transactional
+    public ScPurchaseOrder closePurchaseOrderShort(TenantId tenantId, UUID id, String reason, UUID userId, String userName) {
+        ScPurchaseOrder po = getPurchaseOrder(tenantId, id);
+        List<ScPoLine> lines = poLineRepo.findByPurchaseOrderId(id);
+        BigDecimal received = lines.stream().map(ScPoLine::getQtyReceived).reduce(BigDecimal.ZERO, BigDecimal::add);
+        String bad = ScPoRules.closeShortProblem(po.getStatus(), received, reason);
+        if (bad != null) throw new HandyFlowException(bad, HttpStatus.CONFLICT, "PO_CANNOT_CLOSE");
+        String from = po.getStatus().name();
+        for (ScPoLine l : lines) { l.shortClose(); poLineRepo.save(l); }
+        recalculatePoTotals(po);
+        po.closeShort();
+        ScPurchaseOrder saved = poRepo.save(po);
+        budgetService.adjustCommitment(tenantId, saved, userId, userName);
+        poCommitments.sync(tenantId, saved);
+        supplierAudit.record(tenantId.getValue(), po.getSupplierId(), "PO_CLOSED_SHORT", from, "CLOSED",
+                po.getOrderNumber() + ": " + reason.trim(), userId, userName);
+        log.info("[SCM] PO {} closed short by {}: {}", po.getOrderNumber(), userName, reason.trim());
         return saved;
     }
 
@@ -462,6 +523,8 @@ public class ScmService {
             throw new HandyFlowException("Lines can only be added to DRAFT purchase orders",
                     HttpStatus.BAD_REQUEST, "INVALID_STATUS");
 
+        String lineBad = ScPoRules.lineProblem(req.itemName(), req.qtyOrdered(), req.unitCost(), req.vatRate());
+        if (lineBad != null) throw new HandyFlowException(lineBad, HttpStatus.BAD_REQUEST, "INVALID_PO_LINE");
         ScPoLine line = ScPoLine.create(tenantId.getValue(), po.getId(),
                 req.catalogueItemId(), req.itemName(), req.supplierSku(),
                 req.qtyOrdered(), req.unitCost(),
@@ -638,15 +701,25 @@ public class ScmService {
         requireMatchClearedForApproval(inv);
         requireCodingForBudgets(tenantId, inv);
         enforceSegregation(tenantId, "SCM_INVOICE", "ScSupplierInvoice", inv.getId(), inv.getCapturedBy(), approverId, "supplier invoice");
-        approvalLimits.enforce(tenantId, approverId, ApprovalLimitRules.SUPPLIER_INVOICE, inv.getTotalAmount());
-        // Budget actuals are measured in the base currency, so a foreign invoice needs a rate before it counts.
-        procurementPolicy.requireRate(tenantId.getValue(), inv.getCurrency(), inv.getInvoiceDate(), "Invoice " + inv.getInvoiceNumber());
+        enforceInvoiceLimitAndRate(tenantId, inv, approverId);
 
         inv.approve(approverId, approverName);
         log.info("[SCM] Supplier invoice {} approved by {}", inv.getInvoiceNumber(), approverName);
 
         handOffToAp(tenantId, inv, approverId);
         return invoiceRepo.save(inv);
+    }
+
+    /** The approver's limit (in rand) and the exchange rate a foreign invoice needs. Shared by approval and the dispute override. */
+    private void enforceInvoiceLimitAndRate(TenantId tenantId, ScSupplierInvoice inv, UUID approverId) {
+        BigDecimal invoiceRate = null;
+        if (inv.getPurchaseOrderId() != null) {
+            invoiceRate = poRepo.findById(inv.getPurchaseOrderId()).map(ScPurchaseOrder::getExchangeRate).orElse(null);
+        }
+        approvalLimits.enforce(tenantId, approverId, ApprovalLimitRules.SUPPLIER_INVOICE,
+                ScPoRules.inRand(inv.getTotalAmount(), inv.getCurrency(), invoiceRate));
+        // Budget actuals are measured in the base currency, so a foreign invoice needs a rate before it counts.
+        procurementPolicy.requireRate(tenantId.getValue(), inv.getCurrency(), inv.getInvoiceDate(), "Invoice " + inv.getInvoiceNumber());
     }
 
     /**
@@ -728,6 +801,9 @@ public class ScmService {
                 .orElseThrow(() -> new HandyFlowException("Invoice not found",
                         HttpStatus.NOT_FOUND, "NOT_FOUND"));
         enforceSegregation(tenantId, "SCM_INVOICE", "ScSupplierInvoice", inv.getId(), inv.getCapturedBy(), approverId, "supplier invoice");
+        // SC-1 (B8): an override clears the match problem only. The approver's limit, the budget coding and the exchange rate still apply.
+        requireCodingForBudgets(tenantId, inv);
+        enforceInvoiceLimitAndRate(tenantId, inv, approverId);
 
         inv.overrideDisputeAndApprove(approverId, approverName, reason.trim());
         matchingService.resolveOpenExceptions(tenantId, id);

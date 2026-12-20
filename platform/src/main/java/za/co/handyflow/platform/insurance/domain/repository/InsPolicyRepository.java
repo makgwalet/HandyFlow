@@ -8,7 +8,6 @@ import org.springframework.data.repository.query.Param;
 import za.co.handyflow.platform.insurance.domain.model.InsPolicy;
 import za.co.handyflow.platform.shared.TenantId;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -43,40 +42,68 @@ public interface InsPolicyRepository extends JpaRepository<InsPolicy, UUID> {
                             @Param("lineOfBusiness") String lineOfBusiness, @Param("search") String search,
                             Pageable pageable);
 
+    /** Same as {@link #search} but only for these types of cover (a user limited to some types of cover). */
     @Query("""
         SELECT p FROM InsPolicy p
-        WHERE p.tenantId = :tenantId AND p.renewalOfPolicyId = :policyId
-        ORDER BY p.startDate DESC
+        WHERE p.tenantId = :tenantId
+        AND p.lineOfBusiness IN :lines
+        AND (:status IS NULL OR p.status = :status)
+        AND (:lineOfBusiness IS NULL OR p.lineOfBusiness = :lineOfBusiness)
+        AND (:search IS NULL OR LOWER(p.policyNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+             OR LOWER(p.insurerName) LIKE LOWER(CONCAT('%', :search, '%'))
+             OR LOWER(p.assetReference) LIKE LOWER(CONCAT('%', :search, '%')))
+        ORDER BY p.expiryDate ASC
         """)
-    List<InsPolicy> findRenewalChain(@Param("tenantId") TenantId tenantId, @Param("policyId") UUID policyId);
+    Page<InsPolicy> searchIn(@Param("tenantId") TenantId tenantId, @Param("status") String status,
+                              @Param("lineOfBusiness") String lineOfBusiness, @Param("search") String search,
+                              @Param("lines") java.util.Collection<String> lines, Pageable pageable);
 
-    /**
-     * Cross-tenant sweep target for {@code InsNotificationScheduler} —
-     * every non-terminal policy whose expiry falls on-or-before
-     * {@code cutoff}, so the scheduler can mark it EXPIRED. Mirrors
-     * {@code AgHealthEventRepository.findDueAcrossTenants()}'s exact
-     * cross-tenant-then-group-by-tenant shape.
-     */
-    @Query("""
-        SELECT p FROM InsPolicy p
-        WHERE p.status IN ('ACTIVE', 'LAPSED')
-        AND p.expiryDate <= :cutoff
-        """)
-    List<InsPolicy> findExpiredAcrossTenants(@Param("cutoff") LocalDate cutoff);
+    /** Policies that renew this one (normally one; a cancelled successor can leave a second). */
+    @Query("SELECT p FROM InsPolicy p WHERE p.tenantId = :tenantId AND p.renewalOfPolicyId = :policyId ORDER BY p.startDate DESC")
+    List<InsPolicy> findSuccessors(@Param("tenantId") TenantId tenantId, @Param("policyId") UUID policyId);
 
-    /**
-     * Cross-tenant sweep target for the expiring-soon reminder — active
-     * policies whose expiry falls within the lookahead window and that
-     * haven't already been reminded today (so a policy sitting in the
-     * window for 30 days doesn't generate 30 separate notifications).
-     */
+    /** Same insurer and number already on file (case-insensitive), ignoring cancelled policies and one excluded id. */
+    @Query("""
+        SELECT COUNT(p) FROM InsPolicy p
+        WHERE p.tenantId = :tenantId AND LOWER(p.insurerName) = LOWER(:insurer) AND LOWER(p.policyNumber) = LOWER(:number)
+        AND p.status <> 'CANCELLED' AND p.id <> :excludeId
+        """)
+    long countDuplicates(@Param("tenantId") TenantId tenantId, @Param("insurer") String insurer,
+                         @Param("number") String number, @Param("excludeId") UUID excludeId);
+
+    /** Policies whose cover ended before {@code today} and are still open. Cover runs through its last day, hence strictly before. */
+    @Query("""
+        SELECT p.id FROM InsPolicy p
+        WHERE p.status IN ('ACTIVE', 'LAPSED') AND p.expiryDate < :today
+        """)
+    List<UUID> findExpiredIds(@Param("today") LocalDate today);
+
+    /** Scheduled policies whose start date has arrived. */
+    @Query("SELECT p.id FROM InsPolicy p WHERE p.status = 'SCHEDULED' AND p.startDate <= :today")
+    List<UUID> findDueToStartIds(@Param("today") LocalDate today);
+
+    /** Open policies ending within the window that have no (non-cancelled) renewal lined up. The stage is decided in Java. */
+    @Query("""
+        SELECT p.id FROM InsPolicy p
+        WHERE p.status IN ('ACTIVE', 'LAPSED') AND p.expiryDate BETWEEN :today AND :lookahead
+        AND NOT EXISTS (SELECT 1 FROM InsPolicy s WHERE s.renewalOfPolicyId = p.id AND s.status <> 'CANCELLED')
+        """)
+    List<UUID> findReminderCandidateIds(@Param("today") LocalDate today, @Param("lookahead") LocalDate lookahead);
+
+    /** Same as {@link #searchIn} and only these policies (a user limited to some entities). */
     @Query("""
         SELECT p FROM InsPolicy p
-        WHERE p.status IN ('ACTIVE', 'LAPSED')
-        AND p.expiryDate BETWEEN :today AND :lookahead
-        AND (p.expiryReminderSentAt IS NULL OR p.expiryReminderSentAt < :sinceMidnight)
+        WHERE p.tenantId = :tenantId
+        AND p.lineOfBusiness IN :lines
+        AND p.id IN :ids
+        AND (:status IS NULL OR p.status = :status)
+        AND (:lineOfBusiness IS NULL OR p.lineOfBusiness = :lineOfBusiness)
+        AND (:search IS NULL OR LOWER(p.policyNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+             OR LOWER(p.insurerName) LIKE LOWER(CONCAT('%', :search, '%'))
+             OR LOWER(p.assetReference) LIKE LOWER(CONCAT('%', :search, '%')))
+        ORDER BY p.expiryDate ASC
         """)
-    List<InsPolicy> findExpiringSoonNotYetRemindedTodayAcrossTenants(@Param("today") LocalDate today,
-                                                                      @Param("lookahead") LocalDate lookahead,
-                                                                      @Param("sinceMidnight") Instant sinceMidnight);
+    Page<InsPolicy> searchInIds(@Param("tenantId") TenantId tenantId, @Param("status") String status,
+                                @Param("lineOfBusiness") String lineOfBusiness, @Param("search") String search,
+                                @Param("lines") java.util.Collection<String> lines, @Param("ids") java.util.Collection<UUID> ids, Pageable pageable);
 }

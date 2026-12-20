@@ -43,7 +43,7 @@ import java.util.*;
 public class BudgetService {
 
     private static final List<PoStatus> COMMITTED_STATUSES = List.of(PoStatus.APPROVED, PoStatus.SENT, PoStatus.ACKNOWLEDGED,
-            PoStatus.PARTIALLY_RECEIVED, PoStatus.FULLY_RECEIVED, PoStatus.INVOICED);
+            PoStatus.PARTIALLY_RECEIVED, PoStatus.FULLY_RECEIVED, PoStatus.INVOICED, PoStatus.CLOSED);
 
     private final ScBudgetRepository budgetRepo;
     private final ScBudgetCommitmentRepository commitmentRepo;

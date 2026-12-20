@@ -47,7 +47,21 @@ public class SupplierComplianceScheduler {
     @Value("${app.scm.supplier.auto-suspend-on-expiry:false}")
     private boolean autoSuspend;
 
+    /** SC-1 (B15): with several servers running, only one runs each job. No lease bean (tests) means run directly. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease schedulerLease;
+
+    private void leased(String name, Runnable task) {
+        if (schedulerLease == null) task.run();
+        else schedulerLease.runExclusively(name, java.time.Duration.ofMinutes(30), task);
+    }
+
     @Scheduled(cron = "0 45 5 * * *", zone = "Africa/Johannesburg")
+    public void sweepExpiredRequiredDocumentsLeased() { leased("sc-doc-sweep", this::sweepExpiredRequiredDocuments); }
+
+    @Scheduled(cron = "0 45 6 * * MON", zone = "Africa/Johannesburg")
+    public void weeklyExpiryDigestLeased() { leased("sc-doc-digest", this::weeklyExpiryDigest); }
+
     public void sweepExpiredRequiredDocuments() {
         Set<SupplierDocType> required = compliance.requiredTypes();
         if (required.isEmpty()) return;
@@ -79,7 +93,6 @@ public class SupplierComplianceScheduler {
         }
     }
 
-    @Scheduled(cron = "0 45 6 * * MON", zone = "Africa/Johannesburg")
     public void weeklyExpiryDigest() {
         if (!notificationsEnabled) return;
         Map<UUID, List<String>> byTenant = new LinkedHashMap<>();

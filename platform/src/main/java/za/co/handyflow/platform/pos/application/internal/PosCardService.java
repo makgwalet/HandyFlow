@@ -95,7 +95,7 @@ public class PosCardService {
         BigDecimal today = cards.issuedSince(tenantId, startOfDay(now));
         String why = PosCardRules.issueProblem(kind, faceValue, customerId, st.maxSingle(), st.maxDaily(), today);
         if (why != null) throw new HandyFlowException(why, HttpStatus.BAD_REQUEST, "CARD_ISSUE");
-        Instant expires = st.expiryMonths() == null ? null : ZonedDateTime.ofInstant(now, ZONE_SA).plusMonths(st.expiryMonths()).toInstant();
+        Instant expires = st.expiryMonths() == null ? null : ZonedDateTime.ofInstant(now, ZONE_SA).plusMonths(PosCardRules.effectiveExpiryMonths(st.expiryMonths())).toInstant();
 
         return mint(tenantId, kind, faceValue, customerId, saleId, refundId, expires, userId, userName, now);
     }

@@ -131,11 +131,11 @@ public class SupplierScorecardService {
                     GROUP BY po.id
                 )
                 SELECT supplier_id,
-                  COUNT(*) FILTER (WHERE required_by_date IS NOT NULL AND status IN ('FULLY_RECEIVED','INVOICED')
+                  COUNT(*) FILTER (WHERE required_by_date IS NOT NULL AND status IN ('FULLY_RECEIVED','INVOICED','CLOSED')
                                      AND last_received <= required_by_date) AS on_time,
                   COUNT(*) FILTER (WHERE required_by_date IS NOT NULL AND (
-                                     (status IN ('FULLY_RECEIVED','INVOICED') AND last_received > required_by_date)
-                                  OR (status NOT IN ('FULLY_RECEIVED','INVOICED') AND required_by_date < CURRENT_DATE))) AS late,
+                                     (status IN ('FULLY_RECEIVED','INVOICED','CLOSED') AND last_received > required_by_date)
+                                  OR (status NOT IN ('FULLY_RECEIVED','INVOICED','CLOSED') AND required_by_date < CURRENT_DATE))) AS late,
                   AVG(first_received - order_date) FILTER (WHERE first_received IS NOT NULL) AS avg_lead
                 FROM po_delivery GROUP BY supplier_id
                 """, rs -> {

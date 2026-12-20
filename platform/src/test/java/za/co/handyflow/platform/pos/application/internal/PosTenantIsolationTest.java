@@ -108,7 +108,9 @@ class PosTenantIsolationTest {
 
     private void ownerOwnsEverything() {
         when(transactionRepo.findByIdAndTenantId(id, owner)).thenReturn(Optional.of(mock(PosTransaction.class)));
+        when(transactionRepo.findByIdAndTenantIdForUpdate(id, owner)).thenReturn(Optional.of(mock(PosTransaction.class)));
         when(cashSessionRepo.findByIdAndTenantId(id, owner)).thenReturn(Optional.of(mock(PosCashSession.class)));
+        when(cashSessionRepo.findByIdAndTenantIdForUpdate(id, owner)).thenReturn(Optional.of(mock(PosCashSession.class)));
         when(stockItemRepo.findByIdAndTenantId(id, owner)).thenReturn(Optional.of(mock(PosStockItem.class)));
         when(adjustmentRepo.findByIdAndTenantId(id, owner)).thenReturn(Optional.of(mock(PosStockAdjustment.class)));
         when(purchaseOrderRepo.findByIdAndTenantId(id, owner)).thenReturn(Optional.of(mock(PosPurchaseOrder.class)));

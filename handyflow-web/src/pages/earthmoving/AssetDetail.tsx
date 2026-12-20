@@ -13,6 +13,7 @@ import { useEarthPerms } from "./shared/useEarthPerms"
 import { activityFeed } from "./shared/assetActivity"
 import { remainingText } from "./shared/dashboard"
 import { useMaintenanceHistory, usePlans, useInspections, useAssetDeployments, useHireCharges, useStatusHistory, useIncidents, useOperatorLogs } from "./shared/hooks"
+import { CoverBadge } from "../insurance/CoverBadge"
 
 const TABS = [["overview", "Overview"], ["maintenance", "Maintenance"], ["inspections", "Inspections"], ["hire", "Hire history"], ["activity", "Recent activity"]] as const
 type TabId = typeof TABS[number][0]
@@ -39,6 +40,7 @@ export default function AssetDetail({ asset, actions }: { asset: Asset; actions:
     const mine = (plans.data ?? []).filter(p => p.assetId === asset.id && p.active && p.state !== "OK")
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div><CoverBadge source="earthmoving" assetId={asset.id} /></div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
           {[
             [asset.meterType === "KILOMETRES" ? "Current kilometres" : "Current hours", `${Number(asset.currentHours ?? 0).toLocaleString()} ${unit}`],

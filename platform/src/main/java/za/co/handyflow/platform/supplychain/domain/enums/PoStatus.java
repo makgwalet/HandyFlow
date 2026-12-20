@@ -20,5 +20,6 @@ public enum PoStatus {
     PARTIALLY_RECEIVED, // some lines received via goods receipt
     FULLY_RECEIVED,     // all lines received
     INVOICED,           // supplier invoice matched and approved
+    CLOSED,             // part-received order closed short: lines cut back to what was received
     CANCELLED
 }

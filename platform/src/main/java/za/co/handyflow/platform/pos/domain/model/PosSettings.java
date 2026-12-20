@@ -132,6 +132,10 @@ public class PosSettings {
     @Column(name = "invoice_account_sales", nullable = false)
     private boolean invoiceAccountSales = false;
 
+    /** POS-2. Null until an owner confirms the setup checklist; a new business cannot sell before then. Existing businesses were confirmed by V1436. */
+    @Column(name = "setup_confirmed_at")
+    private Instant setupConfirmedAt;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -149,7 +153,39 @@ public class PosSettings {
         s.cashVarianceCriticalPct     = new BigDecimal("0.0500");
         s.createdAt = Instant.now();
         s.updatedAt = Instant.now();
+        s.applySafeProfile();   // POS-2: a new business starts with the protections on
         return s;
+    }
+
+    /** Largest refund / discount a cashier gets when the safe profile sets them (only where they are still zero). */
+    public static final BigDecimal SAFE_MAX_REFUND = new BigDecimal("500.00");
+    public static final BigDecimal SAFE_MAX_DISCOUNT_PCT = new BigDecimal("10.00");
+
+    /**
+     * POS-2 safe profile: price control, refund limit, accurate cash-up, payment records, refund netting, voucher
+     * restriction, customer for account sales, invoices for account sales and company VAT all on.
+     * Limits are only filled in where they are still zero, so an owner's own numbers survive.
+     */
+    public void applySafeProfile() {
+        this.enforcePriceControl = true;
+        this.accurateCashUp = true;
+        this.netRefundsInLedger = true;
+        this.enforceRefundLimit = true;
+        this.recordPayments = true;
+        this.restrictVoucherTender = true;
+        this.requireCustomerForAccount = true;
+        this.invoiceAccountSales = true;
+        this.useCompanyVat = true;
+        if (this.maxRefundWithoutManager == null || this.maxRefundWithoutManager.signum() == 0) this.maxRefundWithoutManager = SAFE_MAX_REFUND;
+        if (this.maxDiscountPctWithoutOverride == null || this.maxDiscountPctWithoutOverride.signum() == 0) this.maxDiscountPctWithoutOverride = SAFE_MAX_DISCOUNT_PCT;
+        this.updatedAt = Instant.now();
+    }
+
+    public boolean isSetupConfirmed() { return setupConfirmedAt != null; }
+
+    public void confirmSetup() {
+        if (this.setupConfirmedAt == null) this.setupConfirmedAt = Instant.now();
+        this.updatedAt = Instant.now();
     }
 
     public void updateLedger(String cash, String revenue, String vat, Boolean netRefunds) {

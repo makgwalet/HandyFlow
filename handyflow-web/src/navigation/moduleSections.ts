@@ -1348,6 +1348,8 @@ export const POS_SECTIONS: ModuleSections = {
         { id: 'sell', label: 'POS Terminal', icon: ShoppingCart },
         { id: 'transactions', label: 'Transactions', icon: Receipt },
         { id: 'reports', label: 'Sales reports', icon: BarChart3, permission: 'POS_READ' },
+        { id: 'laybys', label: 'Laybys', icon: ClipboardCheck, permission: 'POS_SELL' },
+        { id: 'promotions', label: 'Promotions', icon: BarChart2, permission: 'POS_MANAGE' },
         { id: 'cash-ups', label: 'Cash-ups', icon: Calculator, permission: 'POS_READ' },
         { id: 'margin', label: 'Margin', icon: BarChart2, permission: 'POS_MANAGE' },
         { id: 'ledger-check', label: 'Ledger check', icon: FileCheck, permission: 'POS_MANAGE' },
@@ -1600,14 +1602,33 @@ export const FM_SECTIONS: ModuleSections = {
   ],
 }
 
+/** Anyone who can see policies. The first three are the original permissions, which keep working. */
+const INS_POLICY_ANY = ['INSURANCE_READ', 'INSURANCE_MANAGE', 'INSURANCE_ADMIN', 'INSURANCE_POLICY_READ', 'INSURANCE_POLICY_MANAGE', 'INSURANCE_AUDIT_READ']
+
 export const INSURANCE_SECTIONS: ModuleSections = {
   moduleKey: 'insurance',
   basePath: '/insurance',
   title: 'Insurance',
   icon: ShieldCheck,
-  defaultSection: 'policies',
+  defaultSection: 'overview',
   groups: [
-    { label: 'Cover', sections: [{ id: 'policies', label: 'Policies', icon: FileText, anyPermission: ['INSURANCE_READ', 'INSURANCE_MANAGE', 'INSURANCE_ADMIN'] }] },
+    { label: 'Cover', sections: [
+      { id: 'overview', label: 'Overview', icon: LayoutDashboard, anyPermission: INS_POLICY_ANY },
+      { id: 'policies', label: 'Policies', icon: FileText, anyPermission: INS_POLICY_ANY },
+      { id: 'gaps', label: 'Cover gaps', icon: ShieldAlert, anyPermission: INS_POLICY_ANY },
+      { id: 'approvals', label: 'Approvals', icon: ClipboardCheck, anyPermission: INS_POLICY_ANY },
+      { id: 'certificates', label: 'Contractor certificates', icon: FileCheck, anyPermission: INS_POLICY_ANY },
+    ] },
+    { label: 'Claims', sections: [
+      { id: 'claims', label: 'Claims', icon: ClipboardList, anyPermission: ['INSURANCE_CLAIM_READ', 'INSURANCE_CLAIM_MANAGE', 'INSURANCE_CLAIM_SETTLE_APPROVE', 'INSURANCE_AUDIT_READ', 'INSURANCE_MANAGE', 'INSURANCE_ADMIN'] },
+    ] },
+    { label: 'Money', sections: [
+      { id: 'premiums', label: 'Premium calendar', icon: CalendarDays, anyPermission: ['INSURANCE_PREMIUM_READ', 'INSURANCE_PREMIUM_MANAGE', 'INSURANCE_AUDIT_READ', 'INSURANCE_MANAGE', 'INSURANCE_ADMIN'] },
+      { id: 'reviews', label: 'Sum insured review', icon: Scale, anyPermission: INS_POLICY_ANY },
+    ] },
+    { label: 'Setup', sections: [
+      { id: 'settings', label: 'Settings and access', icon: Settings, permission: 'INSURANCE_ADMIN' },
+    ] },
   ],
 }
 

@@ -25,5 +25,7 @@ public record InsPolicyResponse(
         String cancelReason,
         String notes,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        UUID legalEntityId,
+        String legalEntityName
 ) {}
