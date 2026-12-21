@@ -40,8 +40,11 @@ const change = (over: Partial<EmployeeChange> = {}): EmployeeChange => ({
   decidedBy: null, decidedAt: null, decisionNote: null, selfApproved: false, appliedAt: null, ...over,
 })
 
+let userRightsReview: unknown = { peopleAffected: 0, roles: [] }
+
 function serve(people: unknown[], pending: unknown[] = []) {
   get.mockImplementation((url: string) => {
+    if (url.includes("access-review/user-rights")) return ok(userRightsReview)
     if (url.includes("employee-changes/pending")) return ok(pending)
     if (url.includes("/api/v1/hr/employees")) return ok({ content: people })
     if (url.includes("identity/users")) return ok({ content: [] })
@@ -49,7 +52,7 @@ function serve(people: unknown[], pending: unknown[] = []) {
   })
 }
 
-beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); perms = [] })
+beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); perms = []; userRightsReview = { peopleAffected: 0, roles: [] } })
 afterEach(() => cleanup())
 
 describe("employeeRights", () => {
@@ -57,6 +60,10 @@ describe("employeeRights", () => {
     expect(employeeRights(["HR_READ"])).toMatchObject({ manage: false, sensitive: false, compensation: false })
     expect(employeeRights(["HR_SENSITIVE_READ"])).toMatchObject({ sensitive: true, compensation: false })
     expect(employeeRights(["HR_COMPENSATION_READ"])).toMatchObject({ compensation: true, askPay: false, decidePay: false })
+  })
+  it("does not treat the general user permission as HR management", () => {
+    expect(employeeRights(["USER_UPDATE"])).toMatchObject({ manage: false })
+    expect(employeeRights(["HR_MANAGE"])).toMatchObject({ manage: true })
   })
   it("keeps asking for a pay change apart from deciding on it", () => {
     expect(employeeRights(["HR_COMPENSATION_MANAGE"])).toMatchObject({ askPay: true, decidePay: false })
@@ -286,5 +293,35 @@ describe("ApprovalsModal", () => {
     const card = (await screen.findByText(/Jane Dlamini · Pay change/)).closest("div")!.parentElement!
     expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull()
     expect(within(card).queryByRole("button", { name: "Reject" })).toBeNull()
+  })
+})
+
+
+const renderTab = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><EmployeesTab /></MemoryRouter></QueryClientProvider>)
+
+describe("roles that no longer reach HR", () => {
+  const review = { peopleAffected: 3, roles: [{ roleId: "r1", roleName: "Office clerk", usersInRole: 3, loses: ["list"] }] }
+
+  it("lists the affected roles for an HR manager and says nothing was granted", async () => {
+    perms = ["HR_MANAGE"]; userRightsReview = review; serve([])
+    renderTab()
+    expect(await screen.findByText(/1 role \(3 people\) no longer reach HR/)).toBeTruthy()
+    expect(screen.getByText(/Office clerk \(3 people\) can no longer see the employee register/)).toBeTruthy()
+    expect(screen.getByText(/Nothing was granted for them/)).toBeTruthy()
+  })
+
+  it("is not asked for, or shown, to someone who cannot manage HR or roles", async () => {
+    perms = ["HR_READ"]; userRightsReview = review; serve([])
+    renderTab()
+    await screen.findByText(/Employees/i)
+    expect(screen.queryByText(/no longer reach HR/)).toBeNull()
+    expect(get.mock.calls.some(c => String(c[0]).includes("access-review/user-rights"))).toBe(false)
+  })
+
+  it("shows nothing when no role is affected", async () => {
+    perms = ["HR_MANAGE"]; serve([])
+    renderTab()
+    await waitFor(() => expect(get.mock.calls.some(c => String(c[0]).includes("access-review/user-rights"))).toBe(true))
+    expect(screen.queryByText(/no longer reach HR/)).toBeNull()
   })
 })

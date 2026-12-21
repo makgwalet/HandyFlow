@@ -98,6 +98,7 @@ class HrControllerTest {
     @MockitoBean Emp201PdfGenerator     emp201PdfGenerator;
     @MockitoBean JdbcTemplate           jdbc;
     @MockitoBean HrEmployeePortalAuthService hrEmployeePortalAuthService;
+    @MockitoBean za.co.handyflow.platform.hr.application.internal.HrUserRightsReviewService userRightsReviewService;
 
     static final String BASE = "/api/v1/hr";
 
@@ -194,12 +195,8 @@ class HrControllerTest {
 
     @Test
     @WithMockUser(authorities = "USER_UPDATE")
-    @DisplayName("POST /employees with USER_UPDATE returns 201 (the non-HR half of hasAnyAuthority)")
-    void createEmployeeWithUserUpdateReturns201() throws Exception {
-        var id = UUID.randomUUID();
-        when(hrService.createEmployee(any(), any())).thenReturn(employeeResponse(id));
-        when(employeeViewService.get(any(), eq(id), any(), any())).thenReturn(viewResponse(id, "ACTIVE"));
-
+    @DisplayName("POST /employees with only USER_UPDATE returns 403: the general user rights no longer open HR")
+    void createEmployeeWithUserUpdateIsRefused() throws Exception {
         var body = Map.of(
                 "firstName", "Jane", "lastName", "Dlamini",
                 "startDate", "2026-01-01", "grossSalary", 30000);
@@ -207,10 +204,63 @@ class HrControllerTest {
         mvc.perform(post(BASE + "/employees").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(body)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(hrService);
     }
 
-    // ══════════════════════════════════════════════════════════════════════
+    @Test
+    @WithMockUser(authorities = {"USER_READ", "USER_UPDATE"})
+    @DisplayName("The employee register, org chart, leave balances and disciplinary records are closed to the general user rights")
+    void generalUserRightsDoNotOpenHr() throws Exception {
+        UUID id = UUID.randomUUID();
+        mvc.perform(get(BASE + "/employees")).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/employees/" + id)).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/org-chart")).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/employees/" + id + "/leave-balances")).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/employees/" + id + "/disciplinary")).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/leave-requests")).andExpect(status().isForbidden());
+        verifyNoInteractions(hrService);
+        verifyNoInteractions(employeeViewService);
+    }
+
+    @Test
+    @WithMockUser(authorities = "USER_READ")
+    @DisplayName("The roles-affected review needs HR_MANAGE or ROLE_MANAGE")
+    void userRightsReviewIsForHrManagersAndRoleAdmins() throws Exception {
+        mvc.perform(get(BASE + "/access-review/user-rights")).andExpect(status().isForbidden());
+        verifyNoInteractions(userRightsReviewService);
+    }
+
+    @Test
+    @WithMockUser(authorities = "ROLE_MANAGE")
+    @DisplayName("A role admin can read the roles-affected review")
+    void roleAdminReadsTheUserRightsReview() throws Exception {
+        when(userRightsReviewService.review(any())).thenReturn(new za.co.handyflow.platform.hr.dto.HrUserRightsReviewResponse(0, java.util.List.of()));
+        mvc.perform(get(BASE + "/access-review/user-rights")).andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(username = USER_ID, authorities = "HR_READ")
+    @DisplayName("HR_READ alone does not open someone else's payslips or payslip PDF")
+    void hrReadDoesNotOpenPayslips() throws Exception {
+        UUID empId = UUID.randomUUID(), slipId = UUID.randomUUID();
+        when(employeeRepo.findByUserId(any(), eq(UUID.fromString(USER_ID)))).thenReturn(java.util.Optional.empty());
+        mvc.perform(get(BASE + "/employees/" + empId + "/payslips")).andExpect(status().isForbidden());
+        verifyNoInteractions(payrollService);
+        when(payslipRepo.findByTenantAndId(any(), eq(slipId))).thenReturn(java.util.Optional.empty());
+        mvc.perform(get(BASE + "/payslips/" + slipId + "/pdf")).andExpect(status().isNotFound());
+        verifyNoInteractions(payslipPdfGenerator);
+    }
+
+    @Test
+    @WithMockUser(authorities = "PAYROLL_READ")
+    @DisplayName("Payroll read may list an employee's payslips, all of them")
+    void payrollReadListsPayslips() throws Exception {
+        UUID empId = UUID.randomUUID();
+        when(payrollService.getEmployeePayslips(any(), eq(empId), eq(false))).thenReturn(java.util.List.of());
+        mvc.perform(get(BASE + "/employees/" + empId + "/payslips")).andExpect(status().isOk());
+    }
+
     // Bug #2 — POST /employees/{id}/terminate (was USER_READ)
     // ══════════════════════════════════════════════════════════════════════
 

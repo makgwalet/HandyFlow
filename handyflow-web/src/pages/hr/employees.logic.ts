@@ -18,7 +18,7 @@ export interface EmployeeRights {
 export function employeeRights(permissions: string[]): EmployeeRights {
   const has = (...p: string[]) => p.some(x => permissions.includes(x))
   return {
-    manage: has("HR_MANAGE", "USER_UPDATE"),
+    manage: has("HR_MANAGE"),
     sensitive: has("HR_SENSITIVE_READ"),
     compensation: has("HR_COMPENSATION_READ", "HR_COMPENSATION_MANAGE", "HR_COMPENSATION_APPROVE"),
     askPay: has("HR_COMPENSATION_MANAGE"),

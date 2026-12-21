@@ -18,6 +18,7 @@ import { useAuth } from "../../hooks/useAuth"
 import ForeignIdentityFields from "./ForeignIdentityFields"
 import EmployeeProfileModal from "./EmployeeProfileModal"
 import { EMPTY_FOREIGN, EXPIRING_FILTERS, endingBadge, expiringParam, expiryState, expiryText, foreignBody, fromServer, permitLabel, type ForeignBody } from "./foreignIdentity.logic"
+import { canSeeUserRights, userRightsHeadline, userRightsLossText, type UserRightsReview } from "./userRights.logic"
 import { END_TYPES, employeeRights, terminationProblem, terminationQuery, today } from "./employees.logic"
 import TerminationApprovals from "./TerminationApprovals"
 import StatusChanges, { StatusChangeDialog } from "./StatusChanges"
@@ -118,6 +119,12 @@ export default function EmployeesTab() {
   }, [location, nav])
   const { user } = useAuth() as { user?: { permissions?: string[] } }
   const rights = employeeRights(user?.permissions ?? [])
+  const seesUserRights = canSeeUserRights(user?.permissions ?? [])
+  const userRights = useQuery<UserRightsReview>({
+    queryKey: ["hr-user-rights-review"],
+    queryFn: async () => { const r: any = await apiClient.get("/api/v1/hr/access-review/user-rights"); return r.data?.data ?? r.data },
+    enabled: seesUserRights,
+  })
   const [changeFor, setChangeFor]   = useState<{ kind: "pay" | "bank"; emp: Employee } | null>(null)
   const [historyFor, setHistoryFor] = useState<Employee | null>(null)
   const [reportingFor, setReportingFor] = useState<Employee | null>(null)
@@ -356,6 +363,16 @@ export default function EmployeesTab() {
         <div role="status" style={{ marginBottom: 14, padding: "10px 14px", background: "var(--hf-surface-sunken)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, display: "flex", gap: 12, justifyContent: "space-between" }}>
           <span>{outcome}</span>
           <button type="button" aria-label="Dismiss" onClick={() => setOutcome("")} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-muted)" }}>×</button>
+        </div>
+      )}
+      {seesUserRights && userRightsHeadline(userRights.data) && (
+        <div role="alert" style={{ marginBottom: 14, padding: "10px 12px", borderRadius: 8, fontSize: 13,
+          background: "var(--hf-warning-soft)", color: "var(--hf-warning-text)" }}>
+          <strong>{userRightsHeadline(userRights.data)}</strong>
+          <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
+            {userRights.data!.roles.map(r => <li key={r.roleId}>{r.roleName} ({r.usersInRole} {r.usersInRole === 1 ? "person" : "people"}) can no longer {userRightsLossText(r.loses)}.</li>)}
+          </ul>
+          <div style={{ marginTop: 6, fontSize: 12 }}>Nothing was granted for them. In Roles, give each role the HR permissions it needs (for example HR read, HR team read or HR manage), or leave it as it is.</div>
         </div>
       )}
       <TerminationApprovals />

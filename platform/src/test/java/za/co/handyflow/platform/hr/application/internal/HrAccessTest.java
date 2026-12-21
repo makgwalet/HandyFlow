@@ -17,6 +17,41 @@ class HrAccessTest {
     }
 
     @Test
+    void theGeneralUserRightsDoNotOpenHr() {
+        assertThat(HrAccess.seesAll(Set.of("USER_READ"))).isFalse();
+        assertThat(HrAccess.seesAll(Set.of("USER_UPDATE"))).isFalse();
+        assertThat(HrAccess.seesAll(Set.of("USER_READ", "HR_READ"))).isTrue();
+    }
+
+    private static final java.time.LocalDate TODAY = java.time.LocalDate.of(2027, 3, 1);
+
+    @Test
+    void payslipsAreForPayrollPayAccessOrTheOwnerOnceIssued() {
+        assertThat(HrAccess.mayReadPayslip(Set.of("HR_READ"), false, true, TODAY)).isFalse();
+        assertThat(HrAccess.mayReadPayslip(Set.of("HR_MANAGE", "USER_READ"), false, true, TODAY)).isFalse();
+        assertThat(HrAccess.mayReadPayslip(Set.of("PAYROLL_READ"), false, true, TODAY)).isTrue();
+        assertThat(HrAccess.mayReadPayslip(Set.of("HR_COMPENSATION_READ"), false, false, TODAY)).isTrue();
+        assertThat(HrAccess.mayReadPayslip(Set.of(), true, true, TODAY)).isTrue();
+        assertThat(HrAccess.mayReadPayslip(Set.of(), true, false, TODAY)).isFalse();
+        assertThat(HrAccess.mayReadPayslip(Set.of("HR_READ"), true, true, TODAY)).isTrue();
+        assertThat(HrAccess.staffMayReadPayslips(Set.of("PAYROLL_PREPARE"), TODAY)).isTrue();
+        assertThat(HrAccess.staffMayReadPayslips(Set.of("HR_READ"), TODAY)).isFalse();
+    }
+
+    @Test
+    void whatARoleLosesFromTheGeneralUserRights() {
+        assertThat(HrAccess.lostFromUserRights(Set.of("USER_READ"))).containsExactly("list");
+        assertThat(HrAccess.lostFromUserRights(Set.of("USER_UPDATE"))).containsExactly("manage");
+        assertThat(HrAccess.lostFromUserRights(Set.of("USER_READ", "USER_UPDATE"))).containsExactly("list", "manage");
+        assertThat(HrAccess.lostFromUserRights(Set.of("USER_READ", "HR_READ"))).isEmpty();
+        assertThat(HrAccess.lostFromUserRights(Set.of("USER_READ", "HR_TEAM_READ"))).isEmpty();
+        assertThat(HrAccess.lostFromUserRights(Set.of("USER_READ", "PAYROLL_PREPARE"))).isEmpty();
+        assertThat(HrAccess.lostFromUserRights(Set.of("USER_UPDATE", "HR_MANAGE"))).isEmpty();
+        assertThat(HrAccess.lostFromUserRights(Set.of("HR_READ"))).isEmpty();
+        assertThat(HrAccess.lostFromUserRights(Set.of())).isEmpty();
+    }
+
+    @Test
     void readingHrDoesNotShowPersonalDataOrPay() {
         Set<String> hr = Set.of("HR_READ", "HR_MANAGE", "USER_READ", "USER_UPDATE", "PAYROLL_RUN");
         assertThat(HrAccess.sensitive(hr)).isFalse();

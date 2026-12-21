@@ -17,7 +17,10 @@ own small patch first.
 | 3.1 Pension and medical not prorated | Done for joiners and leavers (days employed). Unpaid leave does not reduce them. Employer fringe amounts are still not prorated | 0867 |
 | 3.8 Run warnings not stored | Done per run (V1450); shown again when a run is reopened. Per-payslip warnings are still open | 0867 |
 | 3.10 Reflection in `createPayRun` / `HrService` | `createPayRun` done. `HrService` (employee create) still uses reflection | 0867 |
-| 2.4, section 4 Permissions | Open | |
+| 2.4 Generic `USER_READ` / `USER_UPDATE` open HR | Done: removed from every HR guard (employee register, org chart, leave, disciplinary, profiles, portal invite). Roles that only had them are listed live for HR managers and role admins; nothing is granted automatically | 0868 |
+| Section 4 Payslip access | Done: a payslip (list or PDF) is read by payroll read, pay (compensation) access, or the employee themselves, and the employee sees only issued ones. Plain HR read does not open payslips | 0868 |
+| Section 4 Endpoints open to any signed-in user | Pinned by a test: 37 named endpoints remain; a new one fails the build until added on purpose. Each still needs a person-by-person review | 0868 |
+| Section 4 Line-manager rights, HR role templates | Open (next patch) | |
 | 2.3 Self-service My pay and My leave | Open | |
 | 2.5 Tax year 2028 | Open: needs SARS tables (Budget, late Feb 2027) | |
 | 2.6 Parental, study leave pay rules | Open | |
@@ -31,3 +34,12 @@ own small patch first.
 - Old data: the trigger only checks new runs, moved periods and un-cancelled runs, so a company with existing overlapping runs can still finalise them.
 - The existing `PayrollServiceTest` (Mockito) was extended with five tests. They were written against that file's setup and have not been run, because the Spring and Mockito libraries are not available where this was built. Run them with Maven.
 - The weekly/fortnightly refusal applies to employees whose pay frequency is not exactly `MONTHLY`. The web registration page also offers `BI_WEEKLY`, which the database does not accept. That mismatch (audit 2.1) is still open.
+
+## Notes for 0868
+
+- No migration. Latest migration is still V1450.
+- **What changes for a company:** a role that reached HR only through `USER_READ` can no longer see the employee register or org chart; one that reached it only through `USER_UPDATE` can no longer add or change employee records. The Employees screen shows an HR manager or role admin which roles are affected. Fix it in Roles by adding the HR permissions the role needs (`HR_READ`, `HR_TEAM_READ`, `HR_MANAGE`). The list shrinks as roles are fixed.
+- Payroll: the old `PAYROLL_RUN` and `USER_UPDATE` payroll access still ends 31 Dec 2026 (0866). That is separate from this change.
+- A person who only holds `HR_READ` no longer reads other people's payslips. Anyone linked to an employee record (`HrEmployee.userId`) can read their own issued payslips.
+- The disciplinary and leave-list endpoints still accept `HR_READ`. The audit asks for `HR_ER_READ` only on disciplinary records; that is an open decision.
+- `PayrollServiceTest`, `HrControllerTest` (Spring MVC) and the other Mockito/Spring tests were updated or added but not run where this was built. Run them with Maven.

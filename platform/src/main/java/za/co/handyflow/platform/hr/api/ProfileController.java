@@ -33,7 +33,7 @@ import java.util.UUID;
 @Tag(name = "Employee profile", description = "Next of kin, dependants and career history")
 public class ProfileController {
 
-    private static final String WRITE = "hasAnyAuthority('HR_MANAGE','USER_UPDATE')";
+    private static final String WRITE = "hasAnyAuthority('HR_MANAGE')";
 
     private final RelativeService relatives;
     private final CareerService career;

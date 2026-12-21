@@ -38,6 +38,7 @@ public class HrController {
 
     private final HrService              hrService;
     private final PayrollService         payrollService;
+    private final za.co.handyflow.platform.hr.application.internal.HrUserRightsReviewService userRightsReviewService;
     private final PayslipPdfGenerator    payslipPdfGenerator;
     private final HrPayslipRepository    payslipRepo;
     private final HrEmployeeRepository   employeeRepo;
@@ -61,7 +62,7 @@ public class HrController {
     // ── Employees ─────────────────────────────────────────────────────────────
 
     @GetMapping("/employees")
-    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','HR_TEAM_READ','PAYROLL_RUN','PAYROLL_PREPARE','PAYROLL_APPROVE','USER_READ')")
+    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','HR_TEAM_READ','PAYROLL_RUN','PAYROLL_PREPARE','PAYROLL_APPROVE')")
     @Operation(summary = "List employees. Personal data and pay are left out unless the caller holds the permission. expiringWithin (days) lists people whose work permit or passport ends within that many days, for callers who may see personal data")
     public ResponseEntity<ApiResponse<Page<EmployeeViewResponse>>> getEmployees(
             @RequestParam(required = false) String status,
@@ -77,7 +78,7 @@ public class HrController {
     }
 
     @GetMapping("/employees/{id}")
-    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','HR_TEAM_READ','USER_READ')")
+    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','HR_TEAM_READ')")
     public ResponseEntity<ApiResponse<EmployeeViewResponse>> getEmployee(
             @PathVariable UUID id, Authentication authentication, Principal principal) {
         return ResponseEntity.ok(ApiResponse.success(employeeViewService.get(
@@ -85,8 +86,7 @@ public class HrController {
     }
 
     @PostMapping("/employees")
-    // FIX: was USER_READ — anyone could create employees
-    @PreAuthorize("hasAnyAuthority('HR_MANAGE','USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE')")
     @Operation(summary = "Register a new employee — seeds BCEA leave balances automatically")
     public ResponseEntity<ApiResponse<EmployeeViewResponse>> createEmployee(
             @Valid @RequestBody CreateEmployeeRequest req, Authentication authentication, Principal principal) {
@@ -96,7 +96,7 @@ public class HrController {
     }
 
     @PutMapping("/employees/{id}")
-    @PreAuthorize("hasAnyAuthority('HR_MANAGE','USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE')")
     @Operation(summary = "Update contact and job details. Pay and bank details change through a request that someone else approves")
     public ResponseEntity<ApiResponse<EmployeeViewResponse>> updateEmployee(
             @PathVariable UUID id, @RequestBody UpdateEmployeeRequest req, Authentication authentication, Principal principal) {
@@ -108,8 +108,7 @@ public class HrController {
     }
 
     @PostMapping("/employees/{id}/terminate")
-    // FIX: was USER_READ — anyone could terminate employees
-    @PreAuthorize("hasAnyAuthority('HR_MANAGE','USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE')")
     @Operation(summary = "Terminate an employee — last day worked and a reason are required")
     public ResponseEntity<ApiResponse<EmployeeViewResponse>> terminateEmployee(
             @PathVariable UUID id,
@@ -152,7 +151,7 @@ public class HrController {
     }
 
     @PostMapping("/terminations/{requestId}/cancel")
-    @PreAuthorize("hasAnyAuthority('HR_MANAGE','USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE')")
     @Operation(summary = "Withdraw a termination request you made")
     public ResponseEntity<ApiResponse<String>> cancelTermination(@PathVariable UUID requestId, Principal principal) {
         terminationApproval.cancel(TenantContext.getTenantIdAsObject(), requestId, resolveUserId(principal));
@@ -215,7 +214,7 @@ public class HrController {
     }
 
     @PutMapping("/employees/{id}/manager")
-    @PreAuthorize("hasAnyAuthority('HR_MANAGE','USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE')")
     @Operation(summary = "Set or remove the manager of an employee. A person cannot report to themselves or to their own team")
     public ResponseEntity<ApiResponse<EmployeeViewResponse>> setManager(
             @PathVariable UUID id, @RequestBody SetManagerRequest req, Authentication authentication, Principal principal) {
@@ -226,7 +225,7 @@ public class HrController {
     }
 
     @PutMapping("/employees/{id}/user-link")
-    @PreAuthorize("hasAnyAuthority('HR_MANAGE','USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE')")
     @Operation(summary = "Link an employee to a staff login, so a manager sees their own team")
     public ResponseEntity<ApiResponse<EmployeeViewResponse>> linkUser(
             @PathVariable UUID id, @RequestBody LinkUserRequest req, Authentication authentication, Principal principal) {
@@ -301,7 +300,7 @@ public class HrController {
     }
 
     @GetMapping("/employees/access-review")
-    @PreAuthorize("hasAnyAuthority('HR_MANAGE','USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE')")
     @Operation(summary = "What the employee-security migration gave each role, and which roles lost sight of personal data or pay")
     public ResponseEntity<ApiResponse<EmployeeAccessReviewResponse>> employeeAccessReview() {
         List<EmployeeAccessReviewResponse.Role> roles = jdbc.query("""
@@ -318,7 +317,7 @@ public class HrController {
     // ── Leave ─────────────────────────────────────────────────────────────────
 
     @GetMapping("/employees/{id}/leave-balances")
-    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','USER_READ')")
+    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE')")
     public ResponseEntity<ApiResponse<List<LeaveBalanceResponse>>> getLeaveBalances(
             @PathVariable UUID id,
             @RequestParam(defaultValue = "0") int year) {
@@ -358,7 +357,7 @@ public class HrController {
     }
 
     @GetMapping("/leave-requests")
-    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','USER_READ','LEAVE_APPROVE')")
+    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','LEAVE_APPROVE')")
     @Operation(summary = "List all leave requests, optionally filter by status")
     public ResponseEntity<ApiResponse<Page<LeaveRequestResponse>>> getLeaveRequests(
             @RequestParam(required = false) String status,
@@ -368,8 +367,7 @@ public class HrController {
     }
 
     @PostMapping("/employees/{id}/leave-requests")
-    // FIX: was USER_READ
-    @PreAuthorize("hasAnyAuthority('HR_MANAGE','USER_UPDATE','LEAVE_APPROVE')")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE','LEAVE_APPROVE')")
     @Operation(summary = "Submit a leave request for an employee")
     public ResponseEntity<ApiResponse<LeaveRequestResponse>> submitLeaveRequest(
             @PathVariable UUID id,
@@ -379,7 +377,6 @@ public class HrController {
     }
 
     @PostMapping("/leave-requests/{id}/approve")
-    // FIX: was USER_READ — anyone could approve leave
     @PreAuthorize("hasAnyAuthority('LEAVE_APPROVE','HR_MANAGE')")
     @Operation(summary = "Approve a leave request. The days held for it become days taken")
     public ResponseEntity<ApiResponse<LeaveRequestResponse>> approveLeave(
@@ -423,7 +420,7 @@ public class HrController {
     // ── Disciplinary ──────────────────────────────────────────────────────────
 
     @GetMapping("/employees/{id}/disciplinary")
-    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','USER_READ')")
+    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE')")
     public ResponseEntity<ApiResponse<List<DisciplinaryResponse>>> getDisciplinary(
             @PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(
@@ -432,8 +429,7 @@ public class HrController {
 
     // Older entry point. Employee relations (ErController) is where cases are run; this opens a case that has been reported, nothing more.
     @PostMapping("/employees/{id}/disciplinary")
-    // FIX: was USER_READ — any read user could issue disciplinary records
-    @PreAuthorize("hasAnyAuthority('HR_MANAGE','USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE')")
     @Operation(summary = "Add a disciplinary record — verbal warning, written warning, NTA, dismissal")
     public ResponseEntity<ApiResponse<DisciplinaryResponse>> addDisciplinary(
             @PathVariable UUID id,
@@ -574,11 +570,16 @@ public class HrController {
     }
 
     @GetMapping("/employees/{id}/payslips")
-    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canRead(authentication) or hasAuthority('HR_READ')")
+    // Payroll or pay access reads anyone's; everyone else only their own, and only issued ones. Checked in the method, because ownership is not known to the guard.
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "An employee's payslips. Payroll and pay access see all; anyone else only their own issued payslips")
     public ResponseEntity<ApiResponse<List<PayslipResponse>>> getEmployeePayslips(
-            @PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success(
-                payrollService.getEmployeePayslips(TenantContext.getTenantIdAsObject(), id)));
+            @PathVariable UUID id, Authentication authentication, Principal principal) {
+        var tenantId = TenantContext.getTenantIdAsObject();
+        boolean staff = HrAccess.staffMayReadPayslips(HrAccess.held(authentication), BusinessTime.sastToday());
+        if (!staff && !isOwnEmployee(tenantId, principal, id))
+            throw new org.springframework.security.access.AccessDeniedException("You can only see your own payslips.");
+        return ResponseEntity.ok(ApiResponse.success(payrollService.getEmployeePayslips(tenantId, id, !staff)));
     }
 
     // ── SARS compliance ───────────────────────────────────────────────────────
@@ -594,9 +595,10 @@ public class HrController {
     // ── PDF downloads ─────────────────────────────────────────────────────────
 
     @GetMapping("/payslips/{id}/pdf")
-    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canRead(authentication) or hasAuthority('HR_READ')")
+    // Payroll or pay access reads any payslip; everyone else only their own, once its run is issued. Checked below, not by the guard.
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Download payslip as PDF")
-    public ResponseEntity<byte[]> downloadPayslip(@PathVariable UUID id) {
+    public ResponseEntity<byte[]> downloadPayslip(@PathVariable UUID id, Authentication authentication, Principal principal) {
         var tenantId = TenantContext.getTenantIdAsObject();
         HrPayslip  slip = payslipRepo.findByTenantAndId(tenantId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payslip", id.toString()));
@@ -604,6 +606,9 @@ public class HrController {
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", slip.getEmployeeId().toString()));
         HrPayRun   run  = payRunRepo.findByTenantAndId(tenantId, slip.getPayRunId())
                 .orElseThrow(() -> new ResourceNotFoundException("PayRun", slip.getPayRunId().toString()));
+        if (!HrAccess.mayReadPayslip(HrAccess.held(authentication), isOwnEmployee(tenantId, principal, emp.getId()),
+                PayRunWorkflowRules.isIssued(run.getStatus()), BusinessTime.sastToday()))
+            throw new ResourceNotFoundException("Payslip", id.toString());
 
         String[] tenantDetails = fetchTenantDetails(tenantId.getValue());
         byte[] pdf = payslipPdfGenerator.generate(slip, emp, run, tenantDetails[0], tenantDetails[1]);
@@ -616,7 +621,7 @@ public class HrController {
     }
 
     @PostMapping("/employees/{id}/portal-invite")
-    @PreAuthorize("hasAnyAuthority('HR_MANAGE','USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE')")
     @Operation(summary = "Invite an employee to the self-service portal — emails them a registration link")
     public ResponseEntity<ApiResponse<Void>> invitePortalAccess(
             @PathVariable UUID id,
@@ -654,8 +659,15 @@ public class HrController {
     }
 
 
+    @GetMapping("/access-review/user-rights")
+    @PreAuthorize("hasAnyAuthority('HR_MANAGE','ROLE_MANAGE')")
+    @Operation(summary = "Roles that no longer reach HR now that the general user rights do not open it")
+    public ResponseEntity<ApiResponse<HrUserRightsReviewResponse>> userRightsReview() {
+        return ResponseEntity.ok(ApiResponse.success(userRightsReviewService.review(TenantContext.getTenantIdAsObject())));
+    }
+
     @GetMapping("/org-chart")
-    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','USER_READ')")
+    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE')")
     @Operation(summary = "Flat list of active employees with manager links, for rendering an org chart client-side")
     public ResponseEntity<ApiResponse<List<OrgChartNodeResponse>>> getOrgChart() {
         return ResponseEntity.ok(ApiResponse.success(
@@ -663,7 +675,7 @@ public class HrController {
     }
 
     // ── Statutory rules, medical scheme, impact report ────────────────────────
-    // These use PAYROLL_* / HR_MANAGE only. The general USER_READ / USER_UPDATE authorities are deliberately not accepted.
+    // These use PAYROLL_* / HR_MANAGE only. The general USER_READ / USER_UPDATE authorities are not accepted anywhere in HR.
 
     @GetMapping("/statutory/tax-years")
     @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canRead(authentication)")
@@ -699,6 +711,12 @@ public class HrController {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /** Whether the signed-in person is this employee. */
+    private boolean isOwnEmployee(za.co.handyflow.platform.shared.TenantId tenantId, Principal principal, UUID employeeId) {
+        UUID user = resolveUserId(principal);
+        return user != null && employeeRepo.findByUserId(tenantId, user).map(e -> e.getId().equals(employeeId)).orElse(false);
+    }
 
     private UUID resolveUserId(Principal principal) {
         if (principal == null) return null;
