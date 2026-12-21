@@ -77,8 +77,27 @@ public class LeaveService {
 
     @Transactional(readOnly = true)
     public Page<LeaveRequestResponse> requests(TenantId tenantId, String status, Pageable pageable) {
+        return requests(tenantId, status, pageable, null);
+    }
+
+    /** The requests this person may see: all of them, their team's, or those of the people who report directly to them. */
+    @Transactional(readOnly = true)
+    public Page<LeaveRequestResponse> requestsFor(TenantId tenantId, String status, Pageable pageable, Set<String> held, UUID actor) {
+        return switch (HrAccess.leaveScope(held)) {
+            case ALL -> requests(tenantId, status, pageable, null);
+            case TEAM -> requests(tenantId, status, pageable, viewService.teamOf(tenantId, actor));
+            case DIRECT_REPORTS -> requests(tenantId, status, pageable, viewService.directReportsOf(tenantId, actor));
+        };
+    }
+
+    /** @param onlyEmployees the people whose requests may be listed; null means everyone. An empty set lists nothing. */
+    @Transactional(readOnly = true)
+    public Page<LeaveRequestResponse> requests(TenantId tenantId, String status, Pageable pageable, Set<UUID> onlyEmployees) {
         Map<UUID, String> names = new HashMap<>();
-        return requestRepo.findAllByTenant(tenantId, status, pageable).map(r -> toResponse(r, names.computeIfAbsent(r.getEmployeeId(), id -> nameOf(tenantId, id))));
+        if (onlyEmployees != null && onlyEmployees.isEmpty()) return Page.empty(pageable);
+        Page<HrLeaveRequest> page = onlyEmployees == null ? requestRepo.findAllByTenant(tenantId, status, pageable)
+                : requestRepo.findAllByTenantAndEmployees(tenantId, onlyEmployees, status, pageable);
+        return page.map(r -> toResponse(r, names.computeIfAbsent(r.getEmployeeId(), id -> nameOf(tenantId, id))));
     }
 
     // ── Requesting ──────────────────────────────────────────────────────────────────────────────
@@ -539,8 +558,12 @@ public class LeaveService {
         // The business setting is not enough while another approver exists.
         boolean soleApprover = own && allowSelf && duties.otherHolders(tenantId, "LEAVE_APPROVE", actor) + duties.otherHolders(tenantId, "HR_MANAGE", actor) == 0;
         if (own && !soleApprover) throw new AccessDeniedException("You cannot decide your own leave request. Ask another approver.");
-        if (HrAccess.teamOnly(held) && !viewService.teamOf(tenantId, actor).contains(req.getEmployeeId())) {
+        HrAccess.LeaveScope scope = HrAccess.leaveScope(held);
+        if (scope == HrAccess.LeaveScope.TEAM && !viewService.teamOf(tenantId, actor).contains(req.getEmployeeId())) {
             throw new AccessDeniedException("You can only decide leave for the people in your own team.");
+        }
+        if (scope == HrAccess.LeaveScope.DIRECT_REPORTS && !viewService.directReportsOf(tenantId, actor).contains(req.getEmployeeId())) {
+            throw new AccessDeniedException("You can only decide leave for the people who report directly to you.");
         }
         return soleApprover;
     }

@@ -18,6 +18,7 @@ import { useAuth } from "../../hooks/useAuth"
 import ForeignIdentityFields from "./ForeignIdentityFields"
 import EmployeeProfileModal from "./EmployeeProfileModal"
 import { EMPTY_FOREIGN, EXPIRING_FILTERS, endingBadge, expiringParam, expiryState, expiryText, foreignBody, fromServer, permitLabel, type ForeignBody } from "./foreignIdentity.logic"
+import HrRoleTemplates from "./HrRoleTemplates"
 import { canSeeUserRights, userRightsHeadline, userRightsLossText, type UserRightsReview } from "./userRights.logic"
 import { END_TYPES, employeeRights, terminationProblem, terminationQuery, today } from "./employees.logic"
 import TerminationApprovals from "./TerminationApprovals"
@@ -375,6 +376,7 @@ export default function EmployeesTab() {
           <div style={{ marginTop: 6, fontSize: 12 }}>Nothing was granted for them. In Roles, give each role the HR permissions it needs (for example HR read, HR team read or HR manage), or leave it as it is.</div>
         </div>
       )}
+      {seesUserRights && <HrRoleTemplates permissions={user?.permissions ?? []} />}
       <TerminationApprovals />
       <StatusChanges />
       {/* Stats */}

@@ -41,10 +41,12 @@ const change = (over: Partial<EmployeeChange> = {}): EmployeeChange => ({
 })
 
 let userRightsReview: unknown = { peopleAffected: 0, roles: [] }
+let roleTemplates: unknown = { templates: [], conflicts: [] }
 
 function serve(people: unknown[], pending: unknown[] = []) {
   get.mockImplementation((url: string) => {
     if (url.includes("access-review/user-rights")) return ok(userRightsReview)
+    if (url.includes("hr/role-templates")) return ok(roleTemplates)
     if (url.includes("employee-changes/pending")) return ok(pending)
     if (url.includes("/api/v1/hr/employees")) return ok({ content: people })
     if (url.includes("identity/users")) return ok({ content: [] })
@@ -52,7 +54,7 @@ function serve(people: unknown[], pending: unknown[] = []) {
   })
 }
 
-beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); perms = []; userRightsReview = { peopleAffected: 0, roles: [] } })
+beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); perms = []; userRightsReview = { peopleAffected: 0, roles: [] }; roleTemplates = { templates: [], conflicts: [] } })
 afterEach(() => cleanup())
 
 describe("employeeRights", () => {
@@ -323,5 +325,48 @@ describe("roles that no longer reach HR", () => {
     renderTab()
     await waitFor(() => expect(get.mock.calls.some(c => String(c[0]).includes("access-review/user-rights"))).toBe(true))
     expect(screen.queryByText(/no longer reach HR/)).toBeNull()
+  })
+})
+
+
+describe("starting roles", () => {
+  const templates = { templates: [
+    { key: "hr.officer", name: "HR officer", description: "Keeps the register.", permissions: ["HR_READ", "HR_MANAGE"], alreadyAdded: false },
+    { key: "hr.manager", name: "HR manager", description: "More.", permissions: ["HR_READ"], alreadyAdded: true },
+  ], conflicts: [] }
+
+  it("adds a role for a role admin, says nobody has it, and never adds on its own", async () => {
+    perms = ["HR_MANAGE", "ROLE_MANAGE"]; roleTemplates = templates; serve([])
+    post.mockResolvedValue({ data: { data: { roleId: "r1", name: "HR officer", permissions: ["HR_READ", "HR_MANAGE"], missing: [] } } })
+    renderTab()
+    const add = await screen.findByRole("button", { name: "Add HR officer" })
+    expect(post).not.toHaveBeenCalled()
+    fireEvent.click(add)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/hr/role-templates/hr.officer/add"))
+    expect(await screen.findByText(/Nobody has it yet/)).toBeTruthy()
+    expect(screen.getByText("Already added")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Add HR manager" })).toBeNull()
+  })
+
+  it("does not let an HR manager without role rights add one", async () => {
+    perms = ["HR_MANAGE"]; roleTemplates = templates; serve([])
+    renderTab()
+    const add = await screen.findByRole("button", { name: "Add HR officer" }) as HTMLButtonElement
+    expect(add.disabled).toBe(true)
+  })
+
+  it("shows the server's reason when adding is refused", async () => {
+    perms = ["ROLE_MANAGE"]; roleTemplates = templates; serve([])
+    post.mockRejectedValue({ response: { data: { message: 'A role called "HR officer" already exists.' } } })
+    renderTab()
+    fireEvent.click(await screen.findByRole("button", { name: "Add HR officer" }))
+    expect(await screen.findByText(/already exists/)).toBeTruthy()
+  })
+
+  it("is not asked for by someone who cannot manage HR or roles", async () => {
+    perms = ["HR_READ"]; roleTemplates = templates; serve([])
+    renderTab()
+    await screen.findByText(/Employees/i)
+    expect(get.mock.calls.some(c => String(c[0]).includes("hr/role-templates"))).toBe(false)
   })
 })

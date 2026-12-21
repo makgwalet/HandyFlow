@@ -52,6 +52,30 @@ class HrAccessTest {
     }
 
     @Test
+    void aLineManagerSeesOnlyTheirTeamWithoutAnyPermission() {
+        assertThat(HrAccess.teamOnly(Set.of(), true)).isTrue();
+        assertThat(HrAccess.teamOnly(Set.of(), false)).isFalse();
+        assertThat(HrAccess.teamOnly(Set.of("HR_TEAM_READ"), false)).isTrue();
+        assertThat(HrAccess.teamOnly(Set.of("INVOICE_CREATE"), true)).isTrue();
+        // HR staff and payroll staff are never narrowed because they also manage people
+        assertThat(HrAccess.teamOnly(Set.of("HR_READ"), true)).isFalse();
+        assertThat(HrAccess.teamOnly(Set.of("HR_MANAGE", "HR_TEAM_READ"), true)).isFalse();
+        assertThat(HrAccess.teamOnly(Set.of("PAYROLL_PREPARE"), true)).isFalse();
+    }
+
+    @Test
+    void howFarLeaveRightsReach() {
+        assertThat(HrAccess.leaveScope(Set.of("HR_READ"))).isEqualTo(HrAccess.LeaveScope.ALL);
+        assertThat(HrAccess.leaveScope(Set.of("HR_MANAGE"))).isEqualTo(HrAccess.LeaveScope.ALL);
+        assertThat(HrAccess.leaveScope(Set.of("LEAVE_APPROVE"))).isEqualTo(HrAccess.LeaveScope.ALL);
+        assertThat(HrAccess.leaveScope(Set.of("LEAVE_APPROVE", "HR_TEAM_READ"))).isEqualTo(HrAccess.LeaveScope.TEAM);
+        assertThat(HrAccess.leaveScope(Set.of("HR_TEAM_READ"))).isEqualTo(HrAccess.LeaveScope.TEAM);
+        assertThat(HrAccess.leaveScope(Set.of())).isEqualTo(HrAccess.LeaveScope.DIRECT_REPORTS);
+        assertThat(HrAccess.leaveScope(Set.of("PAYROLL_PREPARE"))).isEqualTo(HrAccess.LeaveScope.DIRECT_REPORTS);
+        assertThat(HrAccess.leaveScope(Set.of("USER_READ", "USER_UPDATE"))).isEqualTo(HrAccess.LeaveScope.DIRECT_REPORTS);
+    }
+
+    @Test
     void readingHrDoesNotShowPersonalDataOrPay() {
         Set<String> hr = Set.of("HR_READ", "HR_MANAGE", "USER_READ", "USER_UPDATE", "PAYROLL_RUN");
         assertThat(HrAccess.sensitive(hr)).isFalse();

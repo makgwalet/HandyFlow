@@ -99,6 +99,7 @@ class HrControllerTest {
     @MockitoBean JdbcTemplate           jdbc;
     @MockitoBean HrEmployeePortalAuthService hrEmployeePortalAuthService;
     @MockitoBean za.co.handyflow.platform.hr.application.internal.HrUserRightsReviewService userRightsReviewService;
+    @MockitoBean(name = "hrManagerAccess") za.co.handyflow.platform.hr.application.internal.HrManagerAccess hrManagerAccess;
 
     static final String BASE = "/api/v1/hr";
 
@@ -221,6 +222,36 @@ class HrControllerTest {
         mvc.perform(get(BASE + "/leave-requests")).andExpect(status().isForbidden());
         verifyNoInteractions(hrService);
         verifyNoInteractions(employeeViewService);
+    }
+
+    @Test
+    @WithMockUser(username = USER_ID, authorities = {})
+    @DisplayName("A line manager with no HR permission may open the employee list and decide leave; someone who manages nobody may not")
+    void aLineManagerNeedsNoPermission() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(hrManagerAccess.isManager(any())).thenReturn(false);
+        mvc.perform(get(BASE + "/employees")).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/leave-requests")).andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/leave-requests/" + id + "/approve").with(csrf())).andExpect(status().isForbidden());
+        verifyNoInteractions(leaveService);
+
+        when(hrManagerAccess.isManager(any())).thenReturn(true);
+        when(employeeViewService.list(any(), any(), any(), any(), any(), any())).thenReturn(org.springframework.data.domain.Page.empty());
+        when(hrService.getLeaveRequests(any(), any(), any(), any(), any())).thenReturn(org.springframework.data.domain.Page.empty());
+        mvc.perform(get(BASE + "/employees")).andExpect(status().isOk());
+        mvc.perform(get(BASE + "/leave-requests")).andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(username = USER_ID, authorities = {})
+    @DisplayName("A line manager's way in does not reach the other HR endpoints")
+    void aLineManagerDoesNotReachOtherHrEndpoints() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(hrManagerAccess.isManager(any())).thenReturn(true);
+        mvc.perform(get(BASE + "/org-chart")).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/employees/" + id + "/disciplinary")).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/employees/" + id + "/payslips")).andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/leave-requests/" + id + "/cancel").with(csrf())).andExpect(status().isForbidden());
     }
 
     @Test

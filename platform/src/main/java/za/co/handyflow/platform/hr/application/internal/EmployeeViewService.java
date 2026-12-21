@@ -33,7 +33,7 @@ public class EmployeeViewService {
     @Transactional(readOnly = true)
     public Page<EmployeeViewResponse> list(TenantId tenantId, String status, String search, Pageable pageable,
                                            Set<String> held, UUID actorUserId) {
-        if (HrAccess.teamOnly(held)) {
+        if (teamView(tenantId, held, actorUserId)) {
             Set<UUID> team = teamOf(tenantId, actorUserId);
             String q = search == null ? "" : search.toLowerCase();
             List<EmployeeViewResponse> rows = employeeRepo.findNotTerminated(tenantId).stream()
@@ -68,14 +68,35 @@ public class EmployeeViewService {
     @Transactional
     public EmployeeViewResponse get(TenantId tenantId, UUID id, Set<String> held, UUID actorUserId) {
         HrEmployee e = employeeRepo.findActiveById(tenantId, id).orElseThrow(() -> new ResourceNotFoundException("Employee", id.toString()));
-        if (HrAccess.teamOnly(held) && !teamOf(tenantId, actorUserId).contains(id)) {
+        boolean team = teamView(tenantId, held, actorUserId);
+        if (team && !teamOf(tenantId, actorUserId).contains(id)) {
             throw new AccessDeniedException("You can only see the people in your own team.");
         }
-        boolean team = HrAccess.teamOnly(held);
         Set<String> effective = team ? Set.of() : held;
         if (!team && HrAccess.sensitive(held)) audit.recordViewOnce(tenantId, id, "VIEWED_PERSONAL_DATA", actorUserId);
         if (!team && HrAccess.compensation(held)) audit.recordViewOnce(tenantId, id, "VIEWED_PAY", actorUserId);
         return view(e, names(tenantId), effective);
+    }
+
+    /** Team-only reading applies to an HR_TEAM_READ holder, and to a line manager with no wider HR access. Admins are never asked about reporting lines. */
+    private boolean teamView(TenantId tenantId, Set<String> held, UUID actorUserId) {
+        if (HrAccess.seesAll(held)) return false;
+        return HrAccess.teamOnly(held, HrAccess.teamOnly(held) || isLineManager(tenantId, actorUserId));
+    }
+
+    /** Whether anyone who is not terminated reports directly to the employee linked to this login. */
+    public boolean isLineManager(TenantId tenantId, UUID actorUserId) {
+        return !directReportsOf(tenantId, actorUserId).isEmpty();
+    }
+
+    /** The people who report directly to the employee linked to this login (not the person themselves). */
+    public Set<UUID> directReportsOf(TenantId tenantId, UUID actorUserId) {
+        if (actorUserId == null) return Set.of();
+        Optional<HrEmployee> me = employeeRepo.findByUserId(tenantId, actorUserId);
+        if (me.isEmpty()) return Set.of();
+        Set<UUID> out = new HashSet<>();
+        for (HrEmployee e : employeeRepo.findNotTerminated(tenantId)) if (me.get().getId().equals(e.getManagerId())) out.add(e.getId());
+        return out;
     }
 
     /** The people who report, directly or through others, to the employee linked to this login. */

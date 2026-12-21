@@ -317,6 +317,12 @@ public class HrService {
         return leaveService.requests(tenantId, status, pageable);
     }
 
+    /** The leave requests this person may see: everyone's, their team's, or only those of the people who report directly to them. */
+    @Transactional(readOnly = true)
+    public Page<LeaveRequestResponse> getLeaveRequests(TenantId tenantId, String status, Pageable pageable, Set<String> held, UUID actorUserId) {
+        return leaveService.requestsFor(tenantId, status, pageable, held, actorUserId);
+    }
+
     @Transactional
     public LeaveRequestResponse submitLeaveRequest(TenantId tenantId, UUID employeeId, SubmitLeaveRequest req) {
         return leaveService.submit(tenantId, employeeId, req);

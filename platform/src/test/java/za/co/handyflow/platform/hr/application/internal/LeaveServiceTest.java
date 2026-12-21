@@ -320,6 +320,30 @@ class LeaveServiceTest {
     }
 
     @Test
+    void aLineManagerWithNoLeavePermissionDecidesOnlyForDirectReports() {
+        LocalDate d = weekday(7);
+        LeaveRequestResponse r = service.submit(tenant, emp.getId(), annual(d, d));
+        when(viewService.directReportsOf(any(), eq(approver))).thenReturn(Set.of(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> service.approve(tenant, r.id(), approver, Set.of()))
+                .isInstanceOf(AccessDeniedException.class).hasMessageContaining("report directly to you");
+        assertThatThrownBy(() -> service.reject(tenant, r.id(), approver, "No cover", Set.of()))
+                .isInstanceOf(AccessDeniedException.class);
+
+        when(viewService.directReportsOf(any(), eq(approver))).thenReturn(Set.of(emp.getId()));
+        assertThat(service.approve(tenant, r.id(), approver, Set.of()).status()).isEqualTo("APPROVED");
+    }
+
+    @Test
+    void aLineManagerCannotDecideTheirOwnRequest() {
+        LeaveRequestResponse r = ownRequestWithSelfApprovalAllowed();
+        when(viewService.directReportsOf(any(), eq(employeeLogin))).thenReturn(Set.of(emp.getId()));
+
+        assertThatThrownBy(() -> service.reject(tenant, r.id(), employeeLogin, "Not allowed", Set.of()))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void rejectingNeedsAReasonAndReleasesTheDays() {
         LocalDate d = weekday(7);
         LeaveRequestResponse r = service.submit(tenant, emp.getId(), annual(d, d));

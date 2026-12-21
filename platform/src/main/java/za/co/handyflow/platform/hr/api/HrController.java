@@ -62,7 +62,7 @@ public class HrController {
     // ── Employees ─────────────────────────────────────────────────────────────
 
     @GetMapping("/employees")
-    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','HR_TEAM_READ','PAYROLL_RUN','PAYROLL_PREPARE','PAYROLL_APPROVE')")
+    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','HR_TEAM_READ','PAYROLL_RUN','PAYROLL_PREPARE','PAYROLL_APPROVE') or @hrManagerAccess.isManager(authentication)")
     @Operation(summary = "List employees. Personal data and pay are left out unless the caller holds the permission. expiringWithin (days) lists people whose work permit or passport ends within that many days, for callers who may see personal data")
     public ResponseEntity<ApiResponse<Page<EmployeeViewResponse>>> getEmployees(
             @RequestParam(required = false) String status,
@@ -78,7 +78,7 @@ public class HrController {
     }
 
     @GetMapping("/employees/{id}")
-    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','HR_TEAM_READ')")
+    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','HR_TEAM_READ') or @hrManagerAccess.isManager(authentication)")
     public ResponseEntity<ApiResponse<EmployeeViewResponse>> getEmployee(
             @PathVariable UUID id, Authentication authentication, Principal principal) {
         return ResponseEntity.ok(ApiResponse.success(employeeViewService.get(
@@ -357,13 +357,13 @@ public class HrController {
     }
 
     @GetMapping("/leave-requests")
-    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','LEAVE_APPROVE')")
-    @Operation(summary = "List all leave requests, optionally filter by status")
+    @PreAuthorize("hasAnyAuthority('HR_READ','HR_MANAGE','LEAVE_APPROVE') or @hrManagerAccess.isManager(authentication)")
+    @Operation(summary = "List leave requests, optionally filter by status. A line manager sees only the requests of their direct reports")
     public ResponseEntity<ApiResponse<Page<LeaveRequestResponse>>> getLeaveRequests(
             @RequestParam(required = false) String status,
-            @PageableDefault(size = 100) Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.success(
-                hrService.getLeaveRequests(TenantContext.getTenantIdAsObject(), status, pageable)));
+            @PageableDefault(size = 100) Pageable pageable, Authentication authentication, Principal principal) {
+        return ResponseEntity.ok(ApiResponse.success(hrService.getLeaveRequests(
+                TenantContext.getTenantIdAsObject(), status, pageable, HrAccess.held(authentication), resolveUserId(principal))));
     }
 
     @PostMapping("/employees/{id}/leave-requests")
@@ -377,7 +377,7 @@ public class HrController {
     }
 
     @PostMapping("/leave-requests/{id}/approve")
-    @PreAuthorize("hasAnyAuthority('LEAVE_APPROVE','HR_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('LEAVE_APPROVE','HR_MANAGE') or @hrManagerAccess.isManager(authentication)")
     @Operation(summary = "Approve a leave request. The days held for it become days taken")
     public ResponseEntity<ApiResponse<LeaveRequestResponse>> approveLeave(
             @PathVariable UUID id, @RequestParam(required = false) String reason, Principal principal, Authentication authentication) {
@@ -388,7 +388,7 @@ public class HrController {
     }
 
     @PostMapping("/leave-requests/{id}/reject")
-    @PreAuthorize("hasAnyAuthority('LEAVE_APPROVE','HR_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('LEAVE_APPROVE','HR_MANAGE') or @hrManagerAccess.isManager(authentication)")
     public ResponseEntity<ApiResponse<LeaveRequestResponse>> rejectLeave(
             @PathVariable UUID id,
             @RequestParam(required = false) String reason,

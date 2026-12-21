@@ -22,6 +22,27 @@ public final class HrAccess {
     /** Only their own team: a manager who was given HR_TEAM_READ and nothing wider. */
     public static boolean teamOnly(Set<String> held) { return !seesAll(held) && any(held, "HR_TEAM_READ"); }
 
+    /**
+     * Team-only reading: a manager given HR_TEAM_READ, or any employee who has people reporting to them (a line manager) and no wider HR access.
+     * A line manager needs no permission for this; it follows from the reporting lines.
+     */
+    public static boolean teamOnly(Set<String> held, boolean isLineManager) {
+        return !seesAll(held) && (any(held, "HR_TEAM_READ") || isLineManager);
+    }
+
+    /** How far a person's leave rights reach. */
+    public enum LeaveScope { ALL, TEAM, DIRECT_REPORTS }
+
+    /**
+     * HR read or manage, or the leave-approve permission without a team limit, reaches everyone. HR_TEAM_READ limits it to the team.
+     * Anyone else (a line manager with no leave permission) reaches only the people who report to them directly.
+     */
+    public static LeaveScope leaveScope(Set<String> held) {
+        if (any(held, "HR_READ", "HR_MANAGE") || (any(held, "LEAVE_APPROVE") && !any(held, "HR_TEAM_READ"))) return LeaveScope.ALL;
+        if (any(held, "HR_TEAM_READ")) return LeaveScope.TEAM;
+        return LeaveScope.DIRECT_REPORTS;
+    }
+
     public static boolean sensitive(Set<String> held) { return any(held, "HR_SENSITIVE_READ"); }
 
     public static boolean compensation(Set<String> held) {
