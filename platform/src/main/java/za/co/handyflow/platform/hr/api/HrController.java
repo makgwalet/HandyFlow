@@ -49,6 +49,7 @@ public class HrController {
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final HrEmployeePortalAuthService hrEmployeePortalAuthService;
     private final StatutoryRulesService  statutoryRulesService;
+    private final za.co.handyflow.platform.hr.application.internal.TaxYearAdminService taxYearAdminService;
     private final MedicalSchemeService   medicalSchemeService;
     private final PayrollImpactService   payrollImpactService;
     private final PayrollControlService  payrollControlService;
@@ -676,6 +677,13 @@ public class HrController {
 
     // ── Statutory rules, medical scheme, impact report ────────────────────────
     // These use PAYROLL_* / HR_MANAGE only. The general USER_READ / USER_UPDATE authorities are not accepted anywhere in HR.
+
+    @GetMapping("/statutory/outlook")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canConfigure(authentication)")
+    @Operation(summary = "Whether payroll has approved tax tables for this tax year and the next. Warns from 1 February when next year's are missing")
+    public ResponseEntity<ApiResponse<TaxYearOutlookResponse>> taxYearOutlook() {
+        return ResponseEntity.ok(ApiResponse.success(taxYearAdminService.outlook(BusinessTime.sastToday())));
+    }
 
     @GetMapping("/statutory/tax-years")
     @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canRead(authentication)")

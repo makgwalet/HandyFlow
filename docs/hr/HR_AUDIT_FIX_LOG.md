@@ -23,7 +23,8 @@ own small patch first.
 | Section 4 Line-manager rights | Done: anyone with people reporting to them sees those people on the Employees screen (working details only, no pay or personal data) and lists, approves or rejects leave for their direct reports. No permission needed; it follows the reporting lines. Cancelling leave is not extended | 0869 |
 | Section 4 HR role templates | Done: six starting roles (HR team lead, HR officer, HR manager, Payroll preparer, approver, finaliser) added one at a time by a role admin. Off until chosen; nobody is given the role | 0869 |
 | 2.3 Self-service My pay and My leave | Open | |
-| 2.5 Tax year 2028 | Open: needs SARS tables (Budget, late Feb 2027) | |
+| 2.5 Tax year 2028: machinery | Done: a platform administrator enters a year as a draft in the admin app (Payroll tax years), a second administrator approves it, and an approved year is locked in the database. Payroll warns payroll admins from 1 February if next year is not approved | 0870 |
+| 2.5 Tax year 2028: the figures | **Open: not loaded.** Nobody can enter them until SARS publishes the 2028 tables after the Budget (late February 2027). Nothing in this patch contains a 2028 figure | |
 | 2.6 Parental, study leave pay rules | Open | |
 | 2.7 Encrypt sensitive columns, retention | Open | |
 | 2.8 iText to HtmlPdfDocumentRenderer, sections 5 and 6 | Open | |
@@ -53,3 +54,13 @@ own small patch first.
 - **Role templates** are only a list in code (`HrRoleTemplates`). Adding one creates an ordinary role for that company with the permissions this system has; any it lacks are named and left out. A role with the same name is never touched. Payroll preparing, approving and finalising are kept in three separate roles.
 - The team lead template adds the team below a manager and overtime approval; a line manager's own reports need no role.
 - `LeaveServiceTest` (+2), `HrControllerTest` (+2) and the new `HrRoleTemplateControllerTest` are Spring/Mockito tests and were not run where this was built. Run them with Maven.
+
+## Notes for 0870
+
+- Migration V1451 adds `prepared_by` / `prepared_at` to `hr_statutory_tax_years` and database triggers that refuse any change to an approved year, its brackets or its rebates. Fixing an approved year later needs a deliberate migration that switches the triggers off for that statement.
+- **Who:** `SUPERADMIN` only (admin app, page "Payroll tax years", `/api/v1/admin/hr/tax-years`). The administrator who enters a year cannot approve it; a second administrator must. With one administrator a year can be entered but never approved, so make sure a second administrator exists before February.
+- The screen offers the last approved year's figures as a starting point, marked "to check", with the source note left blank. Nothing is saved until the administrator presses Save as draft.
+- Checks on entry (typing errors only; they do not prove the figures match SARS): dates follow the tax year, brackets join up, the first starts at 0 and the last is open, rates rise, each bracket's base tax follows from the bracket above it (within R1), rebates are in order, rates are fractions, a source is stated.
+- **Warning:** `GET /api/v1/hr/statutory/outlook` (payroll configuration admins). Shown on the Payroll checks screen from 1 February (SAST) while next year is not approved, and any time the current year has no approved tables. Not shown on the admin screen, as chosen.
+- ETI tables and medical credits: the medical credit amounts are part of the tax year and are entered with it. ETI tables are **not** covered by this patch and remain open.
+- `HrControllerTest` (a new mock bean) and `TaxYearAdminControllerTest` are Spring tests and were not run where this was built. The admin app has no test runner, so its logic is tested from `handyflow-web/src/pages/hr/adminTaxYears.test.ts`. The admin page itself was type-checked but not opened in a browser.

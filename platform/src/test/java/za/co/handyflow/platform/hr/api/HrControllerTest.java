@@ -99,6 +99,7 @@ class HrControllerTest {
     @MockitoBean JdbcTemplate           jdbc;
     @MockitoBean HrEmployeePortalAuthService hrEmployeePortalAuthService;
     @MockitoBean za.co.handyflow.platform.hr.application.internal.HrUserRightsReviewService userRightsReviewService;
+    @MockitoBean za.co.handyflow.platform.hr.application.internal.TaxYearAdminService taxYearAdminService;
     @MockitoBean(name = "hrManagerAccess") za.co.handyflow.platform.hr.application.internal.HrManagerAccess hrManagerAccess;
 
     static final String BASE = "/api/v1/hr";

@@ -206,7 +206,8 @@ describe("PayrollControlsPanel", () => {
     { roleId: "a", roleName: "BOOKKEEPER", usersInRole: 2, held: "USER_UPDATE", granted: "", needsReview: true, note: "Can still prepare until 31 Dec." },
     { roleId: "b", roleName: "ADMIN", usersInRole: 1, held: "PAYROLL_RUN", granted: "PAYROLL_READ, PAYROLL_PREPARE", needsReview: false, note: "Administrator role." }] }
   const ending = { endsOn: "2026-12-31", stillOpen: true, daysLeft: 10, peopleAffected: 2, roles: [{ roleId: "a", roleName: "BOOKKEEPER", usersInRole: 2, loses: ["read", "prepare"] }] }
-  const serve = () => get.mockImplementation((url: string) => Promise.resolve({ data: { data: url.endsWith("/settings") ? settings : url.endsWith("/access-ending") ? ending : review } }))
+  let outlook: unknown = { currentYear: 2027, currentReady: true, nextYear: 2028, nextReady: true, nextStarts: "2027-03-01", daysUntilNextStarts: 70, warn: false }
+  const serve = () => get.mockImplementation((url: string) => Promise.resolve({ data: { data: url.endsWith("/settings") ? settings : url.endsWith("/access-ending") ? ending : url.endsWith("/statutory/outlook") ? outlook : review } }))
 
   it("shows the legacy end date and lets a configuration admin switch self-approval", async () => {
     perms = ["PAYROLL_CONFIGURATION_ADMIN"]; serve(); put.mockResolvedValue({ data: {} })
@@ -225,6 +226,19 @@ describe("PayrollControlsPanel", () => {
     expect(screen.getByText(/BOOKKEEPER \(2 people\) could no longer see pay runs and calculate pay runs\./)).toBeTruthy()
   })
 
+  it("warns a configuration admin when next year's tax tables are missing, and stays quiet when they are ready", async () => {
+    perms = ["PAYROLL_CONFIGURATION_ADMIN"]; serve()
+    wrap(<PayrollControlsPanel />)
+    await screen.findByText(/lose payroll access/)
+    expect(screen.queryByText(/Tax tables for tax year/)).toBeNull()
+    cleanup()
+    outlook = { currentYear: 2027, currentReady: true, nextYear: 2028, nextReady: false, nextStarts: "2027-03-01", daysUntilNextStarts: 28, warn: true }
+    serve()
+    wrap(<PayrollControlsPanel />)
+    expect(await screen.findByText(/Tax tables for tax year 2028 \(from 1 March 2027\) are not approved yet/)).toBeTruthy()
+    expect(screen.getByText(/entered and approved by HandyFlow/)).toBeTruthy()
+  })
+
   it("is read-only for everyone else and does not ask for the access review", async () => {
     perms = ["PAYROLL_READ"]; serve()
     wrap(<PayrollControlsPanel />)
@@ -234,6 +248,7 @@ describe("PayrollControlsPanel", () => {
     expect(screen.getByText(/Only someone with payroll configuration access/)).toBeTruthy()
     expect(get.mock.calls.some(c => String(c[0]).includes("access-review"))).toBe(false)
     expect(get.mock.calls.some(c => String(c[0]).includes("access-ending"))).toBe(false)
+    expect(get.mock.calls.some(c => String(c[0]).includes("statutory/outlook"))).toBe(false)
   })
 
   it("turns the second-person check on without touching the account", async () => {

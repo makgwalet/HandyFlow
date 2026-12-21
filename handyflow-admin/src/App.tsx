@@ -18,6 +18,7 @@ import { AdminLookupsPage } from './pages/lookups/AdminLookupsPage'
 import { AdminNewModulePage } from './pages/modules/AdminNewModulePage'
 import { AdminOnboardingPage } from './pages/onboarding/AdminOnboardingPage'
 import { AdminWarehousingPage } from './pages/warehousing/AdminWarehousingPage'
+import { AdminTaxYearsPage } from './pages/taxyears/AdminTaxYearsPage'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
 
@@ -59,6 +60,7 @@ export default function App() {
             <Route path="/modules/new"   element={<AdminNewModulePage />} />
             <Route path="/onboarding" element={<AdminOnboardingPage />} />
             <Route path="/warehousing" element={<AdminWarehousingPage />} />
+            <Route path="/tax-years" element={<AdminTaxYearsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>

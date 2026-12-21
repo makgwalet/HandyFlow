@@ -8,6 +8,7 @@ import { AlertCircle, CheckCircle2 } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { useAuth } from "../../hooks/useAuth"
 import TaxYearLabelsPanel from "./TaxYearLabelsPanel"
+import { outlookHeadline, outlookUrgent, type TaxYearOutlook } from "./taxYearOutlook.logic"
 import { endingHeadline, endingUrgent, lossText, type AccessEnding } from "./accessEnding.logic"
 import { nominatedBody, nominatedProblem } from "./payRunPayments.logic"
 import { isTaxMethod, TAX_METHODS, taxMethodBody, taxMethodHint } from "./taxMethod.logic"
@@ -229,6 +230,11 @@ export function PayrollControlsPanel() {
     queryFn: async () => unwrap<AccessEnding>(await apiClient.get("/api/v1/hr/payroll/access-ending")),
     enabled: canConfigure,
   })
+  const outlook = useQuery<TaxYearOutlook>({
+    queryKey: ["hr-tax-year-outlook"],
+    queryFn: async () => unwrap<TaxYearOutlook>(await apiClient.get("/api/v1/hr/statutory/outlook")),
+    enabled: canConfigure,
+  })
   const save = useMutation({
     mutationFn: (allow: boolean) => apiClient.put("/api/v1/hr/payroll/settings", { allowSelfApproval: allow }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["hr-payroll-settings"] }); setError("") },
@@ -338,6 +344,14 @@ export function PayrollControlsPanel() {
             )}
           </div>
         )}
+      {canConfigure && outlookHeadline(outlook.data) && (
+        <div role="alert" style={{ margin: "0 18px 12px", padding: "10px 12px", borderRadius: 8, fontSize: 13,
+          background: outlookUrgent(outlook.data) ? "var(--hf-danger-soft)" : "var(--hf-warning-soft)",
+          color: outlookUrgent(outlook.data) ? "var(--hf-danger-text)" : "var(--hf-warning-text)" }}>
+          <strong>{outlookHeadline(outlook.data)}</strong>
+          <div style={{ marginTop: 6, fontSize: 12 }}>The figures are entered and approved by HandyFlow once SARS publishes them. Nothing for you to enter; contact support if this is still showing near the date.</div>
+        </div>
+      )}
       {canConfigure && ending.data && endingHeadline(ending.data) && (
         <div role="alert" style={{ margin: "0 18px 12px", padding: "10px 12px", borderRadius: 8, fontSize: 13,
           background: endingUrgent(ending.data) ? "var(--hf-danger-soft)" : "var(--hf-warning-soft)",
