@@ -18,6 +18,10 @@ public final class PortalDtos {
 
     public record LoginRequest(@NotBlank String email, @NotBlank String password) {}
 
+    public record ForgotPasswordRequest(@NotBlank @jakarta.validation.constraints.Email @Size(max = 255) String email) {}
+
+    public record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 8, max = 200) String newPassword) {}
+
     public record AuthResponse(String token, UUID userId, String email, String fullName) {}
 
     // ---- staff side: who has access to a client ----

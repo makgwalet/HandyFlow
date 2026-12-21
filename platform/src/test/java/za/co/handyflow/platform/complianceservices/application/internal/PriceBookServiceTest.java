@@ -35,6 +35,7 @@ class PriceBookServiceTest {
     private static final UUID REVIEWER = UUID.randomUUID();
     private static final LocalDate FROM = LocalDate.of(2027, 1, 1);
 
+    @Mock ComplianceApprovalPolicyService approvalPolicy;
     @Mock CompliancePriceBookVersionRepository versions;
     @Mock CompliancePriceBookLineRepository lines;
     @Mock CompliancePriceBookRateRepository rates;
@@ -45,7 +46,7 @@ class PriceBookServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PriceBookService(versions, lines, rates, services, serviceVersions);
+        service = new PriceBookService(versions, lines, rates, services, serviceVersions, approvalPolicy);
         lenient().when(lines.findForVersions(any(), any())).thenReturn(List.of());
         lenient().when(rates.findForVersions(any(), any())).thenReturn(List.of());
         lenient().when(serviceVersions.findAllForTenant(any())).thenReturn(List.of());

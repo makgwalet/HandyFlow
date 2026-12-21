@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.api;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -38,7 +39,7 @@ public class ClientDeadlineGenerationController {
     public ResponseEntity<ApiResponse<KeyDatesView>> setKeyDates(@PathVariable UUID clientId, @RequestBody KeyDatesRequest request) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Key dates saved",
-                service.setKeyDates(TenantContext.getTenantIdAsObject(), clientId, request, TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.setKeyDates(TenantContext.getTenantIdAsObject(), clientId, request, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/deadlines/generate")
@@ -46,6 +47,6 @@ public class ClientDeadlineGenerationController {
     public ResponseEntity<ApiResponse<GenerationResult>> generate(@PathVariable UUID clientId, @RequestBody(required = false) GenerateRequest request) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Deadlines updated",
-                service.generate(TenantContext.getTenantIdAsObject(), clientId, request == null ? null : request.months(), TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.generate(TenantContext.getTenantIdAsObject(), clientId, request == null ? null : request.months(), TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 }

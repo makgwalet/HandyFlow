@@ -9,6 +9,8 @@ import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { formatMoney } from "./pricingRules"
 import BillingEventRow, { type BillingEvent } from "./BillingEventRow"
+import AgreementEscalation from "./AgreementEscalation"
+import { renewalLine } from "./renewalRules"
 import { byUrgency } from "./billingRules"
 import {
   FREQUENCIES, defaultTerms, frequencyLabel, statusLabel, termsProblem, previewTotal, toBody, actionsFor, actionProblem, schedule,
@@ -24,6 +26,7 @@ interface Agreement {
   quotedProfessional: number; quotedTotal: number; contractValue: number | null; comparisonNote: string | null; attention: string | null; nextBillingDate: string | null
   scheduleTruncated: boolean; schedule: { date: string; amount: number }[]; lines: ALine[]; actions: string[]; canEdit: boolean
   activationNote: string | null; suspendedReason: string | null; endReason: string | null
+  escalationPercent: number; renewals: number; lastRenewedOn: string | null
 }
 
 const ACCENT = "var(--hf-success-solid-strong)"
@@ -169,12 +172,16 @@ function AgreementPanel({ clientId, id, canManage, onChanged }: { clientId: stri
           <div>Runs from {a.startDate}{a.endDate ? ` to ${a.endDate}` : " with no end date"}{a.autoRenew ? `, renews automatically (${a.noticeDays} days' notice)` : ""}</div>
           <div>Billed {formatMoney(a.billingAmount)} {frequencyLabel(a.billingFrequency).toLowerCase()} from {a.firstBillingDate}, before VAT</div>
           {a.contractValue !== null && <div>Over the term: {formatMoney(a.contractValue)} before VAT</div>}
+          {renewalLine(a.autoRenew, a.renewals ?? 0, a.lastRenewedOn ?? null, a.escalationPercent ?? 0) && <div style={{ color: "var(--hf-text-muted)" }}>{renewalLine(a.autoRenew, a.renewals ?? 0, a.lastRenewedOn ?? null, a.escalationPercent ?? 0)}</div>}
           {a.notes && <div style={{ color: "var(--hf-text-muted)" }}>Notes: {a.notes}</div>}
           {a.terms && <div style={{ color: "var(--hf-text-muted)" }}>Terms: {a.terms}</div>}
           {a.activationNote && <div style={{ color: "var(--hf-text-muted)" }}>Confirmed: {a.activationNote}</div>}
           {a.suspendedReason && <div style={{ color: "var(--hf-text-muted)" }}>Suspended: {a.suspendedReason}</div>}
           {a.endReason && <div style={{ color: "var(--hf-text-muted)" }}>{a.status === "CANCELLED" ? "Cancelled" : "Ended"}: {a.endReason}</div>}
         </div>
+      )}
+      {!editing && canManage && a.autoRenew && ["DRAFT", "ACTIVE", "SUSPENDED"].includes(a.status) && (
+        <AgreementEscalation key={`${a.id}-${a.escalationPercent}`} clientId={clientId} id={a.id} percent={a.escalationPercent ?? 0} onSaved={v => done(v as Agreement)} />
       )}
       {a.comparisonNote && <div style={{ fontSize: 12, color: "var(--hf-warning-text, #8a5a00)" }}>{a.comparisonNote}</div>}
       {a.attention && <div style={{ fontSize: 12, color: "var(--hf-warning-text, #8a5a00)" }}>{a.attention}</div>}

@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.api;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -32,21 +33,21 @@ public class ComplianceBillingController {
     @PreAuthorize(READ)
     public ResponseEntity<ApiResponse<List<EventView>>> listAll(@RequestParam(required = false) String filter) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success(service.listAll(TenantContext.getTenantIdAsObject(), filter, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(service.listAll(TenantContext.getTenantIdAsObject(), filter, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @GetMapping("/clients/{clientId}/agreements/{agreementId}/billing-events")
     @PreAuthorize(READ)
     public ResponseEntity<ApiResponse<List<EventView>>> forAgreement(@PathVariable UUID clientId, @PathVariable UUID agreementId) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success(service.forAgreement(TenantContext.getTenantIdAsObject(), clientId, agreementId, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(service.forAgreement(TenantContext.getTenantIdAsObject(), clientId, agreementId, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/clients/{clientId}/agreements/{agreementId}/billing-events/generate")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<Generated>> generate(@PathVariable UUID clientId, @PathVariable UUID agreementId) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success("Bills made", service.generate(TenantContext.getTenantIdAsObject(), clientId, agreementId, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success("Bills made", service.generate(TenantContext.getTenantIdAsObject(), clientId, agreementId, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/clients/{clientId}/billing-events/{id}/raise")
@@ -54,27 +55,27 @@ public class ComplianceBillingController {
     public ResponseEntity<ApiResponse<EventView>> raise(@PathVariable UUID clientId, @PathVariable UUID id) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Draft invoice raised. Review and issue it in Invoicing",
-                service.raise(TenantContext.getTenantIdAsObject(), clientId, id, TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.raise(TenantContext.getTenantIdAsObject(), clientId, id, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/clients/{clientId}/billing-events/{id}/skip")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<EventView>> skip(@PathVariable UUID clientId, @PathVariable UUID id, @Valid @RequestBody ReasonRequest request) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success("Bill skipped", service.skip(TenantContext.getTenantIdAsObject(), clientId, id, request.reason(), LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success("Bill skipped", service.skip(TenantContext.getTenantIdAsObject(), clientId, id, request.reason(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/clients/{clientId}/billing-events/{id}/restore")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<EventView>> restore(@PathVariable UUID clientId, @PathVariable UUID id) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success("Bill brought back", service.restore(TenantContext.getTenantIdAsObject(), clientId, id, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success("Bill brought back", service.restore(TenantContext.getTenantIdAsObject(), clientId, id, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/clients/{clientId}/billing-events/{id}/release")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<EventView>> release(@PathVariable UUID clientId, @PathVariable UUID id, @Valid @RequestBody ReasonRequest request) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success("Invoice released", service.release(TenantContext.getTenantIdAsObject(), clientId, id, request.reason(), LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success("Invoice released", service.release(TenantContext.getTenantIdAsObject(), clientId, id, request.reason(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 }

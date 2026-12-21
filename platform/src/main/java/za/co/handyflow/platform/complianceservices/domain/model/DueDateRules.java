@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Works out the dates an obligation falls due from its due rule and what is known about the client. Pure, so every rule
@@ -26,8 +27,16 @@ public final class DueDateRules {
         static Result missing(String reason) { return new Result(List.of(), reason); }
     }
 
-    /** Every due date from {@code from} to {@code to}, both included. */
+    /** Every due date from {@code from} to {@code to}, both included. Weekends count as business days off but public holidays are not known here. */
     public static Result between(Rule r, Inputs in, LocalDate from, LocalDate to) {
+        return between(r, in, from, to, d -> false);
+    }
+
+    /**
+     * As above, with the public holidays known. Rules ending in _BD, the VAT category rules and HALF_YEAR_AND_FYE move a date that falls on a
+     * weekend or holiday back to the last business day before it (the SARS way). ANNIVERSARY_BDAYS counts business days.
+     */
+    public static Result between(Rule r, Inputs in, LocalDate from, LocalDate to, Predicate<LocalDate> holiday) {
         if (from == null || to == null || to.isBefore(from)) throw new IllegalArgumentException("The window is not valid");
         if (to.isAfter(from.plusMonths(MAX_HORIZON_MONTHS))) throw new IllegalArgumentException("Look ahead no further than " + MAX_HORIZON_MONTHS + " months");
         List<LocalDate> out = new ArrayList<>();
@@ -58,6 +67,40 @@ public final class DueDateRules {
                     if (y < in.registeredOn().getYear()) continue;
                     LocalDate anniversary = in.registeredOn().withYear(y);
                     out.add(anniversary.plusMonths(r.offsetMonths()));
+                }
+            }
+            case "MONTHLY_DAY_BD" -> {
+                for (YearMonth m = YearMonth.from(from).minusMonths(1); !m.isAfter(YearMonth.from(to).plusMonths(1)); m = m.plusMonths(1)) {
+                    out.add(BusinessDays.onOrBefore(m.atDay(Math.min(r.day(), m.lengthOfMonth())), holiday));
+                }
+            }
+            case "ANNUAL_FIXED_BD" -> {
+                for (int y = from.getYear() - 1; y <= to.getYear() + 1; y++) {
+                    out.add(BusinessDays.onOrBefore(LocalDate.of(y, r.month(), Math.min(r.day(), YearMonth.of(y, r.month()).lengthOfMonth())), holiday));
+                }
+            }
+            case "MONTH_END_BD", "VAT_CAT_A", "VAT_CAT_B" -> {
+                // VAT category A: periods end Jan, Mar, ...; the eFiled return is due the last business day of Feb, Apr, ... (even months).
+                // Category B: periods end Feb, Apr, ...; due in Mar, May, ... (odd months). MONTH_END_BD: every month.
+                for (YearMonth m = YearMonth.from(from).minusMonths(1); !m.isAfter(YearMonth.from(to).plusMonths(1)); m = m.plusMonths(1)) {
+                    boolean even = m.getMonthValue() % 2 == 0;
+                    if ("VAT_CAT_A".equals(r.type()) && !even) continue;
+                    if ("VAT_CAT_B".equals(r.type()) && even) continue;
+                    out.add(BusinessDays.lastOfMonth(m, holiday));
+                }
+            }
+            case "HALF_YEAR_AND_FYE" -> {
+                if (in.financialYearEndMonth() == null) return Result.missing("Needs the client's financial year end month");
+                for (int y = from.getYear() - 1; y <= to.getYear() + 1; y++) {
+                    YearMonth end = YearMonth.of(y, in.financialYearEndMonth());
+                    out.add(BusinessDays.onOrBefore(end.atEndOfMonth(), holiday));
+                    out.add(BusinessDays.onOrBefore(end.minusMonths(6).atEndOfMonth(), holiday));
+                }
+            }
+            case "ANNIVERSARY_BDAYS" -> {
+                if (in.registeredOn() == null) return Result.missing("Needs the date the client was registered");
+                for (int y = Math.max(from.getYear() - 1, in.registeredOn().getYear() + 1); y <= to.getYear() + 1; y++) {
+                    out.add(BusinessDays.plus(in.registeredOn().withYear(y), r.offsetDays(), holiday));
                 }
             }
             case "AFTER_EVENT" -> { return Result.missing("Depends on an event date, which has to be entered by hand"); }

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.complianceservices.domain.model.*;
 import za.co.handyflow.platform.complianceservices.domain.repository.*;
 import za.co.handyflow.platform.complianceservices.dto.SmsReminderDtos.RunResult;
+import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -23,11 +24,14 @@ public class ComplianceSmsReminderRunner {
     private final ComplianceSmsConsentRepository consents;
     private final ClientComplianceDeadlineRepository deadlines;
     private final ComplianceSmsReminderService service;
+    private final FeatureGuard featureGuard;
 
     /** Every tenant that has SMS reminders on. One tenant failing does not stop the others. */
     public void runAll(LocalDate today) {
         for (ComplianceSmsSettings s : settings.findAllEnabled()) {
             try {
+                // a practice without the module must not keep sending (and paying for) texts
+                if (!featureGuard.hasModuleFor(s.getTenantId(), "complianceservices")) continue;
                 RunResult r = run(s.getTenantId(), today);
                 log.info("[ComplianceServices] SMS reminders for tenant {}: {} handed over, {} failed, {} already sent", s.getTenantId().getValue(), r.handedOver(), r.failed(), r.alreadySent());
             } catch (RuntimeException e) {

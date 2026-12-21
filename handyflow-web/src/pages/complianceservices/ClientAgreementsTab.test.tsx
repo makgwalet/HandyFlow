@@ -193,4 +193,32 @@ describe('ClientAgreementsTab', () => {
     expect(screen.queryByRole('button', { name: 'Activate' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Edit terms' })).toBeNull()
   })
+
+  it('sets the yearly increase on an agreement that renews, and refuses a number the server would', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/billing-events')) return { data: { data: [] } }
+      if (url.endsWith('/available-quotes')) return { data: { data: [option] } }
+      if (url.endsWith('/a1')) return { data: { data: agreement({ autoRenew: true, escalationPercent: 0, renewals: 0, lastRenewedOn: null }) } }
+      return { data: { data: [summary()] } }
+    })
+    put.mockResolvedValue({ data: { data: agreement({ autoRenew: true, escalationPercent: 7.5, renewals: 0, lastRenewedOn: null }) } })
+    renderIt()
+    fireEvent.click(await screen.findByText('CA-000001'))
+    expect(await screen.findByText(/Not renewed yet; no increase at renewal/)).toBeTruthy()
+    const box = await screen.findByLabelText(/Yearly increase at renewal/)
+    fireEvent.change(box, { target: { value: '150' } })
+    expect(screen.getByText(/more than 100/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Save increase' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(box, { target: { value: '7.5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save increase' }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith(`${base}/a1/escalation`, { percent: 7.5 }))
+    expect(await screen.findByText(/7.5% added at each renewal/)).toBeTruthy()
+  })
+
+  it('does not offer the yearly increase on an agreement that does not renew', async () => {
+    renderIt()
+    fireEvent.click(await screen.findByText('CA-000001'))
+    await screen.findByText(/CS-CIPC-AR · CIPC annual return/)
+    expect(screen.queryByLabelText(/Yearly increase at renewal/)).toBeNull()
+  })
 })

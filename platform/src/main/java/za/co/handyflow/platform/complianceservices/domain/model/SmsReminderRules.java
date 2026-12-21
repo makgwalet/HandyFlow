@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 /** When a client is sent an SMS about a deadline, and what it says. Pure rules; nothing here sends anything. */
 public final class SmsReminderRules {
 
-    public static final int MAX_LENGTH = 300;
+    /** One SMS segment in the GSM-7 alphabet. Longer texts are split into several paid segments, and any character outside GSM-7 (like an ellipsis) makes it 70 per segment. */
+    public static final int MAX_LENGTH = 160;
     public static final int MIN_NOTE = 10;
     public static final String WEEK_AHEAD = "WEEK_AHEAD";
     public static final String DAY_BEFORE = "DAY_BEFORE";
@@ -38,14 +39,33 @@ public final class SmsReminderRules {
         return days <= 1 ? DAY_BEFORE : WEEK_AHEAD;
     }
 
-    public static String message(String description, LocalDate dueDate, LocalDate today) {
+    private static final int PRACTICE_MAX = 24;
+
+    /** Keeps only characters that are plain GSM-7 (letters, digits and common punctuation), so a text stays one 160-character segment. */
+    static String gsm(String s) {
+        if (s == null) return "";
+        String plain = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return plain.replaceAll("[^A-Za-z0-9 .,:;!?()/&'+%@=_-]", "").replaceAll(" +", " ").trim();
+    }
+
+    /** The practice's name as the start of the text, so the client knows who it is from. */
+    static String sender(String practice) {
+        String p = gsm(practice);
+        if (p.isEmpty()) return "Your adviser";
+        return p.length() > PRACTICE_MAX ? p.substring(0, PRACTICE_MAX).trim() : p;
+    }
+
+    /** One 160-character, GSM-7 text that starts with the practice's name. */
+    public static String message(String practice, String description, LocalDate dueDate, LocalDate today) {
         String kind = kindFor(dueDate, today);
         if (kind == null) throw new IllegalArgumentException("Nothing is due to be sent for this date");
-        String lead = DAY_BEFORE.equals(kind) ? (dueDate.equals(today) ? "Due today: " : "Due tomorrow: ") : "Reminder: ";
-        String tail = " (" + dueDate.format(DATE) + "). Questions? Contact your adviser. To stop these SMS reminders, tell your adviser.";
-        String what = description == null || description.isBlank() ? "a compliance deadline" : description.trim();
+        String from = sender(practice);
+        String lead = from + ": " + (DAY_BEFORE.equals(kind) ? (dueDate.equals(today) ? "due today - " : "due tomorrow - ") : "reminder - ");
+        String tail = " (" + dueDate.format(DATE) + "). Questions or to stop these SMS? Tell us.";
+        String what = gsm(description);
+        if (what.isEmpty()) what = "a compliance deadline";
         int room = MAX_LENGTH - lead.length() - tail.length();
-        if (what.length() > room) what = what.substring(0, Math.max(0, room - 1)).trim() + "…";
+        if (what.length() > room) what = what.substring(0, Math.max(0, room - 3)).trim() + "...";
         return lead + what + tail;
     }
 

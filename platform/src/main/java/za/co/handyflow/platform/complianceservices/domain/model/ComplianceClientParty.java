@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.domain.model;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -110,7 +111,7 @@ public class ComplianceClientParty {
 
     public void resign(LocalDate on, UUID by) {
         if (resignedOn != null) throw new IllegalStateException("Already resigned");
-        LocalDate date = on == null ? LocalDate.now() : on;
+        LocalDate date = on == null ? LocalDate.now(BusinessTime.DEFAULT_ZONE) : on;
         ClientPartyRules.dates(appointedOn, date);
         this.resignedOn = date;
         this.updatedAt = Instant.now();

@@ -32,6 +32,10 @@ public class ComplianceContactNotifier {
     private final CompliancePortalMessageRepository messages;
     private final PortalUserRepository portalUsers;
     private final CompliancePortalGrantRepository portalGrants;
+    private final CsClientMailer mailer;
+
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:http://localhost:5173}")
+    private String frontendUrl;
 
     public void clientWrote(TenantId tenantId, CompliancePortalQuery q, String clientName, boolean first) {
         later("client message", () -> {
@@ -60,6 +64,9 @@ public class ComplianceContactNotifier {
         later("practice reply", () -> {
             var person = portalUsers.findById(q.getRaisedBy());
             if (person.isEmpty() || person.get().getEmail() == null) return;
+            String practice = mailer.practiceName(tenantId);
+            if (mailer.send(tenantId, person.get().getEmail(), CsClientEmails.repliedSubject(practice),
+                    CsClientEmails.replied(practice, person.get().getFullName(), q.getSubject(), frontendUrl + "/compliance-services/portal/home"))) return;
             notifications.send(NotificationRequest.builder().tenantId(tenantId).type(NotificationType.COMPLIANCESERVICES_PRACTICE_REPLY)
                     .title(ContactNotices.replyTitle()).message(ContactNotices.replyMessage(q.getSubject())).sourceModule("complianceservices").sourceEntityId(q.getId().toString())
                     .recipients(List.of(Recipient.external(person.get().getFullName(), person.get().getEmail(), null))).build());
@@ -80,9 +87,16 @@ public class ComplianceContactNotifier {
                         .ifPresent(u -> to.add(Recipient.external(u.getFullName(), u.getEmail(), null)));
             }
             if (to.isEmpty()) return;
+            String practice = mailer.practiceName(tenantId);
+            List<Recipient> notQueued = new ArrayList<>();
+            for (Recipient r : to) {
+                if (!mailer.send(tenantId, r.email(), CsClientEmails.tenderSubject(practice),
+                        CsClientEmails.tender(practice, r.displayName(), tender.getTenderNumber(), tender.getName(), frontendUrl + "/compliance-services/portal/home"))) notQueued.add(r);
+            }
+            if (notQueued.isEmpty()) return;
             notifications.send(NotificationRequest.builder().tenantId(tenantId).type(NotificationType.COMPLIANCESERVICES_TENDER_APPROVAL_DUE)
                     .title(ContactNotices.tenderApprovalTitle()).message(ContactNotices.tenderApprovalMessage(tender.getTenderNumber(), tender.getName()))
-                    .sourceModule("complianceservices").sourceEntityId(tender.getId().toString()).recipients(to).build());
+                    .sourceModule("complianceservices").sourceEntityId(tender.getId().toString()).recipients(notQueued).build());
         });
     }
 

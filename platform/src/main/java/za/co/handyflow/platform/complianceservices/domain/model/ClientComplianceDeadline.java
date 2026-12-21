@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.domain.model;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -100,9 +101,9 @@ public class ClientComplianceDeadline {
         return d;
     }
 
-    /** A generated date that is no longer wanted. It stays on record with the reason. Only a pending one can be cancelled. */
+    /** A generated date that is no longer wanted. It stays on record with the reason. Only a pending or missed one can be cancelled. */
     public void cancel(String reason, UUID by) {
-        if (!"PENDING".equals(status)) throw new IllegalStateException("Only a pending deadline can be cancelled");
+        if (!"PENDING".equals(status) && !"MISSED".equals(status)) throw new IllegalStateException("Only a pending or missed deadline can be cancelled");
         if (reason == null || reason.isBlank()) throw new IllegalArgumentException("A reason is required");
         this.status = "CANCELLED";
         this.cancelledReason = reason.trim();
@@ -119,6 +120,14 @@ public class ClientComplianceDeadline {
         this.updatedAt = Instant.now();
     }
 
+    /** Days after the due date at which a deadline that is still open counts as missed. Until then it is only late. */
+    public static final int MISSED_AFTER_DAYS = 7;
+
+    /** True when still open and more than {@link #MISSED_AFTER_DAYS} days past due on {@code today}. */
+    public boolean shouldBeMissed(LocalDate today) {
+        return "PENDING".equals(status) && dueDate.plusDays(MISSED_AFTER_DAYS).isBefore(today);
+    }
+
     public void markMissed() {
         if ("PENDING".equals(status)) {
             this.status = "MISSED";
@@ -126,12 +135,12 @@ public class ClientComplianceDeadline {
         }
     }
 
-    public boolean isOverdue() { return "PENDING".equals(status) && dueDate.isBefore(LocalDate.now()); }
+    public boolean isOverdue() { return ("PENDING".equals(status) || "MISSED".equals(status)) && dueDate.isBefore(LocalDate.now(BusinessTime.DEFAULT_ZONE)); }
 
     public boolean isDueWithin(int days) {
         if (!"PENDING".equals(status)) return false;
-        LocalDate cutoff = LocalDate.now().plusDays(days);
-        return !dueDate.isBefore(LocalDate.now()) && !dueDate.isAfter(cutoff);
+        LocalDate cutoff = LocalDate.now(BusinessTime.DEFAULT_ZONE).plusDays(days);
+        return !dueDate.isBefore(LocalDate.now(BusinessTime.DEFAULT_ZONE)) && !dueDate.isAfter(cutoff);
     }
 
     @PreUpdate

@@ -32,6 +32,7 @@ class ComplianceObligationServiceTest {
     private static final UUID AUTHOR = UUID.randomUUID();
     private static final UUID REVIEWER = UUID.randomUUID();
 
+    @Mock ComplianceApprovalPolicyService approvalPolicy;
     @Mock ComplianceObligationRepository obligations;
     @Mock ComplianceObligationVersionRepository versions;
     @Mock ComplianceObligationConditionRepository conditions;
@@ -42,7 +43,7 @@ class ComplianceObligationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ComplianceObligationService(obligations, versions, conditions, evidence);
+        service = new ComplianceObligationService(obligations, versions, conditions, evidence, approvalPolicy);
         obligation = ComplianceObligation.create(TENANT, "CIPC-AR", AUTHOR);
         when(obligations.findByIdForTenant(TENANT, obligation.getId())).thenReturn(Optional.of(obligation));
     }

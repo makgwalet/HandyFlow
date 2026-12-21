@@ -41,13 +41,15 @@ class CompliancePortalDataServiceTest {
     @Mock ComplianceAgreementLineRepository agreementLines;
     @Mock ComplianceBillingEventRepository billing;
     @Mock InvoicingFacade invoicing;
+    @Mock za.co.handyflow.platform.billing.FeatureGuard featureGuard;
 
     private CompliancePortalDataService service;
     private ComplianceClient client;
 
     @BeforeEach
     void setUp() {
-        service = new CompliancePortalDataService(grants, clients, quotes, quoteLines, agreements, agreementLines, billing, invoicing);
+        service = new CompliancePortalDataService(grants, clients, quotes, quoteLines, agreements, agreementLines, billing, invoicing, featureGuard);
+        lenient().when(featureGuard.hasModuleFor(any(), org.mockito.ArgumentMatchers.eq("complianceservices"))).thenReturn(true);
         client = ComplianceClient.create(TENANT, "Acme", null, null, null, null, ME);
         lenient().when(clients.findByIdForTenant(TENANT, client.getId())).thenReturn(Optional.of(client));
         lenient().when(grants.findActiveForUser(PORTAL_USER)).thenReturn(List.of(grant(client.getId())));
@@ -69,6 +71,14 @@ class CompliancePortalDataServiceTest {
             q.markSent(ME, TODAY);
         }
         return q;
+    }
+
+    @Test
+    @DisplayName("When the practice no longer has the module, its clients lose portal access")
+    void practiceWithoutModule() {
+        lenient().when(featureGuard.hasModuleFor(any(), org.mockito.ArgumentMatchers.eq("complianceservices"))).thenReturn(false);
+        assertThat(service.myClients(PORTAL_USER)).isEmpty();
+        assertThatThrownBy(() -> service.resolveScope(PORTAL_USER, null)).isInstanceOf(HandyFlowException.class);
     }
 
     @Test

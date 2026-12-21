@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.application.internal;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -126,7 +127,7 @@ public class ClientObligationService {
     private AssignmentsResponse build(TenantId tenantId, List<ComplianceClientObligation> list) {
         Map<UUID, ComplianceObligation> byId = obligations.findAllForTenant(tenantId).stream().collect(Collectors.toMap(ComplianceObligation::getId, o -> o));
         Map<UUID, ComplianceObligationVersion> vById = versions.findAllForTenant(tenantId).stream().collect(Collectors.toMap(ComplianceObligationVersion::getId, v -> v));
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(BusinessTime.DEFAULT_ZONE);
         List<AssignmentView> views = list.stream().map(a -> {
             ComplianceObligation o = byId.get(a.getObligationId());
             ComplianceObligationVersion v = vById.get(a.getVersionId());

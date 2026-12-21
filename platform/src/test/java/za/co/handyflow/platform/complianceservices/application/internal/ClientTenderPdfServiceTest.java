@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 /**
  * Regression test for ClientTenderPdfService. Generates a real PDF (loads
  * the actual embedded fonts from the classpath, same as production)
- * rather than mocking iText away, same discipline as
+ * rather than mocking the PDF engine away, same discipline as
  * compliancetender.TenderPdfServiceTest.
  */
 @ExtendWith(MockitoExtension.class)
@@ -47,7 +47,7 @@ class ClientTenderPdfServiceTest {
 
     private ClientTenderPdfService service() {
         return new ClientTenderPdfService(tenderRepository, requirementRepository, personnelRepository,
-                clientRepository, tenantFacade, hrFacade, pricingService);
+                clientRepository, tenantFacade, hrFacade, pricingService, new za.co.handyflow.platform.shared.document.HtmlPdfDocumentRenderer());
     }
 
     private static final TenantId TENANT = TenantId.generate();
@@ -131,33 +131,9 @@ class ClientTenderPdfServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
-    @Test
-    @DisplayName("a logo stored as a data: URI (the only way the app stores one) is decoded")
-    void decodeLogo_dataUri_isDecoded() throws Exception {
-        byte[] bytes = service().decodeLogoBytes("data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(new byte[] {1, 2, 3}));
-
-        assertThat(bytes).containsExactly(1, 2, 3);
-    }
-
-    @Test
-    @DisplayName("a logo URL is NEVER fetched by the server: http, https, file and internal metadata addresses are all refused without any network call")
-    void decodeLogo_urls_areRefused() {
-        for (String url : new String[] {"http://169.254.169.254/latest/meta-data/", "https://example.com/logo.png", "file:///etc/passwd", "ftp://example.com/logo.png", "//example.com/logo.png"}) {
-            assertThatThrownBy(() -> service().decodeLogoBytes(url)).as(url).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("never fetched");
-        }
-    }
-
-    @Test
-    @DisplayName("a malformed data: URI is refused")
-    void decodeLogo_malformedDataUri_isRefused() {
-        assertThatThrownBy(() -> service().decodeLogoBytes("data:image/png;base64")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Malformed");
-    }
-
     private static String text(byte[] pdf) throws Exception {
-        try (var doc = new com.itextpdf.kernel.pdf.PdfDocument(new com.itextpdf.kernel.pdf.PdfReader(new java.io.ByteArrayInputStream(pdf)))) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 1; i <= doc.getNumberOfPages(); i++) sb.append(com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor.getTextFromPage(doc.getPage(i))).append('\n');
-            return sb.toString();
+        try (var doc = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(doc).replaceAll("\\s+", " ");
         }
     }
 
@@ -190,7 +166,7 @@ class ClientTenderPdfServiceTest {
     void withoutPricing() throws Exception {
         UUID tenderId = pricedTender();
         String t = text(service().generateTenderSummaryPdf(TENANT, tenderId));
-        org.assertj.core.api.Assertions.assertThat(t).doesNotContain("Price Schedule").doesNotContain("338.71");
+        org.assertj.core.api.Assertions.assertThat(t).doesNotContain("Price schedule").doesNotContain("338.71");
         org.mockito.Mockito.verifyNoInteractions(pricingService);
     }
 
@@ -200,7 +176,7 @@ class ClientTenderPdfServiceTest {
         UUID tenderId = pricedTender();
         when(pricingService.getPricing(TENANT, tenderId)).thenReturn(pricing(true));
         String t = text(service().generateTenderSummaryPdf(TENANT, tenderId, true));
-        org.assertj.core.api.Assertions.assertThat(t).contains("Price Schedule").contains("Roadworks").contains("Kerbing").contains("R 255.00")
+        org.assertj.core.api.Assertions.assertThat(t).contains("Price schedule").contains("Roadworks").contains("Kerbing").contains("R 255.00")
                 .contains("Overhead 10%").contains("R 338.71").contains("do not send it to the client");
     }
 

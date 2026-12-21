@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.domain.model;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -132,13 +133,13 @@ public class ClientComplianceRegistration {
 
     public boolean isExpired() {
         return "EXPIRED".equals(status)
-                || ("ACTIVE".equals(status) && expiryDate != null && expiryDate.isBefore(LocalDate.now()));
+                || ("ACTIVE".equals(status) && expiryDate != null && expiryDate.isBefore(LocalDate.now(BusinessTime.DEFAULT_ZONE)));
     }
 
     public boolean isExpiringWithin(int days) {
         if (!"ACTIVE".equals(status) || expiryDate == null) return false;
-        LocalDate cutoff = LocalDate.now().plusDays(days);
-        return !expiryDate.isBefore(LocalDate.now()) && !expiryDate.isAfter(cutoff);
+        LocalDate cutoff = LocalDate.now(BusinessTime.DEFAULT_ZONE).plusDays(days);
+        return !expiryDate.isBefore(LocalDate.now(BusinessTime.DEFAULT_ZONE)) && !expiryDate.isAfter(cutoff);
     }
 
     @PreUpdate

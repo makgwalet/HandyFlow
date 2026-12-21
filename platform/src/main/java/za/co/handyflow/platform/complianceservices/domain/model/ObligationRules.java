@@ -12,11 +12,12 @@ public final class ObligationRules {
 
     private ObligationRules() {}
 
-    public static final Set<String> FREQUENCIES = Set.of("ONCE", "MONTHLY", "QUARTERLY", "BIANNUAL", "ANNUAL", "ON_EXPIRY", "ON_EVENT");
+    public static final Set<String> FREQUENCIES = Set.of("ONCE", "MONTHLY", "BIMONTHLY", "QUARTERLY", "BIANNUAL", "ANNUAL", "ON_EXPIRY", "ON_EVENT");
     public static final Set<String> RISK_LEVELS = Set.of("LOW", "MEDIUM", "HIGH", "CRITICAL");
     public static final Set<String> RESPONSIBLE_ROLES = Set.of("CONSULTANT", "REVIEWER", "CLIENT", "EXTERNAL_PROVIDER");
     public static final Set<String> DUE_RULES = Set.of("NONE", "ANNUAL_FIXED", "ANNUAL_AFTER_FYE", "MONTHLY_DAY", "QUARTER_END_PLUS",
-            "ANNIVERSARY", "AFTER_EVENT", "BEFORE_EXPIRY");
+            "ANNIVERSARY", "AFTER_EVENT", "BEFORE_EXPIRY",
+            "MONTHLY_DAY_BD", "ANNUAL_FIXED_BD", "MONTH_END_BD", "VAT_CAT_A", "VAT_CAT_B", "HALF_YEAR_AND_FYE", "ANNIVERSARY_BDAYS");
     public static final Set<String> CONDITION_FIELDS = Set.of("ENTITY_TYPE", "INDUSTRY", "EMPLOYEE_COUNT", "TURNOVER_BAND", "VAT_REGISTERED");
     public static final int MIN_REVIEW_REASON = 10;
     public static final int MIN_EXCEPTION_REASON = 15;
@@ -35,16 +36,19 @@ public final class ObligationRules {
     public static void dueRule(String type, Integer month, Integer day, Integer offsetDays, Integer offsetMonths) {
         if (type == null || !DUE_RULES.contains(type)) throw new IllegalArgumentException("dueRuleType must be one of " + DUE_RULES.stream().sorted().toList());
         switch (type) {
-            case "NONE" -> { }
-            case "ANNUAL_FIXED" -> {
+            case "NONE", "MONTH_END_BD", "VAT_CAT_A", "VAT_CAT_B", "HALF_YEAR_AND_FYE" -> { }
+            case "ANNUAL_FIXED", "ANNUAL_FIXED_BD" -> {
                 if (month == null || month < 1 || month > 12) throw new IllegalArgumentException("A fixed yearly date needs a month from 1 to 12");
                 if (day == null || day < 1 || day > YearMonth.of(2024, month).lengthOfMonth()) throw new IllegalArgumentException("That day does not exist in that month");
             }
-            case "MONTHLY_DAY" -> {
+            case "MONTHLY_DAY", "MONTHLY_DAY_BD" -> {
                 if (day == null || day < 1 || day > 31) throw new IllegalArgumentException("A monthly due date needs a day from 1 to 31");
             }
             case "ANNUAL_AFTER_FYE", "ANNIVERSARY" -> {
                 if (offsetMonths == null || offsetMonths < 0 || offsetMonths > 24) throw new IllegalArgumentException("This rule needs a number of months from 0 to 24");
+            }
+            case "ANNIVERSARY_BDAYS" -> {
+                if (offsetDays == null || offsetDays < 1 || offsetDays > 260) throw new IllegalArgumentException("This rule needs a number of business days from 1 to 260");
             }
             case "QUARTER_END_PLUS", "AFTER_EVENT", "BEFORE_EXPIRY" -> {
                 if (offsetDays == null || offsetDays < 0 || offsetDays > 730) throw new IllegalArgumentException("This rule needs a number of days from 0 to 730");

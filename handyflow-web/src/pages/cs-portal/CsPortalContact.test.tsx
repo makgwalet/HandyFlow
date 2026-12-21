@@ -59,7 +59,7 @@ describe("portal document requests", () => {
     render(<CsPortalRequests clientId="c1" />)
     const input = await screen.findByLabelText("File for Bank statements")
     fireEvent.change(input, { target: { files: [new File(["x"], "virus.exe")] } })
-    expect(await screen.findByText(/Use a PDF, JPG, PNG, XLSX, DOCX or CSV/)).toBeTruthy()
+    expect(await screen.findByText(/Use a PDF, JPG, PNG, XLSX or DOCX/)).toBeTruthy()
     expect(api.upload).not.toHaveBeenCalled()
   })
   it("says so when nothing is asked", async () => {

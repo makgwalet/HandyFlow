@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.api;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +37,7 @@ public class ComplianceServiceCatalogueController {
     public ResponseEntity<ApiResponse<List<ServiceSummary>>> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success(service.list(TenantContext.getTenantIdAsObject(), asOf == null ? LocalDate.now() : asOf)));
+        return ResponseEntity.ok(ApiResponse.success(service.list(TenantContext.getTenantIdAsObject(), asOf == null ? LocalDate.now(BusinessTime.DEFAULT_ZONE) : asOf)));
     }
 
     @GetMapping("/{id}")

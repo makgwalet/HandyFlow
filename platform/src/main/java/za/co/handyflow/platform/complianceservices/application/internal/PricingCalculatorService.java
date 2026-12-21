@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.application.internal;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,7 +28,7 @@ public class PricingCalculatorService {
 
     @Transactional(readOnly = true)
     public CalculateResponse calculate(TenantId tenantId, CalculateRequest r) {
-        return priceOn(tenantId, bookInForce(tenantId, r.asOf() == null ? LocalDate.now() : r.asOf()), r);
+        return priceOn(tenantId, bookInForce(tenantId, r.asOf() == null ? LocalDate.now(BusinessTime.DEFAULT_ZONE) : r.asOf()), r);
     }
 
     /** Prices a request on one named price book version. A quote uses this so it stays on the version it was started on. */
@@ -67,7 +68,7 @@ public class PricingCalculatorService {
     /** What a job costs the practice and what to charge for a target margin. Administrators only: it uses cost rates. */
     @Transactional(readOnly = true)
     public MarginResponse margin(TenantId tenantId, MarginRequest r) {
-        CompliancePriceBookVersion book = bookInForce(tenantId, r.asOf() == null ? LocalDate.now() : r.asOf());
+        CompliancePriceBookVersion book = bookInForce(tenantId, r.asOf() == null ? LocalDate.now(BusinessTime.DEFAULT_ZONE) : r.asOf());
         final String grade = gradeOf(r.grade());
         BigDecimal costRate = rates.findForVersions(tenantId, List.of(book.getId())).stream().filter(x -> x.getGrade().equals(grade)).findFirst()
                 .map(CompliancePriceBookRate::getCostRate)

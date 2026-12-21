@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.application.internal;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,7 @@ public class ComplianceServiceCatalogueService {
     private final ComplianceServiceDefinitionRepository services;
     private final ComplianceServiceVersionRepository versions;
     private final ComplianceServiceItemRepository items;
+    private final ComplianceApprovalPolicyService approvalPolicy;
 
     @Transactional(readOnly = true)
     public List<ServiceSummary> list(TenantId tenantId, LocalDate asOf) {
@@ -113,6 +115,7 @@ public class ComplianceServiceCatalogueService {
         ComplianceServiceDefinition s = find(tenantId, serviceId);
         ComplianceServiceVersion v = findVersion(tenantId, serviceId, versionId);
         LocalDate from = r == null ? null : r.effectiveFrom();
+        approvalPolicy.requireNotSelf(tenantId, by, v.getAuthoredBy(), v.getSubmittedBy());
         transition(() -> v.approve(by, from, r == null ? null : r.exceptionReason(), r == null ? null : r.note()));
         // the version before it stops the day before this one starts
         versions.findForService(tenantId, serviceId).stream()
@@ -141,7 +144,7 @@ public class ComplianceServiceCatalogueService {
     @Transactional
     public ServiceDetail retire(TenantId tenantId, UUID serviceId, LocalDate on, UUID by) {
         ComplianceServiceDefinition s = find(tenantId, serviceId);
-        LocalDate date = on == null ? LocalDate.now() : on;
+        LocalDate date = on == null ? LocalDate.now(BusinessTime.DEFAULT_ZONE) : on;
         ComplianceServiceVersion open = versions.findForService(tenantId, serviceId).stream()
                 .filter(v -> v.isApproved() && v.getEffectiveTo() == null)
                 .max(Comparator.comparingInt(ComplianceServiceVersion::getVersionNumber))
@@ -198,7 +201,7 @@ public class ComplianceServiceCatalogueService {
         Map<UUID, List<ItemView>> its = ids.isEmpty() ? Map.of() : items.findForVersions(tenantId, ids).stream()
                 .collect(Collectors.groupingBy(ComplianceServiceItem::getVersionId, LinkedHashMap::new,
                         Collectors.mapping(e -> new ItemView(e.getKind(), e.getText(), e.isMandatory()), Collectors.toList())));
-        Integer inForce = ObligationRules.effectiveOn(vs.stream().map(ComplianceServiceVersion::span).toList(), LocalDate.now());
+        Integer inForce = ObligationRules.effectiveOn(vs.stream().map(ComplianceServiceVersion::span).toList(), LocalDate.now(BusinessTime.DEFAULT_ZONE));
         return new ServiceDetail(s.getId(), s.getCode(), vs.stream().map(v -> new VersionView(v.getId(), v.getVersionNumber(), v.getReviewStatus(),
                 v.getName(), v.getCategory(), v.getDescription(), v.getApplicabilityNote(), v.getExclusions(), v.getEstimatedHours(), v.getSlaDays(),
                 v.getResponsibleRole(), v.isRequiresReview(), v.getPricingModel(), v.getBillingTrigger(), v.getChangeSummary(), v.getAuthoredBy(),

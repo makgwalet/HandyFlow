@@ -8,8 +8,9 @@ const get = vi.fn()
 const post = vi.fn()
 const put = vi.fn()
 let admin = true
+let manager = false
 vi.mock('../../api/client', () => ({ apiClient: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: (...a: unknown[]) => put(...a) } }))
-vi.mock('../../hooks/usePermission', () => ({ usePermissions: () => true, usePermission: () => admin }))
+vi.mock('../../hooks/usePermission', () => ({ usePermissions: () => true, usePermission: (p: string) => (p === 'COMPLIANCE_SERVICES_APPROVE_LEVEL1' ? manager : admin) }))
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: { userId: 'u1' } }) }))
 
 const base = '/api/v1/compliance-services/clients/c1/quotes'
@@ -35,6 +36,7 @@ describe('ClientQuotesTab', () => {
   afterEach(cleanup)
   beforeEach(() => {
     admin = true
+    manager = false
     get.mockReset(); post.mockReset(); put.mockReset()
     get.mockImplementation(async (url: string) => {
       if (url.endsWith('/price-book')) return { data: { data: book } }
@@ -108,6 +110,29 @@ describe('ClientQuotesTab', () => {
     await screen.findByText(/CS-CIPC-AR · CIPC annual return/)
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
     expect(screen.getByText('Waiting for an administrator to approve the discount.')).toBeTruthy()
+  })
+
+  it('lets a manager approve a manager-level quote but not one that needs the practice owner', async () => {
+    admin = false
+    manager = true
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/price-book')) return { data: { data: book } }
+      if (url.endsWith('/q1')) return { data: { data: quote({ requiredApprover: 'COMPLIANCE_MANAGER' }) } }
+      return { data: { data: [summary({ requiredApprover: 'COMPLIANCE_MANAGER' })] } }
+    })
+    renderIt()
+    fireEvent.click(await screen.findByText('CQ-000001'))
+    expect(await screen.findByRole('button', { name: 'Approve' })).toBeTruthy()
+    cleanup()
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/price-book')) return { data: { data: book } }
+      if (url.endsWith('/q1')) return { data: { data: quote({ requiredApprover: 'PRACTICE_OWNER' }) } }
+      return { data: { data: [summary({ requiredApprover: 'PRACTICE_OWNER' })] } }
+    })
+    renderIt()
+    fireEvent.click(await screen.findByText('CQ-000001'))
+    await screen.findByText(/CS-CIPC-AR · CIPC annual return/)
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
   })
 
   it('edits a draft, asks only for what the service needs, and saves it for the server to price', async () => {

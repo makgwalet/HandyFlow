@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.api;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +31,6 @@ public class ComplianceDashboardController {
     public ResponseEntity<ApiResponse<Summary>> summary(Authentication authentication) {
         featureGuard.requireModule("complianceservices");
         boolean admin = authentication.getAuthorities().stream().anyMatch(a -> "COMPLIANCE_SERVICES_ADMIN".equals(a.getAuthority()));
-        return ResponseEntity.ok(ApiResponse.success(service.summary(TenantContext.getTenantIdAsObject(), admin, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(service.summary(TenantContext.getTenantIdAsObject(), admin, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 }

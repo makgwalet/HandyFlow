@@ -39,6 +39,7 @@ class ComplianceQuoteServiceTest {
     private static final UUID REVIEWER = UUID.randomUUID();
     private static final LocalDate TODAY = LocalDate.of(2027, 3, 1);
 
+    @Mock ComplianceApprovalPolicyService approvalPolicy;
     @Mock ComplianceClientRepository clients;
     @Mock ComplianceQuoteRepository quotes;
     @Mock ComplianceQuoteLineRepository lines;
@@ -57,7 +58,7 @@ class ComplianceQuoteServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(approvalRules.findActive(any())).thenReturn(List.of());
-        service = new ComplianceQuoteService(clients, quotes, lines, adjustments, approvalRules, services, serviceVersions, calculator, sequences);
+        service = new ComplianceQuoteService(clients, quotes, lines, adjustments, approvalRules, services, serviceVersions, calculator, approvalPolicy, sequences);
         client = ComplianceClient.create(TENANT, "Acme", null, null, null, null, ME);
         book = CompliancePriceBookVersion.draft(TENANT, 1, ME);
         book.edit("2027", null);
@@ -160,14 +161,35 @@ class ComplianceQuoteServiceTest {
         assertThatThrownBy(() -> service.submit(TENANT, client.getId(), q.getId(), ME, TODAY)).hasMessageContaining("at least one service");
         when(lines.findForQuotes(TENANT, List.of(q.getId()))).thenReturn(List.of(org.mockito.Mockito.mock(ComplianceQuoteLine.class)));
         assertThat(service.submit(TENANT, client.getId(), q.getId(), ME, TODAY).status()).isEqualTo("PENDING_APPROVAL");
-        assertThatThrownBy(() -> service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest(null, null), ME, TODAY)).hasMessageContaining("someone else");
-        assertThat(service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest("fine", null), REVIEWER, TODAY).status()).isEqualTo("APPROVED");
+        assertThatThrownBy(() -> service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest(null, null), ME, TODAY, true)).hasMessageContaining("someone else");
+        assertThat(service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest("fine", null), REVIEWER, TODAY, true).status()).isEqualTo("APPROVED");
+    }
+
+    @Test @DisplayName("a manager cannot approve a quote that needs the practice owner; the owner can")
+    void managerCannotApproveOwnerLevel() {
+        ComplianceQuote q = existing("DRAFT");
+        q.applyPricing(QuoteRules.sum(List.of()), "PRACTICE_OWNER", BigDecimal.TEN);
+        q.submit(ME, 1, TODAY);
+        assertThatThrownBy(() -> service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest(null, null), REVIEWER, TODAY, false))
+                .isInstanceOf(HandyFlowException.class)
+                .satisfies(e -> assertThat(((HandyFlowException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest(null, null), REVIEWER, TODAY, true).status()).isEqualTo("APPROVED");
+    }
+
+    @Test @DisplayName("with strict approval on, the policy refuses and nothing is approved")
+    void strictRefuses() {
+        ComplianceQuote q = existing("PENDING");
+        org.mockito.Mockito.doThrow(new HandyFlowException("no", HttpStatus.FORBIDDEN, "SELF_APPROVAL_NOT_ALLOWED"))
+                .when(approvalPolicy).requireNotSelf(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(UUID[].class));
+        assertThatThrownBy(() -> service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest("fine enough reason", null), ME, TODAY, true))
+                .isInstanceOf(HandyFlowException.class);
+        assertThat(q.getStatus()).isEqualTo("PENDING_APPROVAL");
     }
 
     @Test @DisplayName("sending, accepting and the client's answer are recorded in order")
     void answerFlow() {
         ComplianceQuote q = existing("PENDING");
-        service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest(null, null), REVIEWER, TODAY);
+        service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest(null, null), REVIEWER, TODAY, true);
         assertThat(service.markSent(TENANT, client.getId(), q.getId(), ME, TODAY).status()).isEqualTo("SENT");
         assertThatThrownBy(() -> service.accept(TENANT, client.getId(), q.getId(), "ok", ME, TODAY)).hasMessageContaining("at least 10");
         assertThat(service.accept(TENANT, client.getId(), q.getId(), "Accepted by email on 3 March", ME, TODAY).status()).isEqualTo("ACCEPTED");
@@ -176,7 +198,7 @@ class ComplianceQuoteServiceTest {
     @Test @DisplayName("a sent quote past its date shows as expired and cannot be accepted")
     void expired() {
         ComplianceQuote q = existing("PENDING");
-        service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest(null, null), REVIEWER, TODAY);
+        service.approve(TENANT, client.getId(), q.getId(), new ApproveRequest(null, null), REVIEWER, TODAY, true);
         service.markSent(TENANT, client.getId(), q.getId(), ME, TODAY);
         LocalDate late = TODAY.plusDays(40);
         assertThat(service.get(TENANT, client.getId(), q.getId(), late).status()).isEqualTo("EXPIRED");

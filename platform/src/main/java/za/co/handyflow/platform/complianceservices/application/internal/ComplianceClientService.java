@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.complianceservices.domain.model.ClientListRules;
 import za.co.handyflow.platform.complianceservices.domain.model.ComplianceClient;
 import za.co.handyflow.platform.complianceservices.domain.repository.ComplianceClientRepository;
 import za.co.handyflow.platform.complianceservices.dto.ComplianceClientResponse;
@@ -44,6 +45,13 @@ public class ComplianceClientService {
     @Transactional(readOnly = true)
     public Page<ComplianceClientResponse> getClients(TenantId tenantId, String status, Pageable pageable) {
         return clientRepository.findAll(tenantId, status, pageable).map(this::toResponse);
+    }
+
+    /** Search by name or email, and optionally only the clients one person looks after. Text under one character is ignored. */
+    @Transactional(readOnly = true)
+    public Page<ComplianceClientResponse> search(TenantId tenantId, String status, String text, UUID owner, Pageable pageable) {
+        String like = ClientListRules.likePattern(text);
+        return clientRepository.search(tenantId, ClientListRules.status(status), like, owner != null, owner == null ? ClientListRules.NO_OWNER : owner, pageable).map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
@@ -110,11 +118,11 @@ public class ComplianceClientService {
     private ComplianceClientResponse toResponse(ComplianceClient c) {
         if (c.getCrmCustomerId() == null) {
             return new ComplianceClientResponse(c.getId(), c.getName(), null, false, null,
-                    c.getContactEmail(), c.getContactPhone(), c.getMandateNotes(), c.getStatus(), c.getCreatedAt());
+                    c.getContactEmail(), c.getContactPhone(), c.getMandateNotes(), c.getStatus(), c.getCreatedAt(), c.getOwnerUserId());
         }
         var customer = crmFacade.findCustomerById(c.getTenantId(), c.getCrmCustomerId());
         return new ComplianceClientResponse(c.getId(), c.getName(), c.getCrmCustomerId(),
                 customer.isPresent(), customer.map(cs -> cs.name()).orElse(null),
-                c.getContactEmail(), c.getContactPhone(), c.getMandateNotes(), c.getStatus(), c.getCreatedAt());
+                c.getContactEmail(), c.getContactPhone(), c.getMandateNotes(), c.getStatus(), c.getCreatedAt(), c.getOwnerUserId());
     }
 }

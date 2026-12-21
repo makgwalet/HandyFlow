@@ -27,4 +27,12 @@ public interface ComplianceAgreementRepository extends JpaRepository<ComplianceA
 
     @Query("SELECT a.quoteId FROM ComplianceAgreement a WHERE a.tenantId.value = :#{#tenantId.value} AND a.clientId = :clientId AND a.status <> 'CANCELLED'")
     List<UUID> findLiveQuoteIds(@Param("tenantId") TenantId tenantId, @Param("clientId") UUID clientId);
+
+    /** Every active agreement of the tenant: the ones the overnight run renews and makes bills for. */
+    @Query("SELECT a FROM ComplianceAgreement a WHERE a.tenantId.value = :#{#tenantId.value} AND a.status = 'ACTIVE' ORDER BY a.createdAt")
+    List<ComplianceAgreement> findActiveForTenant(@Param("tenantId") TenantId tenantId);
+
+    /** Tenants that have at least one active agreement. */
+    @Query("SELECT DISTINCT a.tenantId.value FROM ComplianceAgreement a WHERE a.status = 'ACTIVE'")
+    List<UUID> activeTenantIds();
 }

@@ -27,7 +27,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -48,6 +47,7 @@ class ComplianceReminderServiceTest {
     @Mock ComplianceWorkQueueService queue;
     @Mock UserRecipientResolver resolver;
     @Mock NotificationService notifications;
+    @Mock za.co.handyflow.platform.billing.FeatureGuard guard;
 
     private ComplianceReminderService service;
     private ComplianceReminderSettings on;
@@ -155,7 +155,7 @@ class ComplianceReminderServiceTest {
 
     @Test @DisplayName("send now needs the digest switched on, and tallies each outcome")
     void runner() {
-        ComplianceReminderRunner runner = new ComplianceReminderRunner(settings, recipients, service);
+        ComplianceReminderRunner runner = new ComplianceReminderRunner(settings, recipients, service, guard);
         ComplianceReminderSettings off = ComplianceReminderSettings.blank(TENANT);
         when(settings.findOne(TENANT)).thenReturn(Optional.of(off));
         assertThatThrownBy(() -> runner.run(TENANT, TODAY)).isInstanceOf(HandyFlowException.class);
@@ -166,5 +166,19 @@ class ComplianceReminderServiceTest {
         RunResult r = runner.run(TENANT, TODAY);
         assertThat(r.handedOver()).isEqualTo(1);
         assertThat(r.failed()).isEqualTo(0);
+    }
+
+    @Test @DisplayName("the overnight digest skips a practice that no longer has the module, and still sends to one that has")
+    void digestNeedsTheModule() {
+        TenantId other = TenantId.generate();
+        ComplianceReminderSettings lost = ComplianceReminderSettings.blank(other);
+        lost.apply(true, "HIGH", 25, 1, ADMIN);
+        when(settings.findAllEnabled()).thenReturn(List.of(lost, on));
+        when(guard.hasModuleFor(other, "complianceservices")).thenReturn(false);
+        when(guard.hasModuleFor(TENANT, "complianceservices")).thenReturn(true);
+        when(recipients.findForTenant(TENANT)).thenReturn(List.of());
+        new ComplianceReminderRunner(settings, recipients, service, guard).runAll(TODAY);
+        verify(recipients, never()).findForTenant(other);
+        verify(recipients).findForTenant(TENANT);
     }
 }

@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.api;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -55,7 +56,7 @@ public class ClientAssessmentController {
     public ResponseEntity<ApiResponse<AssessmentView>> start(@PathVariable UUID clientId) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Assessment started",
-                service.start(TenantContext.getTenantIdAsObject(), clientId, TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.start(TenantContext.getTenantIdAsObject(), clientId, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @GetMapping("/clients/{clientId}/assessments/{assessmentId}")
@@ -70,7 +71,7 @@ public class ClientAssessmentController {
     public ResponseEntity<ApiResponse<AssessmentView>> recheck(@PathVariable UUID clientId, @PathVariable UUID assessmentId) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Documents checked again",
-                service.recheck(TenantContext.getTenantIdAsObject(), clientId, assessmentId, LocalDate.now())));
+                service.recheck(TenantContext.getTenantIdAsObject(), clientId, assessmentId, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PutMapping("/clients/{clientId}/assessments/{assessmentId}/items/{obligationId}")

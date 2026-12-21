@@ -10,5 +10,6 @@ import java.util.UUID;
  */
 public record ComplianceClientResponse(
         UUID id, String name, UUID crmCustomerId, boolean crmCustomerFound, String crmCustomerName,
-        String contactEmail, String contactPhone, String mandateNotes, String status, Instant createdAt
+        String contactEmail, String contactPhone, String mandateNotes, String status, Instant createdAt,
+        UUID ownerUserId
 ) {}

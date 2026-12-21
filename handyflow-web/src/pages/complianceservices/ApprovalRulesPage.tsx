@@ -6,6 +6,7 @@ import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
+import ApprovalSettingsPanel from "./ApprovalSettingsPanel"
 import { APPROVERS, approverLabel, emptyForm, formProblem, noteProblem, RISKS, statusLabel, toBody, when, type ApprovalRule, type RuleForm } from "./approvalRuleRules"
 
 const B = "/api/v1/compliance-services/approval-rules"
@@ -44,6 +45,7 @@ export default function ApprovalRulesPage() {
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
+      <ApprovalSettingsPanel />
       <div><h2 style={{ margin: 0, fontSize: 18 }}>Approval rules</h2>
         <div style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>Rules that make a quote need a more senior approver, on top of the discount limits. A rule can only raise who approves, never lower it. A rule you propose takes effect when a different administrator activates it. No limits are set for you: the practice decides its own.</div></div>
       {isAdmin && !adding && <div><button style={solid} onClick={() => { setAdding(true); setError("") }}>Propose a rule</button></div>}

@@ -1,6 +1,6 @@
 // src/pages/cs-portal/CsPortalLoginPage.tsx
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { csPortalApi } from "../../api/csPortal.api"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
 import { color, radius, shadow, space, type } from "../accountant-portal/portal-theme"
@@ -39,6 +39,7 @@ export function CsPortalLoginPage() {
           {error && <div role="alert" style={alert}>{error}</div>}
           <button type="submit" disabled={loading} style={submitStyle(loading)}>{loading ? "Signing in…" : "Sign In"}</button>
         </form>
+        <p style={{ fontSize: 12.5, margin: `${space(4)} 0 0`, textAlign: "center" }}><Link to="/compliance-services/portal/auth/forgot-password" style={{ color: color.navy, fontWeight: 600 }}>Forgot your password?</Link></p>
         <p style={{ fontSize: 12.5, color: color.muted, margin: `${space(5)} 0 0`, textAlign: "center" }}>Need access? Ask your compliance practice to invite you.</p>
       </div>
     </div>

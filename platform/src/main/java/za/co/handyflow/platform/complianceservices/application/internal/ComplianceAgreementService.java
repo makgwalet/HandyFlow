@@ -118,6 +118,21 @@ public class ComplianceAgreementService {
         });
     }
 
+    /** The yearly increase applied at each renewal. Blank or zero means no increase. */
+    @Transactional
+    public View setEscalation(TenantId tenantId, UUID clientId, UUID id, BigDecimal percent, LocalDate today) {
+        return change(tenantId, clientId, id, today, a -> a.setEscalation(percent));
+    }
+
+    /** Renews one agreement whose term has ended and that is set to renew. Returns how many terms were added (0 when nothing was due). */
+    @Transactional
+    public int renewIfDue(TenantId tenantId, UUID agreementId, LocalDate today) {
+        ComplianceAgreement a = agreements.findOne(tenantId, agreementId).orElseThrow(() -> new ResourceNotFoundException("ComplianceAgreement", agreementId.toString()));
+        int added = a.renew(today);
+        if (added > 0) agreements.save(a);
+        return added;
+    }
+
     @Transactional(readOnly = true)
     public SettingsView settings(TenantId tenantId) {
         ComplianceAgreementSettings s = settings.findOne(tenantId).orElseGet(() -> ComplianceAgreementSettings.blank(tenantId));
@@ -210,7 +225,8 @@ public class ComplianceAgreementService {
                 AgreementRules.comparisonNote(contract, a.getQuotedProfessional()),
                 AgreementRules.attention(a.getStatus(), a.getEndDate(), a.isAutoRenew(), a.getNoticeDays(), today), next, truncated, schedule, lineViews,
                 AgreementRules.actionsFor(a.getStatus()), AgreementRules.canEdit(a.getStatus()), a.getActivatedBy(), a.getActivatedAt(), a.getActivationNote(),
-                a.getSuspendedReason(), a.getEndedBy(), a.getEndedAt(), a.getEndReason(), a.getCreatedAt(), a.getVersion());
+                a.getSuspendedReason(), a.getEndedBy(), a.getEndedAt(), a.getEndReason(), a.getCreatedAt(), a.getVersion(),
+                a.getEscalationPercent(), a.getRenewals(), a.getLastRenewedOn());
     }
 
     private ComplianceClient requireClient(TenantId tenantId, UUID clientId) {

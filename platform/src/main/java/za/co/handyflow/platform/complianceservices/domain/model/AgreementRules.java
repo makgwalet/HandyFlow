@@ -125,15 +125,16 @@ public final class AgreementRules {
     /** A line of text for whoever is looking at the agreement, or null when there is nothing to say. */
     public static String attention(String status, LocalDate end, boolean autoRenew, int noticeDays, LocalDate today) {
         if (!ACTIVE.equals(status) || end == null || today == null) return null;
+        if (autoRenew && !today.isBefore(end)) {
+            return "The term ends on " + end + " and renews by itself at the next overnight update";
+        }
         if (end.isBefore(today)) {
-            return autoRenew
-                    ? "The term ended on " + end + ". Renewal is not automatic yet, so end this agreement or start a new one"
-                    : "The term ended on " + end + ". End this agreement or start a new one";
+            return "The term ended on " + end + ". End this agreement or start a new one";
         }
         LocalDate noticeBy = end.minusDays(noticeDays);
         if (!today.isBefore(noticeBy)) {
             return autoRenew
-                    ? "Notice to stop the renewal was due by " + noticeBy + ". The term ends on " + end
+                    ? "Renews by itself after " + end + ". Notice to stop the renewal was due by " + noticeBy
                     : "The term ends on " + end + ". Agree what happens next with the client";
         }
         return null;

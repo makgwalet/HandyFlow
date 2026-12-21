@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.api;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -32,14 +33,14 @@ public class ComplianceAgreementController {
     @PreAuthorize(READ)
     public ResponseEntity<ApiResponse<List<Summary>>> listAll(@RequestParam(required = false) String status) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success(service.listAll(TenantContext.getTenantIdAsObject(), status, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(service.listAll(TenantContext.getTenantIdAsObject(), status, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @GetMapping("/clients/{clientId}/agreements")
     @PreAuthorize(READ)
     public ResponseEntity<ApiResponse<List<Summary>>> list(@PathVariable UUID clientId) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success(service.listForClient(TenantContext.getTenantIdAsObject(), clientId, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(service.listForClient(TenantContext.getTenantIdAsObject(), clientId, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @GetMapping("/clients/{clientId}/agreements/available-quotes")
@@ -53,7 +54,7 @@ public class ComplianceAgreementController {
     @PreAuthorize(READ)
     public ResponseEntity<ApiResponse<View>> get(@PathVariable UUID clientId, @PathVariable UUID id) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success(service.get(TenantContext.getTenantIdAsObject(), clientId, id, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(service.get(TenantContext.getTenantIdAsObject(), clientId, id, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/clients/{clientId}/agreements")
@@ -61,14 +62,14 @@ public class ComplianceAgreementController {
     public ResponseEntity<ApiResponse<View>> create(@PathVariable UUID clientId, @Valid @RequestBody CreateRequest request) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Agreement started as a draft",
-                service.create(TenantContext.getTenantIdAsObject(), clientId, request, TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.create(TenantContext.getTenantIdAsObject(), clientId, request, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PutMapping("/clients/{clientId}/agreements/{id}")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<View>> save(@PathVariable UUID clientId, @PathVariable UUID id, @Valid @RequestBody TermsRequest request) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success("Draft saved", service.save(TenantContext.getTenantIdAsObject(), clientId, id, request, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success("Draft saved", service.save(TenantContext.getTenantIdAsObject(), clientId, id, request, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @GetMapping("/agreement-settings")
@@ -91,7 +92,7 @@ public class ComplianceAgreementController {
     public ResponseEntity<ApiResponse<View>> activate(@PathVariable UUID clientId, @PathVariable UUID id, @Valid @RequestBody NoteRequest request) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Agreement is active",
-                service.activate(TenantContext.getTenantIdAsObject(), clientId, id, request.note(), TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.activate(TenantContext.getTenantIdAsObject(), clientId, id, request.note(), TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/clients/{clientId}/agreements/{id}/suspend")
@@ -99,14 +100,14 @@ public class ComplianceAgreementController {
     public ResponseEntity<ApiResponse<View>> suspend(@PathVariable UUID clientId, @PathVariable UUID id, @Valid @RequestBody ReasonRequest request) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Agreement suspended",
-                service.suspend(TenantContext.getTenantIdAsObject(), clientId, id, request.reason(), LocalDate.now())));
+                service.suspend(TenantContext.getTenantIdAsObject(), clientId, id, request.reason(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/clients/{clientId}/agreements/{id}/resume")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<View>> resume(@PathVariable UUID clientId, @PathVariable UUID id) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success("Agreement resumed", service.resume(TenantContext.getTenantIdAsObject(), clientId, id, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success("Agreement resumed", service.resume(TenantContext.getTenantIdAsObject(), clientId, id, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/clients/{clientId}/agreements/{id}/end")
@@ -114,13 +115,13 @@ public class ComplianceAgreementController {
     public ResponseEntity<ApiResponse<View>> end(@PathVariable UUID clientId, @PathVariable UUID id, @Valid @RequestBody EndRequest request) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Agreement ended",
-                service.end(TenantContext.getTenantIdAsObject(), clientId, id, request, TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.end(TenantContext.getTenantIdAsObject(), clientId, id, request, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/clients/{clientId}/agreements/{id}/cancel")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<View>> cancel(@PathVariable UUID clientId, @PathVariable UUID id, @Valid @RequestBody ReasonRequest request) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success("Draft cancelled", service.cancel(TenantContext.getTenantIdAsObject(), clientId, id, request.reason(), LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success("Draft cancelled", service.cancel(TenantContext.getTenantIdAsObject(), clientId, id, request.reason(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 }

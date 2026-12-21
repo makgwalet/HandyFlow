@@ -9,6 +9,7 @@ import { apiClient } from "../../api/client"
 import { usePermission, usePermissions } from "../../hooks/usePermission"
 import { useAuth } from "../../hooks/useAuth"
 import { formatMoney, UNIT_NAMES } from "./pricingRules"
+import DownloadButton from "./DownloadButton"
 import {
   APPROVER_LABELS, statusLabel, emptyQuoteLine, draftProblem, missingToSubmit, toBody, actionsFor, approveNeedsReason, actionProblem, expiryText,
   type Action, type QuoteDraft, type QuoteLineDraft, type ServiceBasis,
@@ -56,10 +57,14 @@ const toDraft = (q: Quote): QuoteDraft => ({
   })),
 })
 
+const OWNER_LEVEL = ["PRACTICE_OWNER", "PRACTICE_OWNER_WITH_EXCEPTION"]
+
 export default function ClientQuotesTab({ clientId }: { clientId: string }) {
   const qc = useQueryClient()
   const canManage = usePermissions(["COMPLIANCE_SERVICES_MANAGE", "COMPLIANCE_SERVICES_QUOTES_MANAGE", "COMPLIANCE_SERVICES_ADMIN"])
-  const canApprove = usePermission("COMPLIANCE_SERVICES_ADMIN")
+  const isOwner = usePermission("COMPLIANCE_SERVICES_ADMIN")
+  const isApproverLevel1 = usePermission("COMPLIANCE_SERVICES_APPROVE_LEVEL1")
+  const canApprove = isOwner || isApproverLevel1
   const { user } = useAuth()
   const base = `/api/v1/compliance-services/clients/${clientId}/quotes`
   const [selected, setSelected] = useState<string | null>(null)
@@ -87,7 +92,7 @@ export default function ClientQuotesTab({ clientId }: { clientId: string }) {
             <span style={{ flex: 1 }} />
             <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{statusLabel(s.status)} · {formatMoney(s.total)}</span>
           </button>
-          {selected === s.id && <QuoteDetail clientId={clientId} id={s.id} canManage={canManage} canApprove={canApprove} userId={user?.userId} />}
+          {selected === s.id && <QuoteDetail clientId={clientId} id={s.id} canManage={canManage} canApprove={canApprove} isOwner={isOwner} userId={user?.userId} />}
         </div>
       ))}
       {canManage && <div><button style={{ ...button, opacity: create.isPending ? 0.5 : 1 }} disabled={create.isPending} onClick={() => create.mutate()}>New quote</button></div>}
@@ -95,7 +100,7 @@ export default function ClientQuotesTab({ clientId }: { clientId: string }) {
   )
 }
 
-function QuoteDetail({ clientId, id, canManage, canApprove, userId }: { clientId: string; id: string; canManage: boolean; canApprove: boolean; userId: string | null | undefined }) {
+function QuoteDetail({ clientId, id, canManage, canApprove, isOwner, userId }: { clientId: string; id: string; canManage: boolean; canApprove: boolean; isOwner: boolean; userId: string | null | undefined }) {
   const qc = useQueryClient()
   const base = `/api/v1/compliance-services/clients/${clientId}/quotes/${id}`
   const { data: q } = useQuery<Quote>({ queryKey: ["cs-quote", id], queryFn: async () => unwrap<Quote>(await apiClient.get(base)) })
@@ -115,7 +120,8 @@ function QuoteDetail({ clientId, id, canManage, canApprove, userId }: { clientId
 
   const bookLines = (books.find(b => b.inForce)?.lines ?? [])
   const bases: ServiceBasis[] = bookLines.map(l => ({ serviceCode: l.serviceCode, pricingModel: l.pricingModel, hourlyGrade: l.hourlyGrade }))
-  const actions = actionsFor(q.status, canManage, canApprove)
+  // a manager can approve only up to the manager limit; the server checks this too
+  const actions = actionsFor(q.status, canManage, canApprove && (isOwner || !OWNER_LEVEL.includes(q.requiredApprover)))
   const needsReason = approveNeedsReason(q, userId)
   const problem = active ? actionProblem(active, note, needsReason, reason) : null
 
@@ -173,6 +179,13 @@ function QuoteDetail({ clientId, id, canManage, canApprove, userId }: { clientId
         )}
 
         {draft && <Editor d={draft} onChange={setDraft} bookLines={bookLines} bases={bases} saving={save.isPending} onSave={() => save.mutate(draft)} onCancel={() => setDraft(null)} />}
+
+        {!draft && q.lines.length > 0 && (
+          <div style={{ marginTop: 10 }}>
+            <DownloadButton path={`${base}/pdf`} fileName={`Quote ${q.quoteNumber}.pdf`} label="Download PDF" />
+            {(q.status === "DRAFT" || q.status === "PENDING_APPROVAL") && <span style={{ fontSize: 11, color: "var(--hf-text-faint)", marginLeft: 8 }}>Marked DRAFT until approved.</span>}
+          </div>
+        )}
 
         {!draft && actions.length > 0 && (
           <div style={{ display: "grid", gap: 8, marginTop: 10 }}>

@@ -8,6 +8,7 @@ import za.co.handyflow.platform.complianceservices.domain.model.*;
 import za.co.handyflow.platform.complianceservices.domain.repository.*;
 import za.co.handyflow.platform.complianceservices.dto.DeadlineGenerationDtos.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.PublicHolidayRepository;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -30,6 +31,7 @@ public class ClientDeadlineGenerationService {
     private final ComplianceObligationRepository obligations;
     private final ComplianceObligationVersionRepository versions;
     private final ClientComplianceDeadlineRepository deadlines;
+    private final PublicHolidayRepository holidays;
 
     @Transactional(readOnly = true)
     public KeyDatesView keyDates(TenantId tenantId, UUID clientId) {
@@ -67,6 +69,8 @@ public class ClientDeadlineGenerationService {
         Map<UUID, List<ClientComplianceDeadline>> existing = deadlines.findGeneratedForClient(tenantId, clientId).stream()
                 .collect(Collectors.groupingBy(ClientComplianceDeadline::getObligationId));
         DueDateRules.Inputs inputs = new DueDateRules.Inputs(client.getFinancialYearEndMonth(), client.getRegisteredOn());
+        // public holidays for the window, with room either side because a date can be moved back past the start of it
+        Set<LocalDate> holidayDates = new HashSet<>(holidays.datesBetween(today.minusMonths(2), to.plusMonths(2)));
 
         int created = 0, cancelled = 0, unchanged = 0;
         List<Skipped> skipped = new ArrayList<>();
@@ -78,7 +82,7 @@ public class ClientDeadlineGenerationService {
             List<LocalDate> wanted = List.of();
             boolean decided = true;
             if (ApplicabilityRules.APPLICABLE.equals(a.effectiveState()) && v != null) {
-                DueDateRules.Result r = DueDateRules.between(new DueDateRules.Rule(v.getDueRuleType(), v.getDueMonth(), v.getDueDay(), v.getDueOffsetDays(), v.getDueOffsetMonths()), inputs, today, to);
+                DueDateRules.Result r = DueDateRules.between(new DueDateRules.Rule(v.getDueRuleType(), v.getDueMonth(), v.getDueDay(), v.getDueOffsetDays(), v.getDueOffsetMonths()), inputs, today, to, holidayDates::contains);
                 if (r.reason() != null) {
                     decided = false;                       // nothing is cancelled when we simply cannot tell
                     if (!"NONE".equals(v.getDueRuleType())) skipped.add(new Skipped(code, r.reason()));

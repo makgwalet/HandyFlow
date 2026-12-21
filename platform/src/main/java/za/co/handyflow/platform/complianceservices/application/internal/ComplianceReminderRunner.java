@@ -11,6 +11,7 @@ import za.co.handyflow.platform.complianceservices.domain.repository.ComplianceR
 import za.co.handyflow.platform.complianceservices.domain.repository.ComplianceReminderSettingsRepository;
 import za.co.handyflow.platform.complianceservices.dto.ReminderDtos.RunResult;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.LocalDate;
@@ -24,6 +25,7 @@ public class ComplianceReminderRunner {
     private final ComplianceReminderSettingsRepository settings;
     private final ComplianceReminderRecipientRepository recipients;
     private final ComplianceReminderService service;
+    private final FeatureGuard featureGuard;
 
     public RunResult run(TenantId tenantId, LocalDate today) {
         ComplianceReminderSettings s = settings.findOne(tenantId).filter(ComplianceReminderSettings::isEnabled)
@@ -36,6 +38,8 @@ public class ComplianceReminderRunner {
         if (!ReminderRules.isSendDay(today)) return;
         for (ComplianceReminderSettings s : settings.findAllEnabled()) {
             try {
+                // a practice that cancelled or lost the module stops getting the digest
+                if (!featureGuard.hasModuleFor(s.getTenantId(), "complianceservices")) continue;
                 RunResult r = runFor(s, today);
                 log.info("[ComplianceServices] digest for tenant {}: {} handed over, {} nothing due, {} failed", s.getTenantId().getValue(), r.handedOver(), r.nothingDue(), r.failed());
             } catch (RuntimeException e) {

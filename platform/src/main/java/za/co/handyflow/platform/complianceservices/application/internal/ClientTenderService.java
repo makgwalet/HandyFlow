@@ -131,6 +131,7 @@ public class ClientTenderService {
     public ClientTenderRequirementResponse addRequirement(TenantId tenantId, UUID clientTenderId,
                                                            CreateClientTenderRequirementRequest req, UUID createdBy) {
         ClientTender tender = find(tenantId, clientTenderId);
+        requirePreparing(tender);
         // the foreign key only proves the row exists: check it is a tracked requirement of THIS client (same tenant, same client) before attaching it
         if (req.clientRequirementId() != null) {
             catalogueRepository.findByIdForTenant(tenantId, req.clientRequirementId())
@@ -153,6 +154,7 @@ public class ClientTenderService {
     public ClientTenderRequirementResponse updateRequirementFlags(TenantId tenantId, UUID requirementId, UpdateClientTenderRequirementFlagsRequest req, UUID updatedBy) {
         ClientTenderRequirement requirement = requirementRepository.findByIdForTenant(tenantId, requirementId)
                 .orElseThrow(() -> new ResourceNotFoundException("ClientTenderRequirement", requirementId.toString()));
+        requirePreparing(find(tenantId, requirement.getClientTenderId()));
         String problem = ClientRequirementFlagRules.problem(requirement.isMandatory(), requirement.isDisqualifying(), req.mandatory(), req.disqualifying(), req.reason());
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "REQUIREMENT_FLAGS");
         java.util.Map<String, Object> before = AuditDetails.of("requirementId", requirement.getId(), "mandatory", requirement.isMandatory(), "disqualifying", requirement.isDisqualifying());
@@ -169,11 +171,20 @@ public class ClientTenderService {
                                                                     UpdateClientTenderRequirementStatusRequest req, UUID updatedBy) {
         ClientTenderRequirement requirement = requirementRepository.findByIdForTenant(tenantId, requirementId)
                 .orElseThrow(() -> new ResourceNotFoundException("ClientTenderRequirement", requirementId.toString()));
+        requirePreparing(find(tenantId, requirement.getClientTenderId()));
+        String newStatus = ClientRequirementStatusRules.normalise(req.status());
+        if (newStatus == null) throw new HandyFlowException(ClientRequirementStatusRules.problem(req.status()), HttpStatus.BAD_REQUEST, "REQUIREMENT_STATUS");
         String was = requirement.getStatus();
-        requirement.setStatus(req.status(), updatedBy);
+        requirement.setStatus(newStatus, updatedBy);
         requirementRepository.save(requirement);
-        audit.record(tenantId, "CLIENT_TENDER_REQUIREMENT_STATUS_CHANGED", requirement.getClientTenderId(), AuditDetails.of("requirementId", requirement.getId(), "status", was), AuditDetails.of("requirementId", requirement.getId(), "status", req.status()));
+        audit.record(tenantId, "CLIENT_TENDER_REQUIREMENT_STATUS_CHANGED", requirement.getClientTenderId(), AuditDetails.of("requirementId", requirement.getId(), "status", was), AuditDetails.of("requirementId", requirement.getId(), "status", newStatus));
         return toResponse(requirement);
+    }
+
+    /** Once a tender is submitted, awarded, withdrawn or otherwise closed its requirement lines are a record and cannot be changed. */
+    private void requirePreparing(ClientTender tender) {
+        if (!tender.isPreparing())
+            throw new HandyFlowException("This tender is no longer being prepared, so its requirements cannot be changed.", HttpStatus.CONFLICT, "TENDER_LOCKED");
     }
 
     private void requireClient(TenantId tenantId, UUID clientId) {

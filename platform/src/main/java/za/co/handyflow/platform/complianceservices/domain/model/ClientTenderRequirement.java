@@ -81,6 +81,8 @@ public class ClientTenderRequirement {
     }
 
     public void setStatus(String status, UUID updatedBy) {
+        if (!java.util.Set.of("PENDING_REVIEW", "MET", "MISSING", "NOT_APPLICABLE").contains(status))
+            throw new IllegalArgumentException("Not a valid requirement status: " + status);
         this.status = status;
         this.updatedAt = Instant.now();
         this.updatedBy = updatedBy;

@@ -16,13 +16,13 @@ public interface ClientComplianceDeadlineRepository extends JpaRepository<Client
     Optional<ClientComplianceDeadline> findByIdForTenant(@Param("tenantId") TenantId tenantId, @Param("id") UUID id);
 
     @Query("SELECT d FROM ClientComplianceDeadline d WHERE d.tenantId.value = :#{#tenantId.value} " +
-           "AND d.clientId = :clientId AND d.status = 'PENDING' ORDER BY d.dueDate ASC")
+           "AND d.clientId = :clientId AND d.status IN ('PENDING','MISSED') ORDER BY d.dueDate ASC")
     List<ClientComplianceDeadline> findPendingByClient(@Param("tenantId") TenantId tenantId, @Param("clientId") UUID clientId);
 
     @Query("SELECT d FROM ClientComplianceDeadline d WHERE d.tenantId.value = :#{#tenantId.value} AND d.clientId = :clientId AND d.generated = true AND d.status <> 'CANCELLED'")
     List<ClientComplianceDeadline> findGeneratedForClient(@Param("tenantId") TenantId tenantId, @Param("clientId") UUID clientId);
 
-    @Query("SELECT d FROM ClientComplianceDeadline d WHERE d.tenantId.value = :#{#tenantId.value} AND d.status = 'PENDING' AND d.dueDate <= :cutoff ORDER BY d.dueDate")
+    @Query("SELECT d FROM ClientComplianceDeadline d WHERE d.tenantId.value = :#{#tenantId.value} AND d.status IN ('PENDING','MISSED') AND d.dueDate <= :cutoff ORDER BY d.dueDate")
     List<ClientComplianceDeadline> findPendingDueBy(@Param("tenantId") TenantId tenantId, @Param("cutoff") java.time.LocalDate cutoff);
 
     @Query("SELECT d FROM ClientComplianceDeadline d WHERE d.tenantId.value = :#{#tenantId.value} AND d.clientId = :clientId AND d.status <> 'CANCELLED'")

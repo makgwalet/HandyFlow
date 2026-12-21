@@ -114,7 +114,7 @@ export function CsPortalRequests({ clientId }: { clientId: string }) {
             </div>
             {r.description && <div style={sub}>{r.description}</div>}
             <label style={{ fontSize: 13 }}>
-              <span style={sub}>{r.status === "RECEIVED" ? "Send another file" : "Choose a file"} (PDF, JPG, PNG, XLSX, DOCX or CSV, up to 10 MB) </span>
+              <span style={sub}>{r.status === "RECEIVED" ? "Send another file" : "Choose a file"} (PDF, JPG, PNG, XLSX or DOCX, up to 10 MB) </span>
               <input type="file" aria-label={`File for ${r.title}`} disabled={busyId === r.id} onChange={e => void pick(r, e.target.files?.[0])} />
             </label>
           </div>

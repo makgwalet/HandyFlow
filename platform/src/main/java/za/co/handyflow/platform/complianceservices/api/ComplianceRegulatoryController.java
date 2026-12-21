@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.api;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -80,14 +81,14 @@ public class ComplianceRegulatoryController {
     public ResponseEntity<ApiResponse<ChangeDetail>> raise(@Valid @RequestBody ChangeRequest request) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Change recorded",
-                service.raise(TenantContext.getTenantIdAsObject(), request, TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.raise(TenantContext.getTenantIdAsObject(), request, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PutMapping("/regulatory/changes/{id}")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<ChangeDetail>> edit(@PathVariable UUID id, @Valid @RequestBody ChangeRequest request) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success(service.edit(TenantContext.getTenantIdAsObject(), id, request, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(service.edit(TenantContext.getTenantIdAsObject(), id, request, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/regulatory/changes/{id}/start-review")

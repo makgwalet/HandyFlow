@@ -55,6 +55,7 @@ import { FmPortalLoginPage } from "./pages/fm-portal/FmPortalLoginPage"
 import { FmPortalAcceptInvitePage } from "./pages/fm-portal/FmPortalAcceptInvitePage"
 import { FmPortalHomePage } from "./pages/fm-portal/FmPortalHomePage"
 import { CsPortalLoginPage } from "./pages/cs-portal/CsPortalLoginPage"
+import { CsPortalForgotPasswordPage, CsPortalResetPasswordPage } from "./pages/cs-portal/CsPortalResetPages"
 import { CsPortalAcceptInvitePage } from "./pages/cs-portal/CsPortalAcceptInvitePage"
 import { CsPortalHomePage } from "./pages/cs-portal/CsPortalHomePage"
 import { InsurancePage, PolicyRedirect } from "./pages/insurance/InsurancePage"
@@ -371,6 +372,8 @@ export default function App() {
           <Route path="/facilitiesmanagement/portal/home" element={<FmPortalProtectedRoute><FmPortalHomePage /></FmPortalProtectedRoute>} />
           <Route path="/compliance-services/portal/login" element={<CsPortalLoginPage />} />
           <Route path="/compliance-services/portal/auth/accept-invite" element={<CsPortalAcceptInvitePage />} />
+          <Route path="/compliance-services/portal/auth/forgot-password" element={<CsPortalForgotPasswordPage />} />
+          <Route path="/compliance-services/portal/auth/reset-password" element={<CsPortalResetPasswordPage />} />
           <Route path="/compliance-services/portal/home" element={<CsPortalProtectedRoute><CsPortalHomePage /></CsPortalProtectedRoute>} />
           <Route path="/recruitment-agency/candidate-portal/login" element={<CandidatePortalLoginPage />} />
           <Route path="/recruitment-agency/candidate-portal/accept-invite" element={<CandidatePortalAcceptInvitePage />} />

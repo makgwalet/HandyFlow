@@ -9,10 +9,16 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.complianceservices.domain.model.CompliancePortalGrant;
 import za.co.handyflow.platform.complianceservices.domain.repository.CompliancePortalGrantRepository;
 import za.co.handyflow.platform.complianceservices.dto.PortalDtos.AuthResponse;
+import za.co.handyflow.platform.shared.EmailService;
+import za.co.handyflow.platform.shared.EmailTemplates;
+import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.PortalPasswordResetService;
 import za.co.handyflow.platform.shared.PortalJwtService;
 import za.co.handyflow.platform.shared.PortalUser;
 import za.co.handyflow.platform.shared.PortalUserRepository;
+
+import org.springframework.beans.factory.annotation.Value;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -31,6 +37,12 @@ public class CompliancePortalAuthService {
     private final CompliancePortalGrantRepository grants;
     private final PasswordEncoder passwordEncoder;
     private final PortalJwtService jwt;
+    private final PortalPasswordResetService resets;
+    private final EmailService emailService;
+    private final CsClientMailer mailer;
+
+    @Value("${app.frontend.url}")
+    private String frontendUrl;
 
     @Transactional
     public AuthResponse register(String inviteToken, String password, String fullName) {
@@ -69,5 +81,34 @@ public class CompliancePortalAuthService {
         user.recordLogin();
         portalUsers.save(user);
         return new AuthResponse(jwt.generateToken(user.getId(), user.getEmail()), user.getId(), user.getEmail(), user.getFullName());
+    }
+
+    /**
+     * Always returns quietly, whether or not the email has an account here, so it cannot be used to find out who is registered.
+     * Only people with a live client-portal invite or login at a practice are sent a link.
+     */
+    @Transactional
+    public void requestPasswordReset(String email) {
+        PortalUser user = portalUsers.findByEmail(email.toLowerCase().trim()).orElse(null);
+        if (user == null || !user.isActive() || grants.findActiveForUser(user.getId()).isEmpty()) {
+            log.info("Compliance portal password reset asked for an unknown, disabled or unlinked account");
+            return;
+        }
+        String link = frontendUrl + "/compliance-services/portal/auth/reset-password?token=" + resets.issue(user.getId());
+        // one practice per link is not known (a login can serve several), so name the practice of the first live grant
+        TenantId tenant = TenantId.of(grants.findActiveForUser(user.getId()).get(0).getTenantId());
+        String practice = mailer.practiceName(tenant);
+        try {
+            if (!mailer.send(tenant, user.getEmail(), CsClientEmails.resetSubject(practice), CsClientEmails.reset(practice, user.getFullName(), link))) {
+                emailService.send(user.getEmail(), CsClientEmails.resetSubject(practice), EmailTemplates.passwordReset(user.getFullName(), link));
+            }
+        } catch (Exception e) {
+            log.error("Could not send compliance portal reset email: {}", e.getMessage());
+        }
+    }
+
+    @Transactional
+    public void resetPassword(String token, String newPassword) {
+        resets.reset(token, newPassword);
     }
 }

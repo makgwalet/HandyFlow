@@ -62,6 +62,16 @@ public class ComplianceAgreement {
 
     @Column(name = "notice_days", nullable = false)
     private int noticeDays = 30;
+    /** Added to the billing amount at each renewal. */
+    @Column(name = "escalation_percent", nullable = false, precision = 5, scale = 2)
+    private BigDecimal escalationPercent = BigDecimal.ZERO;
+    /** Length of one renewal term; set from the original term the first time it renews. */
+    @Column(name = "term_months")
+    private Integer termMonths;
+    @Column(nullable = false)
+    private int renewals;
+    @Column(name = "last_renewed_on")
+    private LocalDate lastRenewedOn;
 
     @Column(columnDefinition = "TEXT")
     private String notes;
@@ -205,5 +215,34 @@ public class ComplianceAgreement {
         this.endReason = QuoteRules.note(reason, "The reason", 2000);
         this.status = AgreementRules.CANCELLED;
         touch();
+    }
+
+    /** The yearly increase, as a percentage. Allowed while the agreement is open, so it can be set before the first renewal. */
+    public void setEscalation(BigDecimal percent) {
+        if (AgreementRules.ENDED.equals(status) || AgreementRules.CANCELLED.equals(status)) throw new IllegalStateException("This agreement is closed");
+        BigDecimal p = percent == null ? BigDecimal.ZERO : percent;
+        String problem = RenewalRules.escalationProblem(p);
+        if (problem != null) throw new IllegalArgumentException(problem);
+        this.escalationPercent = p.setScale(2, java.math.RoundingMode.HALF_UP);
+        touch();
+    }
+
+    /**
+     * Runs the renewal: the term is extended by one more term and the fee goes up by the yearly increase. Catches up if the
+     * nightly run missed some days, but never more than {@link RenewalRules#MAX_CATCH_UP} terms. Returns how many terms it added.
+     */
+    public int renew(LocalDate today) {
+        if (!RenewalRules.due(status, autoRenew, endDate, today)) return 0;
+        if (termMonths == null) termMonths = RenewalRules.termMonths(startDate, endDate);
+        int n = 0;
+        while (n < RenewalRules.MAX_CATCH_UP && RenewalRules.due(status, autoRenew, endDate, today)) {
+            endDate = RenewalRules.nextEnd(endDate, termMonths);
+            billingAmount = RenewalRules.escalate(billingAmount, escalationPercent);
+            renewals++;
+            n++;
+        }
+        lastRenewedOn = today;
+        touch();
+        return n;
     }
 }

@@ -74,3 +74,25 @@ describe("review", () => {
     expect(describeSpan("2026-01-01", "2026-06-30")).toBe("In force 2026-01-01 to 2026-06-30")
   })
 })
+
+describe("business-day and South African due rules", () => {
+  it("describes them in plain words", () => {
+    expect(describeDueRule({ ...none, dueRuleType: "MONTHLY_DAY_BD", dueDay: 7 })).toMatch(/7th of every month.*business day/)
+    expect(describeDueRule({ ...none, dueRuleType: "ANNUAL_FIXED_BD", dueMonth: 5, dueDay: 31 })).toMatch(/Every 31 May.*business day/)
+    expect(describeDueRule({ ...none, dueRuleType: "VAT_CAT_A" })).toMatch(/February, April/)
+    expect(describeDueRule({ ...none, dueRuleType: "VAT_CAT_B" })).toMatch(/January, March/)
+    expect(describeDueRule({ ...none, dueRuleType: "MONTH_END_BD" })).toMatch(/last business day of every month/)
+    expect(describeDueRule({ ...none, dueRuleType: "ANNIVERSARY_BDAYS", dueOffsetDays: 30 })).toMatch(/30 business days/)
+    expect(describeDueRule({ ...none, dueRuleType: "HALF_YEAR_AND_FYE" })).toMatch(/sixth month/)
+  })
+
+  it("checks what each one needs, like the server", () => {
+    expect(dueRuleProblem({ ...none, dueRuleType: "MONTHLY_DAY_BD" })).toMatch(/day/)
+    expect(dueRuleProblem({ ...none, dueRuleType: "MONTHLY_DAY_BD", dueDay: 7 })).toBeNull()
+    expect(dueRuleProblem({ ...none, dueRuleType: "ANNUAL_FIXED_BD", dueMonth: 2, dueDay: 30 })).toMatch(/does not exist/)
+    expect(dueRuleProblem({ ...none, dueRuleType: "ANNIVERSARY_BDAYS", dueOffsetDays: 0 })).toMatch(/1 to 260/)
+    expect(dueRuleProblem({ ...none, dueRuleType: "ANNIVERSARY_BDAYS", dueOffsetDays: 30 })).toBeNull()
+    expect(dueRuleProblem({ ...none, dueRuleType: "VAT_CAT_A" })).toBeNull()
+    expect(dueRuleProblem({ ...none, dueRuleType: "HALF_YEAR_AND_FYE" })).toBeNull()
+  })
+})

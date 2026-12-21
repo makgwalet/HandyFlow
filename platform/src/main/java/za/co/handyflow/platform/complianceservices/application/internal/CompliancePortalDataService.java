@@ -34,6 +34,7 @@ public class CompliancePortalDataService {
     private final ComplianceAgreementLineRepository agreementLines;
     private final ComplianceBillingEventRepository billing;
     private final InvoicingFacade invoicing;
+    private final za.co.handyflow.platform.billing.FeatureGuard featureGuard;
 
     public record Scope(TenantId tenantId, UUID clientId) {}
 
@@ -162,7 +163,10 @@ public class CompliancePortalDataService {
     /** One entry per tenant and client, even if a person was invited twice. */
     private List<Scope> distinct(UUID portalUserId) {
         Map<String, Scope> seen = new LinkedHashMap<>();
+        Map<UUID, Boolean> entitled = new HashMap<>();
         for (CompliancePortalGrant g : grants.findActiveForUser(portalUserId)) {
+            // a practice that no longer has the module (or whose subscription is suspended or cancelled) closes its clients' portal access too
+            if (!entitled.computeIfAbsent(g.getTenantId(), t -> featureGuard.hasModuleFor(TenantId.of(t), "complianceservices"))) continue;
             seen.putIfAbsent(g.getTenantId() + ":" + g.getClientId(), new Scope(TenantId.of(g.getTenantId()), g.getClientId()));
         }
         return new ArrayList<>(seen.values());

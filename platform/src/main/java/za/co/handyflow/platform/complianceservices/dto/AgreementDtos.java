@@ -19,6 +19,8 @@ public final class AgreementDtos {
                                BigDecimal billingAmount, LocalDate firstBillingDate, Boolean autoRenew, Integer noticeDays,
                                @Size(max = 4000) String notes, @Size(max = 4000) String terms) {}
 
+    public record EscalationRequest(BigDecimal percent) {}
+
     public record CreateRequest(@NotNull UUID quoteId, @Valid TermsRequest terms) {}
 
     public record NoteRequest(@Size(max = 2000) String note) {}
@@ -48,5 +50,6 @@ public final class AgreementDtos {
                        String currency, BigDecimal contractValue, String comparisonNote, String attention, LocalDate nextBillingDate,
                        boolean scheduleTruncated, List<ScheduleEntry> schedule, List<LineView> lines, List<String> actions, boolean canEdit,
                        UUID activatedBy, Instant activatedAt, String activationNote, String suspendedReason, UUID endedBy, Instant endedAt,
-                       String endReason, Instant createdAt, Long version) {}
+                       String endReason, Instant createdAt, Long version,
+                       BigDecimal escalationPercent, int renewals, LocalDate lastRenewedOn) {}
 }

@@ -63,3 +63,55 @@ describe('BillingPage', () => {
     expect(await screen.findByText('Nothing here.')).toBeTruthy()
   })
 })
+
+describe('BillingPage bulk actions', () => {
+  afterEach(cleanup)
+  beforeEach(() => { manage = true; get.mockReset(); post.mockReset(); get.mockResolvedValue({ data: { data: [bill(), bill({ id: 'e2' })] } }) })
+
+  it('asks before raising, says how many, and then shows what happened and what still needs attention', async () => {
+    post.mockResolvedValue({ data: { data: { raised: 1, failed: 1, problems: [{ eventId: 'e2', client: 'Acme', agreement: 'CA-000001', message: 'Link this client to a customer in Invoicing before raising an invoice' }] } } })
+    renderIt()
+    await screen.findAllByText(/Acme · CA-000001/)
+    fireEvent.click(screen.getByRole('button', { name: 'Raise all due bills' }))
+    expect(screen.getByText(/Raise 2 draft invoices now\?/)).toBeTruthy()
+    expect(post).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, raise them' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/compliance-services/billing/raise-due', {}))
+    expect(await screen.findByText(/1 draft invoice was raised.*1 bill needs attention/)).toBeTruthy()
+    expect(screen.getByText(/Link this client to a customer in Invoicing/)).toBeTruthy()
+  })
+
+  it('cancelling raises nothing', async () => {
+    renderIt()
+    await screen.findAllByText(/Acme · CA-000001/)
+    fireEvent.click(screen.getByRole('button', { name: 'Raise all due bills' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(post).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Raise all due bills' })).toBeTruthy()
+  })
+
+  it('runs the overnight work on request and reports it', async () => {
+    post.mockResolvedValue({ data: { data: { agreements: 3, renewed: 1, billsMade: 5, failed: 0 } } })
+    renderIt()
+    await screen.findAllByText(/Acme · CA-000001/)
+    fireEvent.click(screen.getByRole('button', { name: 'Renew agreements and make bills' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/compliance-services/billing/run', {}))
+    expect(await screen.findByText(/3 active agreements checked, 1 renewed, 5 new bills made/)).toBeTruthy()
+  })
+
+  it('shows the server message when the run fails', async () => {
+    post.mockRejectedValue({ response: { data: { message: 'Not allowed' } } })
+    renderIt()
+    await screen.findAllByText(/Acme · CA-000001/)
+    fireEvent.click(screen.getByRole('button', { name: 'Renew agreements and make bills' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Not allowed')
+  })
+
+  it('people who cannot manage billing do not see the bulk buttons', async () => {
+    manage = false
+    renderIt()
+    await screen.findAllByText(/Acme · CA-000001/)
+    expect(screen.queryByRole('button', { name: 'Raise all due bills' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Renew agreements and make bills' })).toBeNull()
+  })
+})

@@ -35,6 +35,8 @@ const p = (clientId: string) => ({ params: { clientId } })
 export const csPortalApi = {
   login: (b: { email: string; password: string }) => c.post<CsPortalAuth>(`${A}/login`, b).then(r => r.data),
   register: (b: { inviteToken: string; password: string; fullName: string }) => c.post<CsPortalAuth>(`${A}/register`, b).then(r => r.data),
+  forgotPassword: (b: { email: string }) => c.post<null>(`${A}/forgot-password`, b).then(r => r.data),
+  resetPassword: (b: { token: string; newPassword: string }) => c.post<null>(`${A}/reset-password`, b).then(r => r.data),
   clients: () => c.get<CsPortalClient[]>(`${M}/clients`).then(r => r.data),
   overview: (id: string) => c.get<CsPortalOverview>(`${M}/overview`, p(id)).then(r => r.data),
   queries: (clientId: string) => c.get<CsPortalQuery[]>(`${M}/queries`, p(clientId)).then(r => r.data),

@@ -39,6 +39,7 @@ public class ComplianceQuoteService {
     private final ComplianceServiceDefinitionRepository services;
     private final ComplianceServiceVersionRepository serviceVersions;
     private final PricingCalculatorService calculator;
+    private final ComplianceApprovalPolicyService approvalPolicy;
     private final TenantSequenceService sequences;
 
     @Transactional(readOnly = true)
@@ -106,9 +107,12 @@ public class ComplianceQuoteService {
     }
 
     @Transactional
-    public QuoteView approve(TenantId tenantId, UUID clientId, UUID id, ApproveRequest r, UUID by, LocalDate today) {
+    public QuoteView approve(TenantId tenantId, UUID clientId, UUID id, ApproveRequest r, UUID by, LocalDate today, boolean ownerLevel) {
         ComplianceClient c = requireClient(tenantId, clientId);
         ComplianceQuote q = find(tenantId, clientId, id);
+        String levelProblem = ApprovalPolicy.levelProblem(q.getRequiredApprover(), ownerLevel);
+        if (levelProblem != null) throw new HandyFlowException(levelProblem, HttpStatus.FORBIDDEN, "APPROVAL_LEVEL_TOO_LOW");
+        approvalPolicy.requireNotSelf(tenantId, by, q.getCreatedBy(), q.getSubmittedBy());
         guard(() -> { q.approve(by, r == null ? null : r.note(), r == null ? null : r.exceptionReason()); return null; });
         quotes.save(q);
         return view(tenantId, q, c.getName(), today);

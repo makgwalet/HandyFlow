@@ -122,7 +122,7 @@ export default function ClientDeadlinesTab({ clientId }: { clientId: string }) {
                 {group.items.map(d => (
                   <div key={d.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, border: `1px solid color-mix(in srgb, ${group.color} 13%, transparent)`, borderRadius: 10, padding: "12px 16px", background: group.bg }}>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 13, color: "var(--hf-text)" }}>{d.deadlineType}</div>
+                      <div style={{ fontWeight: 700, fontSize: 13, color: "var(--hf-text)" }}>{d.deadlineType === "REGISTRATION_EXPIRY" ? "Registration expiry" : d.deadlineType}</div>
                       <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginTop: 2 }}>
                         Due {fmtDate(d.dueDate)}{d.description ? ` · ${d.description}` : ""}{d.generated ? ` · ${sourceText((d.description ?? "").split(" - ")[0] || null, d.obligationVersionNumber ?? null)}` : ""}
                       </div>

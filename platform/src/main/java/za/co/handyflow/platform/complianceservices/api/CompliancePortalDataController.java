@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.api;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -40,25 +41,25 @@ public class CompliancePortalDataController {
     @GetMapping("/overview")
     @PreAuthorize(PORTAL)
     public ResponseEntity<ApiResponse<Overview>> overview(@RequestParam(required = false) UUID clientId) {
-        return ResponseEntity.ok(ApiResponse.success(data.overview(userId(), clientId, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(data.overview(userId(), clientId, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @GetMapping("/quotes")
     @PreAuthorize(PORTAL)
     public ResponseEntity<ApiResponse<List<Quote>>> quotes(@RequestParam(required = false) UUID clientId) {
-        return ResponseEntity.ok(ApiResponse.success(data.quotes(userId(), clientId, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(data.quotes(userId(), clientId, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @GetMapping("/agreements")
     @PreAuthorize(PORTAL)
     public ResponseEntity<ApiResponse<List<Agreement>>> agreements(@RequestParam(required = false) UUID clientId) {
-        return ResponseEntity.ok(ApiResponse.success(data.agreements(userId(), clientId, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(data.agreements(userId(), clientId, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @GetMapping("/invoices")
     @PreAuthorize(PORTAL)
     public ResponseEntity<ApiResponse<List<Invoice>>> invoices(@RequestParam(required = false) UUID clientId) {
-        return ResponseEntity.ok(ApiResponse.success(data.invoices(userId(), clientId, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(data.invoices(userId(), clientId, LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     private UUID userId() {

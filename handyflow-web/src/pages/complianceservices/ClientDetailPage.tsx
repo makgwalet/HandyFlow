@@ -5,10 +5,13 @@
 // CompliancePage.tsx's own tab-shell convention.
 import { useState } from "react"
 import { useParams, useNavigate, useSearchParams } from "react-router-dom"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { ArrowLeft, Building2, ShieldCheck, FileText, CalendarClock, Briefcase, ListChecks, IdCard, Users, Scale, Gauge, LifeBuoy, Receipt, FileSignature, KeyRound, Gavel, ClipboardCheck, MessageSquare, Clock } from "lucide-react"
+import { ArrowLeft, Building2, ShieldCheck, FileText, CalendarClock, Briefcase, ListChecks, IdCard, Users, Scale, Gauge, LifeBuoy, Receipt, FileSignature, KeyRound, Gavel, ClipboardCheck, MessageSquare, Clock, LayoutDashboard } from "lucide-react"
 import ClientProfileTab from "./ClientProfileTab"
+import DownloadButton from "./DownloadButton"
+import ClientCustomerLink from "./ClientCustomerLink"
+import { usePermissions } from "../../hooks/usePermission"
 import ClientPartiesTab from "./ClientPartiesTab"
 import ClientObligationsTab from "./ClientObligationsTab"
 import ClientCasesTab from "./ClientCasesTab"
@@ -27,6 +30,8 @@ import ClientDocumentsTab from "./ClientDocumentsTab"
 import ClientDeadlinesTab from "./ClientDeadlinesTab"
 import ClientTendersTab from "./ClientTendersTab"
 import ClientRequirementsTab from "./ClientRequirementsTab"
+import ClientOverviewTab from "./ClientOverviewTab"
+import { TAB_GROUPS, groupOf, startTab, type ClientTab } from "./clientTabs"
 
 interface Client {
   id: string; name: string; crmCustomerId: string | null; crmCustomerFound: boolean
@@ -34,9 +39,10 @@ interface Client {
   mandateNotes: string | null; status: string
 }
 
-type Tab = "profile" | "parties" | "obligations" | "assessments" | "cases" | "quotes" | "agreements" | "portal" | "regulatory" | "quality" | "requests" | "time" | "providers" | "sms" | "registrations" | "documents" | "deadlines" | "tenders" | "requirements"
+type Tab = ClientTab
 
 const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
+  { id: "overview",      label: "Overview",      icon: LayoutDashboard },
   { id: "profile",       label: "Profile",       icon: IdCard        },
   { id: "parties",       label: "People & sites", icon: Users        },
   { id: "obligations",   label: "Obligations",   icon: Scale         },
@@ -65,10 +71,12 @@ const unwrap = (r: any) => r.data?.data ?? r.data
 export default function ClientDetailPage() {
   const { clientId } = useParams<{ clientId: string }>()
   const nav = useNavigate()
+  const qc = useQueryClient()
+  const canManageClient = usePermissions(["COMPLIANCE_SERVICES_MANAGE", "COMPLIANCE_SERVICES_ADMIN"])
   // a link can open a tab directly (?tab=requirements), for example from a client tender's readiness check
   const [searchParams] = useSearchParams()
   const wanted = searchParams.get("tab")
-  const [tab, setTab] = useState<Tab>(TABS.some(t => t.id === wanted) ? (wanted as Tab) : "registrations")
+  const [tab, setTab] = useState<Tab>(startTab(wanted))
 
   const { data: client, isLoading } = useQuery<Client>({
     queryKey: ["cs-client", clientId],
@@ -100,7 +108,14 @@ export default function ClientDetailPage() {
             {client.contactEmail ? ` · ${client.contactEmail}` : ""}
           </div>
         </div>
+        <div style={{ marginLeft: "auto" }}>
+          <DownloadButton path={`/api/v1/compliance-services/clients/${clientId}/status-report.pdf`} fileName={`Compliance status ${client.name}.pdf`} label="Status report (PDF)" />
+        </div>
       </div>
+
+      {!client.crmCustomerId && canManageClient && (
+        <ClientCustomerLink clientId={clientId} onLinked={() => { qc.invalidateQueries({ queryKey: ["cs-client", clientId] }); qc.invalidateQueries({ queryKey: ["cs-clients"] }) }} />
+      )}
 
       {client.mandateNotes && (
         <div style={{ marginBottom: 20, padding: "12px 16px", background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 10, fontSize: 13, color: "var(--hf-text-secondary)" }}>
@@ -109,25 +124,43 @@ export default function ClientDetailPage() {
       )}
 
       <div style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 14, padding: "20px 16px" }}>
-        <div style={{ display: "flex", gap: 2, borderBottom: "1px solid var(--hf-border)", marginBottom: 28, overflowX: "auto", overflowY: "hidden" }}>
-          {TABS.map(t => {
-            const Icon = t.icon
-            const active = tab === t.id
+        <div style={{ display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
+          {TAB_GROUPS.map(g => {
+            const on = groupOf(tab).id === g.id
             return (
-              <button key={t.id} onClick={() => setTab(t.id)}
-                style={{
-                  display: "flex", alignItems: "center", gap: 6, padding: "10px 16px",
-                  background: "none", border: "none", whiteSpace: "nowrap",
-                  borderBottom: active ? `2px solid ${ACCENT}` : "2px solid transparent",
-                  color: active ? ACCENT_TEXT : "var(--hf-text-muted)",
-                  fontWeight: active ? 600 : 400, fontSize: 13, cursor: "pointer",
-                }}>
-                <Icon size={14} />{t.label}
+              <button key={g.id} onClick={() => setTab(g.tabs[0])} aria-pressed={on}
+                style={{ padding: "6px 14px", borderRadius: 20, border: "none", cursor: "pointer", fontSize: 13, fontWeight: on ? 600 : 400,
+                  background: on ? ACCENT : "var(--hf-surface-sunken)", color: on ? "var(--hf-text-on-solid)" : "var(--hf-text-muted)" }}>
+                {g.label}
               </button>
             )
           })}
         </div>
+        {groupOf(tab).tabs.length > 1 && (
+          <div style={{ display: "flex", gap: 2, borderBottom: "1px solid var(--hf-border)", marginBottom: 24, overflowX: "auto", overflowY: "hidden" }}>
+            {groupOf(tab).tabs.map(id => {
+              const t = TABS.find(x => x.id === id)
+              if (!t) return null
+              const Icon = t.icon
+              const active = tab === t.id
+              return (
+                <button key={t.id} onClick={() => setTab(t.id)}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 6, padding: "10px 16px",
+                    background: "none", border: "none", whiteSpace: "nowrap",
+                    borderBottom: active ? `2px solid ${ACCENT}` : "2px solid transparent",
+                    color: active ? ACCENT_TEXT : "var(--hf-text-muted)",
+                    fontWeight: active ? 600 : 400, fontSize: 13, cursor: "pointer",
+                  }}>
+                  <Icon size={14} />{t.label}
+                </button>
+              )
+            })}
+          </div>
+        )}
+        {groupOf(tab).tabs.length === 1 && <div style={{ marginBottom: 18 }} />}
 
+        {tab === "overview"      && <ClientOverviewTab clientId={clientId} canManage={canManageClient} onGo={t => setTab(startTab(t))} />}
         {tab === "profile"       && <ClientProfileTab clientId={clientId} />}
         {tab === "parties"       && <ClientPartiesTab clientId={clientId} />}
         {tab === "obligations"   && <ClientObligationsTab clientId={clientId} />}

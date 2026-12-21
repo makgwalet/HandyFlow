@@ -32,13 +32,22 @@ class SmsReminderRulesTest {
     }
 
     @Test
-    void messageStaysWithinTheCapAndNeverClaimsDelivery() {
-        String m = SmsReminderRules.message("x".repeat(500), TODAY.plusDays(1), TODAY);
-        assertTrue(m.length() <= SmsReminderRules.MAX_LENGTH);
-        assertTrue(m.startsWith("Due tomorrow: "));
+    void messageIsOneGsmSegmentStartsWithThePracticeAndNeverClaimsDelivery() {
+        String m = SmsReminderRules.message("Dube Accounting", "x".repeat(500), TODAY.plusDays(1), TODAY);
+        assertTrue(m.length() <= 160);
+        assertTrue(m.startsWith("Dube Accounting: due tomorrow - "));
         assertTrue(m.contains("26 Nov 2026"));
-        assertTrue(SmsReminderRules.message(null, TODAY.plusDays(5), TODAY).contains("a compliance deadline"));
-        assertThrows(IllegalArgumentException.class, () -> SmsReminderRules.message("A", TODAY.plusDays(20), TODAY));
+        assertTrue(m.contains("..."));
+        assertTrue(SmsReminderRules.message("Dube", null, TODAY.plusDays(5), TODAY).contains("a compliance deadline"));
+        assertThrows(IllegalArgumentException.class, () -> SmsReminderRules.message("Dube", "A", TODAY.plusDays(20), TODAY));
+    }
+
+    @Test
+    void messageUsesOnlyPlainCharactersAndFallsBackWhenThePracticeIsUnknown() {
+        String m = SmsReminderRules.message("Ünïcode Co \u2014 Ltd", "VAT201 \u2026 return \u201Cnow\u201D", TODAY.plusDays(3), TODAY);
+        assertTrue(m.chars().allMatch(c -> c < 128), m);
+        assertTrue(SmsReminderRules.message(null, "VAT201", TODAY.plusDays(3), TODAY).startsWith("Your adviser: reminder - "));
+        assertTrue(SmsReminderRules.message("A".repeat(80), "VAT201", TODAY.plusDays(1), TODAY).length() <= 160);
     }
 
     @Test

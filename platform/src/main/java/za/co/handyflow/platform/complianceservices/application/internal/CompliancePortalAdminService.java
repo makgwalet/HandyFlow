@@ -36,6 +36,7 @@ public class CompliancePortalAdminService {
     private final ComplianceClientRepository clients;
     private final CompliancePortalGrantRepository grants;
     private final EmailService emailService;
+    private final CsClientMailer mailer;
     private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
 
     @Value("${app.frontend.url}")
@@ -62,10 +63,15 @@ public class CompliancePortalAdminService {
         CompliancePortalGrant g = CompliancePortalGrant.invite(tenantId.getValue(), clientId, email, by, Instant.now());
         String url = frontendUrl + "/compliance-services/portal/auth/accept-invite?token=" + g.getInviteToken();
         boolean sent;
+        String practice = mailer.practiceName(tenantId);
         try {
-            emailService.send(g.getInviteEmail(), "You've been invited to the " + c.getName() + " compliance portal",
-                    EmailTemplates.portalInvite(c.getName(), "Compliance Services", url));
-            sent = true;
+            // branded as the practice and queued with retries; the plain platform email is only the fallback when the practice cannot be found
+            sent = mailer.send(tenantId, g.getInviteEmail(), CsClientEmails.inviteSubject(practice), CsClientEmails.invite(practice, c.getName(), url));
+            if (!sent) {
+                emailService.send(g.getInviteEmail(), CsClientEmails.inviteSubject(practice),
+                        EmailTemplates.portalInvite(c.getName(), CsClientEmails.practice(practice), url));
+                sent = true;
+            }
         } catch (Exception e) {
             log.warn("Compliance portal invite email to {} failed for client {}: {}", g.getInviteEmail(), clientId, e.getMessage());
             sent = false;

@@ -38,6 +38,7 @@ class ClientDeadlineGenerationServiceTest {
     @Mock ComplianceObligationRepository obligations;
     @Mock ComplianceObligationVersionRepository versions;
     @Mock ClientComplianceDeadlineRepository deadlines;
+    @Mock za.co.handyflow.platform.shared.PublicHolidayRepository holidays;
 
     private ClientDeadlineGenerationService service;
     private ComplianceClient client;
@@ -46,7 +47,7 @@ class ClientDeadlineGenerationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ClientDeadlineGenerationService(clients, assignments, obligations, versions, deadlines);
+        service = new ClientDeadlineGenerationService(clients, assignments, obligations, versions, deadlines, holidays);
         client = ComplianceClient.create(TENANT, "Acme", null, null, null, null, USER);
         when(clients.findByIdForTenant(TENANT, client.getId())).thenReturn(Optional.of(client));
         obligation = ComplianceObligation.create(TENANT, "CIPC-AR", USER);

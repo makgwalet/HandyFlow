@@ -34,10 +34,12 @@ public class ComplianceClientController {
     @PreAuthorize("hasAnyAuthority('COMPLIANCE_SERVICES_READ','COMPLIANCE_SERVICES_MANAGE','COMPLIANCE_SERVICES_ADMIN')")
     public ResponseEntity<ApiResponse<Page<ComplianceClientResponse>>> getClients(
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false, defaultValue = "false") boolean mine,
             @PageableDefault(size = 20) Pageable pageable) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success(
-                clientService.getClients(TenantContext.getTenantIdAsObject(), status, pageable)));
+                clientService.search(TenantContext.getTenantIdAsObject(), status, q, mine ? TenantContext.getCurrentUserId() : null, pageable)));
     }
 
     @GetMapping("/{id}")

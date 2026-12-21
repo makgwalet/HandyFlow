@@ -36,6 +36,7 @@ public class ComplianceSmsReminderService {
     private final ComplianceSmsLogRepository smsLog;
     private final ComplianceClientRepository clients;
     private final NotificationService notifications;
+    private final CsClientMailer mailer;
 
     @Transactional(readOnly = true)
     public SettingsView settings(TenantId tenantId) {
@@ -94,7 +95,7 @@ public class ComplianceSmsReminderService {
         if (!smsLog.findExisting(tenantId, d.getId(), c.getId(), kind).isEmpty()) return "ALREADY_SENT";
         ComplianceSmsConsent fresh = consents.findOne(tenantId, c.getId()).orElse(null);
         if (fresh == null || !fresh.isActive()) return "NO_CONSENT";
-        String text = SmsReminderRules.message(d.getDescription(), d.getDueDate(), today);
+        String text = SmsReminderRules.message(mailer.practiceName(tenantId), d.getDescription(), d.getDueDate(), today);
         notifications.send(NotificationRequest.builder()
                 .tenantId(tenantId).type(NotificationType.COMPLIANCESERVICES_CLIENT_SMS)
                 .title("Deadline reminder").message(text)

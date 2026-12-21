@@ -44,6 +44,10 @@ public class ComplianceClient {
     @Column(nullable = false)
     private String name;
 
+    /** The person in the practice who looks after this client. Nullable. */
+    @Column(name = "owner_user_id")
+    private UUID ownerUserId;
+
     @Column(name = "crm_customer_id")
     private UUID crmCustomerId; // nullable — a client company doesn't need to already be a CRM customer
 
@@ -206,6 +210,22 @@ public class ComplianceClient {
         this.updatedAt = Instant.now();
         this.updatedBy = updatedBy;
         return changed;
+    }
+
+    /** Links this client to the customer in CRM that invoices are raised against. Only when there is no link yet. */
+    public void linkCrmCustomer(UUID customerId, UUID by) {
+        if (customerId == null) throw new IllegalArgumentException("A customer is required");
+        if (this.crmCustomerId != null) throw new IllegalStateException("This client is already linked to a customer");
+        this.crmCustomerId = customerId;
+        this.updatedAt = Instant.now();
+        this.updatedBy = by;
+    }
+
+    /** Sets or clears (null) the person who looks after this client. */
+    public void assignOwner(UUID ownerUserId, UUID by) {
+        this.ownerUserId = ownerUserId;
+        this.updatedAt = Instant.now();
+        this.updatedBy = by;
     }
 
     public void deactivate(UUID updatedBy) {

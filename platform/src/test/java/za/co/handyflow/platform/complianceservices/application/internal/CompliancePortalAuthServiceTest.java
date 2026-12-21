@@ -33,13 +33,17 @@ class CompliancePortalAuthServiceTest {
     @Mock CompliancePortalGrantRepository grants;
     @Mock PasswordEncoder encoder;
     @Mock PortalJwtService jwt;
+    @Mock za.co.handyflow.platform.shared.PortalPasswordResetService resets;
+    @Mock za.co.handyflow.platform.shared.EmailService emailService;
+    @Mock CsClientMailer mailer;
 
     private CompliancePortalAuthService service;
     private CompliancePortalGrant grant;
 
     @BeforeEach
     void setUp() {
-        service = new CompliancePortalAuthService(portalUsers, grants, encoder, jwt);
+        service = new CompliancePortalAuthService(portalUsers, grants, encoder, jwt, resets, emailService, mailer);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "frontendUrl", "https://app.test");
         grant = CompliancePortalGrant.invite(UUID.randomUUID(), UUID.randomUUID(), "jo@acme.co.za", UUID.randomUUID(), Instant.now());
         lenient().when(grants.findByInviteToken(grant.getInviteToken())).thenReturn(Optional.of(grant));
         lenient().when(encoder.encode(any())).thenReturn("hash");
@@ -86,5 +90,43 @@ class CompliancePortalAuthServiceTest {
         assertThat(service.login(" JO@acme.co.za ", "right-password").token()).isEqualTo("jwt");
         u.deactivate();
         assertThatThrownBy(() -> service.login("jo@acme.co.za", "right-password")).isInstanceOf(HandyFlowException.class).hasMessageContaining("disabled");
+    }
+
+    @Test
+    void forgotPasswordForAnUnknownEmailQuietlyDoesNothing() {
+        lenient().when(portalUsers.findByEmail("nobody@acme.co.za")).thenReturn(Optional.empty());
+        service.requestPasswordReset("Nobody@Acme.co.za");
+        verify(resets, never()).issue(any());
+        verify(mailer, never()).send(any(), any(), any(), any());
+        verify(emailService, never()).send(any(), any(), any());
+    }
+
+    @Test
+    void forgotPasswordSendsABrandedLinkToSomeoneWithALivePracticeLink() {
+        PortalUser user = PortalUser.create("jo@acme.co.za", "hash", "Jo Dube");
+        za.co.handyflow.platform.shared.TenantId tenant = za.co.handyflow.platform.shared.TenantId.generate();
+        CompliancePortalGrant live = CompliancePortalGrant.invite(tenant.getValue(), UUID.randomUUID(), "jo@acme.co.za", UUID.randomUUID(), Instant.now());
+        lenient().when(portalUsers.findByEmail("jo@acme.co.za")).thenReturn(Optional.of(user));
+        lenient().when(grants.findActiveForUser(user.getId())).thenReturn(java.util.List.of(live));
+        lenient().when(resets.issue(user.getId())).thenReturn("tok123");
+        lenient().when(mailer.practiceName(tenant)).thenReturn("Dube Accounting");
+        lenient().when(mailer.send(any(), any(), any(), any())).thenReturn(true);
+        service.requestPasswordReset(" Jo@Acme.co.za ");
+        verify(mailer).send(org.mockito.ArgumentMatchers.eq(tenant), org.mockito.ArgumentMatchers.eq("jo@acme.co.za"),
+                org.mockito.ArgumentMatchers.contains("Dube Accounting"), any());
+        verify(emailService, never()).send(any(), any(), any());
+    }
+
+    @Test
+    void forgotPasswordFallsBackToThePlainEmailWhenTheBrandedOneCannotBeQueued() {
+        PortalUser user = PortalUser.create("jo@acme.co.za", "hash", "Jo Dube");
+        za.co.handyflow.platform.shared.TenantId tenant = za.co.handyflow.platform.shared.TenantId.generate();
+        CompliancePortalGrant live = CompliancePortalGrant.invite(tenant.getValue(), UUID.randomUUID(), "jo@acme.co.za", UUID.randomUUID(), Instant.now());
+        lenient().when(portalUsers.findByEmail("jo@acme.co.za")).thenReturn(Optional.of(user));
+        lenient().when(grants.findActiveForUser(user.getId())).thenReturn(java.util.List.of(live));
+        lenient().when(resets.issue(user.getId())).thenReturn("tok123");
+        lenient().when(mailer.send(any(), any(), any(), any())).thenReturn(false);
+        service.requestPasswordReset("jo@acme.co.za");
+        verify(emailService).send(org.mockito.ArgumentMatchers.eq("jo@acme.co.za"), any(), any());
     }
 }

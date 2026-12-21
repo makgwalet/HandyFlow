@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.application.internal;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ public class ComplianceObligationService {
     private final ComplianceObligationVersionRepository versions;
     private final ComplianceObligationConditionRepository conditions;
     private final ComplianceObligationEvidenceRepository evidence;
+    private final ComplianceApprovalPolicyService approvalPolicy;
 
     @Transactional(readOnly = true)
     public List<ObligationSummary> list(TenantId tenantId, LocalDate asOf) {
@@ -118,6 +120,7 @@ public class ComplianceObligationService {
         ComplianceObligation o = find(tenantId, obligationId);
         ComplianceObligationVersion v = findVersion(tenantId, obligationId, versionId);
         LocalDate from = r == null ? null : r.effectiveFrom();
+        approvalPolicy.requireNotSelf(tenantId, by, v.getAuthoredBy(), v.getSubmittedBy());
         transition(() -> v.approve(by, from, r == null ? null : r.exceptionReason(), r == null ? null : r.note()));
         // the version before it stops the day before this one starts
         versions.findForObligation(tenantId, obligationId).stream()
@@ -146,7 +149,7 @@ public class ComplianceObligationService {
     @Transactional
     public ObligationDetail retire(TenantId tenantId, UUID obligationId, LocalDate on, UUID by) {
         ComplianceObligation o = find(tenantId, obligationId);
-        LocalDate date = on == null ? LocalDate.now() : on;
+        LocalDate date = on == null ? LocalDate.now(BusinessTime.DEFAULT_ZONE) : on;
         ComplianceObligationVersion open = versions.findForObligation(tenantId, obligationId).stream()
                 .filter(v -> v.isApproved() && v.getEffectiveTo() == null)
                 .max(Comparator.comparingInt(ComplianceObligationVersion::getVersionNumber))
@@ -217,7 +220,7 @@ public class ComplianceObligationService {
         Map<UUID, List<EvidenceView>> es = ids.isEmpty() ? Map.of() : evidence.findForVersions(tenantId, ids).stream()
                 .collect(Collectors.groupingBy(ComplianceObligationEvidence::getVersionId, LinkedHashMap::new,
                         Collectors.mapping(e -> new EvidenceView(e.getDocumentType(), e.isMandatory()), Collectors.toList())));
-        Integer inForce = ObligationRules.effectiveOn(vs.stream().map(ComplianceObligationVersion::span).toList(), LocalDate.now());
+        Integer inForce = ObligationRules.effectiveOn(vs.stream().map(ComplianceObligationVersion::span).toList(), LocalDate.now(BusinessTime.DEFAULT_ZONE));
         return new ObligationDetail(o.getId(), o.getCode(), vs.stream().map(v -> new VersionView(v.getId(), v.getVersionNumber(), v.getReviewStatus(),
                 v.getName(), v.getDescription(), v.getLegalSource(), v.getRegulator(), v.getJurisdiction(), v.getFrequency(), v.getDueRuleType(),
                 v.getDueMonth(), v.getDueDay(), v.getDueOffsetDays(), v.getDueOffsetMonths(), v.getValidityMonths(), v.getRiskLevel(),

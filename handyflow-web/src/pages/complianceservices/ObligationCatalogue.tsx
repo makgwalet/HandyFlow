@@ -66,6 +66,7 @@ export default function ObligationCatalogue() {
   const [selected, setSelected] = useState<string | null>(null)
   const [newCode, setNewCode] = useState("")
   const [error, setError] = useState("")
+  const [note, setNote] = useState("")
 
   const { data: list = [] } = useQuery<Summary[]>({ queryKey: ["cs-obligations"], queryFn: async () => unwrap<Summary[]>(await apiClient.get(base)) })
   const create = useMutation({
@@ -74,14 +75,31 @@ export default function ObligationCatalogue() {
     onError: (e: unknown) => setError(errText(e)),
   })
 
+  const starter = useMutation({
+    mutationFn: async () => unwrap<{ added: string[]; alreadyThere: string[] }>(await apiClient.post(`${base}/starter-set`, {})),
+    onSuccess: (r: { added: string[]; alreadyThere: string[] }) => {
+      setError(""); setNote(r.added.length === 0 ? "The starter set is already here." : `Added ${r.added.length} drafts. Check each date, then send it for review.`)
+      qc.invalidateQueries({ queryKey: ["cs-obligations"] })
+    },
+    onError: (e: unknown) => setError(errText(e)),
+  })
+  const refresh = useMutation({
+    mutationFn: async () => unwrap<{ clients: number; created: number; cancelled: number; renewalsCreated: number; missed: number; failed: number }>(await apiClient.post("/api/v1/compliance-services/deadlines/refresh", {})),
+    onSuccess: (r: { clients: number; created: number; cancelled: number; renewalsCreated: number; missed: number; failed: number }) => {
+      setError(""); setNote(`Checked ${r.clients} clients: ${r.created} new deadlines, ${r.cancelled} cancelled, ${r.renewalsCreated} renewals, ${r.missed} marked missed${r.failed ? `, ${r.failed} clients could not be updated` : ""}.`)
+      qc.invalidateQueries({ queryKey: ["cs-deadlines"] })
+    },
+    onError: (e: unknown) => setError(errText(e)),
+  })
+
   return (
     <div>
       <div style={{ fontSize: 13, color: "var(--hf-text-muted)", marginBottom: 14 }}>
-        Nothing here is built in. Each obligation is written by a person, reviewed by another, and applies only from the date an approved version starts.
+        Each obligation is written by a person, reviewed by another, and applies only from the date an approved version starts.
       </div>
       {error && <div role="alert" style={{ fontSize: 12, color: "var(--hf-danger-text, #c0392b)", marginBottom: 8 }}>{error}</div>}
       <div style={{ display: "grid", gap: 8 }}>
-        {list.length === 0 && <div style={{ fontSize: 13, color: "var(--hf-text-faint)" }}>No obligations yet.</div>}
+        {list.length === 0 && <div style={{ fontSize: 13, color: "var(--hf-text-faint)" }}>No obligations yet.{canManage ? " You can add the South African starter set below, then check and approve each one." : ""}</div>}
         {list.map(o => (
           <div key={o.id}>
             <button onClick={() => setSelected(selected === o.id ? null : o.id)} style={{ ...card, width: "100%", textAlign: "left", background: "transparent", cursor: "pointer", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -97,6 +115,13 @@ export default function ObligationCatalogue() {
           </div>
         ))}
       </div>
+      {canManage && (
+        <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap", alignItems: "center" }}>
+          <button style={ghost} disabled={starter.isPending} onClick={() => starter.mutate()}>{starter.isPending ? "Adding..." : "Add South African starter set"}</button>
+          <button style={ghost} disabled={refresh.isPending} onClick={() => refresh.mutate()}>{refresh.isPending ? "Updating..." : "Update deadlines for all clients"}</button>
+          {note && <span role="status" style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{note}</span>}
+        </div>
+      )}
       {canManage && (
         <div style={{ display: "flex", gap: 8, marginTop: 14, maxWidth: 420 }}>
           <input style={input} placeholder="New obligation code, e.g. CIPC-ANNUAL-RETURN" value={newCode} onChange={e => setNewCode(e.target.value)} />
@@ -213,11 +238,11 @@ function Editor({ d, onChange, versionNumber, onSave, onCancel, saving }: { d: D
         <div><label style={lab}>Responsible</label>{sel("responsibleRole", RESPONSIBLE_ROLES)}</div>
         <div><label style={lab}>Valid for (months)</label><input style={input} inputMode="numeric" value={d.validityMonths} onChange={set("validityMonths")} /></div>
         <div><label style={lab}>Due date rule</label>{sel("dueRuleType", DUE_RULES, false)}</div>
-        {d.dueRuleType === "ANNUAL_FIXED" && <><div><label style={lab}>Month (1-12)</label><input style={input} inputMode="numeric" value={d.dueMonth} onChange={set("dueMonth")} /></div>
+        {(d.dueRuleType === "ANNUAL_FIXED" || d.dueRuleType === "ANNUAL_FIXED_BD") && <><div><label style={lab}>Month (1-12)</label><input style={input} inputMode="numeric" value={d.dueMonth} onChange={set("dueMonth")} /></div>
           <div><label style={lab}>Day</label><input style={input} inputMode="numeric" value={d.dueDay} onChange={set("dueDay")} /></div></>}
-        {d.dueRuleType === "MONTHLY_DAY" && <div><label style={lab}>Day of month</label><input style={input} inputMode="numeric" value={d.dueDay} onChange={set("dueDay")} /></div>}
+        {(d.dueRuleType === "MONTHLY_DAY" || d.dueRuleType === "MONTHLY_DAY_BD") && <div><label style={lab}>Day of month</label><input style={input} inputMode="numeric" value={d.dueDay} onChange={set("dueDay")} /></div>}
         {(d.dueRuleType === "ANNUAL_AFTER_FYE" || d.dueRuleType === "ANNIVERSARY") && <div><label style={lab}>Months</label><input style={input} inputMode="numeric" value={d.dueOffsetMonths} onChange={set("dueOffsetMonths")} /></div>}
-        {["QUARTER_END_PLUS", "AFTER_EVENT", "BEFORE_EXPIRY"].includes(d.dueRuleType) && <div><label style={lab}>Days</label><input style={input} inputMode="numeric" value={d.dueOffsetDays} onChange={set("dueOffsetDays")} /></div>}
+        {["QUARTER_END_PLUS", "AFTER_EVENT", "BEFORE_EXPIRY", "ANNIVERSARY_BDAYS"].includes(d.dueRuleType) && <div><label style={lab}>{d.dueRuleType === "ANNIVERSARY_BDAYS" ? "Business days" : "Days"}</label><input style={input} inputMode="numeric" value={d.dueOffsetDays} onChange={set("dueOffsetDays")} /></div>}
       </div>
       {ruleProblem && <div style={{ fontSize: 11, color: "var(--hf-danger-text, #c0392b)" }}>{ruleProblem}</div>}
       <div><label style={lab}>Description</label><textarea style={input} rows={2} value={d.description} onChange={set("description")} /></div>

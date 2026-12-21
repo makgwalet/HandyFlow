@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.api;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +41,7 @@ public class ClientObligationController {
     public ResponseEntity<ApiResponse<AssignmentsResponse>> refresh(@PathVariable UUID clientId) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Suggestions updated",
-                service.refresh(TenantContext.getTenantIdAsObject(), clientId, TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.refresh(TenantContext.getTenantIdAsObject(), clientId, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PutMapping("/{obligationId}/decision")
@@ -49,7 +50,7 @@ public class ClientObligationController {
                                                                     @Valid @RequestBody DecisionRequest request) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Decision recorded",
-                service.decide(TenantContext.getTenantIdAsObject(), clientId, obligationId, request, TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.decide(TenantContext.getTenantIdAsObject(), clientId, obligationId, request, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/{obligationId}/approve")

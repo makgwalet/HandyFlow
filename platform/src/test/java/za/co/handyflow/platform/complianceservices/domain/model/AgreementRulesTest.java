@@ -109,7 +109,7 @@ class AgreementRulesTest {
         assertThat(AgreementRules.attention("ACTIVE", end, true, 30, end.minusDays(30))).contains("Notice to stop the renewal");
         assertThat(AgreementRules.attention("ACTIVE", end, false, 30, end.minusDays(10))).contains("term ends");
         assertThat(AgreementRules.attention("ACTIVE", TODAY.minusDays(1), false, 30, TODAY)).contains("term ended");
-        assertThat(AgreementRules.attention("ACTIVE", TODAY.minusDays(1), true, 30, TODAY)).contains("not automatic yet");
+        assertThat(AgreementRules.attention("ACTIVE", TODAY.minusDays(1), true, 30, TODAY)).contains("renews by itself");
         assertThat(AgreementRules.attention("ENDED", TODAY.minusDays(1), false, 30, TODAY)).isNull();
         assertThat(AgreementRules.attention("ACTIVE", null, false, 30, TODAY)).isNull();
     }

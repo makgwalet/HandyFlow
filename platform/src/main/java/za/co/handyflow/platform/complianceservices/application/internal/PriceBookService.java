@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.application.internal;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,7 @@ public class PriceBookService {
     private final CompliancePriceBookRateRepository rates;
     private final ComplianceServiceDefinitionRepository services;
     private final ComplianceServiceVersionRepository serviceVersions;
+    private final ComplianceApprovalPolicyService approvalPolicy;
 
     @Transactional(readOnly = true)
     public List<VersionView> list(TenantId tenantId, boolean admin) {
@@ -121,6 +123,7 @@ public class PriceBookService {
     public List<VersionView> approve(TenantId tenantId, UUID versionId, ApproveRequest r, UUID by, boolean admin) {
         CompliancePriceBookVersion v = find(tenantId, versionId);
         LocalDate from = r == null ? null : r.effectiveFrom();
+        approvalPolicy.requireNotSelf(tenantId, by, v.getAuthoredBy(), v.getSubmittedBy());
         transition(() -> v.approve(by, from, r == null ? null : r.exceptionReason(), r == null ? null : r.note()));
         // the version before it stops the day before this one starts
         versions.findAllForTenant(tenantId).stream()
@@ -147,7 +150,7 @@ public class PriceBookService {
     /** Stops quoting from the version now in force from a date. Quotes already given keep their version. */
     @Transactional
     public List<VersionView> retire(TenantId tenantId, LocalDate on, UUID by, boolean admin) {
-        LocalDate date = on == null ? LocalDate.now() : on;
+        LocalDate date = on == null ? LocalDate.now(BusinessTime.DEFAULT_ZONE) : on;
         CompliancePriceBookVersion open = versions.findAllForTenant(tenantId).stream()
                 .filter(v -> v.isApproved() && v.getEffectiveTo() == null)
                 .max(Comparator.comparingInt(CompliancePriceBookVersion::getVersionNumber))
@@ -168,7 +171,7 @@ public class PriceBookService {
         Map<UUID, List<CompliancePriceBookRate>> rs = rates.findForVersions(tenantId, ids).stream()
                 .collect(Collectors.groupingBy(CompliancePriceBookRate::getVersionId, LinkedHashMap::new, Collectors.toList()));
         Map<String, String> names = serviceNames(tenantId);
-        Integer inForce = ObligationRules.effectiveOn(vs.stream().map(CompliancePriceBookVersion::span).toList(), LocalDate.now());
+        Integer inForce = ObligationRules.effectiveOn(vs.stream().map(CompliancePriceBookVersion::span).toList(), LocalDate.now(BusinessTime.DEFAULT_ZONE));
         List<VersionView> out = new ArrayList<>();
         for (CompliancePriceBookVersion v : vs) {
             List<LineView> lineViews = new ArrayList<>();

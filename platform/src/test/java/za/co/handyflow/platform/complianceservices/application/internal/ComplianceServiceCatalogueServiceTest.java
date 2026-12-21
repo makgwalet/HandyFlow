@@ -35,6 +35,7 @@ class ComplianceServiceCatalogueServiceTest {
     private static final UUID REVIEWER = UUID.randomUUID();
     private static final LocalDate FROM = LocalDate.of(2027, 1, 1);
 
+    @Mock ComplianceApprovalPolicyService approvalPolicy;
     @Mock ComplianceServiceDefinitionRepository services;
     @Mock ComplianceServiceVersionRepository versions;
     @Mock ComplianceServiceItemRepository items;
@@ -44,7 +45,7 @@ class ComplianceServiceCatalogueServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ComplianceServiceCatalogueService(services, versions, items);
+        service = new ComplianceServiceCatalogueService(services, versions, items, approvalPolicy);
         definition = ComplianceServiceDefinition.create(TENANT, "cs-cipc-ar", AUTHOR);
         lenient().when(services.findByIdForTenant(TENANT, definition.getId())).thenReturn(Optional.of(definition));
         lenient().when(items.findForVersions(any(), any())).thenReturn(List.of());

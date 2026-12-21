@@ -31,14 +31,14 @@ export function filterQueries(list: StaffQuery[], status: string, search: string
 export const noteProblem = (note: string): string => (note.trim().length >= MIN_NOTE ? "" : `Say why, in at least ${MIN_NOTE} characters`)
 export const bodyProblem = (body: string): string => (body.trim() === "" ? "Write a message first" : body.trim().length > MAX_BODY ? `Keep it under ${MAX_BODY} characters` : "")
 
-export const UPLOAD_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "xlsx", "docx", "csv"]
+export const UPLOAD_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "xlsx", "docx"]
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 /** Looks at a file before it is sent. The server checks again; this only saves the wait. */
 export function fileProblem(name: string, size: number): string {
   const dot = name.lastIndexOf(".")
   const ext = dot < 0 ? "" : name.slice(dot + 1).toLowerCase()
-  if (!UPLOAD_EXTENSIONS.includes(ext)) return "Use a PDF, JPG, PNG, XLSX, DOCX or CSV file"
+  if (!UPLOAD_EXTENSIONS.includes(ext)) return "Use a PDF, JPG, PNG, XLSX or DOCX file"
   if (size <= 0) return "That file is empty"
   if (size > MAX_UPLOAD_BYTES) return "That file is too large. The most you can upload is 10 MB"
   return ""

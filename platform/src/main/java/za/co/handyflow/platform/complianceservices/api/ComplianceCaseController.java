@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.complianceservices.api;
 
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -47,7 +48,7 @@ public class ComplianceCaseController {
     public ResponseEntity<ApiResponse<CaseDetail>> open(@PathVariable UUID clientId, @Valid @RequestBody OpenRequest request) {
         featureGuard.requireModule("complianceservices");
         return ResponseEntity.ok(ApiResponse.success("Case opened",
-                service.open(TenantContext.getTenantIdAsObject(), clientId, request, TenantContext.getCurrentUserId(), LocalDate.now())));
+                service.open(TenantContext.getTenantIdAsObject(), clientId, request, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/{id}/transition")
@@ -68,14 +69,14 @@ public class ComplianceCaseController {
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<CaseDetail>> due(@PathVariable UUID clientId, @PathVariable UUID id, @RequestBody DueRequest request) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success(service.reschedule(TenantContext.getTenantIdAsObject(), clientId, id, request, TenantContext.getCurrentUserId(), LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(service.reschedule(TenantContext.getTenantIdAsObject(), clientId, id, request, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/{id}/steps")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<CaseDetail>> addStep(@PathVariable UUID clientId, @PathVariable UUID id, @Valid @RequestBody StepRequest request) {
         featureGuard.requireModule("complianceservices");
-        return ResponseEntity.ok(ApiResponse.success(service.addStep(TenantContext.getTenantIdAsObject(), clientId, id, request, TenantContext.getCurrentUserId(), LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success(service.addStep(TenantContext.getTenantIdAsObject(), clientId, id, request, TenantContext.getCurrentUserId(), LocalDate.now(BusinessTime.DEFAULT_ZONE))));
     }
 
     @PostMapping("/{id}/steps/{stepId}/complete")
