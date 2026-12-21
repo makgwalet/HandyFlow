@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,7 +57,7 @@ public class PayRunTaxYearService {
 
     @Transactional
     public Applied apply(TenantId tenantId, List<UUID> ids, String reason, UUID actor) {
-        String ref = "TYL-" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE) + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        String ref = "TYL-" + BusinessTime.sastToday().format(DateTimeFormatter.BASIC_ISO_DATE) + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         int done = 0;
         List<String> skipped = new ArrayList<>();
         for (UUID id : ids.stream().distinct().toList()) {

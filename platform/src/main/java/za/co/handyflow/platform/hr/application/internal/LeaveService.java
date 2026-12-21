@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -57,7 +58,7 @@ public class LeaveService {
     @Transactional
     public List<LeaveBalanceResponse> balances(TenantId tenantId, UUID employeeId, int year) {
         HrEmployee emp = employee(tenantId, employeeId);
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
         ensureAccrued(tenantId, emp, today);
         return balancesFor(tenantId, emp, year, today);
     }
@@ -65,7 +66,7 @@ public class LeaveService {
     @Transactional
     public LeaveStatementResponse statement(TenantId tenantId, UUID employeeId, int year) {
         HrEmployee emp = employee(tenantId, employeeId);
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
         ensureAccrued(tenantId, emp, today);
         List<LeaveBalanceResponse> balances = balancesFor(tenantId, emp, year, today);
         List<LeaveStatementResponse.Entry> entries = ledgerRepo.between(tenantId, employeeId, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))
@@ -85,7 +86,7 @@ public class LeaveService {
     @Transactional
     public LeaveRequestResponse submit(TenantId tenantId, UUID employeeId, SubmitLeaveRequest req) {
         HrEmployee emp = employee(tenantId, employeeId);
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
         boolean half = Boolean.TRUE.equals(req.halfDay());
         String type = req.leaveType() == null ? null : req.leaveType().trim().toUpperCase();
 
@@ -186,7 +187,7 @@ public class LeaveService {
         boolean owner = employeeRepo.findByUserId(tenantId, actor).map(e -> e.getId().equals(req.getEmployeeId())).orElse(false);
         boolean approver = held.contains("LEAVE_APPROVE") || held.contains("HR_MANAGE");
         boolean adjuster = held.contains("LEAVE_ADJUST");
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
 
         if ("PENDING".equals(req.getStatus())) {
             if (!owner && !approver) throw new AccessDeniedException("Only the employee or an approver can cancel this request.");
@@ -252,10 +253,10 @@ public class LeaveService {
         if (req.days() == null || req.days().signum() == 0) throw new IllegalArgumentException("Enter the number of days to add or take off.");
         if (req.days().abs().compareTo(new BigDecimal("365")) > 0) throw new IllegalArgumentException("That is too many days for one adjustment.");
         if (req.reason() == null || req.reason().isBlank()) throw new IllegalArgumentException("Give the reason for the adjustment.");
-        LocalDate date = req.entryDate() != null ? req.entryDate() : LocalDate.now();
-        if (date.isAfter(LocalDate.now())) throw new IllegalArgumentException("An adjustment cannot be dated in the future.");
-        if (date.getYear() < LocalDate.now().getYear() - 1) throw new IllegalArgumentException("An adjustment cannot be dated before last year.");
-        ensureAccrued(tenantId, emp, LocalDate.now());
+        LocalDate date = req.entryDate() != null ? req.entryDate() : BusinessTime.sastToday();
+        if (date.isAfter(BusinessTime.sastToday())) throw new IllegalArgumentException("An adjustment cannot be dated in the future.");
+        if (date.getYear() < BusinessTime.sastToday().getYear() - 1) throw new IllegalArgumentException("An adjustment cannot be dated before last year.");
+        ensureAccrued(tenantId, emp, BusinessTime.sastToday());
         HrLeaveLedger l = ledgerRepo.save(HrLeaveLedger.of(tenantId.getValue(), employeeId, req.leaveType(), date, LeaveRules.ADJUSTMENT,
                 req.days().setScale(2, RoundingMode.HALF_UP), null, null, req.reason(), actor));
         return new LeaveStatementResponse.Entry(l.getId(), l.getLeaveType(), l.getEntryDate(), l.getKind(), l.getDays(), l.getNote(),
@@ -553,7 +554,7 @@ public class LeaveService {
 
     private LocalDate ledgerStart(TenantId tenantId) {
         return settingsRepo.findById(tenantId.getValue()).map(HrLeaveSettings::getLedgerStartDate).orElseGet(() -> {
-            LocalDate start = LocalDate.of(LocalDate.now().getYear(), 1, 1);
+            LocalDate start = LocalDate.of(BusinessTime.sastToday().getYear(), 1, 1);
             settingsRepo.save(HrLeaveSettings.startingOn(tenantId.getValue(), start));
             return start;
         });

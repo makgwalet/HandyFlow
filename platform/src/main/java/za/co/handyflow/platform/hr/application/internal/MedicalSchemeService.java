@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.shared.BusinessTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.hr.domain.model.HrEmployee;
@@ -31,7 +32,7 @@ public class MedicalSchemeService {
     @Transactional(readOnly = true)
     public List<MedicalSchemeResponse> list(TenantId tenantId, UUID employeeId) {
         requireEmployee(tenantId, employeeId);
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
         return memberships.forEmployee(tenantId, employeeId).stream().map(m -> toResponse(m, today)).toList();
     }
 
@@ -52,7 +53,7 @@ public class MedicalSchemeService {
         HrMedicalSchemeMembership created = memberships.save(HrMedicalSchemeMembership.create(tenantId, employeeId,
                 req.schemeName().trim(), blankToNull(req.memberNumber()), who, employeePays, employerPays, req.effectiveFrom(),
                 blankToNull(req.notes()), userId));
-        return toResponse(created, LocalDate.now());
+        return toResponse(created, BusinessTime.sastToday());
     }
 
     /** People covered on {@code day} for each employee, from the membership on record or, failing that, their contribution. */

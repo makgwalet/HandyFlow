@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -190,7 +191,7 @@ public class PayrollControlService {
         HrPayrollSettings s = settingsRepo.findById(tenantId.getValue()).orElse(null);
         String acct = s == null ? null : s.getBankNominatedAccount();
         return new PayrollSettingsResponse(s != null && s.isAllowSelfApproval(), s != null ? s.getUpdatedAt() : null,
-                PayrollAccess.LEGACY_ACCESS_ENDS, PayrollAccess.legacyOpen(LocalDate.now()),
+                PayrollAccess.LEGACY_ACCESS_ENDS, PayrollAccess.legacyOpen(BusinessTime.sastToday()),
                 s != null && s.isBankFileSecondCheck(), s == null ? null : s.getBankNominatedBranch(), acct != null,
                 acct == null ? null : acct.substring(Math.max(0, acct.length() - 4)),
                 s == null ? PayeAveragingRules.PERIODIC : s.getTaxMethod(), s != null && s.isEtiEnabled());
@@ -256,6 +257,41 @@ public class PayrollControlService {
                         rs.getBoolean("needs_review"), rs.getString("note")),
                 tenantId.getValue());
         return new PayrollAccessReviewResponse(PayrollAccess.LEGACY_ACCESS_ENDS, (int) roles.stream().filter(PayrollAccessReviewResponse.Role::needsReview).count(), roles);
+    }
+
+    /**
+     * Roles that today hold PAYROLL_RUN, USER_UPDATE or PAYROLL_READ and not the matching PAYROLL permission, so that payroll
+     * access they have now stops after the legacy end date. Worked out from the roles as they are now, not as they were at migration.
+     */
+    @Transactional(readOnly = true)
+    public PayrollAccessEndingResponse accessEnding(TenantId tenantId) {
+        java.util.Map<UUID, String> names = new java.util.LinkedHashMap<>();
+        java.util.Map<UUID, Integer> users = new java.util.HashMap<>();
+        java.util.Map<UUID, java.util.Set<String>> held = new java.util.HashMap<>();
+        jdbc.query("""
+                SELECT r.id AS role_id, r.name AS role_name, p.name AS perm,
+                       (SELECT COUNT(*) FROM user_roles ur WHERE ur.role_id = r.id)::int AS users_in_role
+                FROM roles r JOIN role_permissions rp ON rp.role_id = r.id JOIN permissions p ON p.id = rp.permission_id
+                WHERE r.tenant_id = ? AND (p.name LIKE 'PAYROLL\\_%' OR p.name = 'USER_UPDATE')
+                ORDER BY r.name""", rs -> {
+            UUID id = (UUID) rs.getObject("role_id");
+            names.putIfAbsent(id, rs.getString("role_name"));
+            users.put(id, rs.getInt("users_in_role"));
+            held.computeIfAbsent(id, k -> new java.util.HashSet<>()).add(rs.getString("perm"));
+        }, tenantId.getValue());
+        List<PayrollAccessEndingResponse.Role> roles = new java.util.ArrayList<>();
+        int people = 0;
+        for (UUID id : names.keySet()) {
+            List<String> loses = PayrollAccess.losesWhenLegacyEnds(held.get(id));
+            if (loses.isEmpty()) continue;
+            roles.add(new PayrollAccessEndingResponse.Role(id, names.get(id), users.get(id), loses));
+            people += users.get(id);
+        }
+        roles.sort(java.util.Comparator.comparingInt(PayrollAccessEndingResponse.Role::usersInRole).reversed()
+                .thenComparing(PayrollAccessEndingResponse.Role::roleName));
+        LocalDate today = BusinessTime.sastToday();
+        return new PayrollAccessEndingResponse(PayrollAccess.LEGACY_ACCESS_ENDS, PayrollAccess.legacyOpen(today),
+                java.time.temporal.ChronoUnit.DAYS.between(today, PayrollAccess.LEGACY_ACCESS_ENDS), people, roles);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

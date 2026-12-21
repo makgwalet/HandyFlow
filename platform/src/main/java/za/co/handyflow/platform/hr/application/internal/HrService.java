@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -129,7 +130,7 @@ public class HrService {
     @Transactional
     public EmployeeResponse updateDetails(TenantId tenantId, UUID id, UpdateEmployeeRequest req, boolean sensitiveAllowed, UUID actor) {
         HrEmployee emp = findActive(tenantId, id);
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
         List<String> changed = new ArrayList<>();
         String wasTitle = emp.getJobTitle(), wasDepartment = emp.getDepartment(), wasType = emp.getEmploymentType();
 
@@ -195,7 +196,7 @@ public class HrService {
     @Transactional
     public Terminated terminateEmployee(TenantId tenantId, UUID id, LocalDate endDate, String reason, String endType, LocalDate noticeGivenOn, UUID actor) {
         HrEmployee emp = findActive(tenantId, id);
-        fail(EmployeeRules.terminationProblem(emp.getStatus(), emp.getStartDate(), endDate, reason, LocalDate.now()));
+        fail(EmployeeRules.terminationProblem(emp.getStatus(), emp.getStartDate(), endDate, reason, BusinessTime.sastToday()));
         fail(NoticeRules.problem(endType, noticeGivenOn, endDate, emp.getStartDate()));
         emp.terminate(endDate, reason, actor, endType, noticeGivenOn);
         employeeRepo.save(emp);
@@ -222,7 +223,7 @@ public class HrService {
         boolean moved = !java.util.Objects.equals(emp.getManagerId(), managerId);
         emp.setManagerId(managerId);
         employeeRepo.save(emp);
-        if (moved) eventPublisher.publishEvent(CareerChange.of(tenantId, id, CareerRules.MANAGER_CHANGED, LocalDate.now(),
+        if (moved) eventPublisher.publishEvent(CareerChange.of(tenantId, id, CareerRules.MANAGER_CHANGED, BusinessTime.sastToday(),
                 was == null ? null : was.getFullName(), manager == null ? null : manager.getFullName(), null, actor));
         audit.record(tenantId, id, "MANAGER_CHANGED", manager == null ? "removed" : manager.getFullName(), actor);
         return toEmployeeResponse(emp);
@@ -244,7 +245,7 @@ public class HrService {
     }
 
     private void validateNew(TenantId tenantId, CreateEmployeeRequest req) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
         String id = EmployeeRules.normaliseId(req.idNumber());
         fail(EmployeeRules.idProblem(id, today));
         fail(EmployeeRules.dobProblem(id, req.dateOfBirth(), req.startDate(), today));

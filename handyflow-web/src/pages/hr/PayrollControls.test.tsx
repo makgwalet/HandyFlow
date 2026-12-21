@@ -185,7 +185,8 @@ describe("PayrollControlsPanel", () => {
   const review = { legacyAccessEnds: "2026-12-31", rolesNeedingReview: 1, roles: [
     { roleId: "a", roleName: "BOOKKEEPER", usersInRole: 2, held: "USER_UPDATE", granted: "", needsReview: true, note: "Can still prepare until 31 Dec." },
     { roleId: "b", roleName: "ADMIN", usersInRole: 1, held: "PAYROLL_RUN", granted: "PAYROLL_READ, PAYROLL_PREPARE", needsReview: false, note: "Administrator role." }] }
-  const serve = () => get.mockImplementation((url: string) => Promise.resolve({ data: { data: url.endsWith("/settings") ? settings : review } }))
+  const ending = { endsOn: "2026-12-31", stillOpen: true, daysLeft: 10, peopleAffected: 2, roles: [{ roleId: "a", roleName: "BOOKKEEPER", usersInRole: 2, loses: ["read", "prepare"] }] }
+  const serve = () => get.mockImplementation((url: string) => Promise.resolve({ data: { data: url.endsWith("/settings") ? settings : url.endsWith("/access-ending") ? ending : review } }))
 
   it("shows the legacy end date and lets a configuration admin switch self-approval", async () => {
     perms = ["PAYROLL_CONFIGURATION_ADMIN"]; serve(); put.mockResolvedValue({ data: {} })
@@ -197,6 +198,13 @@ describe("PayrollControlsPanel", () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/hr/payroll/settings", { allowSelfApproval: true }))
   })
 
+  it("warns a configuration admin which roles lose payroll access, and nobody else", async () => {
+    perms = ["PAYROLL_CONFIGURATION_ADMIN"]; serve()
+    wrap(<PayrollControlsPanel />)
+    expect(await screen.findByText("1 role (2 people) lose payroll access in 10 days unless a payroll permission is added.")).toBeTruthy()
+    expect(screen.getByText(/BOOKKEEPER \(2 people\) could no longer see pay runs and calculate pay runs\./)).toBeTruthy()
+  })
+
   it("is read-only for everyone else and does not ask for the access review", async () => {
     perms = ["PAYROLL_READ"]; serve()
     wrap(<PayrollControlsPanel />)
@@ -205,6 +213,7 @@ describe("PayrollControlsPanel", () => {
     expect(boxes.every(b => b.disabled)).toBe(true)
     expect(screen.getByText(/Only someone with payroll configuration access/)).toBeTruthy()
     expect(get.mock.calls.some(c => String(c[0]).includes("access-review"))).toBe(false)
+    expect(get.mock.calls.some(c => String(c[0]).includes("access-ending"))).toBe(false)
   })
 
   it("turns the second-person check on without touching the account", async () => {

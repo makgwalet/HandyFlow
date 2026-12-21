@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +39,7 @@ public class EmployeeChangeService {
     public EmployeeChangeResponse requestCompensation(TenantId tenantId, UUID employeeId, CompensationChangeRequest req, UUID actor) {
         HrEmployee emp = employee(tenantId, employeeId);
         refuseIfTerminated(emp);
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
         BigDecimal gross = req.grossSalary() != null ? req.grossSalary() : emp.getGrossSalary();
         BigDecimal travel = req.travelAllowance() != null ? req.travelAllowance() : emp.getTravelAllowance();
         BigDecimal medical = req.medicalAidContribution() != null ? req.medicalAidContribution() : emp.getMedicalAidContribution();
@@ -60,7 +61,7 @@ public class EmployeeChangeService {
         refuseIfTerminated(emp);
         fail(EmployeeRules.bankProblem(req.bankName(), req.accountNumber(), req.branchCode()));
         fail(PayrollPaymentRules.accountTypeProblem(req.accountType()));
-        fail(EmployeeChangeRules.effectiveProblem(req.effectiveFrom(), emp.getStartDate(), LocalDate.now()));
+        fail(EmployeeChangeRules.effectiveProblem(req.effectiveFrom(), emp.getStartDate(), BusinessTime.sastToday()));
         fail(EmployeeChangeRules.reasonProblem(req.reason()));
 
         Map<String, String> before = bank(emp.getBankName(), emp.getBankAccountNumber(), emp.getBankBranchCode(), emp.getBankAccountType());
@@ -95,7 +96,7 @@ public class EmployeeChangeService {
         changeRepo.save(c);
         audit.record(tenantId, c.getEmployeeId(), self ? "CHANGE_APPROVED_OWN" : "CHANGE_APPROVED", summary(c), actor);
         // A change dated today or earlier takes effect now rather than waiting for the next payroll.
-        if (EmployeeChangeRules.isDue(c.getStatus(), c.getEffectiveFrom(), LocalDate.now())) apply(tenantId, c, actor);
+        if (EmployeeChangeRules.isDue(c.getStatus(), c.getEffectiveFrom(), BusinessTime.sastToday())) apply(tenantId, c, actor);
         return toResponse(c, nameOf(tenantId, c.getEmployeeId()));
     }
 
@@ -163,7 +164,7 @@ public class EmployeeChangeService {
         employeeRepo.save(emp);
         if (EmployeeChangeRules.COMPENSATION.equals(c.getChangeType()) && emp.getGrossSalary() != null && wasGross != null
                 && emp.getGrossSalary().compareTo(wasGross) != 0)
-            events.publishEvent(new CareerChange(tenantId, emp.getId(), CareerRules.SALARY_CHANGED, c.getEffectiveFrom() == null ? LocalDate.now() : c.getEffectiveFrom(),
+            events.publishEvent(new CareerChange(tenantId, emp.getId(), CareerRules.SALARY_CHANGED, c.getEffectiveFrom() == null ? BusinessTime.sastToday() : c.getEffectiveFrom(),
                     null, null, str(wasGross), str(emp.getGrossSalary()), c.getDecisionNote(), true, actor));
         c.markApplied();
         changeRepo.save(c);

@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -40,7 +41,7 @@ public class OnboardingService {
         Optional<HrOnboarding> existing = onboardingRepo.findByEmployee(tenantId, employeeId);
         if (existing.isPresent()) return detail(tenantId, existing.get(), emp, held, actor);
 
-        LocalDate start = emp.getStartDate() != null ? emp.getStartDate() : LocalDate.now();
+        LocalDate start = emp.getStartDate() != null ? emp.getStartDate() : BusinessTime.sastToday();
         LocalDate probationEnd = OnboardingRules.probationEnd(start, OnboardingRules.DEFAULT_PROBATION_MONTHS);
         HrOnboarding o = onboardingRepo.save(HrOnboarding.start(tenantId.getValue(), employeeId, start, probationEnd, actor));
 
@@ -80,7 +81,7 @@ public class OnboardingService {
                 .collect(Collectors.toMap(HrEmployee::getId, e -> e));
         Map<UUID, List<HrOnboardingTask>> tasks = taskRepo.forOnboardings(all.stream().map(HrOnboarding::getId).toList()).stream()
                 .collect(Collectors.groupingBy(HrOnboardingTask::getOnboardingId));
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
         List<Summary> out = new ArrayList<>();
         for (HrOnboarding o : all) {
             HrEmployee e = emps.get(o.getEmployeeId());
@@ -112,7 +113,7 @@ public class OnboardingService {
 
     private Detail detail(TenantId tenantId, HrOnboarding o, HrEmployee emp, Set<String> held, UUID actor) {
         List<HrOnboardingTask> tasks = taskRepo.forOnboardings(List.of(o.getId()));
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
         OnboardingRules.Facts facts = facts(emp, today);
         List<Task> views = tasks.stream().map(t -> task(t, facts, today)).toList();
         List<String> problems = OnboardingRules.finishProblems(views.stream()
@@ -149,8 +150,8 @@ public class OnboardingService {
         HrOnboarding o = openOnboarding(tenantId, t);
         mayWork(t, actor, held);
         HrEmployee emp = employee(tenantId, o.getEmployeeId());
-        String eff = OnboardingRules.effective(t.getStatus(), t.getCheckKey(), facts(emp, LocalDate.now()));
-        fail(OnboardingRules.completeProblem(t.getCheckKey(), eff, facts(emp, LocalDate.now())));
+        String eff = OnboardingRules.effective(t.getStatus(), t.getCheckKey(), facts(emp, BusinessTime.sastToday()));
+        fail(OnboardingRules.completeProblem(t.getCheckKey(), eff, facts(emp, BusinessTime.sastToday())));
         t.complete(actor, note);
         taskRepo.save(t);
         return detail(tenantId, o, emp, held, actor);
@@ -162,7 +163,7 @@ public class OnboardingService {
         HrOnboarding o = openOnboarding(tenantId, t);
         requireManage(held);
         HrEmployee emp = employee(tenantId, o.getEmployeeId());
-        String eff = OnboardingRules.effective(t.getStatus(), t.getCheckKey(), facts(emp, LocalDate.now()));
+        String eff = OnboardingRules.effective(t.getStatus(), t.getCheckKey(), facts(emp, BusinessTime.sastToday()));
         fail(OnboardingRules.waiveProblem(eff, reason));
         t.waive(actor, reason);
         taskRepo.save(t);
@@ -233,7 +234,7 @@ public class OnboardingService {
         HrOnboarding o = onboarding(tenantId, onboardingId);
         if (!OnboardingRules.IN_PROGRESS.equals(o.getStatus())) throw new IllegalStateException("This onboarding is already " + o.getStatus().toLowerCase() + ".");
         HrEmployee emp = employee(tenantId, o.getEmployeeId());
-        OnboardingRules.Facts facts = facts(emp, LocalDate.now());
+        OnboardingRules.Facts facts = facts(emp, BusinessTime.sastToday());
         List<String> problems = OnboardingRules.finishProblems(taskRepo.forOnboardings(List.of(o.getId())).stream()
                 .map(t -> new OnboardingRules.TaskLite(t.getTitle(), t.isRequired(), OnboardingRules.effective(t.getStatus(), t.getCheckKey(), facts))).toList());
         if (!problems.isEmpty()) throw new IllegalStateException(problems.size() + " required task(s) are still open. " + problems.get(0));

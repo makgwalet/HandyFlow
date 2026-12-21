@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -49,7 +50,7 @@ public class TerminationApprovalService {
                            LocalDate noticeGivenOn, UUID actor) {
         HrEmployee emp = employeeRepo.findActiveById(tenantId, employeeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", employeeId.toString()));
-        String problem = EmployeeRules.terminationProblem(emp.getStatus(), emp.getStartDate(), endDate, reason, LocalDate.now());
+        String problem = EmployeeRules.terminationProblem(emp.getStatus(), emp.getStartDate(), endDate, reason, BusinessTime.sastToday());
         if (problem != null) throw new IllegalArgumentException(problem);
 
         if (actor == null || duties.otherHolders(tenantId, PERMISSION, actor) == 0) {

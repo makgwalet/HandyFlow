@@ -8,6 +8,7 @@ import { AlertCircle, CheckCircle2 } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { useAuth } from "../../hooks/useAuth"
 import TaxYearLabelsPanel from "./TaxYearLabelsPanel"
+import { endingHeadline, endingUrgent, lossText, type AccessEnding } from "./accessEnding.logic"
 import { nominatedBody, nominatedProblem } from "./payRunPayments.logic"
 import { isTaxMethod, TAX_METHODS, taxMethodBody, taxMethodHint } from "./taxMethod.logic"
 import { etiSettingsBody } from "./eti.logic"
@@ -223,6 +224,11 @@ export function PayrollControlsPanel() {
     queryFn: async () => unwrap<AccessReview>(await apiClient.get("/api/v1/hr/payroll/access-review")),
     enabled: canConfigure,
   })
+  const ending = useQuery<AccessEnding>({
+    queryKey: ["hr-payroll-access-ending"],
+    queryFn: async () => unwrap<AccessEnding>(await apiClient.get("/api/v1/hr/payroll/access-ending")),
+    enabled: canConfigure,
+  })
   const save = useMutation({
     mutationFn: (allow: boolean) => apiClient.put("/api/v1/hr/payroll/settings", { allowSelfApproval: allow }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["hr-payroll-settings"] }); setError("") },
@@ -332,6 +338,17 @@ export function PayrollControlsPanel() {
             )}
           </div>
         )}
+      {canConfigure && ending.data && endingHeadline(ending.data) && (
+        <div role="alert" style={{ margin: "0 18px 12px", padding: "10px 12px", borderRadius: 8, fontSize: 13,
+          background: endingUrgent(ending.data) ? "var(--hf-danger-soft)" : "var(--hf-warning-soft)",
+          color: endingUrgent(ending.data) ? "var(--hf-danger-text)" : "var(--hf-warning-text)" }}>
+          <strong>{endingHeadline(ending.data)}</strong>
+          <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
+            {ending.data.roles.map(r => <li key={r.roleId}>{r.roleName} ({r.usersInRole} {r.usersInRole === 1 ? "person" : "people"}) could no longer {lossText(r.loses)}.</li>)}
+          </ul>
+          <div style={{ marginTop: 6, fontSize: 12 }}>Give those roles the matching payroll permissions in Roles: Payroll read, Payroll prepare, or Payroll statutory export.</div>
+        </div>
+      )}
       {canConfigure && (
         review.isLoading ? <div style={{ padding: "0 18px 18px", color: "var(--hf-text-faint)" }}>Loading the access review…</div>
         : review.isError ? <Problem message={errorText(review.error, "The access review could not be loaded.")} />

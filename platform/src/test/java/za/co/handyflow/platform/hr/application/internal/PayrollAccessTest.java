@@ -67,4 +67,26 @@ class PayrollAccessTest {
         assertThat(PayrollAccess.canPrepare(other, DURING)).isFalse();
         assertThat(PayrollAccess.canExport(other, DURING)).isFalse();
     }
+
+    @Test
+    void aRoleLosesOnlyWhatItHadThroughTheOldPermissions() {
+        assertThat(PayrollAccess.losesWhenLegacyEnds(Set.of("USER_UPDATE"))).containsExactly("read", "prepare");
+        assertThat(PayrollAccess.losesWhenLegacyEnds(Set.of("PAYROLL_RUN"))).containsExactly("read", "prepare", "export");
+        assertThat(PayrollAccess.losesWhenLegacyEnds(Set.of("PAYROLL_READ"))).containsExactly("export");
+        assertThat(PayrollAccess.losesWhenLegacyEnds(Set.of("USER_UPDATE", "PAYROLL_PREPARE"))).isEmpty();
+        assertThat(PayrollAccess.losesWhenLegacyEnds(Set.of("PAYROLL_RUN", "PAYROLL_PREPARE", "PAYROLL_STATUTORY_EXPORT"))).isEmpty();
+        assertThat(PayrollAccess.losesWhenLegacyEnds(Set.of("PAYROLL_READ", "PAYROLL_STATUTORY_EXPORT"))).isEmpty();
+        assertThat(PayrollAccess.losesWhenLegacyEnds(Set.of("HR_READ"))).isEmpty();
+        assertThat(PayrollAccess.losesWhenLegacyEnds(Set.of())).isEmpty();
+    }
+
+    @Test
+    void theLossListMatchesWhatTheChecksSayAfterTheEndDate() {
+        for (Set<String> held : java.util.List.of(Set.of("USER_UPDATE"), Set.of("PAYROLL_RUN"), Set.of("PAYROLL_READ"), Set.of("PAYROLL_APPROVE"), Set.of("PAYROLL_PREPARE", "USER_UPDATE"))) {
+            java.util.List<String> lost = PayrollAccess.losesWhenLegacyEnds(held);
+            assertThat(lost.contains("read")).isEqualTo(PayrollAccess.canRead(held, DURING) && !PayrollAccess.canRead(held, AFTER));
+            assertThat(lost.contains("prepare")).isEqualTo(PayrollAccess.canPrepare(held, DURING) && !PayrollAccess.canPrepare(held, AFTER));
+            assertThat(lost.contains("export")).isEqualTo(PayrollAccess.canExport(held, DURING) && !PayrollAccess.canExport(held, AFTER));
+        }
+    }
 }

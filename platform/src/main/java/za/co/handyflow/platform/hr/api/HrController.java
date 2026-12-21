@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.api;
 
 import io.swagger.v3.oas.annotations.Operation;
+import za.co.handyflow.platform.shared.BusinessTime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -321,7 +322,7 @@ public class HrController {
     public ResponseEntity<ApiResponse<List<LeaveBalanceResponse>>> getLeaveBalances(
             @PathVariable UUID id,
             @RequestParam(defaultValue = "0") int year) {
-        int leaveYear = year == 0 ? LocalDate.now().getYear() : year;
+        int leaveYear = year == 0 ? BusinessTime.sastToday().getYear() : year;
         return ResponseEntity.ok(ApiResponse.success(
                 hrService.getLeaveBalances(TenantContext.getTenantIdAsObject(), id, leaveYear)));
     }
@@ -352,7 +353,7 @@ public class HrController {
     @Operation(summary = "Leave balances for a year and every movement behind them")
     public ResponseEntity<ApiResponse<LeaveStatementResponse>> leaveStatement(
             @PathVariable UUID id, @RequestParam(defaultValue = "0") int year) {
-        int leaveYear = year == 0 ? LocalDate.now().getYear() : year;
+        int leaveYear = year == 0 ? BusinessTime.sastToday().getYear() : year;
         return ResponseEntity.ok(ApiResponse.success(leaveService.statement(TenantContext.getTenantIdAsObject(), id, leaveYear)));
     }
 
@@ -541,6 +542,13 @@ public class HrController {
         if (req.etiEnabled() != null)
             saved = payrollControlService.updateEti(TenantContext.getTenantIdAsObject(), req.etiEnabled(), actor);
         return ResponseEntity.ok(ApiResponse.success("Payroll settings saved", saved));
+    }
+
+    @GetMapping("/payroll/access-ending")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canConfigure(authentication)")
+    @Operation(summary = "Roles that lose payroll access when the old permissions stop working")
+    public ResponseEntity<ApiResponse<PayrollAccessEndingResponse>> payrollAccessEnding() {
+        return ResponseEntity.ok(ApiResponse.success(payrollControlService.accessEnding(TenantContext.getTenantIdAsObject())));
     }
 
     @GetMapping("/payroll/access-review")

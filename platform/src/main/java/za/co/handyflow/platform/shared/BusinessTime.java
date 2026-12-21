@@ -33,6 +33,9 @@ public final class BusinessTime {
         try { ZoneId.of(id.trim()); return true; } catch (java.time.DateTimeException e) { return false; }
     }
 
+    /** Today's date in South Africa. For code with no company in hand; a server in UTC would give yesterday between 00:00 and 02:00. */
+    public static LocalDate sastToday() { return LocalDate.now(DEFAULT_ZONE); }
+
     public static LocalDate businessDateOf(ZoneId zone, Instant moment) { return moment.atZone(zone).toLocalDate(); }
 
     public static LocalDate today(ZoneId zone, Instant now) { return businessDateOf(zone, now); }

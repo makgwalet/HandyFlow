@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.shared.BusinessTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -93,7 +94,7 @@ public class HrEmployeePortalDataService {
     @Transactional
     public List<LeaveBalanceResponse> getMyLeaveBalances(UUID portalUserId, UUID employeeId, int year) {
         HrEmployeePortalAccessGrant grant = requireAccess(portalUserId, employeeId);
-        int leaveYear = year == 0 ? LocalDate.now().getYear() : year;
+        int leaveYear = year == 0 ? BusinessTime.sastToday().getYear() : year;
         return hrService.getLeaveBalances(TenantId.of(grant.getTenantId()), employeeId, leaveYear);
     }
 

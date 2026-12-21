@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -134,7 +135,7 @@ public class TaxCertificateService {
         Map<UUID, List<HrTaxCertificateLine>> liveLines = live.isEmpty() ? Map.of() : lineRepo.forCertificates(
                 live.values().stream().map(HrTaxCertificate::getId).toList()).stream().collect(Collectors.groupingBy(HrTaxCertificateLine::getCertificateId));
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.sastToday();
         List<Draft> drafts = new ArrayList<>();
         BigDecimal slipPaye = BigDecimal.ZERO, slipUif = BigDecimal.ZERO, slipSdl = BigDecimal.ZERO;
         BigDecimal certPaye = BigDecimal.ZERO, certUif = BigDecimal.ZERO, certSdl = BigDecimal.ZERO;
@@ -213,7 +214,7 @@ public class TaxCertificateService {
     }
 
     private static void checkYear(int taxYear) {
-        int now = StatutoryYearRules.taxYearOf(LocalDate.now());
+        int now = StatutoryYearRules.taxYearOf(BusinessTime.sastToday());
         if (taxYear < 2010 || taxYear > now + 1) throw new IllegalArgumentException("Choose a tax year between 2010 and " + (now + 1) + ".");
     }
 
