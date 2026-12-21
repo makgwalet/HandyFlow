@@ -34,6 +34,7 @@ export function RunActions({ run, rights, userId, allowSelf, onCalculated, onErr
     qc.invalidateQueries({ queryKey: ["pay-runs"] })
     qc.invalidateQueries({ queryKey: ["hr-run-review", run.id] })
     qc.invalidateQueries({ queryKey: ["hr-run-history", run.id] })
+    qc.invalidateQueries({ queryKey: ["hr-run-warnings", run.id] })
     qc.invalidateQueries({ queryKey: ["payslips", run.id] })
   }
 
@@ -102,12 +103,25 @@ export function RunReview({ run, userId }: { run: RunLite; userId: string | unde
     queryFn: async () => unwrap<Review>(await apiClient.get(`/api/v1/hr/pay-runs/${run.id}/review`)),
     enabled: showReview,
   })
+  const showPoints = ["PREPARED", "APPROVED", "FINALISED", "COMPLETED"].includes(run.status)
+  const points = useQuery<string[]>({
+    queryKey: ["hr-run-warnings", run.id],
+    queryFn: async () => unwrap<string[]>(await apiClient.get(`/api/v1/hr/pay-runs/${run.id}/warnings`)),
+    enabled: showPoints,
+  })
+  const kept = Array.isArray(points.data) ? points.data.filter((w): w is string => typeof w === "string") : []
   const history = useQuery<RunEvent[]>({
     queryKey: ["hr-run-history", run.id],
     queryFn: async () => unwrap<RunEvent[]>(await apiClient.get(`/api/v1/hr/pay-runs/${run.id}/history`)),
   })
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16, marginBottom: 16 }}>
+      {showPoints && kept.length > 0 && (
+        <section aria-label="Points from the calculation" style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 14, background: "var(--hf-surface)" }}>
+          <h4 style={{ margin: "0 0 6px", fontSize: 13, color: "var(--hf-text)" }}>Points from the last calculation ({kept.length})</h4>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--hf-text-secondary)" }}>{kept.map((w, i) => <li key={i}>{w}</li>)}</ul>
+        </section>
+      )}
       {showReview && (
         <section aria-label="Review" style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 14, background: "var(--hf-surface)" }}>
           <h4 style={{ margin: "0 0 6px", fontSize: 13, color: "var(--hf-text)" }}>What to check</h4>

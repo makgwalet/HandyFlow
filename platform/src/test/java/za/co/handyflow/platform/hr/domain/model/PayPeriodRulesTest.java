@@ -101,4 +101,29 @@ class PayPeriodRulesTest {
     void lateLeaversCanBePaidForThreeMonthsBack() {
         assertThat(PayPeriodRules.earliestLateLeaver(START)).isEqualTo(d(2026, 7, 1));
     }
+
+    @Test
+    void aJoinersDeductionsFollowTheDaysEmployedAndUnpaidLeaveDoesNotReduceThem() {
+        // Joined on the 15th: 12 of the 22 working days.
+        PayPeriodRules.Pay joiner = PayPeriodRules.pay(n("22000"), START, END, Set.of(), d(2026, 10, 15), null, BigDecimal.ZERO);
+        assertThat(eq(PayPeriodRules.employedShare(n("2200"), joiner), "1200.00")).isTrue();
+        assertThat(eq(PayPeriodRules.employedShare(n("0"), joiner), "0")).isTrue();
+        assertThat(eq(PayPeriodRules.employedShare(null, joiner), "0")).isTrue();
+        // A leaver on the 15th: 11 days employed.
+        PayPeriodRules.Pay leaver = PayPeriodRules.pay(n("22000"), START, END, Set.of(), d(2024, 1, 1), d(2026, 10, 15), BigDecimal.ZERO);
+        assertThat(eq(PayPeriodRules.employedShare(n("2200"), leaver), "1100.00")).isTrue();
+        // Five days of unpaid leave all month: basic pay falls, the deduction does not.
+        PayPeriodRules.Pay unpaid = PayPeriodRules.pay(n("22000"), START, END, Set.of(), d(2024, 1, 1), null, n("5"));
+        assertThat(eq(PayPeriodRules.employedShare(n("2200"), unpaid), "2200")).isTrue();
+        assertThat(eq(PayPeriodRules.share(n("2200"), unpaid), "1700.00")).isTrue();
+        // Joined on the 15th and also took 2 unpaid days: the deduction follows the 12 days employed, not the 10 paid.
+        PayPeriodRules.Pay both = PayPeriodRules.pay(n("22000"), START, END, Set.of(), d(2026, 10, 15), null, n("2"));
+        assertThat(eq(PayPeriodRules.employedShare(n("2200"), both), "1200.00")).isTrue();
+        // A period with no working days leaves the amount alone.
+        PayPeriodRules.Pay none = PayPeriodRules.pay(n("22000"), d(2026, 10, 3), d(2026, 10, 4), Set.of(), d(2024, 1, 1), null, BigDecimal.ZERO);
+        assertThat(eq(PayPeriodRules.employedShare(n("2200"), none), "2200")).isTrue();
+        // A full month is untouched.
+        PayPeriodRules.Pay full = PayPeriodRules.pay(n("22000"), START, END, Set.of(), d(2024, 1, 1), null, BigDecimal.ZERO);
+        assertThat(eq(PayPeriodRules.employedShare(n("2200"), full), "2200")).isTrue();
+    }
 }

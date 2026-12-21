@@ -12,11 +12,11 @@ own small patch first.
 | --- | --- | --- |
 | 3.7 Legacy payroll access ends 31 Dec; server-local date | Done: roles that lose access are listed live for payroll admins; date is South African time | 0866 |
 | 3.11 `LocalDate.now()` without a zone | Done for all HR code (one helper, `BusinessTime.sastToday()`) | 0866 |
-| 2.2 Two runs for one period | Open | next |
-| 2.1 Pay frequency ignored | Open (refuse non-monthly first, pay groups later) | next |
-| 3.1 Pension and medical not prorated | Open | next |
-| 3.8 Run warnings not stored | Open | next |
-| 3.10 Reflection in `createPayRun` / `HrService` | Open | next |
+| 2.2 Two runs for one period | Done: refused by the app with a clear message, and by a database trigger (V1450) for any other route. Cancelled runs do not count. Old overlapping runs are left alone and can still be worked | 0867 |
+| 2.1 Pay frequency ignored | Part done: a run now refuses weekly, fortnightly or unknown pay frequency and names the employees. Pay groups and weekly runs are still open | 0867 |
+| 3.1 Pension and medical not prorated | Done for joiners and leavers (days employed). Unpaid leave does not reduce them. Employer fringe amounts are still not prorated | 0867 |
+| 3.8 Run warnings not stored | Done per run (V1450); shown again when a run is reopened. Per-payslip warnings are still open | 0867 |
+| 3.10 Reflection in `createPayRun` / `HrService` | `createPayRun` done. `HrService` (employee create) still uses reflection | 0867 |
 | 2.4, section 4 Permissions | Open | |
 | 2.3 Self-service My pay and My leave | Open | |
 | 2.5 Tax year 2028 | Open: needs SARS tables (Budget, late Feb 2027) | |
@@ -24,3 +24,10 @@ own small patch first.
 | 2.7 Encrypt sensitive columns, retention | Open | |
 | 2.8 iText to HtmlPdfDocumentRenderer, sections 5 and 6 | Open | |
 | Everything else in sections 3, 7, 8 | Open | |
+
+## Notes for 0867
+
+- Migration V1450 adds the overlap trigger and `hr_pay_run_warnings`.
+- Old data: the trigger only checks new runs, moved periods and un-cancelled runs, so a company with existing overlapping runs can still finalise them.
+- The existing `PayrollServiceTest` (Mockito) was extended with five tests. They were written against that file's setup and have not been run, because the Spring and Mockito libraries are not available where this was built. Run them with Maven.
+- The weekly/fortnightly refusal applies to employees whose pay frequency is not exactly `MONTHLY`. The web registration page also offers `BI_WEEKLY`, which the database does not accept. That mismatch (audit 2.1) is still open.

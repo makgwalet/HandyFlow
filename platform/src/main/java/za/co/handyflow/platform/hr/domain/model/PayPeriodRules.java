@@ -70,6 +70,16 @@ public final class PayPeriodRules {
         return new Pay(total, emp, unpaid, paidDays, salary, proration, unpaidAmount, paid);
     }
 
+    /**
+     * The share of a monthly deduction for the days employed in the period, so a joiner or leaver is not charged a full month. Unpaid leave does
+     * not reduce it: a pension or medical aid contribution is owed for the days the person was employed whether or not they were paid.
+     */
+    public static BigDecimal employedShare(BigDecimal monthly, Pay pay) {
+        if (monthly == null) return BigDecimal.ZERO;
+        if (pay.workingDays() == 0 || pay.proration().signum() == 0) return monthly;
+        return money(monthly.multiply(pay.daysEmployed()).divide(BigDecimal.valueOf(pay.workingDays()), 10, RoundingMode.HALF_UP));
+    }
+
     /** The same share of any other amount paid by the month, such as a travel allowance. */
     public static BigDecimal share(BigDecimal monthly, Pay pay) {
         if (monthly == null || pay.workingDays() == 0) return monthly == null ? BigDecimal.ZERO : monthly;

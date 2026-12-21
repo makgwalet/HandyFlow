@@ -150,6 +150,24 @@ class PayrollServiceTest {
         verify(payRunRepo, never()).save(any());
     }
 
+    @Test
+    void aRunOverlappingAnotherLiveRunIsRefusedAndNothingIsSaved() {
+        when(rulesService.rulesFor(2027)).thenReturn(rules2027());
+        when(payRunRepo.countOverlapping(any(), eq(LocalDate.of(2026, 10, 1)), eq(LocalDate.of(2026, 10, 31)))).thenReturn(1L);
+        assertThatThrownBy(() -> service.createPayRun(tenant, new CreatePayRunRequest(
+                LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), LocalDate.of(2026, 10, 31), null)))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("already covers part of this period");
+        verify(payRunRepo, never()).save(any());
+    }
+
+    @Test
+    void notesGoOnTheRunThroughTheSetter() {
+        when(rulesService.rulesFor(2027)).thenReturn(rules2027());
+        PayRunResponse r = service.createPayRun(tenant, new CreatePayRunRequest(
+                LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), LocalDate.of(2026, 10, 31), "October, with the bonus"));
+        assertThat(r.notes()).isEqualTo("October, with the bonus");
+    }
+
     // ── Processing a run ───────────────────────────────────────────────────────
 
     @Test
@@ -393,6 +411,74 @@ class PayrollServiceTest {
         assertThat(slip.getDaysInPeriod()).isEqualTo(22);
         assertThat(r.totalGross()).isEqualByComparingTo("12000.00");
         assertThat(r.warnings().stream().anyMatch(w -> w.contains("12 of 22 working days"))).isTrue();
+    }
+
+    @Test
+    void aWeeklyOrFortnightlyEmployeeStopsTheRunAndIsNamed() {
+        draftRun(LocalDate.of(2026, 10, 31), 2027);
+        HrEmployee weekly = HrEmployee.create(tenant, "EMP-9", "Sipho", "Zulu", LocalDate.of(2024, 1, 1), "PERMANENT", d("2500"), "WEEKLY");
+        HrEmployee monthly = employeeFrom("22000.00", LocalDate.of(2024, 1, 1));
+        when(rulesService.rulesFor(2027)).thenReturn(rules2027());
+        when(employeeRepo.findAllActiveList(any())).thenReturn(List.of(monthly, weekly));
+        when(medicalSchemeService.membersOn(any(), any(), any())).thenReturn(Map.of(monthly.getId(), new MedicalSchemeRules.Members(0, false),
+                weekly.getId(), new MedicalSchemeRules.Members(0, false)));
+        assertThatThrownBy(() -> service.processPayRun(tenant, UUID.randomUUID(), maker))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Sipho Zulu (EMP-9, WEEKLY)").hasMessageContaining("1 employee is not paid monthly");
+        verify(payslipRepo, never()).save(any());
+    }
+
+    @Test
+    void aJoinersPensionAndMedicalAidFollowTheDaysEmployed() {
+        draftRun(LocalDate.of(2026, 10, 31), 2027);
+        HrEmployee emp = employeeFrom("22000.00", LocalDate.of(2026, 10, 15));   // 12 of 22 working days
+        emp.setPensionContribution(d("2200"));
+        emp.setMedicalAidContribution(d("1100"));
+        when(rulesService.rulesFor(2027)).thenReturn(rules2027());
+        when(employeeRepo.findAllActiveList(any())).thenReturn(List.of(emp));
+        when(medicalSchemeService.membersOn(any(), any(), any())).thenReturn(Map.of(emp.getId(), new MedicalSchemeRules.Members(0, false)));
+
+        PayRunResponse r = service.processPayRun(tenant, UUID.randomUUID(), maker);
+
+        HrPayslip slip = savedSlip().getValue();
+        assertThat(slip.getPension()).isEqualByComparingTo("1200.00");
+        assertThat(slip.getMedicalAid()).isEqualByComparingTo("600.00");
+        assertThat(r.warnings().stream().anyMatch(w -> w.contains("prorated for the days employed"))).isTrue();
+    }
+
+    @Test
+    void unpaidLeaveDoesNotReduceThePensionOrMedicalAid() {
+        draftRun(LocalDate.of(2026, 10, 31), 2027);
+        HrEmployee emp = employeeFrom("22000.00", LocalDate.of(2024, 1, 1));
+        emp.setPensionContribution(d("2200"));
+        when(rulesService.rulesFor(2027)).thenReturn(rules2027());
+        when(employeeRepo.findAllActiveList(any())).thenReturn(List.of(emp));
+        when(medicalSchemeService.membersOn(any(), any(), any())).thenReturn(Map.of(emp.getId(), new MedicalSchemeRules.Members(0, false)));
+        HrLeaveRequest leave = mock(HrLeaveRequest.class);
+        when(leave.getEmployeeId()).thenReturn(emp.getId());
+        when(leave.getStartDate()).thenReturn(LocalDate.of(2026, 10, 12));
+        when(leave.getEndDate()).thenReturn(LocalDate.of(2026, 10, 16));
+        when(leaveRepo.approvedUnpaidIn(any(), any(), any())).thenReturn(List.of(leave));
+
+        service.processPayRun(tenant, UUID.randomUUID(), maker);
+
+        assertThat(savedSlip().getValue().getPension()).isEqualByComparingTo("2200.00");
+    }
+
+    @Test
+    void theCalculationsPointsToCheckAreKeptAndReadBack() {
+        PayRunWarningStore store = mock(PayRunWarningStore.class);
+        service.warningStore = store;
+        HrPayRun run = draftRun(LocalDate.of(2026, 10, 31), 2027);
+        HrEmployee emp = employeeFrom("22000.00", LocalDate.of(2026, 10, 15));
+        when(rulesService.rulesFor(2027)).thenReturn(rules2027());
+        when(employeeRepo.findAllActiveList(any())).thenReturn(List.of(emp));
+        when(medicalSchemeService.membersOn(any(), any(), any())).thenReturn(Map.of(emp.getId(), new MedicalSchemeRules.Members(0, false)));
+
+        PayRunResponse r = service.processPayRun(tenant, UUID.randomUUID(), maker);
+
+        verify(store).replace(eq(tenant), eq(run.getId()), eq(r.warnings()));
+        when(store.list(tenant, run.getId())).thenReturn(List.of("a point"));
+        assertThat(service.getRunWarnings(tenant, run.getId())).containsExactly("a point");
     }
 
     @Test

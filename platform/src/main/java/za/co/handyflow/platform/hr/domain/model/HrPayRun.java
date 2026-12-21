@@ -41,6 +41,8 @@ public class HrPayRun {
     @Column(name = "created_at")     Instant createdAt;
     @Column(name = "updated_at")     Instant updatedAt;
 
+    public void setNotes(String notes) { this.notes = notes; }
+
     public static HrPayRun create(TenantId tenantId, String payRunNumber,
                                   LocalDate periodStart, LocalDate periodEnd,
                                   LocalDate payDate, int taxYear) {

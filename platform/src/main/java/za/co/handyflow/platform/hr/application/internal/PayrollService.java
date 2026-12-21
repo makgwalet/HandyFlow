@@ -49,6 +49,9 @@ public class PayrollService {
     HrPayrollSettingsRepository settingsRepo;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     EtiService etiService;
+    /** Optional so older constructions still work; without it the points to check are returned once and not kept. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    PayRunWarningStore warningStore;
 
     // ── Pay runs ──────────────────────────────────────────────────────────────
 
@@ -71,16 +74,14 @@ public class PayrollService {
         int taxYear = StatutoryYearRules.taxYearOf(req.payDate());
         rulesService.rulesFor(taxYear);
 
+        // Two runs for one period would each pay the basic salary. Cancelled runs do not count.
+        String overlap = PayRunSafetyRules.overlapProblem(payRunRepo.countOverlapping(tenantId, req.periodStart(), req.periodEnd()));
+        if (overlap != null) throw new IllegalStateException(overlap);
+
         String number = numberGen.next(tenantId, req.periodStart());
         HrPayRun run = HrPayRun.create(tenantId, number,
                 req.periodStart(), req.periodEnd(), req.payDate(), taxYear);
-        if (req.notes() != null) {
-            try {
-                java.lang.reflect.Field f = run.getClass().getDeclaredField("notes");
-                f.setAccessible(true);
-                f.set(run, req.notes());
-            } catch (Exception ignored) {}
-        }
+        if (req.notes() != null) run.setNotes(req.notes());
         payRunRepo.save(run);
         log.info("Created pay run={} period={} to {}", number,
                 req.periodStart(), req.periodEnd());
@@ -129,6 +130,12 @@ public class PayrollService {
         employees.removeIf(e -> e.getStartDate() != null && e.getStartDate().isAfter(run.getPeriodEnd()));
         if (employees.isEmpty())
             throw new IllegalStateException("No active employees found for this tenant");
+        // Every month is worked out as a month, so weekly and fortnightly staff would be paid and taxed wrongly. The refusal rolls the whole
+        // calculation back, so nothing is deleted or written.
+        String notMonthly = PayRunSafetyRules.nonMonthlyProblem(employees.stream()
+                .filter(e -> !PayRunSafetyRules.isMonthly(e.getPayFrequency()))
+                .map(e -> e.getFullName() + " (" + e.getEmployeeNumber() + ", " + e.getPayFrequency() + ")").toList());
+        if (notMonthly != null) throw new IllegalStateException(notMonthly);
 
         java.util.Set<LocalDate> holidays = new java.util.HashSet<>(holidayRepo.datesBetween(run.getPeriodStart(), run.getPeriodEnd()));
         Map<UUID, BigDecimal> unpaidDays = new java.util.HashMap<>();
@@ -250,9 +257,15 @@ public class PayrollService {
                         payslipRepo.sumRegularPaye(emp.getId(), taxYear, run.getPayDate(), run.getId()),
                         PayeAveragingRules.monthsElapsed(rules.effectiveFrom(), emp.getStartDate(), run.getPayDate()));
             }
+            // A joiner or leaver's pension and medical aid deductions follow the days employed, like basic pay, so a part month does not take a
+            // full month's deductions from a part month's pay. Unpaid leave does not reduce them.
+            BigDecimal pension = PayPeriodRules.employedShare(emp.getPensionContribution(), pay);
+            BigDecimal medicalAid = PayPeriodRules.employedShare(emp.getMedicalAidContribution(), pay);
+            if (pay.proration().signum() != 0 && (nonZero(emp.getPensionContribution()) || nonZero(emp.getMedicalAidContribution())))
+                warnings.add(who + ": pension and medical aid deductions are prorated for the days employed (pension " + pension + ", medical aid " + medicalAid + ").");
             PayrollEngine.Calc calc = engine.calculate(emp, rules, annualPayroll, m.count(), overtimePay,
-                    new PayrollEngine.Period(pay.paid(), travel, emp.getPensionContribution(), payout,
-                            benefit.medical(), benefit.retirement(), benefit.other(), bonus, backPay, noticePay), prior);
+                    new PayrollEngine.Period(pay.paid(), travel, pension, payout,
+                            benefit.medical(), benefit.retirement(), benefit.other(), bonus, backPay, noticePay, medicalAid), prior);
             PayrollEngine.PayrollResult result = calc.result();
             if (averaging && calc.regularPaye().compareTo(calc.periodicPaye()) != 0)
                 warnings.add(who + ": PAYE on regular pay is " + calc.regularPaye() + " by the averaging method (the periodic method would give "
@@ -351,8 +364,19 @@ public class PayrollService {
 
         log.info("Processed pay run={} taxYear={} employees={} gross={} paye={} uif={} sdl={} net={} warnings={}",
                 run.getPayRunNumber(), taxYear, employees.size(), runGross, runPaye, runUif, runSdl, runNet, warnings.size());
+        if (warningStore != null) warningStore.replace(tenantId, run.getId(), warnings);
         return toPayRunResponse(run, warnings);
     }
+
+    /** The points to check from the run's last calculation. Empty when it has not been calculated, or was calculated before they were kept. */
+    @Transactional(readOnly = true)
+    public List<String> getRunWarnings(TenantId tenantId, UUID payRunId) {
+        payRunRepo.findByTenantAndId(tenantId, payRunId)
+                .orElseThrow(() -> new ResourceNotFoundException("PayRun", payRunId.toString()));
+        return warningStore == null ? List.of() : warningStore.list(tenantId, payRunId);
+    }
+
+    private static boolean nonZero(BigDecimal v) { return v != null && v.signum() != 0; }
 
     // ── Payslips ──────────────────────────────────────────────────────────────
 

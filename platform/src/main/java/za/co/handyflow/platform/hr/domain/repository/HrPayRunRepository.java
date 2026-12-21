@@ -35,4 +35,10 @@ public interface HrPayRunRepository extends JpaRepository<HrPayRun, UUID> {
 
     @Query("SELECT r FROM HrPayRun r WHERE r.tenantId = :#{#tenantId.value} ORDER BY r.payDate, r.payRunNumber")
     List<HrPayRun> findEveryRun(TenantId tenantId);
+
+    /** Runs, other than cancelled ones, whose period shares a day with the given one. */
+    @Query("""
+            SELECT COUNT(r) FROM HrPayRun r WHERE r.tenantId = :#{#tenantId.value} AND r.status <> 'CANCELLED'
+              AND r.periodStart <= :periodEnd AND r.periodEnd >= :periodStart""")
+    long countOverlapping(TenantId tenantId, LocalDate periodStart, LocalDate periodEnd);
 }

@@ -65,4 +65,21 @@ class PayrollEngineLeavePayTest {
     void noPayoutChangesNothing() {
         assertThat(calc("30000", "0", "0").payeAmount()).isEqualByComparingTo("4783.08");
     }
+
+    @Test
+    void aMedicalAidAmountOnThePeriodReplacesTheEmployeesFullOneAndNoneKeepsIt() {
+        HrEmployee withMedical = HrEmployee.create(TenantId.of(UUID.randomUUID()), "EMP-2", "Thandi", "Nkosi",
+                LocalDate.of(2020, 1, 1), "PERMANENT", d("30000"), "MONTHLY");
+        withMedical.setMedicalAidContribution(d("3000"));
+        PayrollEngine.Period full = new PayrollEngine.Period(d("15000"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        PayrollEngine.Period part = new PayrollEngine.Period(d("15000"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, d("1500"));
+        assertThat(engine.calculate(withMedical, Y2026, d("5000000"), 0, BigDecimal.ZERO, full).medicalAid()).isEqualByComparingTo("3000");
+        assertThat(engine.calculate(withMedical, Y2026, d("5000000"), 0, BigDecimal.ZERO, part).medicalAid()).isEqualByComparingTo("1500");
+        assertThat(full.medicalAidOr(d("3000"))).isEqualByComparingTo("3000");
+        assertThat(part.medicalAidOr(d("3000"))).isEqualByComparingTo("1500");
+        // The averaging route reads the same amount.
+        assertThat(engine.calculate(withMedical, Y2026, d("5000000"), 0, BigDecimal.ZERO, part, null).result().medicalAid()).isEqualByComparingTo("1500");
+    }
 }

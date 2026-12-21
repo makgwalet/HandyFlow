@@ -172,6 +172,26 @@ describe("RunReview", () => {
     expect(screen.getByText("2 payslips")).toBeTruthy()
   })
 
+  it("shows the points kept from the last calculation when a run is reopened", async () => {
+    get.mockImplementation((url: string) => Promise.resolve({ data: { data: url.endsWith("/warnings")
+      ? ["Thandi (E1): paid 12 of 22 working days", "Sipho (E2): pension and medical aid deductions are prorated for the days employed"]
+      : url.endsWith("/review") ? { blocking: false, errors: 0, warnings: 0, comparedWith: null, items: [] } : [] } }))
+    wrap(<RunReview run={run("FINALISED")} userId="u-me" />)
+    expect(await screen.findByText("Points from the last calculation (2)")).toBeTruthy()
+    expect(screen.getByText("Thandi (E1): paid 12 of 22 working days")).toBeTruthy()
+    expect(get.mock.calls.some(c => String(c[0]).endsWith("/pay-runs/" + run("FINALISED").id + "/warnings"))).toBe(true)
+  })
+
+  it("does not ask for kept points before a run is calculated, and shows nothing when there are none", async () => {
+    get.mockResolvedValue({ data: { data: [] } })
+    wrap(<RunReview run={run("DRAFT")} userId="u-me" />)
+    await screen.findByText(/Nothing recorded yet/)
+    expect(get.mock.calls.some(c => String(c[0]).endsWith("/warnings"))).toBe(false)
+    wrap(<RunReview run={run("PREPARED")} userId="u-me" />)
+    await waitFor(() => expect(get.mock.calls.some(c => String(c[0]).endsWith("/warnings"))).toBe(true))
+    expect(screen.queryByText(/Points from the last calculation/)).toBeNull()
+  })
+
   it("does not ask for a review of a draft", async () => {
     get.mockResolvedValue({ data: { data: [] } })
     wrap(<RunReview run={run("DRAFT")} userId="u-me" />)

@@ -479,6 +479,13 @@ public class HrController {
         return ResponseEntity.ok(ApiResponse.success(payrollControlService.review(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/pay-runs/{id}/warnings")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
+    @Operation(summary = "The points to check from the last calculation of a pay run")
+    public ResponseEntity<ApiResponse<List<String>>> payRunWarnings(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(payrollService.getRunWarnings(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping("/pay-runs/{id}/approve")
     @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canApprove(authentication)")
     @Operation(summary = "Approve a calculated pay run. The person who calculated it cannot, unless the business allows it.")

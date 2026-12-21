@@ -43,7 +43,17 @@ public class PayrollEngine {
     /** What is paid for the period when it is not a full month: the salary, travel allowance and pension for the days paid, and any leave paid out. */
     public record Period(BigDecimal basic, BigDecimal travel, BigDecimal pension, BigDecimal leavePayout,
                          BigDecimal employerMedical, BigDecimal employerRetirement, BigDecimal otherFringe,
-                         BigDecimal bonus, BigDecimal backPay, BigDecimal noticePay) {
+                         BigDecimal bonus, BigDecimal backPay, BigDecimal noticePay, BigDecimal medicalAid) {
+        /** The employee's own medical aid contribution for the period: the share for the days paid, or the employee's full amount when none is given. */
+        public BigDecimal medicalAidOr(BigDecimal full) { return medicalAid != null ? medicalAid : full; }
+
+        /** With the employee's full medical aid contribution. */
+        public Period(BigDecimal basic, BigDecimal travel, BigDecimal pension, BigDecimal leavePayout,
+                      BigDecimal employerMedical, BigDecimal employerRetirement, BigDecimal otherFringe,
+                      BigDecimal bonus, BigDecimal backPay, BigDecimal noticePay) {
+            this(basic, travel, pension, leavePayout, employerMedical, employerRetirement, otherFringe, bonus, backPay, noticePay, null);
+        }
+
         /** Without pay in place of notice. */
         public Period(BigDecimal basic, BigDecimal travel, BigDecimal pension, BigDecimal leavePayout,
                       BigDecimal employerMedical, BigDecimal employerRetirement, BigDecimal otherFringe,
@@ -78,7 +88,7 @@ public class PayrollEngine {
         // top of it as annual payments.
         SarsPayrollResult r = SarsPayeCalculator.calculate(new SarsPayeCalculator.Inputs(
                 period.basic().add(ot), period.travel(), period.pension(),
-                employee.getMedicalAidContribution(), employee.getDateOfBirth(), medicalMembers, annualPayroll,
+                period.medicalAidOr(employee.getMedicalAidContribution()), employee.getDateOfBirth(), medicalMembers, annualPayroll,
                 period.employerMedical(), period.employerRetirement(), period.otherFringe(), bonus.add(backPay).add(noticePay).add(payout)), rules);
 
         log.debug("Payroll employee={} year={} taxable={} paye={} uif={} sdl={} medicalMembers={}",
@@ -111,7 +121,7 @@ public class PayrollEngine {
         BigDecimal ot = overtime == null ? BigDecimal.ZERO : overtime;
         SarsPayrollResult regular = SarsPayeCalculator.calculate(new SarsPayeCalculator.Inputs(
                 period.basic().add(ot), period.travel(), period.pension(),
-                employee.getMedicalAidContribution(), employee.getDateOfBirth(), medicalMembers, annualPayroll,
+                period.medicalAidOr(employee.getMedicalAidContribution()), employee.getDateOfBirth(), medicalMembers, annualPayroll,
                 period.employerMedical(), period.employerRetirement(), period.otherFringe(), BigDecimal.ZERO), rules);
         BigDecimal monthlyTaxable = regular.taxableIncome().divide(BigDecimal.valueOf(12), 2, java.math.RoundingMode.HALF_UP);
         BigDecimal periodic = regular.payeAmount();
