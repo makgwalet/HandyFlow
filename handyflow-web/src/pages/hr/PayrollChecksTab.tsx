@@ -23,6 +23,7 @@ import RecurringEarningsPanel from "./RecurringEarningsPanel"
 import CostingPanel from "./CostingPanel"
 import JournalCentresPanel from "./JournalCentresPanel"
 import UifDeclarationSettingsPanel from "./UifDeclarationSettingsPanel"
+import PayslipDeliverySettingsPanel from "./PayslipDeliverySettingsPanel"
 import {
   impactSummary, rand, signedRand, taxYearName, VERDICT_STYLE, VERDICT_TEXT,
   type Impact, type ImpactRun, type TaxYear,
@@ -425,6 +426,7 @@ export default function PayrollChecksTab() {
       <CostingPanel permissions={user?.permissions ?? []} />
       <JournalCentresPanel permissions={user?.permissions ?? []} />
       <UifDeclarationSettingsPanel permissions={user?.permissions ?? []} />
+      <PayslipDeliverySettingsPanel permissions={user?.permissions ?? []} />
       <RecurringEarningsPanel permissions={user?.permissions ?? []} />
       <DeductionsPanel permissions={user?.permissions ?? []} />
       <PayrollJournalPanel permissions={user?.permissions ?? []} />

@@ -16,6 +16,7 @@ import { RunActions, RunReview } from "./PayRunControls"
 import PayRunPaymentsPanel from "./PayRunPaymentsPanel"
 import PayRunJournalPanel from "./PayRunJournalPanel"
 import PayRunCostPanel from "./PayRunCostPanel"
+import PayslipDeliveryPanel from "./PayslipDeliveryPanel"
 import { usableGroups, type CostingView } from "./costing.logic"
 import { canPayRun } from "./payRunPayments.logic"
 import PayCorrectionModal from "./PayCorrectionModal"
@@ -193,6 +194,7 @@ export default function PayrollTab() {
                     {canPayRun(run.status) && (rights.finalise || rights.read) && <PayRunPaymentsPanel runId={run.id} canAct={rights.finalise} />}
                     {["PREPARED", "APPROVED", "FINALISED", "COMPLETED"].includes(run.status) && <PayRunCostPanel runId={run.id} />}
                     {run.status === "FINALISED" && <PayRunJournalPanel runId={run.id} permissions={user?.permissions ?? []} />}
+                    {["FINALISED", "COMPLETED"].includes(run.status) && <PayslipDeliveryPanel runId={run.id} permissions={user?.permissions ?? []} />}
                     {(payslips as any[]).length > 0 ? (
                       <div>
                         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--hf-text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 10 }}>Payslips ({payslips.length} employees)</div>
