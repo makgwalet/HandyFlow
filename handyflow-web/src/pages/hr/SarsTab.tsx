@@ -1,4 +1,5 @@
 // src/pages/hr/SarsTab.tsx
+import { UIF_WORKSHEET_FAILED, UIF_WORKSHEET_HINT, uifWorksheetFile, uifWorksheetUrl } from "./uifWorksheet.logic"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { FileText, Download, CheckCircle, Clock, AlertTriangle } from "lucide-react"
@@ -26,6 +27,15 @@ export default function SarsTab() {
       const a = document.createElement("a"); a.href = url; a.download = `EMP201-${period}.pdf`; a.click()
       URL.revokeObjectURL(url)
     } catch { alert("Failed to download EMP201") }
+  }
+
+  const downloadUif = async (id: string, period: string) => {
+    try {
+      const res = await apiClient.get(uifWorksheetUrl(id), { responseType: "blob" })
+      const url = URL.createObjectURL(new Blob([res.data], { type: "text/csv" }))
+      const a = document.createElement("a"); a.href = url; a.download = uifWorksheetFile(period); a.click()
+      URL.revokeObjectURL(url)
+    } catch { alert(UIF_WORKSHEET_FAILED) }
   }
 
   const totalPaye = (emp201s as any[]).reduce((s, e) => s + Number(e.totalPaye ?? 0), 0)
@@ -129,6 +139,10 @@ export default function SarsTab() {
                       <button onClick={() => downloadEmp201(e.id, periodKey)}
                         style={{ display: "flex", alignItems: "center", gap: 5, background: "var(--hf-info-soft)", color: "var(--hf-info-text)", border: "none", borderRadius: 7, padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         <Download size={12} /> EMP201
+                      </button>
+                      <button onClick={() => downloadUif(e.id, periodKey)} title={UIF_WORKSHEET_HINT} aria-label={`UIF worksheet ${periodKey}`}
+                        style={{ display: "flex", alignItems: "center", gap: 5, background: "var(--hf-info-soft)", color: "var(--hf-info-text)", border: "none", borderRadius: 7, padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", marginTop: 4 }}>
+                        <Download size={12} /> UIF worksheet
                       </button>
                     </td>
                   </tr>
