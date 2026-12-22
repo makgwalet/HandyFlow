@@ -15,6 +15,7 @@ import { useAuth } from "../../hooks/useAuth"
 import { RunActions, RunReview } from "./PayRunControls"
 import PayRunPaymentsPanel from "./PayRunPaymentsPanel"
 import PayRunJournalPanel from "./PayRunJournalPanel"
+import { usableGroups, type CostingView } from "./costing.logic"
 import { canPayRun } from "./payRunPayments.logic"
 import PayCorrectionModal from "./PayCorrectionModal"
 import { canCorrect } from "./payCorrection.logic"
@@ -48,7 +49,7 @@ export default function PayrollTab() {
   const today = new Date()
   const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split("T")[0]
   const lastOfMonth  = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().split("T")[0]
-  const [form, setForm] = useState({ periodStart: firstOfMonth, periodEnd: lastOfMonth, payDate: lastOfMonth, notes: "" })
+  const [form, setForm] = useState({ periodStart: firstOfMonth, periodEnd: lastOfMonth, payDate: lastOfMonth, notes: "", payGroupId: "" })
 
   // FIX: unwrap ApiResponse<Page<PayRun>>
   const { data: payRuns = [], isLoading } = useQuery<any[]>({
@@ -63,8 +64,15 @@ export default function PayrollTab() {
     enabled: !!expanded,
   })
 
+  // Pay groups, when the company has set any up. Where they cannot be read, the run simply covers everyone as before.
+  const { data: costing } = useQuery<CostingView | null>({
+    queryKey: ["hr-costing"], retry: false,
+    queryFn: async () => { try { const r: any = await apiClient.get("/api/v1/hr/costing"); return (r?.data?.data ?? r?.data ?? null) as CostingView | null } catch { return null } },
+  })
+  const groups = usableGroups(costing)
+
   const createPayRun = useMutation({
-    mutationFn: (body: any) => apiClient.post("/api/v1/hr/pay-runs", body),
+    mutationFn: (body: any) => apiClient.post("/api/v1/hr/pay-runs", { ...body, payGroupId: body.payGroupId === "" ? null : body.payGroupId }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["pay-runs"] }); setShowCreate(false); setError("") },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to create pay run"),
   })
@@ -283,6 +291,16 @@ export default function PayrollTab() {
                 <input type="date" value={form.payDate} onChange={e => setForm(f => ({ ...f, payDate: e.target.value }))} style={inp} />
                 <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginTop: 3 }}>Date salary hits employee bank accounts</div>
               </div>
+              {groups.length > 0 && (
+                <div>
+                  <label htmlFor="run-group" style={lbl}>Pay group</label>
+                  <select id="run-group" value={form.payGroupId} onChange={e => setForm(f => ({ ...f, payGroupId: e.target.value }))} style={inp}>
+                    <option value="">Everyone</option>
+                    {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                  </select>
+                  <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginTop: 3 }}>A run for one group pays only that group's members.</div>
+                </div>
+              )}
               <div>
                 <label style={lbl}>Notes</label>
                 <input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="e.g. June 2026 monthly payroll" style={inp} />

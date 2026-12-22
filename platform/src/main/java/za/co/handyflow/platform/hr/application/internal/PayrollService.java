@@ -64,6 +64,8 @@ public class PayrollService {
     /** Optional so older constructions still work; without it no recurring allowances are paid. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     RecurringEarningService recurringEarnings;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    CostingService costing;
 
     // ── Pay runs ──────────────────────────────────────────────────────────────
 
@@ -87,7 +89,9 @@ public class PayrollService {
         rulesService.rulesFor(taxYear);
 
         // Two runs for one period would each pay the basic salary. Cancelled runs do not count.
-        String overlap = PayRunSafetyRules.overlapProblem(payRunRepo.countOverlapping(tenantId, req.periodStart(), req.periodEnd()));
+        String overlap = PayRunSafetyRules.overlapProblem(costing == null
+                ? payRunRepo.countOverlapping(tenantId, req.periodStart(), req.periodEnd())
+                : costing.overlapping(tenantId, req.periodStart(), req.periodEnd(), req.payGroupId()));
         if (overlap != null) throw new IllegalStateException(overlap);
 
         String number = numberGen.next(tenantId, req.periodStart());
@@ -95,6 +99,7 @@ public class PayrollService {
                 req.periodStart(), req.periodEnd(), req.payDate(), taxYear);
         if (req.notes() != null) run.setNotes(req.notes());
         payRunRepo.save(run);
+        if (costing != null) costing.limitRun(tenantId, run.getId(), req.payGroupId());
         log.info("Created pay run={} period={} to {}", number,
                 req.periodStart(), req.periodEnd());
         return toPayRunResponse(run, List.of());
@@ -143,8 +148,13 @@ public class PayrollService {
         for (HrEmployee e : employeeRepo.terminatedForPay(tenantId, run.getPeriodEnd(), PayPeriodRules.earliestLateLeaver(run.getPeriodStart()), run.getId()))
             if (seen.add(e.getId())) employees.add(e);
         employees.removeIf(e -> e.getStartDate() != null && e.getStartDate().isAfter(run.getPeriodEnd()));
+        // A run limited to a pay group pays only that group's members.
+        java.util.Set<UUID> groupMembers = costing == null ? null : costing.membersLimit(tenantId, run.getId());
+        if (groupMembers != null) employees.removeIf(e -> !groupMembers.contains(e.getId()));
         if (employees.isEmpty())
-            throw new IllegalStateException("No active employees found for this tenant");
+            throw new IllegalStateException(groupMembers == null ? "No active employees found for this tenant" : "No employees are in the pay group this run is limited to");
+        // Each person's cost centre is kept with the run as it is now, so a later move never changes it.
+        if (costing != null) costing.snapshot(tenantId, run.getId(), employees.stream().map(HrEmployee::getId).toList());
         // Every month is worked out as a month, so weekly and fortnightly staff would be paid and taxed wrongly. The refusal rolls the whole
         // calculation back, so nothing is deleted or written.
         String notMonthly = PayRunSafetyRules.nonMonthlyProblem(employees.stream()
