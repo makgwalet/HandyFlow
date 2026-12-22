@@ -483,6 +483,17 @@ public class HrController {
         return ResponseEntity.ok(ApiResponse.success(payrollService.getRunWarnings(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/pay-runs/{id}/warnings/by-person")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
+    @Operation(summary = "The points from the last calculation of a pay run that are about one person each, so a payslip can show its own")
+    public ResponseEntity<ApiResponse<List<PersonPoints>>> payRunPointsByPerson(@PathVariable UUID id) {
+        List<PersonPoints> out = payrollService.getRunPointsByPerson(TenantContext.getTenantIdAsObject(), id).entrySet().stream()
+                .map(e -> new PersonPoints(e.getKey(), e.getValue())).toList();
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.success(out));
+    }
+
+    public record PersonPoints(UUID employeeId, List<String> points) {}
+
     @PostMapping("/pay-runs/{id}/approve")
     @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canApprove(authentication)")
     @Operation(summary = "Approve a calculated pay run. The person who calculated it cannot, unless the business allows it.")

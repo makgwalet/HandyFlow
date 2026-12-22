@@ -253,13 +253,13 @@ public class PayrollService {
         for (HrEmployee emp : employees) {
             MedicalSchemeRules.Members m = members.get(emp.getId());
             if (m.assumed())
-                warnings.add(emp.getFullName() + " (" + emp.getEmployeeNumber() + "): no medical scheme membership is on record, "
+                warnings.add(PayRunPointRules.label(emp.getFullName(), emp.getEmployeeNumber()) + ": no medical scheme membership is on record, "
                         + "so the medical credit assumes the employee only. Record the membership to confirm it.");
             List<HrOvertimeClaim> claims = overtime.getOrDefault(emp.getId(), List.of());
             BigDecimal overtimePay = claims.stream().map(HrOvertimeClaim::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
 
             // Pay for the period: the days employed less unpaid leave, and on a last pay the annual leave owing.
-            String who = emp.getFullName() + " (" + emp.getEmployeeNumber() + ")";
+            String who = PayRunPointRules.label(emp.getFullName(), emp.getEmployeeNumber());
             PayPeriodRules.Pay pay = PayPeriodRules.pay(emp.getGrossSalary(), run.getPeriodStart(), run.getPeriodEnd(), holidays,
                     emp.getStartDate(), "TERMINATED".equals(emp.getStatus()) ? emp.getEndDate() : null,
                     unpaidDays.getOrDefault(emp.getId(), BigDecimal.ZERO));
@@ -461,7 +461,11 @@ public class PayrollService {
 
         log.info("Processed pay run={} taxYear={} employees={} gross={} paye={} uif={} sdl={} net={} warnings={}",
                 run.getPayRunNumber(), taxYear, employees.size(), runGross, runPaye, runUif, runSdl, runNet, warnings.size());
-        if (warningStore != null) warningStore.replace(tenantId, run.getId(), warnings);
+        if (warningStore != null) {
+            java.util.Map<String, UUID> pointLabels = new java.util.HashMap<>();
+            for (HrEmployee pointEmp : employees) pointLabels.put(PayRunPointRules.label(pointEmp.getFullName(), pointEmp.getEmployeeNumber()), pointEmp.getId());
+            warningStore.replace(tenantId, run.getId(), warnings, pointLabels);
+        }
         return toPayRunResponse(run, warnings);
     }
 
@@ -471,6 +475,14 @@ public class PayrollService {
         payRunRepo.findByTenantAndId(tenantId, payRunId)
                 .orElseThrow(() -> new ResourceNotFoundException("PayRun", payRunId.toString()));
         return warningStore == null ? List.of() : warningStore.list(tenantId, payRunId);
+    }
+
+    /** The points kept with the people they are about, so a payslip can show its own. Empty for a run calculated before they were kept this way. */
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, List<String>> getRunPointsByPerson(TenantId tenantId, UUID payRunId) {
+        payRunRepo.findByTenantAndId(tenantId, payRunId)
+                .orElseThrow(() -> new ResourceNotFoundException("PayRun", payRunId.toString()));
+        return warningStore == null ? java.util.Map.of() : warningStore.listByPerson(tenantId, payRunId);
     }
 
     private static boolean nonZero(BigDecimal v) { return v != null && v.signum() != 0; }

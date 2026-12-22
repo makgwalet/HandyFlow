@@ -6,6 +6,8 @@
 // 4. window.__AUTH_TOKEN__ removed — apiClient handles auth automatically
 // 5. Payslip query now properly scoped to expanded pay run ID
 // 6. Variance vs prior month added
+import SlipPoints from "./SlipPoints"
+import { pointsByPerson, slipPointsUrl } from "./slipPoints.logic"
 import { payslipNotes } from "./payslipNotes"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
@@ -64,6 +66,13 @@ export default function PayrollTab() {
     queryKey: ["payslips", expanded],
     queryFn: async () => expanded ? unwrapList(await apiClient.get(`/api/v1/hr/pay-runs/${expanded}/payslips`)) : [],
     enabled: !!expanded,
+  })
+
+  // The points from the last calculation, kept with the person they are about. Where they cannot be read, the rows simply show none.
+  const { data: personPoints } = useQuery<Map<string, string[]>>({
+    queryKey: ["hr-run-person-points", expanded],
+    queryFn: async () => pointsByPerson(unwrapList(await apiClient.get(slipPointsUrl(expanded!)))),
+    enabled: !!expanded, retry: false,
   })
 
   // Pay groups, when the company has set any up. Where they cannot be read, the run simply covers everyone as before.
@@ -213,6 +222,7 @@ export default function PayrollTab() {
                                   <td style={{ padding: "10px 12px" }}>
                                     <div style={{ fontWeight: 600 }}>{slip.employeeName}</div>
                                     <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{slip.employeeNumber}</div>
+                                    <SlipPoints points={personPoints?.get(slip.employeeId)} />
                                     {payslipNotes(slip).map(n => (
                                       <div key={n} style={{ fontSize: 11, color: "var(--hf-warning-text)" }}>{n}</div>
                                     ))}
