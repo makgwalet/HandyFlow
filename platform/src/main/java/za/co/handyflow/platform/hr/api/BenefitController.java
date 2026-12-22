@@ -29,7 +29,7 @@ public class BenefitController {
     private final BenefitService service;
 
     @GetMapping("/employees/{id}/benefits")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
     @Operation(summary = "An employee's taxable benefits, newest first")
     public ResponseEntity<ApiResponse<List<View>>> list(@PathVariable UUID id, Authentication authentication) {
         if (!PayrollAccess.canReview(authentication)) throw new AccessDeniedException("You may not see payroll benefits.");
@@ -37,7 +37,7 @@ public class BenefitController {
     }
 
     @PostMapping("/employees/{id}/benefits")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canPrepare(authentication)")
     @Operation(summary = "Add a taxable benefit. It applies to pay runs whose period ends within its dates")
     public ResponseEntity<ApiResponse<View>> add(@PathVariable UUID id, @RequestBody AddRequest req, Authentication authentication, Principal principal) {
         if (!PayrollAccess.canPrepare(authentication)) throw new AccessDeniedException("You may not change payroll benefits.");
@@ -46,7 +46,7 @@ public class BenefitController {
     }
 
     @PostMapping("/benefits/{id}/end")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canPrepare(authentication)")
     @Operation(summary = "End a taxable benefit on a date. Pay runs for later periods no longer include it")
     public ResponseEntity<ApiResponse<View>> end(@PathVariable UUID id, @RequestBody EndRequest req, Authentication authentication, Principal principal) {
         if (!PayrollAccess.canPrepare(authentication)) throw new AccessDeniedException("You may not change payroll benefits.");

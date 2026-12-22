@@ -29,7 +29,7 @@ public class Emp201Controller {
     private final Emp201Service service;
 
     @PostMapping("/{id}/submit")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canFinalise(authentication)")
     @Operation(summary = "Record that the EMP201 was filed on SARS eFiling, with the payment reference SARS gave")
     public ResponseEntity<ApiResponse<Emp201Response>> submit(@PathVariable UUID id, @RequestBody SubmitRequest req, Authentication a, Principal p) {
         require(a);
@@ -37,7 +37,7 @@ public class Emp201Controller {
     }
 
     @PostMapping("/{id}/pay")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canFinalise(authentication)")
     @Operation(summary = "Record that the filed EMP201 was paid in full, on a date")
     public ResponseEntity<ApiResponse<Emp201Response>> pay(@PathVariable UUID id, @RequestBody PayRequest req, Authentication a, Principal p) {
         require(a);

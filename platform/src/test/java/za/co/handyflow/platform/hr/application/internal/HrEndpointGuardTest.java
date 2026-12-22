@@ -28,28 +28,60 @@ class HrEndpointGuardTest {
             "\\n(\\s*@(?:Get|Post|Put|Patch|Delete)Mapping[^\\n]*)\\n((?:\\s*(?://[^\\n]*|@[^\\n]*)\\n)*?)\\s*public [^\\n]*?(\\w+)\\(");
 
     /**
-     * Signed-in only, by design. The first group is checked inside the method on who the person is ("mine" screens and payslips of one's own).
-     * The rest rely on the service to check the person; reviewing these one by one is on the audit list (section 4).
+     * Signed-in only, by design: the screens of one's own record, where the person is found from the login and no employee id decides whose data is read,
+     * and the two payslip endpoints that decide inside the method whether the person is staff or the payslip's owner. Every endpoint that needs a payroll or
+     * HR right declares it in its own {@code @PreAuthorize} (audit section 4 review, 0899), and the next test pins which.
      */
     private static final Set<String> SIGNED_IN_ONLY = Set.of(
             "HrController.getEmployeePayslips", "HrController.downloadPayslip",
             "ProfileController.mine", "ProfileController.addMine", "ProfileController.updateMine", "ProfileController.removeMine",
-            "ProfileController.careerMine", "ProfileController.list", "ProfileController.careerOf",
+            "ProfileController.careerMine",
             "TaxCertificateController.mine", "TaxCertificateController.minePdf",
-            "BenefitController.list", "BenefitController.add", "BenefitController.end",
-            "Emp201Controller.submit", "Emp201Controller.pay",
-            "PayAdjustmentController.etiFor", "PayAdjustmentController.etiUpdate", "PayAdjustmentController.list",
-            "PayAdjustmentController.forEmployee", "PayAdjustmentController.add", "PayAdjustmentController.leaveAdvance",
-            "PayAdjustmentController.recoverLeaveAdvance", "PayAdjustmentController.noticePay", "PayAdjustmentController.enterNoticePay",
-            "PayAdjustmentController.severance", "PayAdjustmentController.enterSeverance", "PayAdjustmentController.corrections",
-            "PayAdjustmentController.correct", "PayAdjustmentController.cancel",
-            "PayRunPaymentController.summary", "PayRunPaymentController.makeUp", "PayRunPaymentController.file",
-            "PayRunPaymentController.confirmPaid", "PayRunPaymentController.previewReturns", "PayRunPaymentController.applyReturns",
-            "PayRunPaymentController.markReturned",
             // My pay and My leave: the person is found from the login and no employee id is taken from the address.
             "HrSelfServiceController.me", "HrSelfServiceController.payslips", "HrSelfServiceController.payslipPdf",
             "HrSelfServiceController.balances", "HrSelfServiceController.requests", "HrSelfServiceController.submit",
             "HrSelfServiceController.cancel");
+
+    private static final String PAYROLL = "T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).";
+    private static final String HR = "T(za.co.handyflow.platform.hr.application.internal.HrAccess).";
+
+    /** The right each reviewed endpoint now declares on itself (it was checked inside the method before, with the same rule). */
+    private static String expected(String cls, String method) {
+        return switch (cls) {
+            case "BenefitController" -> method.equals("list") ? PAYROLL + "canReview(authentication)" : PAYROLL + "canPrepare(authentication)";
+            case "Emp201Controller" -> PAYROLL + "canFinalise(authentication)";
+            case "PayRunPaymentController" -> method.equals("summary") ? PAYROLL + "canReview(authentication)" : PAYROLL + "canFinalise(authentication)";
+            case "PayAdjustmentController" -> Set.of("etiFor", "list", "forEmployee", "leaveAdvance", "noticePay", "severance", "corrections").contains(method)
+                    ? PAYROLL + "canReview(authentication)" : PAYROLL + "canPrepare(authentication)";
+            case "ProfileController" -> HR + (method.equals("list") ? "sensitive" : "seesAll") + "(" + HR + "held(authentication))";
+            default -> null;
+        };
+    }
+
+    @Test
+    @DisplayName("The payroll and HR endpoints that used to check inside the method now declare the same right on themselves")
+    void reviewedEndpointsDeclareTheirRight() throws IOException {
+        List<String> wrong = new ArrayList<>();
+        int checked = 0;
+        for (String cls : List.of("BenefitController", "Emp201Controller", "PayRunPaymentController", "PayAdjustmentController", "ProfileController")) {
+            String src = Files.readString(API.resolve(cls + ".java"));
+            Matcher m = ENDPOINT.matcher(src);
+            while (m.find()) {
+                String method = m.group(3);
+                boolean reviewed = switch (cls) {
+                    case "ProfileController" -> method.equals("list") || method.equals("careerOf");
+                    default -> true;
+                };
+                if (!reviewed) continue;
+                String want = expected(cls, method);
+                Matcher pa = Pattern.compile("@PreAuthorize\\(([^\\n]*)\\)").matcher(m.group(2));
+                checked++;
+                if (!pa.find() || !pa.group(1).equals("\"" + want + "\"")) wrong.add(cls + "." + method);
+            }
+        }
+        assertThat(checked >= 28).as("reviewed endpoints found: " + checked).isTrue();
+        assertThat(wrong).isEmpty();
+    }
 
     @Test
     @DisplayName("Every HR endpoint has a permission check, and only the named ones accept any signed-in person")

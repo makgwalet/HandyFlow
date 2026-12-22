@@ -42,7 +42,7 @@ public class ProfileController {
     // ── Family, kept by HR ────────────────────────────────────────────────────────────────────────
 
     @GetMapping("/employees/{id}/relatives")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.HrAccess).sensitive(T(za.co.handyflow.platform.hr.application.internal.HrAccess).held(authentication))")
     @Operation(summary = "An employee's next of kin and dependants")
     public ResponseEntity<ApiResponse<List<RelativeView>>> list(@PathVariable UUID id, Authentication authentication, Principal principal) {
         requireSensitive(authentication);
@@ -106,7 +106,7 @@ public class ProfileController {
     // ── Career ────────────────────────────────────────────────────────────────────────────────────
 
     @GetMapping("/employees/{id}/career")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.HrAccess).seesAll(T(za.co.handyflow.platform.hr.application.internal.HrAccess).held(authentication))")
     @Operation(summary = "An employee's career timeline. Salary lines are left out unless the caller may see pay")
     public ResponseEntity<ApiResponse<List<CareerView>>> careerOf(@PathVariable UUID id, Authentication authentication) {
         Set<String> held = HrAccess.held(authentication);

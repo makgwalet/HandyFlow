@@ -31,7 +31,7 @@ public class PayRunPaymentController {
     private final PayRunPaymentService service;
 
     @GetMapping("/pay-runs/{id}/payments")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
     @Operation(summary = "The payments of a pay run and their state. Account numbers are masked")
     public ResponseEntity<ApiResponse<Summary>> summary(@PathVariable UUID id, Authentication a) {
         if (!PayrollAccess.canReview(a)) throw new AccessDeniedException("You may not see pay run payments.");
@@ -39,7 +39,7 @@ public class PayRunPaymentController {
     }
 
     @PostMapping("/pay-runs/{id}/payments/make-up")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canFinalise(authentication)")
     @Operation(summary = "Make up the payments from a finalised run's payslips. Lists anyone left out and why")
     public ResponseEntity<ApiResponse<Summary>> makeUp(@PathVariable UUID id, Authentication a, Principal p) {
         requireFinalise(a);
@@ -47,7 +47,7 @@ public class PayRunPaymentController {
     }
 
     @GetMapping(value = "/pay-runs/{id}/payments/file", produces = {"text/csv", "text/plain"})
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canFinalise(authentication)")
     @Operation(summary = "Download the bank payment file for the pending payments, as a generic CSV or a BankServ (ACB) file")
     public ResponseEntity<byte[]> file(@PathVariable UUID id, @RequestParam(name = "layout", defaultValue = "GENERIC_CSV") String layout, Authentication a, Principal p) {
         requireFinalise(a);
@@ -62,7 +62,7 @@ public class PayRunPaymentController {
     }
 
     @PostMapping("/pay-runs/{id}/payments/confirm-paid")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canFinalise(authentication)")
     @Operation(summary = "Confirm that the bank accepted the file: pending payments become paid")
     public ResponseEntity<ApiResponse<Summary>> confirmPaid(@PathVariable UUID id, @RequestBody(required = false) ActionRequest req, Authentication a, Principal p) {
         requireFinalise(a);
@@ -71,7 +71,7 @@ public class PayRunPaymentController {
     }
 
     @PostMapping("/pay-runs/{id}/payments/returns/preview")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canFinalise(authentication)")
     @Operation(summary = "Read the bank's returned-items file and show which payments of this run it names. Changes nothing")
     public ResponseEntity<ApiResponse<ReturnPreview>> previewReturns(@PathVariable UUID id, @RequestBody ReturnImportRequest req, Authentication a) {
         requireFinalise(a);
@@ -79,7 +79,7 @@ public class PayRunPaymentController {
     }
 
     @PostMapping("/pay-runs/{id}/payments/returns/apply")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canFinalise(authentication)")
     @Operation(summary = "Mark the payments the bank's file names as returned, with the reasons it gives")
     public ResponseEntity<ApiResponse<Summary>> applyReturns(@PathVariable UUID id, @RequestBody ReturnImportRequest req, Authentication a, Principal p) {
         requireFinalise(a);
@@ -88,7 +88,7 @@ public class PayRunPaymentController {
     }
 
     @PostMapping("/pay-run-payments/{id}/return")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canFinalise(authentication)")
     @Operation(summary = "Record that the bank returned one payment, with the reason")
     public ResponseEntity<ApiResponse<Summary>> markReturned(@PathVariable UUID id, @RequestBody ReturnRequest req, Authentication a, Principal p) {
         requireFinalise(a);

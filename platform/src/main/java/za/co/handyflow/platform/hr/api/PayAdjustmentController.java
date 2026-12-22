@@ -39,7 +39,7 @@ public class PayAdjustmentController {
     private final EtiService eti;
 
     @GetMapping("/employees/{id}/eti")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
     @Operation(summary = "An employee's employment tax incentive facts: months already used and any reason they cannot qualify")
     public ResponseEntity<ApiResponse<EtiService.EmployeeEti>> etiFor(@PathVariable UUID id, Authentication authentication) {
         if (!PayrollAccess.canReview(authentication)) throw new AccessDeniedException("You may not see this.");
@@ -47,7 +47,7 @@ public class PayAdjustmentController {
     }
 
     @PutMapping("/employees/{id}/eti")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canPrepare(authentication)")
     @Operation(summary = "Record months of the incentive already used and any reason the employee cannot qualify")
     public ResponseEntity<ApiResponse<EtiService.EmployeeEti>> etiUpdate(@PathVariable UUID id, @RequestBody EtiService.UpdateRequest req,
                                                                          Authentication authentication, Principal principal) {
@@ -56,7 +56,7 @@ public class PayAdjustmentController {
     }
 
     @GetMapping("/pay-adjustments")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
     @Operation(summary = "Bonuses and back pay, newest first. Filter by status OPEN or CANCELLED")
     public ResponseEntity<ApiResponse<List<View>>> list(@RequestParam(required = false) String status, Authentication authentication) {
         if (!PayrollAccess.canReview(authentication)) throw new AccessDeniedException("You may not see bonuses and back pay.");
@@ -64,7 +64,7 @@ public class PayAdjustmentController {
     }
 
     @GetMapping("/employees/{id}/pay-adjustments")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
     @Operation(summary = "One employee's bonuses and back pay")
     public ResponseEntity<ApiResponse<List<View>>> forEmployee(@PathVariable UUID id, Authentication authentication) {
         if (!PayrollAccess.canReview(authentication)) throw new AccessDeniedException("You may not see bonuses and back pay.");
@@ -72,7 +72,7 @@ public class PayAdjustmentController {
     }
 
     @PostMapping("/employees/{id}/pay-adjustments")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canPrepare(authentication)")
     @Operation(summary = "Enter a bonus or back pay. The next pay run whose period ends on or after the date pays it")
     public ResponseEntity<ApiResponse<View>> add(@PathVariable UUID id, @RequestBody AddRequest req, Authentication authentication, Principal principal) {
         if (!PayrollAccess.canPrepare(authentication)) throw new AccessDeniedException("You may not enter bonuses or back pay.");
@@ -81,7 +81,7 @@ public class PayAdjustmentController {
     }
 
     @GetMapping("/employees/{id}/leave-advance")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
     @Operation(summary = "Annual leave a terminated employee took before earning it, what it comes to, and whether a recovery is already entered")
     public ResponseEntity<ApiResponse<LeaveAdvanceService.Position>> leaveAdvance(@PathVariable UUID id, Authentication authentication) {
         if (!PayrollAccess.canReview(authentication)) throw new AccessDeniedException("You may not see this.");
@@ -89,7 +89,7 @@ public class PayAdjustmentController {
     }
 
     @PostMapping("/employees/{id}/leave-advance/recover")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canPrepare(authentication)")
     @Operation(summary = "Take leave taken in advance back from final pay, on the strength of the employee's written agreement, named and dated")
     public ResponseEntity<ApiResponse<View>> recoverLeaveAdvance(@PathVariable UUID id, @RequestBody LeaveAdvanceService.RecoverRequest req,
                                                                  Authentication authentication, Principal principal) {
@@ -99,7 +99,7 @@ public class PayAdjustmentController {
     }
 
     @GetMapping("/employees/{id}/notice-pay")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
     @Operation(summary = "Notice required, given and short for someone let go with notice, the pay owed for the days short, and whether it is already entered")
     public ResponseEntity<ApiResponse<NoticePayService.Position>> noticePay(@PathVariable UUID id, Authentication authentication) {
         if (!PayrollAccess.canReview(authentication)) throw new AccessDeniedException("You may not see this.");
@@ -107,7 +107,7 @@ public class PayAdjustmentController {
     }
 
     @PostMapping("/employees/{id}/notice-pay/enter")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canPrepare(authentication)")
     @Operation(summary = "Enter pay in place of notice for the final run; the amount defaults to the pay owed for the days short")
     public ResponseEntity<ApiResponse<View>> enterNoticePay(@PathVariable UUID id, @RequestBody NoticePayService.EnterRequest req,
                                                             Authentication authentication, Principal principal) {
@@ -117,7 +117,7 @@ public class PayAdjustmentController {
     }
 
     @GetMapping("/employees/{id}/severance")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
     @Operation(summary = "Severance for someone retrenched: the BCEA minimum, the years served, and whether it is already entered")
     public ResponseEntity<ApiResponse<SeveranceService.Position>> severance(@PathVariable UUID id, Authentication authentication) {
         if (!PayrollAccess.canReview(authentication)) throw new AccessDeniedException("You may not see this.");
@@ -125,7 +125,7 @@ public class PayAdjustmentController {
     }
 
     @PostMapping("/employees/{id}/severance/enter")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canPrepare(authentication)")
     @Operation(summary = "Enter severance with its SARS directive number and the tax the directive asks to be withheld; the final run pays it")
     public ResponseEntity<ApiResponse<View>> enterSeverance(@PathVariable UUID id, @RequestBody PayAdjustmentService.SeveranceRequest req,
                                                             Authentication authentication, Principal principal) {
@@ -135,7 +135,7 @@ public class PayAdjustmentController {
     }
 
     @GetMapping("/payslips/{id}/corrections")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
     @Operation(summary = "Corrections entered against an issued payslip")
     public ResponseEntity<ApiResponse<List<View>>> corrections(@PathVariable UUID id, Authentication authentication) {
         if (!PayrollAccess.canReview(authentication)) throw new AccessDeniedException("You may not see this.");
@@ -143,7 +143,7 @@ public class PayAdjustmentController {
     }
 
     @PostMapping("/payslips/{id}/corrections")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canPrepare(authentication)")
     @Operation(summary = "Correct an issued payslip: back pay for money owed, or a recovery of money paid by mistake. The payslip itself is not changed")
     public ResponseEntity<ApiResponse<View>> correct(@PathVariable UUID id, @RequestBody PayCorrectionService.EnterRequest req,
                                                      Authentication authentication, Principal principal) {
@@ -153,7 +153,7 @@ public class PayAdjustmentController {
     }
 
     @PostMapping("/pay-adjustments/{id}/cancel")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canPrepare(authentication)")
     @Operation(summary = "Cancel a payment no pay run has taken yet")
     public ResponseEntity<ApiResponse<View>> cancel(@PathVariable UUID id, @RequestBody CancelRequest req, Authentication authentication, Principal principal) {
         if (!PayrollAccess.canPrepare(authentication)) throw new AccessDeniedException("You may not cancel bonuses or back pay.");
