@@ -1,27 +1,17 @@
 package za.co.handyflow.platform.hr.application.internal;
 
-import com.itextpdf.kernel.colors.ColorConstants;
-import com.itextpdf.kernel.colors.DeviceRgb;
-import com.itextpdf.kernel.geom.PageSize;
-import com.itextpdf.kernel.pdf.PdfDocument;
-import com.itextpdf.kernel.pdf.PdfWriter;
-import com.itextpdf.layout.Document;
-import com.itextpdf.layout.borders.SolidBorder;
-import com.itextpdf.layout.element.Cell;
-import com.itextpdf.layout.element.Paragraph;
-import com.itextpdf.layout.element.Table;
-import com.itextpdf.layout.properties.TextAlignment;
-import com.itextpdf.layout.properties.UnitValue;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.hr.dto.TaxCertificateDtos.Certificate;
 import za.co.handyflow.platform.hr.dto.TaxCertificateDtos.Line;
+import za.co.handyflow.platform.shared.document.HtmlPdfDocumentRenderer;
 
-import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+
+import static za.co.handyflow.platform.hr.application.internal.HrPdfHtml.esc;
 
 /**
  * An employee's tax certificate (IRP5 or IT3(a)) as a PDF: who it is for, the period, and the SARS code and amount of each line. It carries the
@@ -30,11 +20,8 @@ import java.util.Locale;
 @Component
 public class TaxCertificatePdfGenerator {
 
-    private static final DeviceRgb NAVY = new DeviceRgb(27, 58, 107);
-    private static final DeviceRgb GRAY = new DeviceRgb(100, 116, 139);
-    private static final DeviceRgb ROW_ALT = new DeviceRgb(241, 245, 249);
-    private static final DeviceRgb WARN_BG = new DeviceRgb(254, 226, 226);
-    private static final DeviceRgb WARN_FG = new DeviceRgb(153, 27, 27);
+    private final HtmlPdfDocumentRenderer renderer = new HtmlPdfDocumentRenderer();
+
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
 
     private static NumberFormat money() {
@@ -54,85 +41,77 @@ public class TaxCertificatePdfGenerator {
 
     public byte[] generate(Certificate c, String employerName, String employerPayeReference) {
         try {
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            Document doc = new Document(new PdfDocument(new PdfWriter(bos)), PageSize.A4);
-            doc.setMargins(36, 36, 36, 36);
-            NumberFormat zar = money();
-
-            Table head = new Table(UnitValue.createPercentArray(new float[]{65, 35})).setWidth(UnitValue.createPercentValue(100));
-            head.addCell(new Cell().setBorder(null).setBackgroundColor(NAVY).setPadding(14)
-                    .add(new Paragraph("IT3A".equals(c.certificateType()) ? "IT3(a)" : c.certificateType() == null ? "Tax certificate" : c.certificateType()).setFontSize(26).setBold().setFontColor(ColorConstants.WHITE))
-                    .add(new Paragraph("Employees' tax certificate").setFontSize(10).setFontColor(ColorConstants.WHITE)));
-            head.addCell(new Cell().setBorder(null).setBackgroundColor(NAVY).setPadding(14).setTextAlignment(TextAlignment.RIGHT)
-                    .add(new Paragraph("Year of assessment").setFontSize(9).setFontColor(ColorConstants.WHITE))
-                    .add(new Paragraph(String.valueOf(c.taxYear())).setFontSize(18).setBold().setFontColor(ColorConstants.WHITE))
-                    .add(new Paragraph("INTERIM".equals(c.period()) ? "Interim (to 31 August)" : "Annual").setFontSize(9).setFontColor(ColorConstants.WHITE)));
-            doc.add(head);
-
-            if ("CANCELLED".equals(c.status()))
-                doc.add(new Paragraph("CANCELLED" + (c.cancelReason() == null ? "" : ": " + c.cancelReason()) + ". Do not use this certificate.")
-                        .setFontSize(10).setBold().setFontColor(WARN_FG).setBackgroundColor(WARN_BG).setPadding(6).setMarginTop(8).setTextAlignment(TextAlignment.CENTER));
-
-            Table who = new Table(UnitValue.createPercentArray(new float[]{50, 50})).setWidth(UnitValue.createPercentValue(100)).setMarginTop(14);
-            who.addCell(block("Employer", List.of(employerName == null ? "" : employerName,
-                    "PAYE reference: " + (employerPayeReference == null ? "not set" : employerPayeReference))));
-            who.addCell(block("Employee", List.of(c.employeeName() == null ? "" : c.employeeName(),
-                    identification(c),
-                    "Income tax number: " + (c.taxNumber() == null ? "not recorded" : c.taxNumber()),
-                    "Employee number: " + (c.employeeNumber() == null ? "" : c.employeeNumber()))));
-            doc.add(who);
-
-            Table meta = new Table(UnitValue.createPercentArray(new float[]{34, 33, 33})).setWidth(UnitValue.createPercentValue(100)).setMarginTop(8);
-            meta.addCell(block("Certificate number", List.of(c.certificateNumber() == null ? "" : c.certificateNumber())));
-            meta.addCell(block("Period", List.of(c.periodFrom() == null ? "" : DATE.format(c.periodFrom()) + " to " + (c.periodTo() == null ? "" : DATE.format(c.periodTo())))));
-            meta.addCell(block("Issued", List.of(c.issuedAt() == null ? "" : DATE.format(c.issuedAt().atZone(java.time.ZoneId.of("Africa/Johannesburg"))) + (c.version() > 1 ? " (version " + c.version() + ")" : ""))));
-            doc.add(meta);
-
-            for (String section : List.of("Income", "Deductions and contributions", "Tax, UIF and SDL")) {
-                List<Line> lines = c.lines().stream().filter(l -> section.equals(section(l.code()))).toList();
-                if (lines.isEmpty()) continue;
-                doc.add(new Paragraph(section).setBold().setFontSize(11).setFontColor(NAVY).setMarginTop(14).setMarginBottom(4));
-                Table t = new Table(UnitValue.createPercentArray(new float[]{12, 68, 20})).setWidth(UnitValue.createPercentValue(100));
-                t.addHeaderCell(headCell("Code", false));
-                t.addHeaderCell(headCell("Description", false));
-                t.addHeaderCell(headCell("Amount (R)", true));
-                int i = 0;
-                for (Line l : lines) {
-                    DeviceRgb bg = i++ % 2 == 1 ? ROW_ALT : null;
-                    t.addCell(bodyCell(l.code(), false, bg));
-                    t.addCell(bodyCell(l.description(), false, bg));
-                    t.addCell(bodyCell(zar.format(l.amount() == null ? BigDecimal.ZERO : l.amount()), true, bg));
-                }
-                doc.add(t);
-            }
-
-            doc.add(new Paragraph("These are the figures reported to SARS for this period. Keep this certificate with your tax records; you need it when you "
-                    + "submit your income tax return. It is produced from your employer's payroll and is not SARS's printed form.")
-                    .setFontSize(8).setFontColor(GRAY).setMarginTop(18));
-            doc.close();
-            return bos.toByteArray();
+            return renderer.print(html(c, employerName, employerPayeReference));
         } catch (Exception e) {
             throw new IllegalStateException("The certificate PDF could not be made: " + e.getMessage(), e);
         }
     }
 
-    private static Cell block(String title, List<String> rows) {
-        Cell cell = new Cell().setBorder(new SolidBorder(new DeviceRgb(226, 232, 240), 0.5f)).setPadding(8);
-        cell.add(new Paragraph(title).setFontSize(8).setBold().setFontColor(GRAY).setMarginBottom(2));
-        for (String r : rows) cell.add(new Paragraph(r).setFontSize(10).setMargin(0));
-        return cell;
+    private static final String CSS = """
+            body { font-size: 10pt; }
+            .head { background: #1B3A6B; color: #FFFFFF; padding: 14pt; }
+            .head .type { font-size: 26pt; font-weight: 700; } .head .sub { font-size: 10pt; } .head .small { font-size: 9pt; } .head .year { font-size: 18pt; font-weight: 700; }
+            .cancelled { margin-top: 8pt; padding: 6pt; background: #FEE2E2; color: #991B1B; font-size: 10pt; font-weight: 700; text-align: center; }
+            .box { border: 0.5pt solid #E2E8F0; padding: 8pt; }
+            .box .t { font-size: 8pt; font-weight: 700; color: #64748B; margin-bottom: 2pt; }
+            .box .l { font-size: 10pt; }
+            .sec { font-size: 11pt; font-weight: 700; color: #1B3A6B; margin: 14pt 0 4pt 0; page-break-after: avoid; }
+            .lines th { background: #1B3A6B; color: #FFFFFF; font-size: 9pt; padding: 5pt; }
+            .lines td { font-size: 9.5pt; padding: 4pt; }
+            .lines tr { page-break-inside: avoid; }
+            .alt td { background: #F1F5F9; }
+            .note { font-size: 8pt; color: #64748B; margin-top: 18pt; }
+            """;
+
+    /** The finished HTML of a certificate, with every value escaped. */
+    String html(Certificate c, String employerName, String employerPayeReference) {
+        NumberFormat zar = money();
+        StringBuilder b = new StringBuilder();
+        String type = "IT3A".equals(c.certificateType()) ? "IT3(a)" : c.certificateType() == null ? "Tax certificate" : c.certificateType();
+        b.append("<table class=\"head\"><tr><td style=\"width:65%\"><div class=\"type\">").append(esc(type)).append("</div><div class=\"sub\">Employees' tax certificate</div></td>")
+                .append("<td class=\"r\" style=\"width:35%\"><div class=\"small\">Year of assessment</div><div class=\"year\">").append(c.taxYear()).append("</div><div class=\"small\">")
+                .append("INTERIM".equals(c.period()) ? "Interim (to 31 August)" : "Annual").append("</div></td></tr></table>");
+        if ("CANCELLED".equals(c.status()))
+            b.append("<div class=\"cancelled\">").append(esc("CANCELLED" + (c.cancelReason() == null ? "" : ": " + c.cancelReason()) + ". Do not use this certificate.")).append("</div>");
+
+        b.append("<table style=\"margin-top:14pt\"><tr><td style=\"width:50%\">")
+                .append(block("Employer", List.of(employerName == null ? "" : employerName, "PAYE reference: " + (employerPayeReference == null ? "not set" : employerPayeReference))))
+                .append("</td><td style=\"width:50%\">")
+                .append(block("Employee", List.of(c.employeeName() == null ? "" : c.employeeName(), identification(c),
+                        "Income tax number: " + (c.taxNumber() == null ? "not recorded" : c.taxNumber()),
+                        "Employee number: " + (c.employeeNumber() == null ? "" : c.employeeNumber()))))
+                .append("</td></tr></table>");
+
+        b.append("<table style=\"margin-top:8pt\"><tr><td style=\"width:34%\">")
+                .append(block("Certificate number", List.of(c.certificateNumber() == null ? "" : c.certificateNumber())))
+                .append("</td><td style=\"width:33%\">")
+                .append(block("Period", List.of(c.periodFrom() == null ? "" : DATE.format(c.periodFrom()) + " to " + (c.periodTo() == null ? "" : DATE.format(c.periodTo())))))
+                .append("</td><td style=\"width:33%\">")
+                .append(block("Issued", List.of(c.issuedAt() == null ? "" : DATE.format(c.issuedAt().atZone(java.time.ZoneId.of("Africa/Johannesburg"))) + (c.version() > 1 ? " (version " + c.version() + ")" : ""))))
+                .append("</td></tr></table>");
+
+        for (String section : List.of("Income", "Deductions and contributions", "Tax, UIF and SDL")) {
+            List<Line> lines = c.lines().stream().filter(l -> section.equals(section(l.code()))).toList();
+            if (lines.isEmpty()) continue;
+            b.append("<div class=\"sec\">").append(esc(section)).append("</div>");
+            b.append("<table class=\"lines\"><thead><tr><th style=\"width:12%\">Code</th><th style=\"width:68%\">Description</th><th class=\"r\" style=\"width:20%\">Amount (R)</th></tr></thead><tbody>");
+            int i = 0;
+            for (Line l : lines) {
+                b.append(i++ % 2 == 1 ? "<tr class=\"alt\">" : "<tr>").append("<td>").append(esc(l.code())).append("</td><td>").append(esc(l.description()))
+                        .append("</td><td class=\"r\">").append(esc(zar.format(l.amount() == null ? BigDecimal.ZERO : l.amount()))).append("</td></tr>");
+            }
+            b.append("</tbody></table>");
+        }
+        b.append("<div class=\"note\">These are the figures reported to SARS for this period. Keep this certificate with your tax records; you need it when you "
+                + "submit your income tax return. It is produced from your employer's payroll and is not SARS's printed form.</div>");
+        String footer = (c.certificateNumber() == null ? "Tax certificate" : c.certificateNumber());
+        return HrPdfHtml.page(footer, CSS, b.toString());
     }
 
-    private static Cell headCell(String text, boolean right) {
-        Cell c = new Cell().setBackgroundColor(NAVY).setBorder(null).setPadding(5)
-                .add(new Paragraph(text).setFontSize(9).setBold().setFontColor(ColorConstants.WHITE));
-        return right ? c.setTextAlignment(TextAlignment.RIGHT) : c;
-    }
-
-    private static Cell bodyCell(String text, boolean right, DeviceRgb bg) {
-        Cell c = new Cell().setBorder(null).setPadding(4).add(new Paragraph(text == null ? "" : text).setFontSize(9.5f).setMargin(0));
-        if (bg != null) c.setBackgroundColor(bg);
-        return right ? c.setTextAlignment(TextAlignment.RIGHT) : c;
+    private static String block(String title, List<String> rows) {
+        StringBuilder b = new StringBuilder("<div class=\"box\"><div class=\"t\">").append(esc(title)).append("</div>");
+        for (String r : rows) b.append("<div class=\"l\">").append(esc(r)).append("</div>");
+        return b.append("</div>").toString();
     }
 
     /** "ID number: ..." when there is one, otherwise the passport and its country. */

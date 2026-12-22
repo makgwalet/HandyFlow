@@ -27,7 +27,7 @@ own small patch first.
 | 2.5 Tax year 2028: the figures | **Open: not loaded.** Nobody can enter them until SARS publishes the 2028 tables after the Budget (late February 2027). Nothing in this patch contains a 2028 figure | |
 | 2.6 Parental, study leave pay rules | Part done: a company can set pay for maternity, paternity, study and parental leave (paid in full, not paid, or a percentage of pay). Off until chosen: every company stays at full pay. A parental leave type exists, with days granted by HR. Sharing between two parents and the UIF claim pack are still open | 0872 |
 | 2.7 Encrypt sensitive columns, retention | Open | |
-| 2.8 iText to HtmlPdfDocumentRenderer, sections 5 and 6 | Open | |
+| 2.8 iText to HtmlPdfDocumentRenderer | Part done: the four HR PDFs (payslip, EMP201, letter, tax certificate) are now printed by the shared renderer. **Not yet seen rendered:** open one of each and compare with the old PDF before relying on it. Payroll Bureau PDFs and other modules still use iText, so the library stays in the build. Editable templates, branding, the payslip email and pack (sections 5 and 6) are still open | 0873 |
 | Everything else in sections 3, 7, 8 | Open | |
 
 ## Notes for 0867
@@ -86,4 +86,14 @@ own small patch first.
 - UIF: a company that pays less than full pay during these leaves should check the UIF position with an adviser. No UIF claim pack exists yet.
 - Screen: "Pay during leave" on Payroll checks. Anyone with payroll or HR read sees it; only payroll configuration admins can save.
 - Not run where this was built: Spring/Mockito tests and a Maven compile of the new service, controller and PayrollService change. The migration was applied twice on a scratch database and its checks tried.
+
+## Notes for 0873
+
+- No migration. Latest migration is still V1452.
+- The payslip, EMP201, letter and tax certificate generators no longer use iText. Each builds an HTML page in code (every value goes through one escaper) and prints it with the shared `HtmlPdfDocumentRenderer`, the same way the contract and insurance documents are made. Public methods and constructors are unchanged, so callers and tests are untouched.
+- **What I could not do here:** print a PDF. The renderer's libraries cannot be fetched in this workspace. The HTML for the letter and the tax certificate was generated from sample data and checked for balanced tags and escaping; the payslip and EMP201 HTML was only read and syntax-checked. **Before release, open a payslip, an EMP201, a letter (with and without a logo) and a tax certificate (issued and cancelled) and compare each with the old output.** Things to look at: page numbers in the footer, long names wrapping, a payslip that runs to two pages, the cancelled banner, and money formatting (it uses the same South African number format as before).
+- The look is a close match, not pixel-identical: the same sections, wording, colours and masking (ID number to its first six digits, bank account to its last four).
+- Fixed text carried over unchanged, but worth a payroll adviser's eye: the EMP201 shows SARS's bank account details, a UIF cap of R177.12 and an SDL threshold of R500,000 as fixed words, not read from the tax year. They should come from the approved year before they are relied on, so they do not go stale at the March 2027 change.
+- The page footer carries the company name or document number, escaped so a name cannot break out of the style block. A logo is embedded only if its bytes really are a PNG, JPEG or GIF.
+- Not run here: Maven/Spring tests, any real PDF. The existing `TaxCertificatePdfGeneratorTest` and `LetterServiceTest` will now exercise the new path and check that a PDF comes out.
 
