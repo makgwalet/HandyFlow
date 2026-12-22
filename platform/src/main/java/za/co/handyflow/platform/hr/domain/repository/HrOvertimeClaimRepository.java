@@ -35,4 +35,7 @@ public interface HrOvertimeClaimRepository extends JpaRepository<HrOvertimeClaim
 
     @Query("SELECT c FROM HrOvertimeClaim c WHERE c.tenantId = :#{#tenantId.value} AND c.payRunId = :payRunId")
     List<HrOvertimeClaim> takenBy(TenantId tenantId, UUID payRunId);
+
+    @Query("SELECT c FROM HrOvertimeClaim c WHERE c.tenantId = :#{#tenantId.value} AND c.payRunId = :payRunId AND c.employeeId = :employeeId")
+    List<HrOvertimeClaim> takenByFor(TenantId tenantId, UUID payRunId, UUID employeeId);
 }

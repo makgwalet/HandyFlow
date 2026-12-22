@@ -7,6 +7,7 @@ import za.co.handyflow.platform.hr.application.internal.HrDocumentKit.Item;
 import za.co.handyflow.platform.hr.domain.model.HrEmployee;
 import za.co.handyflow.platform.hr.domain.model.HrPayRun;
 import za.co.handyflow.platform.hr.domain.model.HrPayslip;
+import za.co.handyflow.platform.hr.domain.model.OvertimeDetailRules;
 import za.co.handyflow.platform.hr.dto.LeaveBalanceResponse;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.document.DocumentFormat;
@@ -29,6 +30,9 @@ public class PayslipPdfGenerator {
 
     private final DocumentRenderer renderer;
     private final HrDocumentContext context;
+    /** Optional so older constructions still work; without it the overtime line shows the amount only, as before. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    za.co.handyflow.platform.hr.domain.repository.HrOvertimeClaimRepository overtimeClaims;
 
     /**
      * @param leave     the employee's leave balances to print, or an empty list to leave the panel out
@@ -37,16 +41,28 @@ public class PayslipPdfGenerator {
     public byte[] generate(TenantId tenantId, HrPayslip payslip, HrEmployee employee, HrPayRun payRun,
                            List<LeaveBalanceResponse> leave, LocalDate leaveAsAt) {
         HrDocumentContext.Context ctx = context.of(tenantId);
-        String html = PayslipDocument.html(print(payslip, employee, payRun, leave, leaveAsAt), ctx.brand(), ctx.employer());
+        String html = PayslipDocument.html(print(payslip, employee, payRun, leave, leaveAsAt, overtimeDetail(tenantId, payslip, payRun)), ctx.brand(), ctx.employer());
         byte[] pdf = renderer.pdf("hr-document", Map.of("html", html));
         log.info("Generated payslip PDF employee={} run={} bytes={}", employee.getEmployeeNumber(), payRun.getPayRunNumber(), pdf.length);
         return pdf;
     }
 
+    /** The time and rate behind the overtime amount, or null when there is no overtime, no way to look, or the claims do not add up to it. */
+    private String overtimeDetail(TenantId tenantId, HrPayslip p, HrPayRun run) {
+        if (overtimeClaims == null || p.getOvertimeAmount() == null || p.getOvertimeAmount().signum() <= 0) return null;
+        List<OvertimeDetailRules.Claim> claims = overtimeClaims.takenByFor(tenantId, run.getId(), p.getEmployeeId()).stream()
+                .map(c -> new OvertimeDetailRules.Claim(c.getKind(), c.getMinutes(), c.getMultiplier(), c.getAmount())).toList();
+        return OvertimeDetailRules.detail(claims, p.getOvertimeAmount());
+    }
+
     static PayslipDocument.Print print(HrPayslip p, HrEmployee e, HrPayRun run, List<LeaveBalanceResponse> leave, LocalDate leaveAsAt) {
+        return print(p, e, run, leave, leaveAsAt, null);
+    }
+
+    static PayslipDocument.Print print(HrPayslip p, HrEmployee e, HrPayRun run, List<LeaveBalanceResponse> leave, LocalDate leaveAsAt, String overtimeDetail) {
         List<Item> earnings = new ArrayList<>();
         earnings.add(new Item("Basic salary", basicDetail(p), n(p.getGrossSalary())));
-        add(earnings, "Overtime", null, p.getOvertimeAmount());
+        add(earnings, "Overtime", overtimeDetail, p.getOvertimeAmount());
         add(earnings, "Bonus", null, p.getBonusAmount());
         add(earnings, "Back pay", "Owed for an earlier period", p.getBackPayAmount());
         add(earnings, "Pay in place of notice", null, p.getNoticePayAmount());
