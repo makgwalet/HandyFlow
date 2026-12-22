@@ -1,6 +1,7 @@
 // src/pages/hr/SarsTab.tsx
 import { UIF_WORKSHEET_FAILED, UIF_WORKSHEET_HINT, uifWorksheetFile, uifWorksheetUrl } from "./uifWorksheet.logic"
 import UifDeclarationButton from "./UifDeclarationButton"
+import CoidaEarningsPanel from "./CoidaEarningsPanel"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { FileText, Download, CheckCircle, Clock, AlertTriangle } from "lucide-react"
@@ -164,6 +165,7 @@ export default function SarsTab() {
           employee with year-to-date figures on each payslip.
         </div>
       </div>
+      <CoidaEarningsPanel />
     </div>
   )
 }
