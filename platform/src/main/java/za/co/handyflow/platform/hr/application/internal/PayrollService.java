@@ -58,6 +58,9 @@ public class PayrollService {
     /** Optional so older constructions still work; without it every employee uses the tax year's travel allowance share. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     TravelElectionService travelElections;
+    /** Optional so older constructions still work; without it no agreed deductions are taken. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    DeductionService deductions;
 
     // ── Pay runs ──────────────────────────────────────────────────────────────
 
@@ -107,6 +110,7 @@ public class PayrollService {
         // anything is deleted or written.
         int taxYear = StatutoryYearRules.taxYearOf(run.getPayDate());
         StatutoryYearRules rules = rulesService.rulesFor(taxYear);
+        java.util.Map<UUID, List<DeductionRules.Due>> agreedDue = deductions == null ? java.util.Map.of() : deductions.dueFor(tenantId, run.getId(), run.getPeriodEnd());
         java.util.Map<UUID, BigDecimal> travelShares = travelElections == null ? java.util.Map.of() : travelElections.shares(tenantId);
 
         // FIX 1.4: Idempotency — delete any existing payslips before re-processing
@@ -365,6 +369,26 @@ public class PayrollService {
             if (recovered.signum() > 0) {
                 slip.recover(recovered);
                 warnings.add(who + ": " + recovered + " recovered from net pay (overpayment, after tax).");
+            }
+
+            // Agreed deductions (loans, dues, orders) come off what is left of net pay, after recoveries, in priority order. A deduction takes what
+            // fits; the rest stays owing and is not added to the next instalment.
+            List<DeductionRules.Due> dueNow = agreedDue.getOrDefault(emp.getId(), List.of());
+            if (!dueNow.isEmpty()) {
+                List<DeductionRules.Take> takes = DeductionRules.plan(dueNow, slip.getNetPay());
+                BigDecimal agreedTotal = BigDecimal.ZERO;
+                for (DeductionRules.Take t : takes) {
+                    agreedTotal = agreedTotal.add(t.amount());
+                    if (t.amount().signum() == 0)
+                        warnings.add(who + ": the deduction \"" + t.description() + "\" (" + t.due() + ") was not taken because net pay is not enough. It stays owing.");
+                    else if (t.partial())
+                        warnings.add(who + ": only " + t.amount() + " of the " + t.due() + " due for \"" + t.description() + "\" was taken because net pay is not enough. The rest stays owing.");
+                }
+                if (agreedTotal.signum() > 0) {
+                    slip.deductAgreed(agreedTotal);
+                    deductions.record(tenantId, run.getId(), emp.getId(), takes);
+                    warnings.add(who + ": " + agreedTotal + " of agreed deductions taken from net pay (after tax).");
+                }
             }
 
             payslipRepo.save(slip);

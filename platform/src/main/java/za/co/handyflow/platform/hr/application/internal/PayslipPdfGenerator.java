@@ -60,7 +60,9 @@ public class PayslipPdfGenerator {
         deductions.add(new Item("UIF (employee 1%)", n(p.getUifEmployee())));
         add(deductions, "Retirement fund", null, p.getPension());
         add(deductions, "Medical aid", null, p.getMedicalAid());
-        add(deductions, "Overpayment recovered", "Taken from net pay, after tax", p.getOtherDeductions());
+        BigDecimal agreed = z(p.getAgreedDeductions());
+        add(deductions, "Overpayment recovered", "Taken from net pay, after tax", z(p.getOtherDeductions()).subtract(agreed));
+        add(deductions, "Agreed deductions", "Loans, dues and orders; taken from net pay, after tax", agreed);
         add(deductions, "Tax on severance", present(p.getSeveranceDirective()) ? "SARS directive " + p.getSeveranceDirective() : null, p.getSeveranceTax());
 
         List<Item> employer = new ArrayList<>();

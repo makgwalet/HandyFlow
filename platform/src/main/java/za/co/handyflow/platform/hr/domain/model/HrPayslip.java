@@ -42,6 +42,8 @@ public class HrPayslip {
     @Column(name = "pension")           BigDecimal pension         = BigDecimal.ZERO;
     @Column(name = "other_deductions")  BigDecimal otherDeductions = BigDecimal.ZERO;
     @Column(name = "total_deductions")  BigDecimal totalDeductions;
+    /** The part of {@code otherDeductions} that is agreed deductions (loans, dues, orders); the rest is recovery of overpayments. */
+    @Column(name = "agreed_deductions") BigDecimal agreedDeductions = BigDecimal.ZERO;
     @Column(name = "uif_employer")      BigDecimal uifEmployer     = BigDecimal.ZERO;
     @Column(name = "sdl_amount")        BigDecimal sdlAmount       = BigDecimal.ZERO;
     @Column(name = "net_pay")           BigDecimal netPay;
@@ -151,6 +153,15 @@ public class HrPayslip {
     /** Overpayments recovered from this month's net pay, after tax. Called after the calculations; they change neither tax nor earnings. */
     public void recover(BigDecimal amount) {
         if (amount == null || amount.signum() <= 0) return;
+        this.otherDeductions = otherDeductions.add(amount);
+        this.totalDeductions = totalDeductions.add(amount);
+        this.netPay = netPay.subtract(amount);
+    }
+
+    /** Agreed deductions (loan, dues, order) taken from this month's net pay, after tax. They change neither tax nor earnings. */
+    public void deductAgreed(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) return;
+        this.agreedDeductions = (agreedDeductions == null ? BigDecimal.ZERO : agreedDeductions).add(amount);
         this.otherDeductions = otherDeductions.add(amount);
         this.totalDeductions = totalDeductions.add(amount);
         this.netPay = netPay.subtract(amount);
