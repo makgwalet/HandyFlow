@@ -15,9 +15,10 @@ import java.math.BigDecimal;
  * rules of the tax year it is given. Nothing is hard-coded here, and there is no fallback when the rules are missing:
  * the caller gets them from {@link StatutoryRulesService}, which refuses.
  * <p>
- * This used to share its formula with the payroll bureau engine. It no longer does: the old formula gave the medical
- * tax credit to everyone, mislabelled the tax year and fell back to zero tax. The bureau engine still uses the old
- * shared calculator and needs its own review.
+ * This used to share an older formula with the payroll bureau engine; that formula gave the medical tax credit to everyone,
+ * mislabelled the tax year and fell back to zero tax. Both engines now call {@link SarsPayeCalculator} with the approved rules of the
+ * tax year (the bureau since phase 1, slice 1a), so a given set of figures gives the same PAYE, UIF and SDL in either. What still
+ * differs is what each is given: HR passes medical scheme members, taxable benefits, the wide SDL base and ETI; the bureau does not yet.
  */
 @Slf4j
 @Component
