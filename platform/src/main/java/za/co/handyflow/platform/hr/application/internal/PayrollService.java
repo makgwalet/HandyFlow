@@ -66,6 +66,9 @@ public class PayrollService {
     RecurringEarningService recurringEarnings;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     CostingService costing;
+    /** Optional so older constructions still work; without it each person's history is asked for one payslip at a time, as before. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    PayrollHistoryService history;
 
     // ── Pay runs ──────────────────────────────────────────────────────────────
 
@@ -227,6 +230,22 @@ public class PayrollService {
             warnings.add("PAYE on regular pay is worked out by the averaging method: the year to date is annualised and what was already paid is taken off. "
                     + "Bonuses, back pay and notice pay are taxed as annual payments on top.");
 
+        // What each person was paid in earlier runs, read once for the whole company instead of once per payslip. The old payslips of this run were
+        // deleted above; they are flushed first so these reads do not count them.
+        Map<UUID, PayrollHistoryService.Ytd> ytdBy = null;
+        Map<UUID, PayrollHistoryService.Regular> regularBy = null;
+        Map<UUID, Long> etiBefore = null, etiSameMonth = null;
+        if (history != null) {
+            payslipRepo.flush();
+            payRunRepo.flush();
+            ytdBy = history.ytd(tenantId, taxYear);
+            if (averaging) regularBy = history.regular(tenantId, taxYear, run.getPayDate(), run.getId());
+            if (etiTable != null) {
+                etiBefore = history.etiMonthsBefore(tenantId, run.getPayDate());
+                etiSameMonth = history.etiClaimedInMonth(tenantId, run.getPeriodEnd().withDayOfMonth(1), run.getPeriodEnd().withDayOfMonth(run.getPeriodEnd().lengthOfMonth()), run.getId());
+            }
+        }
+
         for (HrEmployee emp : employees) {
             MedicalSchemeRules.Members m = members.get(emp.getId());
             if (m.assumed())
@@ -292,8 +311,9 @@ public class PayrollService {
                         + ", directive " + PayAdjustmentService.severanceDirectives(items) + ") is taken from it and added to the PAYE on the EMP201.");
             PayrollEngine.Prior prior = null;
             if (averaging) {
-                prior = new PayrollEngine.Prior(payslipRepo.sumRegularTaxable(emp.getId(), taxYear, run.getPayDate(), run.getId()),
-                        payslipRepo.sumRegularPaye(emp.getId(), taxYear, run.getPayDate(), run.getId()),
+                PayrollHistoryService.Regular before = regularBy == null ? null : regularBy.getOrDefault(emp.getId(), PayrollHistoryService.Regular.NONE);
+                prior = new PayrollEngine.Prior(before != null ? before.taxable() : payslipRepo.sumRegularTaxable(emp.getId(), taxYear, run.getPayDate(), run.getId()),
+                        before != null ? before.paye() : payslipRepo.sumRegularPaye(emp.getId(), taxYear, run.getPayDate(), run.getId()),
                         PayeAveragingRules.monthsElapsed(rules.effectiveFrom(), emp.getStartDate(), run.getPayDate()));
             }
             // A joiner or leaver's pension and medical aid deductions follow the days employed, like basic pay, so a part month does not take a
@@ -333,9 +353,10 @@ public class PayrollService {
             if (etiTable != null) {
                 boolean idValid = emp.getIdNumber() != null && !emp.getIdNumber().isBlank()
                         && EmployeeRules.idProblem(EmployeeRules.normaliseId(emp.getIdNumber()), run.getPayDate()) == null;
-                long sameMonth = payslipRepo.etiClaimedInMonth(emp.getId(), run.getPeriodEnd().withDayOfMonth(1),
+                long sameMonth = etiSameMonth != null ? etiSameMonth.getOrDefault(emp.getId(), 0L)
+                        : payslipRepo.etiClaimedInMonth(emp.getId(), run.getPeriodEnd().withDayOfMonth(1),
                         run.getPeriodEnd().withDayOfMonth(run.getPeriodEnd().lengthOfMonth()), run.getId());
-                int used = emp.getEtiPriorMonths() + (int) payslipRepo.etiMonthsBefore(emp.getId(), run.getPayDate());
+                int used = emp.getEtiPriorMonths() + (int) (etiBefore != null ? etiBefore.getOrDefault(emp.getId(), 0L) : payslipRepo.etiMonthsBefore(emp.getId(), run.getPayDate()));
                 EtiRules.Result eti = sameMonth > 0
                         ? new EtiRules.Result(BigDecimal.ZERO, null, "incentive already claimed for this month in another run")
                         : EtiRules.calculate(etiTable, emp.getDateOfBirth(), run.getPeriodEnd(), EtiRules.identityProblem(idValid, emp.getWorkPermitType(),
@@ -355,9 +376,10 @@ public class PayrollService {
             if (finalPay) { slip.setLeavePayout(payoutDays, payout); slip.markFinalPay(); }
 
             // FIX 1.5: Calculate YTD BEFORE save — slip.getId() is not yet in DB
-            BigDecimal ytdGross = payslipRepo.sumYtdGross(emp.getId(), taxYear, slip.getId());
-            BigDecimal ytdPaye  = payslipRepo.sumYtdPaye(emp.getId(), taxYear, slip.getId());
-            BigDecimal ytdUif   = payslipRepo.sumYtdUif(emp.getId(), taxYear, slip.getId());
+            PayrollHistoryService.Ytd ytdBefore = ytdBy == null ? null : ytdBy.getOrDefault(emp.getId(), PayrollHistoryService.Ytd.NONE);
+            BigDecimal ytdGross = ytdBefore != null ? ytdBefore.gross() : payslipRepo.sumYtdGross(emp.getId(), taxYear, slip.getId());
+            BigDecimal ytdPaye  = ytdBefore != null ? ytdBefore.paye()  : payslipRepo.sumYtdPaye(emp.getId(), taxYear, slip.getId());
+            BigDecimal ytdUif   = ytdBefore != null ? ytdBefore.uif()   : payslipRepo.sumYtdUif(emp.getId(), taxYear, slip.getId());
 
             slip.applyCalculations(
                     result.payeAmount(), result.uifEmployee(), result.uifEmployer(),
