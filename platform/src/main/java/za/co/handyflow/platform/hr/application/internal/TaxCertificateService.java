@@ -38,6 +38,17 @@ public class TaxCertificateService {
     private final HrTaxCertificateLineRepository lineRepo;
     private final EmployerDetails employerDetails;
     private final TaxCertificatePdfGenerator pdfGenerator;
+    /** Tenant colour, logo and employer block for the PDF. Optional so tests that build the service by hand still work. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    HrDocumentContext documentContext;
+
+    private byte[] certificatePdf(TenantId tenantId, Certificate c) {
+        if (documentContext != null) {
+            HrDocumentContext.Context ctx = documentContext.of(tenantId);
+            return pdfGenerator.generate(c, ctx.brand(), ctx.employer());
+        }
+        return pdfGenerator.generate(c, employerDetails.of(tenantId).name(), settings(tenantId).payeReference());
+    }
 
     // ── Settings ────────────────────────────────────────────────────────────────────────────────
 
@@ -261,7 +272,7 @@ public class TaxCertificateService {
     @Transactional(readOnly = true)
     public byte[] pdf(TenantId tenantId, UUID id) {
         Certificate c = get(tenantId, id);
-        return pdfGenerator.generate(c, employerDetails.of(tenantId).name(), settings(tenantId).payeReference());
+        return certificatePdf(tenantId, c);
     }
 
     /** A released annual certificate of this employee as a PDF. Anything else, including another person's certificate, is not found. */
@@ -269,7 +280,7 @@ public class TaxCertificateService {
     public byte[] releasedPdf(TenantId tenantId, UUID employeeId, UUID certificateId) {
         Certificate c = releasedFor(tenantId, employeeId).stream().filter(x -> x.id().equals(certificateId)).findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("TaxCertificate", certificateId.toString()));
-        return pdfGenerator.generate(c, employerDetails.of(tenantId).name(), settings(tenantId).payeReference());
+        return certificatePdf(tenantId, c);
     }
 
     /**

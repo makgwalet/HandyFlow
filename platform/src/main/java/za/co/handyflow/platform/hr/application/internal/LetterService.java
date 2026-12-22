@@ -44,6 +44,12 @@ public class LetterService {
     private final FileStorageService files;
     private final JdbcTemplate jdbc;
     private final NotificationService notifications;
+    /** Tenant colour, logo and employer block for the PDF. Optional so tests that build the service by hand still work; without it the plain letterhead is used. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    HrDocumentContext documentContext;
+
+    /** Letters about discipline, grievances and incapacity are marked private and confidential. */
+    private static final Set<String> CONFIDENTIAL = Set.of("DISCIPLINARY", "GRIEVANCE", "INCAPACITY");
 
     /** A file ready to send. */
     public record Pdf(String fileName, byte[] bytes) {}
@@ -174,7 +180,9 @@ public class LetterService {
         fail(LetterRules.issueProblem(l.getStatus(), l.getSubject(), l.getBody()));
         LocalDate today = support.today();
         String fileName = l.getNumber() + ".pdf";
-        byte[] bytes = pdfGenerator.generate(context.letterhead(tenantId), l.getNumber(), today, l.getSubject(), l.getBody());
+        byte[] bytes = documentContext == null
+                ? pdfGenerator.generate(context.letterhead(tenantId), l.getNumber(), today, l.getSubject(), l.getBody())
+                : printed(tenantId, l, today, userId);
         String key;
         try {
             key = files.store("hr/letters/" + tenantId.getValue() + "/" + l.getEmployeeId(), fileName, "application/pdf", bytes);
@@ -186,6 +194,24 @@ public class LetterService {
         event(l, "ISSUED", l.isRequiresAck() ? "Confirmation of receipt requested" : null, userId);
         caseEvent(tenantId, l, "LETTER_ISSUED", l.getSubject() + " (" + l.getNumber() + ")", true, userId);
         tellEmployee(tenantId, l);
+    }
+
+    /** The branded letter: addressed to the employee, signed by the person issuing it, with a receipt block when one is asked for. */
+    private byte[] printed(TenantId tenantId, HrLetter l, LocalDate today, UUID userId) {
+        HrDocumentContext.Context ctx = documentContext.of(tenantId);
+        HrEmployee emp = employeeRepo.findActiveById(tenantId, l.getEmployeeId()).orElse(null);
+        HrEmployee signer = userId == null ? null : employeeRepo.findByUserId(tenantId, userId).orElse(null);
+        String category = l.getTemplateId() == null ? null
+                : templateRepo.findByTenantAndId(tenantId, l.getTemplateId()).map(HrLetterTemplate::getCategory).orElse(null);
+        boolean confidential = l.getCaseId() != null || (category != null && CONFIDENTIAL.contains(category));
+        // A letter "to whom it may concern" (confirmation of employment) is not addressed to the employee on the page.
+        boolean addressed = l.getBody() == null || !l.getBody().toLowerCase(Locale.ROOT).contains("to whom it may concern");
+        LetterDocument.Print print = new LetterDocument.Print(l.getNumber(), today, l.getSubject(), l.getBody(),
+                addressed && emp != null ? emp.getFullName() : null, emp == null ? null : emp.getEmployeeNumber(),
+                addressed && emp != null ? emp.getJobTitle() : null, confidential,
+                signer == null ? null : signer.getFullName(), signer == null ? null : signer.getJobTitle(),
+                l.isRequiresAck(), "ISSUED");
+        return pdfGenerator.generate(ctx.brand(), ctx.employer(), print);
     }
 
     /**

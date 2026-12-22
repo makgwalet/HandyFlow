@@ -611,13 +611,23 @@ public class HrController {
                 PayRunWorkflowRules.isIssued(run.getStatus()), BusinessTime.sastToday()))
             throw new ResourceNotFoundException("Payslip", id.toString());
 
-        String[] tenantDetails = fetchTenantDetails(tenantId.getValue());
-        byte[] pdf = payslipPdfGenerator.generate(slip, emp, run, tenantDetails[0], tenantDetails[1]);
+        // Leave balances as they stand today, for current staff only. A payslip is never refused because leave could not be read.
+        java.time.LocalDate today = za.co.handyflow.platform.shared.BusinessTime.sastToday();
+        List<za.co.handyflow.platform.hr.dto.LeaveBalanceResponse> leave = List.of();
+        if ("ACTIVE".equals(emp.getStatus())) {
+            try {
+                leave = leaveService.balances(tenantId, emp.getId(), today.getYear());
+            } catch (RuntimeException e) {
+                leave = List.of();
+            }
+        }
+        byte[] pdf = payslipPdfGenerator.generate(tenantId, slip, emp, run, leave, today);
 
         return ResponseEntity.ok()
                 .header("Content-Type", "application/pdf")
-                .header("Content-Disposition", "attachment; filename=\"payslip-"
-                        + emp.getEmployeeNumber() + "-" + run.getPayRunNumber() + ".pdf\"")
+                .header("Cache-Control", "no-store")
+                .header("Content-Disposition", "attachment; filename=\"Payslip "
+                        + emp.getEmployeeNumber() + " " + run.getPayRunNumber() + ".pdf\"")
                 .body(pdf);
     }
 
@@ -648,8 +658,7 @@ public class HrController {
         int employeeCount = payRuns.isEmpty() ? 0 : emp201Repo.employeesInRuns(payRuns.stream().map(HrPayRun::getId).toList());
         String runLabel = payRuns.isEmpty() ? null : payRuns.stream().map(HrPayRun::getPayRunNumber).sorted().collect(java.util.stream.Collectors.joining(", "));
 
-        String[] tenantDetails = fetchTenantDetails(tenantId.getValue());
-        byte[] pdf = emp201PdfGenerator.generate(emp201, runLabel, tenantDetails[0], tenantDetails[1], employeeCount);
+        byte[] pdf = emp201PdfGenerator.generate(tenantId, emp201, runLabel, employeeCount);
 
         String period = emp201.getPeriodEnd()
                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"));
@@ -730,17 +739,5 @@ public class HrController {
         if (principal == null) return null;
         try { return UUID.fromString(principal.getName()); }
         catch (Exception e) { return null; }
-    }
-
-    private String[] fetchTenantDetails(UUID tenantId) {
-        String name = "HandyFlow Tenant", vat = null;
-        try {
-            var row = jdbc.queryForMap("SELECT name, vat_number FROM tenants WHERE id = ?", tenantId);
-            if (row.get("name") != null)       name = row.get("name").toString();
-            if (row.get("vat_number") != null) vat  = row.get("vat_number").toString();
-        } catch (Exception e) {
-            log.warn("Could not fetch tenant details: {}", e.getMessage());
-        }
-        return new String[]{ name, vat };
     }
 }

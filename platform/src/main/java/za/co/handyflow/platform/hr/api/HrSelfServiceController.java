@@ -32,7 +32,6 @@ public class HrSelfServiceController {
 
     private final HrSelfService self;
     private final PayslipPdfGenerator payslipPdfGenerator;
-    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @GetMapping
     @PreAuthorize("isAuthenticated()")
@@ -54,11 +53,19 @@ public class HrSelfServiceController {
     public ResponseEntity<byte[]> payslipPdf(@PathVariable UUID id, Principal principal) {
         var tenantId = TenantContext.getTenantIdAsObject();
         var src = self.payslipForPdf(tenantId, user(principal), id);
-        String[] t = tenant(tenantId.getValue());
-        byte[] pdf = payslipPdfGenerator.generate(src.slip(), src.employee(), src.run(), t[0], t[1]);
+        // Leave balances as they stand today. A payslip is never refused because leave could not be read.
+        var today = za.co.handyflow.platform.shared.BusinessTime.sastToday();
+        List<LeaveBalanceResponse> leave;
+        try {
+            leave = self.balances(tenantId, user(principal), today.getYear());
+        } catch (RuntimeException e) {
+            leave = List.of();
+        }
+        byte[] pdf = payslipPdfGenerator.generate(tenantId, src.slip(), src.employee(), src.run(), leave, today);
         return ResponseEntity.ok()
                 .header("Content-Type", "application/pdf")
-                .header("Content-Disposition", "attachment; filename=\"payslip-" + src.employee().getEmployeeNumber() + "-" + src.run().getPayRunNumber() + ".pdf\"")
+                .header("Cache-Control", "no-store")
+                .header("Content-Disposition", "attachment; filename=\"Payslip " + src.employee().getEmployeeNumber() + " " + src.run().getPayRunNumber() + ".pdf\"")
                 .body(pdf);
     }
 
@@ -98,15 +105,5 @@ public class HrSelfServiceController {
         if (principal == null) return null;
         try { return UUID.fromString(principal.getName()); }
         catch (Exception e) { return null; }
-    }
-
-    private String[] tenant(UUID tenantId) {
-        String name = "HandyFlow Tenant", vat = null;
-        try {
-            var row = jdbc.queryForMap("SELECT name, vat_number FROM tenants WHERE id = ?", tenantId);
-            if (row.get("name") != null) name = row.get("name").toString();
-            if (row.get("vat_number") != null) vat = row.get("vat_number").toString();
-        } catch (Exception ignored) { /* the payslip is still produced with the default name */ }
-        return new String[]{name, vat};
     }
 }

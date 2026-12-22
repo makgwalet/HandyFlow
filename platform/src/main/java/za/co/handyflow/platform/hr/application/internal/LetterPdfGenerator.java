@@ -1,61 +1,63 @@
 package za.co.handyflow.platform.hr.application.internal;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import za.co.handyflow.platform.hr.domain.model.LetterRules;
 import za.co.handyflow.platform.hr.domain.model.LetterheadRules.Letterhead;
+import za.co.handyflow.platform.shared.document.DocumentBranding;
+import za.co.handyflow.platform.shared.document.DocumentRenderer;
 import za.co.handyflow.platform.shared.document.HtmlPdfDocumentRenderer;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 
-import static za.co.handyflow.platform.hr.application.internal.HrPdfHtml.esc;
-import static za.co.handyflow.platform.hr.application.internal.HrPdfHtml.escLines;
-
-/** Makes the PDF of an issued letter from its final wording. Plain text only: a blank line starts a new paragraph, a line break is kept. */
+/**
+ * Prints an HR letter through the shared HTML renderer. The layout is {@link LetterDocument}: letterhead, reference block, addressee,
+ * subject, body, signature block and, when asked for, the employee's receipt acknowledgement.
+ */
 @Component
 public class LetterPdfGenerator {
 
-    private final HtmlPdfDocumentRenderer renderer = new HtmlPdfDocumentRenderer();
+    private final DocumentRenderer renderer;
 
-    private static final String CSS = """
-            body { font-size: 10.5pt; line-height: 1.3; }
-            .logo { max-height: 56pt; max-width: 140pt; margin-bottom: 6pt; }
-            .co { font-size: 18pt; font-weight: 700; color: #1B3A6B; margin: 0 0 2pt 0; }
-            .line { font-size: 9pt; color: #64748B; margin: 0; }
-            .ref { font-size: 9pt; color: #64748B; margin: 6pt 0 6pt 0; }
-            .rule { border-bottom: 1.5pt solid #1B3A6B; margin: 4pt 0 12pt 0; height: 0; }
-            .subject { font-size: 13pt; font-weight: 700; margin: 0 0 12pt 0; }
-            .para { margin: 0 0 10pt 0; }
-            """;
+    @Autowired
+    public LetterPdfGenerator(DocumentRenderer renderer) {
+        this.renderer = renderer;
+    }
+
+    /** For tests and tools outside Spring: prints with the standard renderer. */
+    public LetterPdfGenerator() {
+        this(new HtmlPdfDocumentRenderer());
+    }
+
+    /** The full letter, with the tenant's colour and logo. */
+    public byte[] generate(DocumentBranding brand, HrDocumentKit.Employer employer, LetterDocument.Print letter) {
+        try {
+            return renderer.pdf("hr-document", Map.of("html", LetterDocument.html(letter, brand, employer)));
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("The letter could not be made into a PDF: " + e.getMessage(), e);
+        }
+    }
 
     /** A letter with only the company's name at the top. */
     public byte[] generate(String companyName, String number, LocalDate issuedOn, String subject, String body) {
         return generate(Letterhead.plain(companyName), number, issuedOn, subject, body);
     }
 
+    /** A letter from a letterhead alone, in the default colour, with no addressee or signatory. */
     public byte[] generate(Letterhead head, String number, LocalDate issuedOn, String subject, String body) {
-        try {
-            return renderer.print(html(head, number, issuedOn, subject, body));
-        } catch (Exception e) {
-            throw new IllegalStateException("The letter could not be made into a PDF: " + e.getMessage(), e);
+        String logo = head.hasLogo() ? "data:image/png;base64," + Base64.getEncoder().encodeToString(head.logo()) : null;
+        DocumentBranding brand = DocumentBranding.of(head.name(), null, logo, null, true);
+        List<String> address = new ArrayList<>();
+        String contact = null;
+        // The letterhead's lines are address, then contact, then VAT; a VAT number does not belong on an HR letter.
+        for (String line : head.lines()) {
+            if (line.startsWith("VAT")) continue;
+            if (line.startsWith("Tel ") || line.contains("@")) contact = line; else address.add(line);
         }
-    }
-
-    /** The finished HTML, with every value escaped. A logo that cannot be read is left out; the letter still goes ahead. */
-    String html(Letterhead head, String number, LocalDate issuedOn, String subject, String body) {
-        StringBuilder b = new StringBuilder();
-        String logo = head.hasLogo() ? HrPdfHtml.logoDataUri(head.logo()) : null;
-        if (logo != null) b.append("<img class=\"logo\" src=\"").append(logo).append("\"/>");
-        b.append("<p class=\"co\">").append(esc(head.name())).append("</p>");
-        for (String line : head.lines()) b.append("<p class=\"line\">").append(esc(line)).append("</p>");
-        b.append("<p class=\"ref\">Ref ").append(esc(number)).append(" · ").append(esc(LetterRules.longDate(issuedOn))).append("</p>");
-        b.append("<div class=\"rule\"></div>");
-        b.append("<p class=\"subject\">").append(esc(subject)).append("</p>");
-        String text = body == null ? "" : body;
-        for (String block : text.replace("\r\n", "\n").split("\n\\s*\n")) {
-            String t = block.strip();
-            if (t.isEmpty()) continue;
-            b.append("<p class=\"para\">").append(escLines(t)).append("</p>");
-        }
-        return HrPdfHtml.page(head.name() + " · " + number, CSS, b.toString());
+        HrDocumentKit.Employer employer = new HrDocumentKit.Employer(head.name(), address, contact, null, null, null);
+        return generate(brand, employer, new LetterDocument.Print(number, issuedOn, subject, body, null, null, null, false, null, null, false, "ISSUED"));
     }
 }
