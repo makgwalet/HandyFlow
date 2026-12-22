@@ -44,7 +44,7 @@ public class EmployeeChangeService {
         BigDecimal travel = req.travelAllowance() != null ? req.travelAllowance() : emp.getTravelAllowance();
         BigDecimal medical = req.medicalAidContribution() != null ? req.medicalAidContribution() : emp.getMedicalAidContribution();
         BigDecimal pension = req.pensionContribution() != null ? req.pensionContribution() : emp.getPensionContribution();
-        String frequency = req.payFrequency() != null && !req.payFrequency().isBlank() ? req.payFrequency() : emp.getPayFrequency();
+        String frequency = EmployeeChangeRules.normaliseFrequency(req.payFrequency()) != null ? EmployeeChangeRules.normaliseFrequency(req.payFrequency()) : emp.getPayFrequency();
         fail(EmployeeChangeRules.compensationProblem(gross, travel, medical, pension, frequency));
         fail(EmployeeChangeRules.effectiveProblem(req.effectiveFrom(), emp.getStartDate(), today));
         fail(EmployeeChangeRules.reasonProblem(req.reason()));

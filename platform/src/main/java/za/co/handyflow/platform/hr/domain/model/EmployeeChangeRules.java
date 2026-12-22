@@ -82,9 +82,19 @@ public final class EmployeeChangeRules {
         BigDecimal deductions = nz(medical).add(nz(pension));
         if (deductions.compareTo(gross) > 0) return "Medical aid and pension together are more than the gross salary.";
         if (nz(travel).compareTo(gross) > 0) return "The travel allowance is more than the gross salary.";
-        if (frequency != null && !List.of("MONTHLY", "WEEKLY", "FORTNIGHTLY").contains(frequency))
+        if (frequency != null && !List.of("MONTHLY", "WEEKLY", "FORTNIGHTLY").contains(normaliseFrequency(frequency)))
             return "Pay frequency must be monthly, weekly or fortnightly.";
         return null;
+    }
+
+    /**
+     * The pay frequency as the database keeps it. The screens once offered "BI_WEEKLY", which the database never accepted; it means fortnightly.
+     * A blank is no frequency (null). Anything else is upper-cased and left for the check to judge.
+     */
+    public static String normaliseFrequency(String frequency) {
+        if (frequency == null || frequency.isBlank()) return null;
+        String f = frequency.trim().toUpperCase();
+        return f.equals("BI_WEEKLY") || f.equals("BIWEEKLY") || f.equals("BI-WEEKLY") ? "FORTNIGHTLY" : f;
     }
 
     /** A change can start up to a month back (it is only a record, nothing is recalculated) and up to a year ahead. */

@@ -65,7 +65,7 @@ public class HrService {
                 tenantId, number,
                 req.firstName(), req.lastName(),
                 req.startDate(), req.employmentType(),
-                req.grossSalary(), req.payFrequency());
+                req.grossSalary(), EmployeeChangeRules.normaliseFrequency(req.payFrequency()));
 
         // Direct setter calls — no reflection, no silent failures
         emp.setIdNumber(req.idNumber());
@@ -370,43 +370,6 @@ public class HrService {
     private HrEmployee findActive(TenantId tenantId, UUID id) {
         return employeeRepo.findActiveById(tenantId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", id.toString()));
-    }
-
-    private void applyOptionalFields(HrEmployee emp, CreateEmployeeRequest req) {
-        try {
-            java.lang.reflect.Field[] fields = emp.getClass().getDeclaredFields();
-            for (java.lang.reflect.Field f : fields) {
-                f.setAccessible(true);
-                switch (f.getName()) {
-                    case "idNumber"    -> f.set(emp, req.idNumber());
-                    case "taxNumber"   -> f.set(emp, req.taxNumber());
-                    case "dateOfBirth" -> f.set(emp, req.dateOfBirth());
-                    case "gender"      -> f.set(emp, req.gender());
-                    case "race"        -> f.set(emp, req.race());
-                    case "email"       -> f.set(emp, req.email());
-                    case "phone"       -> f.set(emp, req.phone());
-                    case "jobTitle"    -> f.set(emp, req.jobTitle());
-                    case "department"  -> f.set(emp, req.department());
-                    case "bankName"    -> f.set(emp, req.bankName());
-                    case "bankAccountNumber" -> f.set(emp, req.bankAccountNumber());
-                    case "bankBranchCode"    -> f.set(emp, req.bankBranchCode());
-                    case "medicalAidContribution" ->
-                            f.set(emp, req.medicalAidContribution() != null
-                                    ? req.medicalAidContribution() : BigDecimal.ZERO);
-                    case "pensionContribution" ->
-                            f.set(emp, req.pensionContribution() != null
-                                    ? req.pensionContribution() : BigDecimal.ZERO);
-                    case "travelAllowance" ->
-                            f.set(emp, req.travelAllowance() != null
-                                    ? req.travelAllowance() : BigDecimal.ZERO);
-                    case "emergencyContactName"     -> f.set(emp, req.emergencyContactName());
-                    case "emergencyContactPhone"    -> f.set(emp, req.emergencyContactPhone());
-                    case "notes"       -> f.set(emp, req.notes());
-                }
-            }
-        } catch (Exception e) {
-            log.warn("Could not apply optional fields: {}", e.getMessage());
-        }
     }
 
     // ── Mappers ───────────────────────────────────────────────────────────────

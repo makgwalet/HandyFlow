@@ -10,7 +10,7 @@ import {
 } from "./employees.logic"
 
 const BANKS = ["ABSA", "FNB", "STANDARD BANK", "NEDBANK", "CAPITEC", "INVESTEC", "AFRICAN BANK", "OTHER"]
-const FREQS = ["MONTHLY", "BI_WEEKLY", "WEEKLY"]
+const FREQS = ["MONTHLY", "FORTNIGHTLY", "WEEKLY"]
 type Wrapped = { data?: { data?: unknown } & Record<string, unknown> }
 const list = <T,>(r: unknown): T[] => {
   const res = r as Wrapped

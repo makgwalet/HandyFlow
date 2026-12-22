@@ -19,7 +19,7 @@ const EMP_TYPES = ["PERMANENT", "FIXED_TERM", "PART_TIME", "CASUAL", "CONTRACTOR
 const GENDERS = ["MALE", "FEMALE", "NON_BINARY", "PREFER_NOT_TO_SAY"]
 const RACES = ["AFRICAN", "COLOURED", "INDIAN", "WHITE", "OTHER"]
 const DEPARTMENTS = ["MANAGEMENT", "FINANCE", "HR", "OPERATIONS", "TECHNICAL", "SALES", "ADMIN", "LOGISTICS", "OTHER"]
-const PAY_FREQS = ["MONTHLY", "BI_WEEKLY", "WEEKLY"]
+const PAY_FREQS = ["MONTHLY", "FORTNIGHTLY", "WEEKLY"]
 const SA_BANKS = ["ABSA", "FNB", "STANDARD BANK", "NEDBANK", "CAPITEC", "INVESTEC", "AFRICAN BANK", "OTHER"]
 const nice = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^\w/, c => c.toUpperCase())
 
