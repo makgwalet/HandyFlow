@@ -129,7 +129,7 @@ public final class SarsPayeCalculator {
                 : BigDecimal.ZERO;
 
         return new SarsPayrollResult(salary, travel, medicalAid, pension, paye, uifEmployee, uifEmployer, sdl,
-                taxable, taxBefore, primary, secondary, tertiary, annualCredit, r.taxYear());
+                taxable, taxBefore, primary, secondary, tertiary, annualCredit, r.taxYear(), uifBase);
     }
 
     /** The part of {@code remuneration} that is liable for UIF this period: what is left under the monthly ceiling after what was already counted this month. */

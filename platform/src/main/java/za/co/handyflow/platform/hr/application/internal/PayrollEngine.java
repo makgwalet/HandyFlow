@@ -105,7 +105,7 @@ public class PayrollEngine {
                 r.grossSalary().subtract(ot), r.travelAllowance(), r.medicalAid(), r.pension(),
                 r.payeAmount(), r.uifEmployee(), r.uifEmployer(), r.sdlAmount(),
                 r.taxableIncome(), r.taxBeforeRebate(), r.primaryRebate(),
-                r.secondaryRebate(), r.tertiaryRebate(), r.medicalTaxCredit(), r.taxYear(), ot, payout, bonus, backPay, noticePay);
+                r.secondaryRebate(), r.tertiaryRebate(), r.medicalTaxCredit(), r.taxYear(), ot, payout, bonus, backPay, noticePay, r.uifBase());
     }
 
     /** The year to date before this month, for the averaging method. */
@@ -150,7 +150,7 @@ public class PayrollEngine {
         PayrollResult r = new PayrollResult(full.grossSalary(), full.travelAllowance(), full.medicalAid(), full.pension(),
                 paye, full.uifEmployee(), full.uifEmployer(), full.sdlAmount(), full.taxableIncome(), full.taxBeforeRebate(),
                 full.primaryRebate(), full.secondaryRebate(), full.tertiaryRebate(), full.medicalTaxCredit(), full.taxYear(),
-                full.overtime(), full.leavePayout(), full.bonus(), full.backPay(), full.noticePay());
+                full.overtime(), full.leavePayout(), full.bonus(), full.backPay(), full.noticePay(), full.uifBase());
         return new Calc(r, monthlyTaxable, averaged, periodic);
     }
 
@@ -174,8 +174,21 @@ public class PayrollEngine {
             BigDecimal leavePayout,
             BigDecimal bonus,
             BigDecimal backPay,
-            BigDecimal noticePay
+            BigDecimal noticePay,
+            /** The remuneration UIF was worked out on this month, after the ceiling. */
+            BigDecimal uifBase
     ) {
+        /** Without the UIF base, as before it was kept. */
+        public PayrollResult(BigDecimal grossSalary, BigDecimal travelAllowance, BigDecimal medicalAid, BigDecimal pension,
+                             BigDecimal payeAmount, BigDecimal uifEmployee, BigDecimal uifEmployer, BigDecimal sdlAmount,
+                             BigDecimal taxableIncome, BigDecimal taxBeforeRebate, BigDecimal primaryRebate,
+                             BigDecimal secondaryRebate, BigDecimal tertiaryRebate, BigDecimal medicalTaxCredit, int taxYear,
+                             BigDecimal overtime, BigDecimal leavePayout, BigDecimal bonus, BigDecimal backPay, BigDecimal noticePay) {
+            this(grossSalary, travelAllowance, medicalAid, pension, payeAmount, uifEmployee, uifEmployer, sdlAmount, taxableIncome,
+                    taxBeforeRebate, primaryRebate, secondaryRebate, tertiaryRebate, medicalTaxCredit, taxYear, overtime, leavePayout,
+                    bonus, backPay, noticePay, null);
+        }
+
         /** Without pay in place of notice. */
         public PayrollResult(BigDecimal grossSalary, BigDecimal travelAllowance, BigDecimal medicalAid, BigDecimal pension,
                              BigDecimal payeAmount, BigDecimal uifEmployee, BigDecimal uifEmployer, BigDecimal sdlAmount,

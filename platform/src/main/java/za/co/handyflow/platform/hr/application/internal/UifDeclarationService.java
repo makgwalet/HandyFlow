@@ -28,8 +28,8 @@ import java.util.*;
  * export payroll. It holds ID numbers, so it is never cached and nothing here logs a value. The file is for a person to check and submit: nothing is
  * sent from here.
  * <p>
- * No payslip stores the remuneration UIF was worked out on, so it is derived from the UIF taken and the year's rate, and a person whose derived figure
- * does not give back the UIF on the payslips is listed as a problem.
+ * Payslips made from V1465 keep the remuneration UIF was worked out on. For older ones it is derived from the UIF taken and the year's rate (and the
+ * check says how many). A person whose figure does not give back the UIF on the payslips is listed as a problem.
  */
 @Service
 @RequiredArgsConstructor
@@ -101,13 +101,21 @@ public class UifDeclarationService {
         Map<UUID, BigDecimal[]> sums = new LinkedHashMap<>();   // earnings, base, uif employee, uif employer
         Map<UUID, Boolean> agrees = new HashMap<>();
         Map<Integer, StatutoryYearRules> byYear = new HashMap<>();
+        int derived = 0;
         for (HrPayslip s : slips) {
             BigDecimal[] t = sums.computeIfAbsent(s.getEmployeeId(), k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
             BigDecimal ee = nz(s.getUifEmployee()), er = nz(s.getUifEmployer());
             t[0] = t[0].add(nz(s.getTotalEarnings())); t[2] = t[2].add(ee); t[3] = t[3].add(er);
             boolean ok = true;
             BigDecimal base = BigDecimal.ZERO;
-            if (ee.signum() != 0 || er.signum() != 0) {
+            if (s.getUifBase() != null) {
+                // Recorded when the payslip was made: exact. It must still give back the UIF on the payslip.
+                base = s.getUifBase();
+                StatutoryYearRules r = s.getTaxYear() == null ? null : byYear.computeIfAbsent(s.getTaxYear(), rules::rulesFor);
+                ok = r != null && base.multiply(r.uifRateEmployee()).setScale(2, RoundingMode.HALF_UP).compareTo(ee) == 0
+                        && base.multiply(r.uifRateEmployer()).setScale(2, RoundingMode.HALF_UP).compareTo(er) == 0;
+            } else if (ee.signum() != 0 || er.signum() != 0) {
+                derived++;
                 StatutoryYearRules r = s.getTaxYear() == null ? null : byYear.computeIfAbsent(s.getTaxYear(), rules::rulesFor);
                 if (r == null || r.uifRateEmployee() == null || r.uifRateEmployee().signum() <= 0) ok = false;
                 else {
@@ -137,7 +145,9 @@ public class UifDeclarationService {
         UifDeclarationRules.Declaration d = UifDeclarationRules.build(settings, monthEnd, live, lines);
         boolean agreesWith201 = d.totalUif().compareTo(nz(emp201.getTotalUif()).setScale(2, RoundingMode.HALF_UP)) == 0;
         String filename = UifDeclarationRules.filename(st.uifReference(), fileNumber);
-        return new File(filename, d.content(), new UifDeclarationDtos.Check(filename, d.employees(), d.totalRemuneration(), d.totalSubject(), d.totalUif(), agreesWith201, d.problems()));
+        List<String> problems = new ArrayList<>(d.problems());
+        if (derived > 0) problems.add(derived + " payslips were made before the remuneration subject to UIF was kept with them, so it is worked out from the UIF on them and can be out by under a rand.");
+        return new File(filename, d.content(), new UifDeclarationDtos.Check(filename, d.employees(), d.totalRemuneration(), d.totalSubject(), d.totalUif(), agreesWith201, problems));
     }
 
     private static BigDecimal nz(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }

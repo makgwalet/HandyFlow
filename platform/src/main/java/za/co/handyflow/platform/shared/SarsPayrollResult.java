@@ -32,8 +32,18 @@ public record SarsPayrollResult(
         BigDecimal secondaryRebate,
         BigDecimal tertiaryRebate,
         BigDecimal medicalTaxCredit,
-        int taxYear
+        int taxYear,
+        /** The remuneration UIF was worked out on (after the monthly ceiling). Null where a calculator does not report it. */
+        BigDecimal uifBase
 ) {
+    /** Without the UIF base, as before it was reported. */
+    public SarsPayrollResult(BigDecimal grossSalary, BigDecimal travelAllowance, BigDecimal medicalAid, BigDecimal pension, BigDecimal payeAmount,
+                             BigDecimal uifEmployee, BigDecimal uifEmployer, BigDecimal sdlAmount, BigDecimal taxableIncome, BigDecimal taxBeforeRebate,
+                             BigDecimal primaryRebate, BigDecimal secondaryRebate, BigDecimal tertiaryRebate, BigDecimal medicalTaxCredit, int taxYear) {
+        this(grossSalary, travelAllowance, medicalAid, pension, payeAmount, uifEmployee, uifEmployer, sdlAmount, taxableIncome, taxBeforeRebate,
+                primaryRebate, secondaryRebate, tertiaryRebate, medicalTaxCredit, taxYear, null);
+    }
+
     public BigDecimal totalEarnings() {
         return grossSalary.add(travelAllowance);
     }

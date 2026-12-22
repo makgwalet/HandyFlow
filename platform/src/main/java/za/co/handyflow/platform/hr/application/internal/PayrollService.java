@@ -385,6 +385,7 @@ public class PayrollService {
                     result.payeAmount(), result.uifEmployee(), result.uifEmployer(),
                     result.sdlAmount(), result.taxableIncome(), result.taxBeforeRebate(),
                     result.primaryRebate(), taxYear);
+            slip.setUifBase(result.uifBase());
 
             // The credit taken off this month's PAYE, kept for the tax certificate (code 4116). It cannot exceed the
             // tax that is left after the rebates.

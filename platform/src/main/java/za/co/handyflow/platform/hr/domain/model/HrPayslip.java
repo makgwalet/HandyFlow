@@ -45,6 +45,8 @@ public class HrPayslip {
     /** The part of {@code otherDeductions} that is agreed deductions (loans, dues, orders); the rest is recovery of overpayments. */
     @Column(name = "agreed_deductions") BigDecimal agreedDeductions = BigDecimal.ZERO;
     @Column(name = "uif_employer")      BigDecimal uifEmployer     = BigDecimal.ZERO;
+    /** The remuneration UIF was worked out on (after the monthly ceiling), for the UIF declaration. Empty on payslips made before it was kept. */
+    @Column(name = "uif_base")          BigDecimal uifBase;
     @Column(name = "sdl_amount")        BigDecimal sdlAmount       = BigDecimal.ZERO;
     @Column(name = "net_pay")           BigDecimal netPay;
     @Column(name = "ytd_gross")         BigDecimal ytdGross        = BigDecimal.ZERO;
@@ -206,4 +208,5 @@ public class HrPayslip {
     public void setYtdGross(BigDecimal ytdGross) { this.ytdGross = ytdGross; }
     public void setYtdPaye(BigDecimal ytdPaye)   { this.ytdPaye  = ytdPaye;  }
     public void setYtdUif(BigDecimal ytdUif)     { this.ytdUif   = ytdUif;   }
+    public void setUifBase(BigDecimal uifBase)   { this.uifBase  = uifBase;  }
 }
