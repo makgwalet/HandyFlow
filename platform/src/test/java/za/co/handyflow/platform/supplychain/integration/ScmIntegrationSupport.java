@@ -15,10 +15,10 @@ import java.util.*;
  * checked while seeding (the container's user is a superuser, so session_replication_role can be switched), which lets a
  * test create a purchase order without also creating a tenant, supplier and user. CHECK constraints still apply.
  */
-final class ScmIntegrationSupport {
+public final class ScmIntegrationSupport {
     private ScmIntegrationSupport() {}
 
-    static void insert(JdbcTemplate jdbc, String table, Map<String, Object> given) {
+    public static void insert(JdbcTemplate jdbc, String table, Map<String, Object> given) {
         record Col(String name, String type) {}
         List<Col> required = new ArrayList<>();
         jdbc.query("SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND is_nullable = 'NO' AND column_default IS NULL",
@@ -55,7 +55,7 @@ final class ScmIntegrationSupport {
         };
     }
 
-    static Map<String, Object> row(Object... kv) {
+    public static Map<String, Object> row(Object... kv) {
         Map<String, Object> m = new LinkedHashMap<>();
         for (int i = 0; i < kv.length; i += 2) m.put((String) kv[i], kv[i + 1]);
         return m;
