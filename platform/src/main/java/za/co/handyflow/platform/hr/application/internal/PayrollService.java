@@ -282,7 +282,8 @@ public class PayrollService {
                 warnings.add(who + ": pension and medical aid deductions are prorated for the days employed (pension " + pension + ", medical aid " + medicalAid + ").");
             PayrollEngine.Calc calc = engine.calculate(emp, rules, annualPayroll, m.count(), overtimePay,
                     new PayrollEngine.Period(pay.paid(), travel, pension, payout,
-                            benefit.medical(), benefit.retirement(), benefit.other(), bonus, backPay, noticePay, medicalAid), prior);
+                            benefit.medical(), benefit.retirement(), benefit.other(), bonus, backPay, noticePay, medicalAid), prior,
+                    settings != null && settings.isSdlWideBase());
             PayrollEngine.PayrollResult result = calc.result();
             if (averaging && calc.regularPaye().compareTo(calc.periodicPaye()) != 0)
                 warnings.add(who + ": PAYE on regular pay is " + calc.regularPaye() + " by the averaging method (the periodic method would give "

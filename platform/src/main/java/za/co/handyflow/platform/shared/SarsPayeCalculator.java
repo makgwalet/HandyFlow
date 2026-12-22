@@ -57,6 +57,22 @@ public final class SarsPayeCalculator {
      * ({@code uifBaseAlreadyThisMonth}) and only the room left under the ceiling is used. It is ignored when {@code periodsPerYear} is 12.
      */
     public static SarsPayrollResult calculate(Inputs in, StatutoryYearRules r, int periodsPerYear, BigDecimal uifBaseAlreadyThisMonth) {
+        return calculate(in, r, periodsPerYear, uifBaseAlreadyThisMonth, false);
+    }
+
+    /** The SDL base: pay and bonus alone, or with the period's taxable benefits and taxable travel too (the company's choice). */
+    public static BigDecimal sdlBase(Inputs in, StatutoryYearRules r, boolean wideBase) {
+        BigDecimal base = in.monthlySalary().add(nvl(in.irregular()));
+        if (!wideBase) return base;
+        return base.add(nvl(in.travelAllowance()).multiply(r.travelTaxablePct()))
+                .add(nvl(in.employerMedical())).add(nvl(in.employerRetirement())).add(nvl(in.otherFringe()));
+    }
+
+    /**
+     * As above, and with {@code wideSdlBase} the SDL is worked on pay and bonus plus the period's taxable travel allowance and employer
+     * benefits (medical, retirement, other fringe) instead of pay and bonus alone. UIF is never affected.
+     */
+    public static SarsPayrollResult calculate(Inputs in, StatutoryYearRules r, int periodsPerYear, BigDecimal uifBaseAlreadyThisMonth, boolean wideSdlBase) {
         if (periodsPerYear < 1) throw new IllegalArgumentException("periodsPerYear must be at least 1");
         final BigDecimal periods = BigDecimal.valueOf(periodsPerYear);
         BigDecimal salary = in.monthlySalary();
@@ -109,7 +125,7 @@ public final class SarsPayeCalculator {
         BigDecimal uifEmployer = uifBase.multiply(r.uifRateEmployer()).setScale(2, RoundingMode.HALF_UP);
 
         BigDecimal sdl = in.annualPayroll().compareTo(r.sdlThreshold()) > 0
-                ? subject.multiply(r.sdlRate()).setScale(2, RoundingMode.HALF_UP)
+                ? sdlBase(in, r, wideSdlBase).multiply(r.sdlRate()).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
         return new SarsPayrollResult(salary, travel, medicalAid, pension, paye, uifEmployee, uifEmployer, sdl,

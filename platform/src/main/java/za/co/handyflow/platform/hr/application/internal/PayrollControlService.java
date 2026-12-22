@@ -194,7 +194,7 @@ public class PayrollControlService {
                 PayrollAccess.LEGACY_ACCESS_ENDS, PayrollAccess.legacyOpen(BusinessTime.sastToday()),
                 s != null && s.isBankFileSecondCheck(), s == null ? null : s.getBankNominatedBranch(), acct != null,
                 acct == null ? null : acct.substring(Math.max(0, acct.length() - 4)),
-                s == null ? PayeAveragingRules.PERIODIC : s.getTaxMethod(), s != null && s.isEtiEnabled());
+                s == null ? PayeAveragingRules.PERIODIC : s.getTaxMethod(), s != null && s.isEtiEnabled(), s != null && s.isSdlWideBase());
     }
 
     @Transactional
@@ -214,6 +214,18 @@ public class PayrollControlService {
             s.setEtiEnabled(enabled, actor);
             settingsRepo.save(s);
             log.info("Employment tax incentive {} for tenant {} by {}", enabled ? "switched on" : "switched off", tenantId.getValue(), actor);
+        }
+        return settings(tenantId);
+    }
+
+    /** Whether SDL is worked on pay plus taxable travel and employer benefits. Off until a company turns it on; it applies to runs calculated from then on. */
+    @Transactional
+    public PayrollSettingsResponse updateSdlBase(TenantId tenantId, boolean wide, UUID actor) {
+        HrPayrollSettings s = settingsRepo.findById(tenantId.getValue()).orElseGet(() -> HrPayrollSettings.create(tenantId.getValue()));
+        if (s.isSdlWideBase() != wide) {
+            s.setSdlWideBase(wide, actor);
+            settingsRepo.save(s);
+            log.info("SDL base set to {} for tenant {} by {}", wide ? "pay plus taxable benefits and travel" : "pay only", tenantId.getValue(), actor);
         }
         return settings(tenantId);
     }

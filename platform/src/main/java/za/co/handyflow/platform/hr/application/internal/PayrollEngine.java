@@ -79,6 +79,12 @@ public class PayrollEngine {
      * all year; the difference is settled when the employee's year is assessed.
      */
     public PayrollResult calculate(HrEmployee employee, StatutoryYearRules rules, BigDecimal annualPayroll, int medicalMembers, BigDecimal overtime, Period period) {
+        return calculate(employee, rules, annualPayroll, medicalMembers, overtime, period, false);
+    }
+
+    /** As above; with {@code wideSdlBase} the SDL also counts taxable travel and employer benefits (the company's setting). */
+    public PayrollResult calculate(HrEmployee employee, StatutoryYearRules rules, BigDecimal annualPayroll, int medicalMembers, BigDecimal overtime, Period period,
+                                   boolean wideSdlBase) {
         BigDecimal ot = overtime == null ? BigDecimal.ZERO : overtime;
         BigDecimal payout = period.leavePayout() == null ? BigDecimal.ZERO : period.leavePayout();
         BigDecimal bonus = period.bonus() == null ? BigDecimal.ZERO : period.bonus();
@@ -89,7 +95,7 @@ public class PayrollEngine {
         SarsPayrollResult r = SarsPayeCalculator.calculate(new SarsPayeCalculator.Inputs(
                 period.basic().add(ot), period.travel(), period.pension(),
                 period.medicalAidOr(employee.getMedicalAidContribution()), employee.getDateOfBirth(), medicalMembers, annualPayroll,
-                period.employerMedical(), period.employerRetirement(), period.otherFringe(), bonus.add(backPay).add(noticePay).add(payout)), rules);
+                period.employerMedical(), period.employerRetirement(), period.otherFringe(), bonus.add(backPay).add(noticePay).add(payout)), rules, 12, null, wideSdlBase);
 
         log.debug("Payroll employee={} year={} taxable={} paye={} uif={} sdl={} medicalMembers={}",
                 employee.getId(), rules.taxYear(), r.taxableIncome(), r.payeAmount(), r.uifEmployee(), r.sdlAmount(), medicalMembers);
@@ -117,7 +123,13 @@ public class PayrollEngine {
      */
     public Calc calculate(HrEmployee employee, StatutoryYearRules rules, BigDecimal annualPayroll, int medicalMembers, BigDecimal overtime,
                           Period period, Prior prior) {
-        PayrollResult full = calculate(employee, rules, annualPayroll, medicalMembers, overtime, period);
+        return calculate(employee, rules, annualPayroll, medicalMembers, overtime, period, prior, false);
+    }
+
+    /** As above, with the company's SDL base choice. */
+    public Calc calculate(HrEmployee employee, StatutoryYearRules rules, BigDecimal annualPayroll, int medicalMembers, BigDecimal overtime,
+                          Period period, Prior prior, boolean wideSdlBase) {
+        PayrollResult full = calculate(employee, rules, annualPayroll, medicalMembers, overtime, period, wideSdlBase);
         BigDecimal ot = overtime == null ? BigDecimal.ZERO : overtime;
         SarsPayrollResult regular = SarsPayeCalculator.calculate(new SarsPayeCalculator.Inputs(
                 period.basic().add(ot), period.travel(), period.pension(),

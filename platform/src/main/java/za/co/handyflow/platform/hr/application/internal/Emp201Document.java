@@ -60,7 +60,7 @@ public final class Emp201Document {
         // The declaration lines.
         b.append("<table class=\"data section\"><thead><tr><th style=\"width:22%\">Tax</th><th>What it is</th><th class=\"num\" style=\"width:22%\">Amount</th></tr></thead><tbody>");
         row(b, "PAYE", "Employees' tax withheld from pay this month", DocumentFormat.money(e.paye()));
-        row(b, "SDL", "Skills development levy, 1% of remuneration (employers with payroll above R500 000 a year)", DocumentFormat.money(e.sdl()));
+        row(b, "SDL", "Skills development levy on remuneration. Employers whose yearly payroll is under the SDL threshold for the tax year do not pay it", DocumentFormat.money(e.sdl()));
         row(b, "UIF", "Unemployment insurance, 1% from employees and 1% from the employer, up to the monthly ceiling", DocumentFormat.money(e.uif()));
         if (positive(e.eti()))
             row(b, "ETI", "Employment tax incentive claimed, taken off PAYE", "− " + DocumentFormat.money(e.eti()));

@@ -21,6 +21,7 @@ public class HrPayrollSettings {
     @Column(name = "bank_file_second_check") boolean bankFileSecondCheck;
     @Column(name = "tax_method") String taxMethod = "PERIODIC";
     @Column(name = "eti_enabled") boolean etiEnabled;
+    @Column(name = "sdl_wide_base") boolean sdlWideBase;
     @Column(name = "updated_by") UUID updatedBy;
     @Column(name = "updated_at") Instant updatedAt;
 
@@ -40,6 +41,12 @@ public class HrPayrollSettings {
 
     public void setEtiEnabled(boolean enabled, UUID actor) {
         this.etiEnabled = enabled;
+        this.updatedBy = actor;
+        this.updatedAt = Instant.now();
+    }
+
+    public void setSdlWideBase(boolean wide, UUID actor) {
+        this.sdlWideBase = wide;
         this.updatedBy = actor;
         this.updatedAt = Instant.now();
     }

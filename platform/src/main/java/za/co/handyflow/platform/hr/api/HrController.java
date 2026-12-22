@@ -545,6 +545,8 @@ public class HrController {
             saved = payrollControlService.updateTaxMethod(TenantContext.getTenantIdAsObject(), req.taxMethod(), actor);
         if (req.etiEnabled() != null)
             saved = payrollControlService.updateEti(TenantContext.getTenantIdAsObject(), req.etiEnabled(), actor);
+        if (req.sdlWideBase() != null)
+            saved = payrollControlService.updateSdlBase(TenantContext.getTenantIdAsObject(), req.sdlWideBase(), actor);
         return ResponseEntity.ok(ApiResponse.success("Payroll settings saved", saved));
     }
 
