@@ -16,6 +16,7 @@ import { toReportKind, type SavedReport } from "./savedReports.logic"
 import { ComplianceView, PayrollView, TimeView, WorkforceView } from "./ReportViews"
 import { ComplianceCharts, PayrollCharts, TimeCharts, WorkforceCharts } from "./ReportCharts"
 import ReportCompare from "./ReportCompare"
+import EquityProfilePanel from "./EquityProfilePanel"
 import {
   COMPARE_LABEL, comparisonPeriod, comparisonRows, complianceMetrics, payrollMetrics, timeMetrics, workforceMetrics, type CompareMode, type Metric,
 } from "./reports.compare"
@@ -128,7 +129,7 @@ export default function ReportsTab() {
       {before && comparing.isLoading && <div style={{ color: "var(--hf-text-faint)" }}>Working out the comparison…</div>}
       {before && comparing.isError && <Notice kind="error">{errorText(comparing.error, "The comparison could not be produced.")}</Notice>}
       {compared && before && <ReportCompare metrics={compared} now={period} before={before} label={COMPARE_LABEL[mode]} />}
-      {kind === "workforce" && workforce.data && <>{charts && <WorkforceCharts w={workforce.data} />}<WorkforceView w={workforce.data} /></>}
+      {kind === "workforce" && workforce.data && <>{charts && <WorkforceCharts w={workforce.data} />}<WorkforceView w={workforce.data} /><EquityProfilePanel permissions={user?.permissions ?? []} /></>}
       {kind === "time" && time.data && <>{charts && <TimeCharts t={time.data} />}<TimeView t={time.data} /></>}
       {kind === "payroll" && payroll.data && <>{charts && <PayrollCharts p={payroll.data} />}<PayrollView p={payroll.data} /></>}
       {kind === "compliance" && compliance.data && <>{charts && <ComplianceCharts c={compliance.data} />}<ComplianceView c={compliance.data} /></>}
