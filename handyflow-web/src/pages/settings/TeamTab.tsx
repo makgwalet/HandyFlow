@@ -166,6 +166,11 @@ export default function TeamTab() {
     // modal `error` sits inside — is the thing still open.
     onError: (e: any) => setConfirmError(e.response?.data?.message || 'Failed to deactivate user'),
   })
+  const unlockMutation = useMutation({
+    mutationFn: (id: string) => apiClient.post(`/api/v1/identity/users/${id}/unlock-signin`),
+    onSuccess: (res: any) => setNotice(res?.data?.data > 0 ? 'Sign-in unlocked. They can try again now.' : 'They were not paused. Nothing changed.'),
+    onError: (e: any) => setNotice(e.response?.data?.message || 'Could not unlock sign-in'),
+  })
   const reactivateMutation = useMutation({
     mutationFn: (id: string) => apiClient.post(`/api/v1/identity/users/${id}/reactivate`),
     onSuccess: () => invalidate(),
@@ -317,6 +322,12 @@ export default function TeamTab() {
                               style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', background: 'var(--hf-info-soft)', border: '1px solid var(--hf-info-border)', borderRadius: 7, fontSize: 12, color: 'var(--hf-info-text)', cursor: 'pointer' }}>
                               <Pencil size={12} /> Edit
                             </button>
+                            {u.status === 'ACTIVE' && (
+                              <button onClick={() => unlockMutation.mutate(u.id)} title="Lift a temporary sign-in pause after repeated wrong passwords"
+                                style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 7, fontSize: 12, color: 'var(--hf-text-secondary)', cursor: 'pointer' }}>
+                                Unlock sign-in
+                              </button>
+                            )}
                             {u.status === 'ACTIVE' ? (
                               <button onClick={() => { setConfirmError(''); setConfirmAction({
                                 title: 'Deactivate team member',

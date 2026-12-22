@@ -38,6 +38,9 @@ public class UserManagementService {
     private final za.co.handyflow.platform.billing.application.SubscriptionQueryFacade subscriptionQueryFacade;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final AccessAuditService       auditService;
+    /** Optional so a service built by hand in a test still works. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LoginLockoutService signInLockout;
     private final RefreshTokenSecuritySweep securitySweep;
     private final TokenPermissions tokenPermissions;
     private final za.co.handyflow.platform.shared.TokenVersions tokenVersions;
@@ -145,6 +148,18 @@ public class UserManagementService {
     }
 
     // ── Deactivate / reactivate ──────────────────────────────────────────────
+
+    /**
+     * Lifts a person's temporary sign-in pause now (HR audit loose end). Needs the same right as editing a user; the reason is not asked for because nothing
+     * about the person changes, but the action is recorded with who did it. Returns the minutes that were still left (0 when they were not paused).
+     */
+    @Transactional
+    public int unlockSignIn(TenantId tenantId, UUID userId, UUID requestingUserId) {
+        User user = findUserInTenant(tenantId, userId);
+        int left = signInLockout == null ? 0 : signInLockout.clear(tenantId.getValue(), user.getEmail());
+        auditService.record(tenantId, "USER_SIGNIN_UNLOCKED", "USER", user.getId(), user.getEmail(), null, Map.of("minutesLeft", left, "by", String.valueOf(requestingUserId)));
+        return left;
+    }
 
     @Transactional
     public UserResponse setUserStatus(TenantId tenantId, UUID userId,

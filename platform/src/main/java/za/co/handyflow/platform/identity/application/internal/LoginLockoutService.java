@@ -67,6 +67,15 @@ public class LoginLockoutService {
         jdbc.update("DELETE FROM login_lockouts WHERE tenant_id = ? AND email_key = ?", tenantId, LoginLockoutRules.key(email));
     }
 
+    /** An administrator lifts the pause now. Returns the minutes that were still left (0 when it was not paused). Works even if the pause has since been switched off. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int clear(UUID tenantId, String email) {
+        String key = LoginLockoutRules.key(email);
+        int left = LoginLockoutRules.minutesLeft(read(tenantId, key), Instant.now());
+        jdbc.update("DELETE FROM login_lockouts WHERE tenant_id = ? AND email_key = ?", tenantId, key);
+        return left;
+    }
+
     private LoginLockoutRules.State read(UUID tenantId, String key) {
         return jdbc.query("SELECT failed_count, window_started_at, locked_until FROM login_lockouts WHERE tenant_id = ? AND email_key = ?",
                 rs -> rs.next() ? new LoginLockoutRules.State(rs.getInt(1),

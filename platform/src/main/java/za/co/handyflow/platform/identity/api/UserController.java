@@ -79,6 +79,14 @@ public class UserController {
                 userService.updateUser(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
+    @PostMapping("/users/{id}/unlock-signin")
+    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    @Operation(summary = "Lift a person's temporary sign-in pause now (after repeated wrong passwords)")
+    public ResponseEntity<ApiResponse<Integer>> unlockSignIn(@PathVariable UUID id) {
+        int left = userService.unlockSignIn(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId());
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.success(left > 0 ? "Sign-in unlocked" : "They were not paused", left));
+    }
+
     @PostMapping("/users/{id}/deactivate")
     @PreAuthorize("hasAuthority('USER_DEACTIVATE')")
     @Operation(summary = "Deactivate a user — they can no longer log in")

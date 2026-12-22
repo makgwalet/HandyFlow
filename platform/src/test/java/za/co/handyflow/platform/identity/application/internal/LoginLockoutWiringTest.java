@@ -25,7 +25,7 @@ class LoginLockoutWiringTest {
     @Test
     void everyCallRunsInItsOwnTransactionSoAWrongPasswordIsRemembered() throws Exception {
         String s = id("application/internal/LoginLockoutService.java");
-        assertThat(count(s, "@Transactional(propagation = Propagation.REQUIRES_NEW") == 3).isTrue();
+        assertThat(count(s, "@Transactional(propagation = Propagation.REQUIRES_NEW") == 4).isTrue();
         assertThat(s.contains("FOR UPDATE")).isTrue();
     }
 
