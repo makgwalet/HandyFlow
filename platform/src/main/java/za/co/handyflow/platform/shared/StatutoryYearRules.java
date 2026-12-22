@@ -28,6 +28,14 @@ public record StatutoryYearRules(
         BigDecimal retirementCapPct,
         BigDecimal travelTaxablePct) {
 
+    /** The same year's figures with a different taxable share of the travel allowance (one employee's own election). */
+    public StatutoryYearRules withTravelTaxablePct(BigDecimal pct) {
+        if (pct == null) return this;
+        return new StatutoryYearRules(taxYear, effectiveFrom, effectiveTo, brackets, primaryRebate, secondaryRebate, tertiaryRebate,
+                mtcTaxpayer, mtcFirstDependant, mtcAdditional, uifMonthlyCeiling, uifRateEmployee, uifRateEmployer, sdlRate, sdlThreshold,
+                retirementCapAmount, retirementCapPct, pct);
+    }
+
     /** One line of the tax table. {@code from} is the top of the line below; tax = baseTax + rate% of income above {@code from}. */
     public record Bracket(BigDecimal from, BigDecimal to, BigDecimal baseTax, BigDecimal ratePercent) {}
 

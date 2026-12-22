@@ -55,6 +55,9 @@ public class PayrollService {
     /** Optional so older constructions still work; without it maternity, paternity, study and parental leave stay paid in full. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     LeavePayRuleService leavePayRules;
+    /** Optional so older constructions still work; without it every employee uses the tax year's travel allowance share. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    TravelElectionService travelElections;
 
     // ── Pay runs ──────────────────────────────────────────────────────────────
 
@@ -104,6 +107,7 @@ public class PayrollService {
         // anything is deleted or written.
         int taxYear = StatutoryYearRules.taxYearOf(run.getPayDate());
         StatutoryYearRules rules = rulesService.rulesFor(taxYear);
+        java.util.Map<UUID, BigDecimal> travelShares = travelElections == null ? java.util.Map.of() : travelElections.shares(tenantId);
 
         // FIX 1.4: Idempotency — delete any existing payslips before re-processing
         // Prevents duplicate payslips if processing was retried after a partial failure
@@ -280,7 +284,11 @@ public class PayrollService {
             BigDecimal medicalAid = PayPeriodRules.employedShare(emp.getMedicalAidContribution(), pay);
             if (pay.proration().signum() != 0 && (nonZero(emp.getPensionContribution()) || nonZero(emp.getMedicalAidContribution())))
                 warnings.add(who + ": pension and medical aid deductions are prorated for the days employed (pension " + pension + ", medical aid " + medicalAid + ").");
-            PayrollEngine.Calc calc = engine.calculate(emp, rules, annualPayroll, m.count(), overtimePay,
+            BigDecimal ownTravelShare = travel.signum() > 0 ? travelShares.get(emp.getId()) : null;
+            if (ownTravelShare != null)
+                warnings.add(who + ": the taxable share of the travel allowance is " + TravelElectionRules.toPercent(ownTravelShare).stripTrailingZeros().toPlainString()
+                        + "% (this person's own, not the tax year's).");
+            PayrollEngine.Calc calc = engine.calculate(emp, rules.withTravelTaxablePct(ownTravelShare), annualPayroll, m.count(), overtimePay,
                     new PayrollEngine.Period(pay.paid(), travel, pension, payout,
                             benefit.medical(), benefit.retirement(), benefit.other(), bonus, backPay, noticePay, medicalAid), prior,
                     settings != null && settings.isSdlWideBase());
