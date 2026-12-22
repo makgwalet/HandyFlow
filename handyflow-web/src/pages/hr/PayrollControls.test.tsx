@@ -174,11 +174,14 @@ describe("RunReview", () => {
 
   it("shows the points kept from the last calculation when a run is reopened", async () => {
     get.mockImplementation((url: string) => Promise.resolve({ data: { data: url.endsWith("/warnings")
-      ? ["Thandi (E1): paid 12 of 22 working days", "Sipho (E2): pension and medical aid deductions are prorated for the days employed"]
+      ? ["The employment tax incentive is switched on, but there is no ETI table.", "Thandi (E1): paid 12 of 22 working days", "Sipho (E2): pension and medical aid deductions are prorated for the days employed"]
       : url.endsWith("/review") ? { blocking: false, errors: 0, warnings: 0, comparedWith: null, items: [] } : [] } }))
     wrap(<RunReview run={run("FINALISED")} userId="u-me" />)
-    expect(await screen.findByText("Points from the last calculation (2)")).toBeTruthy()
-    expect(screen.getByText("Thandi (E1): paid 12 of 22 working days")).toBeTruthy()
+    expect(await screen.findByText("Points from the last calculation (3)")).toBeTruthy()
+    expect(screen.getByText("The employment tax incentive is switched on, but there is no ETI table.")).toBeTruthy()
+    expect(screen.getByText("Thandi (E1): 1 point")).toBeTruthy()
+    expect(screen.getByText("paid 12 of 22 working days")).toBeTruthy()
+    expect(screen.getByText("Sipho (E2): 1 point")).toBeTruthy()
     expect(get.mock.calls.some(c => String(c[0]).endsWith("/pay-runs/" + run("FINALISED").id + "/warnings"))).toBe(true)
   })
 

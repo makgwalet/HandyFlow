@@ -2,6 +2,7 @@
 //
 // The steps of a pay run (calculate, approve, send back, finalise) and what a checker looks at before approving.
 // The server decides what is allowed; the buttons only avoid offering what would be refused.
+import { groupPoints, personHeading, pointsHeading } from "./payRunPoints.logic"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertCircle, AlertTriangle, CheckCircle2 } from "lucide-react"
@@ -110,6 +111,7 @@ export function RunReview({ run, userId }: { run: RunLite; userId: string | unde
     enabled: showPoints,
   })
   const kept = Array.isArray(points.data) ? points.data.filter((w): w is string => typeof w === "string") : []
+  const grouped = groupPoints(kept)
   const history = useQuery<RunEvent[]>({
     queryKey: ["hr-run-history", run.id],
     queryFn: async () => unwrap<RunEvent[]>(await apiClient.get(`/api/v1/hr/pay-runs/${run.id}/history`)),
@@ -118,8 +120,13 @@ export function RunReview({ run, userId }: { run: RunLite; userId: string | unde
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16, marginBottom: 16 }}>
       {showPoints && kept.length > 0 && (
         <section aria-label="Points from the calculation" style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 14, background: "var(--hf-surface)" }}>
-          <h4 style={{ margin: "0 0 6px", fontSize: 13, color: "var(--hf-text)" }}>Points from the last calculation ({kept.length})</h4>
-          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--hf-text-secondary)" }}>{kept.map((w, i) => <li key={i}>{w}</li>)}</ul>
+          <h4 style={{ margin: "0 0 6px", fontSize: 13, color: "var(--hf-text)" }}>{pointsHeading(kept.length)}</h4>
+          {grouped.run.length > 0 && <ul aria-label="About the whole run" style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--hf-text-secondary)" }}>{grouped.run.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+          {grouped.people.map(pp => (
+            <details key={pp.who} style={{ marginTop: 6, fontSize: 12, color: "var(--hf-text-secondary)" }}>
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>{personHeading(pp)}</summary>
+              <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{pp.points.map((w, i) => <li key={i}>{w}</li>)}</ul>
+            </details>))}
         </section>
       )}
       {showReview && (
