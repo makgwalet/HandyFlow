@@ -48,7 +48,17 @@ public final class PayrollJournalRules {
         return reason == null || reason.trim().length() < 5 ? "Give a reason for the change, so it can be explained later." : null;
     }
 
+    /**
+     * A cost centre that has its own accounts, with what its people cost in this run. Blank codes fall back to the company's. Only mapped cost centres
+     * are listed; everyone else stays in the company's lines.
+     */
+    public record Centre(String code, String salariesCode, String employerCostCode, BigDecimal earnings, BigDecimal employerCost) {}
+
     public static Plan plan(Totals t, Codes c, java.util.function.Predicate<String> accountExists) {
+        return plan(t, c, accountExists, List.of());
+    }
+
+    public static Plan plan(Totals t, Codes c, java.util.function.Predicate<String> accountExists, List<Centre> centres) {
         BigDecimal earnings = nz(t.earnings()), paye = nz(t.paye()).add(nz(t.severanceTax())), eti = nz(t.eti());
         BigDecimal uifEe = nz(t.uifEmployee()), uifEr = nz(t.uifEmployer()), sdl = nz(t.sdl());
         BigDecimal other = nz(t.medicalAid()).add(nz(t.pension())).add(nz(t.otherDeductions()));
@@ -64,8 +74,19 @@ public final class PayrollJournalRules {
 
         List<Line> lines = new ArrayList<>();
         List<String> missing = new ArrayList<>();
-        add(lines, missing, c.salaries(), "salaries", "Salaries and wages", earnings, null);
-        add(lines, missing, c.employerCost(), "employer-cost", "Employer UIF and SDL", uifEr.add(sdl), null);
+        BigDecimal centreEarnings = BigDecimal.ZERO, centreEmployer = BigDecimal.ZERO;
+        for (Centre ce : centres == null ? List.<Centre>of() : centres) {
+            BigDecimal e = nz(ce.earnings()), er = nz(ce.employerCost());
+            centreEarnings = centreEarnings.add(e);
+            centreEmployer = centreEmployer.add(er);
+            add(lines, missing, has(ce.salariesCode()) ? ce.salariesCode() : c.salaries(), "salaries:" + ce.code(), "Salaries and wages (" + ce.code() + ")", e, null);
+            add(lines, missing, has(ce.employerCostCode()) ? ce.employerCostCode() : c.employerCost(), "employer-cost:" + ce.code(), "Employer UIF and SDL (" + ce.code() + ")", er, null);
+        }
+        // The cost centres can never be given more than the run holds; whatever they do not take stays on the company's own lines.
+        if (centreEarnings.subtract(earnings).compareTo(TOLERANCE) > 0 || centreEmployer.subtract(uifEr.add(sdl)).compareTo(TOLERANCE) > 0)
+            return fail("The cost centre amounts are more than the pay run holds, so the journal would not balance. Check the pay run.");
+        add(lines, missing, c.salaries(), "salaries", "Salaries and wages", rest(earnings, centreEarnings), null);
+        add(lines, missing, c.employerCost(), "employer-cost", "Employer UIF and SDL", rest(uifEr.add(sdl), centreEmployer), null);
         add(lines, missing, c.paye(), "paye", "PAYE payable", null, paye.subtract(eti));
         add(lines, missing, c.uif(), "uif", "UIF payable", null, uifEe.add(uifEr));
         add(lines, missing, c.sdl(), "sdl", "SDL payable", null, sdl);
@@ -89,6 +110,12 @@ public final class PayrollJournalRules {
         if (amount == null || amount.signum() == 0) return;
         if (!has(code)) { missing.add(label); return; }
         lines.add(new Line(key, label, code.trim(), debit == null ? BigDecimal.ZERO : debit, credit == null ? BigDecimal.ZERO : credit));
+    }
+
+    /** What is left after the cost centres; a rounding difference inside the tolerance is not a negative line. */
+    private static BigDecimal rest(BigDecimal whole, BigDecimal taken) {
+        BigDecimal r = whole.subtract(taken);
+        return r.signum() < 0 ? BigDecimal.ZERO : r;
     }
 
     private static Plan fail(String why) { return new Plan(List.of(), why, BigDecimal.ZERO); }

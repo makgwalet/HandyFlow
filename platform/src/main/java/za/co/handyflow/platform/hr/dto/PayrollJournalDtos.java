@@ -21,4 +21,11 @@ public final class PayrollJournalDtos {
     /** What posting a pay run would do, or did. {@code problem} says why it cannot be posted now. */
     public record Preview(UUID payRunId, String payRunNumber, String payRunStatus, boolean enabled, boolean posted, String entryNumber,
                           Instant postedAt, List<Line> lines, BigDecimal total, String problem) {}
+
+    /** A cost centre's own expense accounts; a blank code means the company's account is used. */
+    public record CentreAccounts(UUID costCentreId, String code, String name, String salaries, String employerCost, Instant setAt) {}
+
+    public record CentreView(List<CentreAccounts> centres, String note) {}
+
+    public record SetCentreAccounts(String salaries, String employerCost, String reason) {}
 }

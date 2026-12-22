@@ -15,6 +15,7 @@ import { useAuth } from "../../hooks/useAuth"
 import { RunActions, RunReview } from "./PayRunControls"
 import PayRunPaymentsPanel from "./PayRunPaymentsPanel"
 import PayRunJournalPanel from "./PayRunJournalPanel"
+import PayRunCostPanel from "./PayRunCostPanel"
 import { usableGroups, type CostingView } from "./costing.logic"
 import { canPayRun } from "./payRunPayments.logic"
 import PayCorrectionModal from "./PayCorrectionModal"
@@ -190,6 +191,7 @@ export default function PayrollTab() {
                   <div style={{ borderTop: "1px solid var(--hf-border)", padding: "14px 20px", background: "var(--hf-surface-muted)" }}>
                     <RunReview run={run} userId={user?.userId} />
                     {canPayRun(run.status) && (rights.finalise || rights.read) && <PayRunPaymentsPanel runId={run.id} canAct={rights.finalise} />}
+                    {["PREPARED", "APPROVED", "FINALISED", "COMPLETED"].includes(run.status) && <PayRunCostPanel runId={run.id} />}
                     {run.status === "FINALISED" && <PayRunJournalPanel runId={run.id} permissions={user?.permissions ?? []} />}
                     {(payslips as any[]).length > 0 ? (
                       <div>

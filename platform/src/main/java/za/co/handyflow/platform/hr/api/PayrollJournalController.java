@@ -37,6 +37,20 @@ public class PayrollJournalController {
         return ResponseEntity.ok(ApiResponse.success("Saved", journals.save(TenantContext.getTenantIdAsObject(), req, user(principal))));
     }
 
+    @GetMapping("/cost-centres")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canRead(authentication)")
+    @Operation(summary = "The cost centres and the expense accounts each has for the journal")
+    public ResponseEntity<ApiResponse<PayrollJournalDtos.CentreView>> centres() {
+        return ResponseEntity.ok(ApiResponse.success(journals.centreAccounts(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/cost-centres/{costCentreId}")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canConfigure(authentication)")
+    @Operation(summary = "Give a cost centre its own salaries and employer cost accounts (both blank removes them), with a reason")
+    public ResponseEntity<ApiResponse<PayrollJournalDtos.CentreView>> saveCentre(@PathVariable UUID costCentreId, @RequestBody PayrollJournalDtos.SetCentreAccounts req, Principal principal) {
+        return ResponseEntity.ok(ApiResponse.success("Saved", journals.saveCentreAccounts(TenantContext.getTenantIdAsObject(), costCentreId, req, user(principal))));
+    }
+
     @GetMapping("/pay-runs/{payRunId}")
     @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canRead(authentication)")
     @Operation(summary = "The journal a pay run would post, or the one already posted, or why it cannot be posted")
