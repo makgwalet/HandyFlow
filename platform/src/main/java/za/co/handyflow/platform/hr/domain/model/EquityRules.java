@@ -36,6 +36,13 @@ public final class EquityRules {
         return level == null || level.isBlank() || LEVELS.containsKey(level.trim().toUpperCase()) ? null : "Choose one of the occupational levels.";
     }
 
+    /** A movement report covers at most a year, ending no earlier than it starts. */
+    public static String periodProblem(java.time.LocalDate from, java.time.LocalDate to) {
+        if (from == null || to == null) return "Give the first and last day of the period.";
+        if (to.isBefore(from)) return "The period must end on or after the day it starts.";
+        return java.time.temporal.ChronoUnit.DAYS.between(from, to) > 365 ? "The period is at most one year." : null;
+    }
+
     public static String normaliseLevel(String level) { return level == null || level.isBlank() ? null : level.trim().toUpperCase(); }
 
     /** One person, with the details already decrypted. {@code nationality} blank counts as South African. */

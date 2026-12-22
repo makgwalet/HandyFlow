@@ -36,6 +36,21 @@ public class EquityProfileController {
         return ResponseEntity.ok(ApiResponse.success(equity.profile(TenantContext.getTenantIdAsObject(), asOf == null ? BusinessTime.sastToday() : asOf)));
     }
 
+    @GetMapping("/movement")
+    @PreAuthorize("hasAuthority('HR_SENSITIVE_READ') and hasAnyAuthority('HR_REPORT_READ','HR_MANAGE')")
+    @Operation(summary = "People who joined and people who left in a period (at most a year), by level, gender and race")
+    public ResponseEntity<ApiResponse<EquityDtos.Movement>> movement(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                                     @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.success(equity.movement(TenantContext.getTenantIdAsObject(), from, to)));
+    }
+
+    @GetMapping("/pay")
+    @PreAuthorize("hasAuthority('HR_SENSITIVE_READ') and hasAnyAuthority('HR_REPORT_READ','HR_MANAGE') and T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canRead(authentication)")
+    @Operation(summary = "Annual basic pay by occupational level and group on a day: highest, lowest, mean and median")
+    public ResponseEntity<ApiResponse<EquityDtos.Pay>> pay(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf) {
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.success(equity.pay(TenantContext.getTenantIdAsObject(), asOf == null ? BusinessTime.sastToday() : asOf)));
+    }
+
     @GetMapping("/people")
     @PreAuthorize("hasAuthority('HR_MANAGE')")
     @Operation(summary = "Current employees with the occupational level each has, for setting levels")
