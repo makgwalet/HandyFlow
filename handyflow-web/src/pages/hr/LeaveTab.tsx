@@ -14,6 +14,7 @@ import { useAuth } from "../../hooks/useAuth"
 import LeavePolicy from "./LeavePolicy"
 import LeaveEntitlementPanel from "./LeaveEntitlementPanel"
 import ParentalPoolPanel from "./ParentalPoolPanel"
+import ParentalClaimFactsPanel from "./ParentalClaimFactsPanel"
 import {
   adjustmentProblem, canCancel, certificateExpected, kindLabel, leaveRights, reasonProblem, requestProblem, signedDays, todayIso, workingDays,
 } from "./leave.logic"
@@ -150,6 +151,7 @@ export default function LeaveTab() {
       <LeavePolicy permissions={user?.permissions ?? []} />
       <LeaveEntitlementPanel permissions={user?.permissions ?? []} />
       <ParentalPoolPanel permissions={user?.permissions ?? []} />
+      <ParentalClaimFactsPanel permissions={user?.permissions ?? []} />
       {pending.length > 0 && (
         <div style={{ marginBottom: 18, padding: "12px 16px", background: "var(--hf-warning-soft)", border: "1px solid var(--hf-warning-border)", borderRadius: 10, display: "flex", alignItems: "center", gap: 10 }}>
           <Clock size={16} style={{ color: 'var(--hf-warning-text)', flexShrink: 0 }} />
