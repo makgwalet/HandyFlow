@@ -19,6 +19,7 @@ import { AdminNewModulePage } from './pages/modules/AdminNewModulePage'
 import { AdminOnboardingPage } from './pages/onboarding/AdminOnboardingPage'
 import { AdminWarehousingPage } from './pages/warehousing/AdminWarehousingPage'
 import { AdminTaxYearsPage } from './pages/taxyears/AdminTaxYearsPage'
+import { AdminDataProtectionPage } from './pages/dataprotection/AdminDataProtectionPage'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
 
@@ -61,6 +62,7 @@ export default function App() {
             <Route path="/onboarding" element={<AdminOnboardingPage />} />
             <Route path="/warehousing" element={<AdminWarehousingPage />} />
             <Route path="/tax-years" element={<AdminTaxYearsPage />} />
+            <Route path="/hr-data-protection" element={<AdminDataProtectionPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>

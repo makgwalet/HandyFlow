@@ -52,14 +52,23 @@ public class HrEmployeeChange {
         c.tenantId = tenantId;
         c.employeeId = employeeId;
         c.changeType = type;
-        c.oldValues = oldValues;
-        c.newValues = newValues;
+        // The account number inside the saved values is kept encrypted; the getters below give it back in the clear.
+        c.oldValues = EmployeeChangeRules.withAccount(oldValues, za.co.handyflow.platform.shared.EncryptedStringConverter::encode);
+        c.newValues = EmployeeChangeRules.withAccount(newValues, za.co.handyflow.platform.shared.EncryptedStringConverter::encode);
         c.effectiveFrom = effectiveFrom;
         c.reason = reason.trim();
         c.status = EmployeeChangeRules.PENDING;
         c.requestedBy = actor;
         c.requestedAt = Instant.now();
         return c;
+    }
+
+    public Map<String, String> getOldValues() {
+        return EmployeeChangeRules.withAccount(oldValues, za.co.handyflow.platform.shared.EncryptedStringConverter::decode);
+    }
+
+    public Map<String, String> getNewValues() {
+        return EmployeeChangeRules.withAccount(newValues, za.co.handyflow.platform.shared.EncryptedStringConverter::decode);
     }
 
     public void approve(UUID actor, String note, boolean self) {

@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.domain.model;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -25,12 +26,16 @@ public class HrEmployeeRelative {
     String kind;
     @Column(name = "full_name")           String fullName;
     String relationship;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     String phone;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     String email;
     @Column(name = "date_of_birth")       LocalDate dateOfBirth;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     String address;
     boolean beneficiary;
     @Column(name = "beneficiary_percent") BigDecimal beneficiaryPercent;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     String notes;
     @Column(name = "created_by")          UUID createdBy;
     @Column(name = "created_at")          Instant createdAt;

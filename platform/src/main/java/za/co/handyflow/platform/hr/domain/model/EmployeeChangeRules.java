@@ -58,6 +58,14 @@ public final class EmployeeChangeRules {
         return null;
     }
 
+    /** A copy of the values with the account number passed through {@code codec}. Used to keep it encrypted inside the stored map. */
+    public static Map<String, String> withAccount(Map<String, String> values, java.util.function.UnaryOperator<String> codec) {
+        if (values == null) return null;
+        Map<String, String> out = new LinkedHashMap<>(values);
+        if (out.get(ACCOUNT) != null) out.put(ACCOUNT, codec.apply(out.get(ACCOUNT)));
+        return out;
+    }
+
     /** Values as the audit trail keeps them: account numbers show only their last four digits. */
     public static Map<String, String> auditValues(Map<String, String> values) {
         Map<String, String> out = new LinkedHashMap<>();

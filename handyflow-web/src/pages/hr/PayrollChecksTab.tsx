@@ -9,6 +9,7 @@ import { apiClient } from "../../api/client"
 import { useAuth } from "../../hooks/useAuth"
 import TaxYearLabelsPanel from "./TaxYearLabelsPanel"
 import LeavePayRulesPanel from "./LeavePayRulesPanel"
+import RetentionPanel from "./RetentionPanel"
 import { outlookHeadline, outlookUrgent, type TaxYearOutlook } from "./taxYearOutlook.logic"
 import { endingHeadline, endingUrgent, lossText, type AccessEnding } from "./accessEnding.logic"
 import { nominatedBody, nominatedProblem } from "./payRunPayments.logic"
@@ -399,6 +400,7 @@ export default function PayrollChecksTab() {
     <div>
       <PayrollControlsPanel />
       <LeavePayRulesPanel permissions={user?.permissions ?? []} />
+      <RetentionPanel permissions={user?.permissions ?? []} />
       <StatutoryRulesPanel />
       <ImpactReportPanel />
       <TaxYearLabelsPanel />

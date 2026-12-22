@@ -74,8 +74,17 @@ public interface HrEmployeeRepository extends JpaRepository<HrEmployee, UUID> {
     long countByTenant(TenantId tenantId);
 
     /** Other live employees with the same ID number. Used to refuse duplicates. */
-    @Query("SELECT COUNT(e) FROM HrEmployee e WHERE e.tenantId = :#{#tenantId.value} AND e.deletedAt IS NULL AND e.idNumber = :idNumber AND (:excludeId IS NULL OR e.id <> :excludeId)")
-    long countByIdNumber(TenantId tenantId, String idNumber, UUID excludeId);
+    @Query("SELECT COUNT(e) FROM HrEmployee e WHERE e.tenantId = :#{#tenantId.value} AND e.deletedAt IS NULL AND e.idNumberHash = :idHash AND (:excludeId IS NULL OR e.id <> :excludeId)")
+    long countByIdNumberHash(TenantId tenantId, String idHash, UUID excludeId);
+
+    /**
+     * How many other live employees have this ID number. The number is stored encrypted, so the match is made on its keyed hash.
+     * Employees saved before the hash existed are found once "Encrypt existing records" has been run.
+     */
+    default long countByIdNumber(TenantId tenantId, String idNumber, UUID excludeId) {
+        String hash = za.co.handyflow.platform.hr.domain.model.HrEmployee.idNumberHash(idNumber);
+        return hash == null ? 0 : countByIdNumberHash(tenantId, hash, excludeId);
+    }
 
     /** Current employees, in every company, whose work permit or passport ends on or before the date (including those already past). */
     @Query("SELECT e FROM HrEmployee e WHERE e.deletedAt IS NULL AND e.status <> 'TERMINATED' AND ((e.workPermitExpiry IS NOT NULL AND e.workPermitExpiry <= :limit) OR (e.passportExpiry IS NOT NULL AND e.passportExpiry <= :limit))")

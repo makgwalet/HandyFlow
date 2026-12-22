@@ -63,8 +63,8 @@ public class ReportService {
             bump(tenure, ReportRules.tenureBand(date(r, "start_date"), to));
             bump(age, ReportRules.ageBand(date(r, "date_of_birth"), to));
             bump(gender, label(words(s(r, "gender")), "Not recorded"));
-            bump(race, label(words(s(r, "race")), "Not recorded"));
-            bump(disability, Boolean.TRUE.equals(r.get("disability")) ? "Has a disability" : "No disability recorded");
+            bump(race, label(words(za.co.handyflow.platform.shared.EncryptedStringConverter.decode(s(r, "race"))), "Not recorded"));
+            bump(disability, Boolean.TRUE.equals(za.co.handyflow.platform.shared.EncryptedBooleanConverter.read(r.get("disability"))) ? "Has a disability" : "No disability recorded");
         }
         for (Map<String, Object> r : left) bump(reasons, label(words(s(r, "termination_reason")), "Not recorded"));
 

@@ -7,7 +7,7 @@ import {
   FileText, BarChart2, LogOut, Shield, ChevronDown,
   Bell, Package, ScrollText, Menu, X,
   Database,
-  UserPlus, Warehouse, Landmark,
+  UserPlus, Warehouse, Landmark, ShieldCheck,
 } from 'lucide-react'
 import { AdminNotificationBell } from './AdminNotificationBell'
 
@@ -24,6 +24,7 @@ const NAV = [
   { path: '/onboarding', label: 'Onboarding', icon: UserPlus },
   { path: '/warehousing', label: 'Warehousing', icon: Warehouse },
   { path: '/tax-years', label: 'Payroll tax years', icon: Landmark },
+  { path: '/hr-data-protection', label: 'HR data protection', icon: ShieldCheck },
 ]
 
 export function AdminLayout() {

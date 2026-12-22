@@ -24,12 +24,18 @@ public class HrEmployee {
     @Column(name = "employee_number") String employeeNumber;
     @Column(name = "first_name")      String firstName;
     @Column(name = "last_name")       String lastName;
+    // Sensitive details are kept encrypted in the database (audit 2.7). The ID number also has a keyed hash for the duplicate check.
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     @Column(name = "id_number")       String idNumber;
+    @Column(name = "id_number_hash")  String idNumberHash;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     @Column(name = "tax_number")      String taxNumber;
     @Column(name = "date_of_birth")   LocalDate dateOfBirth;
     String gender;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     String race;
-    boolean disability;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedBooleanConverter.class)
+    Boolean disability;
     String nationality = "South African";
     String email;
     String phone;
@@ -51,6 +57,7 @@ public class HrEmployee {
     @Column(name = "pay_frequency")   String payFrequency;
 
     @Column(name = "bank_name")           String bankName;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     @Column(name = "bank_account_number") String bankAccountNumber;
     @Column(name = "bank_branch_code")    String bankBranchCode;
     @Column(name = "bank_account_type")   String bankAccountType = "CURRENT";
@@ -63,6 +70,7 @@ public class HrEmployee {
     @Column(name = "emergency_contact_phone")    String emergencyContactPhone;
     @Column(name = "emergency_contact_relation") String emergencyContactRelation;
 
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     @Column(name = "passport_number")    String passportNumber;
     @Column(name = "passport_country")   String passportCountry;
     @Column(name = "passport_expiry")    LocalDate passportExpiry;
@@ -102,7 +110,7 @@ public class HrEmployee {
         e.salaryType     = "MONTHLY";
         e.status         = "ACTIVE";
         e.nationality    = "South African";
-        e.disability     = false;
+        e.disability     = Boolean.FALSE;
         e.medicalAidContribution = BigDecimal.ZERO;
         e.pensionContribution    = BigDecimal.ZERO;
         e.travelAllowance        = BigDecimal.ZERO;
@@ -156,7 +164,34 @@ public class HrEmployee {
         return firstName + " " + lastName;
     }
 
-    public void setIdNumber(String idNumber)                { this.idNumber = idNumber; }
+    public void setIdNumber(String idNumber) {
+        this.idNumber = idNumber;
+        this.idNumberHash = idNumberHash(idNumber);
+    }
+
+    /** Keeps the hash in step with the number however the number was set (including by reflection when an employee is created). */
+    @PrePersist @PreUpdate
+    void keepIdNumberHash() {
+        // A blank is stored as nothing, so "no ID number" and "no bank account" stay findable by a plain NULL check once encrypted.
+        this.idNumber = blankToNull(this.idNumber);
+        this.taxNumber = blankToNull(this.taxNumber);
+        this.passportNumber = blankToNull(this.passportNumber);
+        this.bankAccountNumber = blankToNull(this.bankAccountNumber);
+        this.idNumberHash = idNumberHash(this.idNumber);
+    }
+
+    private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s; }
+
+    /** The keyed hash used to find another employee with the same ID number, or null when there is no number (or no key, as in a unit test). */
+    public static String idNumberHash(String idNumber) {
+        try {
+            return za.co.handyflow.platform.shared.EncryptedStringConverter.hash(ID_HASH_PURPOSE, idNumber);
+        } catch (IllegalStateException keyNotReady) {
+            return null;
+        }
+    }
+
+    public static final String ID_HASH_PURPOSE = "hr-employee-id";
 
     /** The passport, kept whole: number, issuing country and expiry change together. */
     public void setPassport(String number, String country, LocalDate expiry) {

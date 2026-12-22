@@ -41,6 +41,25 @@ public class EncryptedStringConverter implements AttributeConverter<String, Stri
         return service().decrypt(EncryptedValue.unwrap(stored));
     }
 
+    /** The stored form of a value, for code that keeps encrypted text inside a larger column (for example a JSON map). */
+    public static String encode(String plain) {
+        return plain == null ? null : EncryptedValue.wrap(service().encrypt(plain));
+    }
+
+    /** The reverse of {@link #encode}. A value that was never encoded is returned as it is. */
+    public static String decode(String stored) {
+        if (stored == null) return null;
+        return EncryptedValue.isEncrypted(stored) ? service().decrypt(EncryptedValue.unwrap(stored)) : stored;
+    }
+
+    /**
+     * The keyed hash of a value for an exact-match check on an encrypted column (see {@link FieldHash}), or null when there is
+     * nothing to hash.
+     */
+    public static String hash(String purpose, String plain) {
+        return FieldHash.of(service().hashKey(), purpose, plain);
+    }
+
     private static FieldEncryptionService service() {
         FieldEncryptionService s = encryption;
         if (s == null) throw new IllegalStateException("FieldEncryptionService is not available yet");

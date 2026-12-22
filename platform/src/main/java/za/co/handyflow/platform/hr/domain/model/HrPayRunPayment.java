@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.hr.domain.model;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -27,6 +28,7 @@ public class HrPayRunPayment {
     @Column(name = "beneficiary_name") String beneficiaryName;
     @Column(name = "bank_name")        String bankName;
     @Column(name = "branch_code")      String branchCode;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     @Column(name = "account_number")   String accountNumber;
     @Column(name = "account_type")     String accountType = "CURRENT";
     String reference;

@@ -58,10 +58,12 @@ public class FieldEncryptionService {
     private static final int     GCM_IV_LENGTH   = 12;    // bytes — standard for GCM
 
     private final SecretKeySpec keySpec;
+    private final byte[] keyBytes;
 
     public FieldEncryptionService(
             @Value("${app.security.encryption.key}") String base64Key) {
         byte[] keyBytes = Base64.getDecoder().decode(base64Key);
+        this.keyBytes = keyBytes.clone();
         if (keyBytes.length != 32) {
             throw new IllegalStateException(
                     "app.security.encryption.key must decode to exactly 32 bytes (AES-256). "
@@ -69,6 +71,9 @@ public class FieldEncryptionService {
         }
         this.keySpec = new SecretKeySpec(keyBytes, "AES");
     }
+
+    /** The key for {@link FieldHash}. Only the shared converters use this; it is never logged or returned to a caller outside the platform. */
+    byte[] hashKey() { return keyBytes.clone(); }
 
     /**
      * Encrypts plaintext. Returns null if input is null (so callers can pass

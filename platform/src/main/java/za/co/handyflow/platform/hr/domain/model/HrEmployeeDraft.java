@@ -20,6 +20,8 @@ public class HrEmployeeDraft {
     @Column(name = "owner_id")   UUID ownerId;
     String label;
     int step;
+    // The form as typed, which can hold an ID number and bank details, so it is kept encrypted.
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     String payload;
     @Column(name = "created_at") Instant createdAt;
     @Column(name = "updated_at") Instant updatedAt;

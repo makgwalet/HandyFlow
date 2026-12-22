@@ -27,8 +27,12 @@ public class HrTaxCertificate {
     @Column(name = "employee_number")    String employeeNumber;
     @Column(name = "first_names")        String firstNames;
     String surname;
+    // Encrypted when issued (audit 2.7). A certificate issued before that keeps its plain text: an issued certificate is never edited.
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     @Column(name = "id_number")          String idNumber;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     @Column(name = "tax_number")         String taxNumber;
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     @Column(name = "passport_number")    String passportNumber;
     @Column(name = "passport_country")   String passportCountry;
     @Column(name = "date_of_birth")      LocalDate dateOfBirth;
