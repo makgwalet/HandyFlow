@@ -158,6 +158,9 @@ public class HrPayslip {
         this.netPay = netPay.subtract(amount);
     }
 
+    /** Recurring taxable allowances paid this month, shown as other earnings. Set before the calculations are applied, which add it to the earnings. */
+    public void setRecurringEarnings(BigDecimal amount) { this.otherEarnings = amount == null ? BigDecimal.ZERO : amount; }
+
     /** Agreed deductions (loan, dues, order) taken from this month's net pay, after tax. They change neither tax nor earnings. */
     public void deductAgreed(BigDecimal amount) {
         if (amount == null || amount.signum() <= 0) return;

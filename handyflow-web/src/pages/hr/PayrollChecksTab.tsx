@@ -19,6 +19,7 @@ import { SDL_BASE_HINT, sdlBaseBody } from "./sdlBase.logic"
 import TravelElectionPanel from "./TravelElectionPanel"
 import PayrollJournalPanel from "./PayrollJournalPanel"
 import DeductionsPanel from "./DeductionsPanel"
+import RecurringEarningsPanel from "./RecurringEarningsPanel"
 import {
   impactSummary, rand, signedRand, taxYearName, VERDICT_STYLE, VERDICT_TEXT,
   type Impact, type ImpactRun, type TaxYear,
@@ -418,6 +419,7 @@ export default function PayrollChecksTab() {
       <PayrollControlsPanel />
       <LeavePayRulesPanel permissions={user?.permissions ?? []} />
       <TravelElectionPanel permissions={user?.permissions ?? []} />
+      <RecurringEarningsPanel permissions={user?.permissions ?? []} />
       <DeductionsPanel permissions={user?.permissions ?? []} />
       <PayrollJournalPanel permissions={user?.permissions ?? []} />
       <RetentionPanel permissions={user?.permissions ?? []} />

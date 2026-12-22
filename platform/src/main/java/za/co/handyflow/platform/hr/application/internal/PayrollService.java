@@ -61,6 +61,9 @@ public class PayrollService {
     /** Optional so older constructions still work; without it no agreed deductions are taken. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     DeductionService deductions;
+    /** Optional so older constructions still work; without it no recurring allowances are paid. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    RecurringEarningService recurringEarnings;
 
     // ── Pay runs ──────────────────────────────────────────────────────────────
 
@@ -110,6 +113,7 @@ public class PayrollService {
         // anything is deleted or written.
         int taxYear = StatutoryYearRules.taxYearOf(run.getPayDate());
         StatutoryYearRules rules = rulesService.rulesFor(taxYear);
+        java.util.Map<UUID, BigDecimal> allowanceMonthly = recurringEarnings == null ? java.util.Map.of() : recurringEarnings.monthlyFor(tenantId, run.getPeriodStart(), run.getPeriodEnd());
         java.util.Map<UUID, List<DeductionRules.Due>> agreedDue = deductions == null ? java.util.Map.of() : deductions.dueFor(tenantId, run.getId(), run.getPeriodEnd());
         java.util.Map<UUID, BigDecimal> travelShares = travelElections == null ? java.util.Map.of() : travelElections.shares(tenantId);
 
@@ -292,8 +296,13 @@ public class PayrollService {
             if (ownTravelShare != null)
                 warnings.add(who + ": the taxable share of the travel allowance is " + TravelElectionRules.toPercent(ownTravelShare).stripTrailingZeros().toPlainString()
                         + "% (this person's own, not the tax year's).");
+            // Recurring taxable allowances follow the days paid, like the travel allowance, and are part of the month's remuneration: they are added to
+            // the pay PAYE, UIF and SDL are worked on, and shown on the payslip as other earnings, not as part of the basic salary.
+            BigDecimal allowance = PayPeriodRules.share(allowanceMonthly.get(emp.getId()), pay);
+            if (allowance.signum() > 0)
+                warnings.add(who + ": recurring taxable allowances of " + allowance + " are included in the pay PAYE, UIF and SDL are worked on.");
             PayrollEngine.Calc calc = engine.calculate(emp, rules.withTravelTaxablePct(ownTravelShare), annualPayroll, m.count(), overtimePay,
-                    new PayrollEngine.Period(pay.paid(), travel, pension, payout,
+                    new PayrollEngine.Period(pay.paid().add(allowance), travel, pension, payout,
                             benefit.medical(), benefit.retirement(), benefit.other(), bonus, backPay, noticePay, medicalAid), prior,
                     settings != null && settings.isSdlWideBase());
             PayrollEngine.PayrollResult result = calc.result();
@@ -302,8 +311,9 @@ public class PayrollService {
                         + calc.periodicPaye() + ").");
 
             HrPayslip slip = HrPayslip.create(tenantId, run.getId(), emp.getId(),
-                    result.grossSalary(), result.travelAllowance(),
+                    result.grossSalary().subtract(allowance), result.travelAllowance(),
                     result.medicalAid(), result.pension());
+            slip.setRecurringEarnings(allowance);
             slip.setOvertimeAmount(overtimePay);
             slip.setBenefits(benefit.medical(), benefit.retirement(), benefit.other());
             slip.setBonusAndBackPay(bonus, backPay);

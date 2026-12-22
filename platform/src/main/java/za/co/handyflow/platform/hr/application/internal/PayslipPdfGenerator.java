@@ -53,7 +53,7 @@ public class PayslipPdfGenerator {
         add(earnings, "Annual leave paid out", positive(p.getLeavePayoutDays()) ? DocumentFormat.qty(p.getLeavePayoutDays()) + " days" : null, p.getLeavePayoutAmount());
         add(earnings, "Severance pay", present(p.getSeveranceDirective()) ? "SARS directive " + p.getSeveranceDirective() : null, p.getSeveranceAmount());
         add(earnings, "Travel allowance", null, p.getTravelAllowance());
-        add(earnings, "Other earnings", null, p.getOtherEarnings());
+        add(earnings, "Other earnings", "Regular allowances", p.getOtherEarnings());
 
         List<Item> deductions = new ArrayList<>();
         deductions.add(new Item("PAYE (income tax)", n(p.getPayeAmount())));
