@@ -401,7 +401,7 @@ public class HrController {
 
     @PostMapping("/leave-requests/{id}/cancel")
     @PreAuthorize("hasAnyAuthority('LEAVE_APPROVE','HR_MANAGE','LEAVE_ADJUST')")
-    @Operation(summary = "Cancel a waiting request, or approved leave (leave that has started needs LEAVE_ADJUST)")
+    @Operation(summary = "Cancel a waiting request, or approved leave. Leave that has started needs LEAVE_ADJUST, or the employee's line manager while it is still running")
     public ResponseEntity<ApiResponse<LeaveRequestResponse>> cancelLeave(
             @PathVariable UUID id, @RequestBody(required = false) LeaveCancelRequest req,
             Principal principal, Authentication authentication) {

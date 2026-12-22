@@ -59,12 +59,15 @@ export function adjustmentProblem(days: string, reason: string, date: string, to
   return null
 }
 
-export interface LeaveRow { status: string; startDate: string }
+export interface LeaveRow { status: string; startDate: string; endDate?: string }
 
-/** Whether to offer Cancel. The server has the final say; leave that has started needs the adjust right. */
+/**
+ * Whether to offer Cancel. The server has the final say. Leave that has started needs the adjust right, or being the employee's line manager while the
+ * leave is still running: the screen cannot tell who the manager is, so it offers Cancel on running leave to approvers and the server refuses anyone else.
+ */
 export function canCancel(row: LeaveRow, rights: LeaveRights, today: string): boolean {
   if (row.status === "PENDING") return rights.decide
-  if (row.status === "APPROVED") return row.startDate > today ? rights.decide || rights.adjust : rights.adjust
+  if (row.status === "APPROVED") return row.startDate > today ? rights.decide || rights.adjust : rights.adjust || (rights.decide && !!row.endDate && row.endDate >= today)
   return false
 }
 

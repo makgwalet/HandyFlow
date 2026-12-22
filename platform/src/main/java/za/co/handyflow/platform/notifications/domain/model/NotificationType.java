@@ -202,6 +202,8 @@ public enum NotificationType {
     LEAVE_REQUEST_SUBMITTED(INFO, Set.of(IN_APP, EMAIL)),
     LEAVE_REQUEST_APPROVED(INFO, Set.of(IN_APP, EMAIL)),
     LEAVE_REQUEST_REJECTED(WARNING, Set.of(IN_APP, EMAIL)),
+    // A line manager cancelled the employee's leave. In the app only: no e-mail or text is added for it.
+    LEAVE_REQUEST_CANCELLED(INFO, Set.of(IN_APP)),
 
     // Onboarding tasks of a new employee that are past their due date. WARNING, not CRITICAL: a missed task is paperwork that
     // is late, and the reminder repeats weekly for required tasks rather than daily.

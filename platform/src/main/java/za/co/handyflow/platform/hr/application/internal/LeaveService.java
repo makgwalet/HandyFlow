@@ -201,30 +201,34 @@ public class LeaveService {
     }
 
     /**
-     * Cancels a request. A waiting request can be cancelled by the employee it belongs to or an approver. Approved leave
-     * that has not started can be cancelled the same way; leave that has started or finished only by someone who may
-     * adjust balances.
+     * Cancels a request. A waiting request can be cancelled by the employee it belongs to, an approver or the employee's line manager. Approved leave
+     * that has not started can be cancelled the same way, or by someone who may adjust balances; leave that has started can be cancelled by
+     * someone who may adjust balances, or by the line manager while it is still running; leave that has finished only by someone who may adjust balances.
+     * A line manager's cancellation tells the employee in the app.
      */
     @Transactional
     public LeaveRequestResponse cancel(TenantId tenantId, UUID requestId, UUID actor, String reason, Set<String> held) {
         HrLeaveRequest req = request(tenantId, requestId);
         if (actor == null) throw new AccessDeniedException("Your user could not be identified, so this step cannot be recorded.");
-        boolean owner = employeeRepo.findByUserId(tenantId, actor).map(e -> e.getId().equals(req.getEmployeeId())).orElse(false);
+        java.util.Optional<HrEmployee> actorEmp = employeeRepo.findByUserId(tenantId, actor);
+        boolean owner = actorEmp.map(e -> e.getId().equals(req.getEmployeeId())).orElse(false);
         boolean approver = held.contains("LEAVE_APPROVE") || held.contains("HR_MANAGE");
         boolean adjuster = held.contains("LEAVE_ADJUST");
+        // The person the employee reports to: the signed-in person is the manager of the employee the request belongs to.
+        boolean manager = !owner && actorEmp.isPresent()
+                && employeeRepo.findActiveById(tenantId, req.getEmployeeId()).map(t -> actorEmp.get().getId().equals(t.getManagerId())).orElse(false);
         LocalDate today = BusinessTime.sastToday();
 
         if ("PENDING".equals(req.getStatus())) {
-            if (!owner && !approver) throw new AccessDeniedException("Only the employee or an approver can cancel this request.");
+            String problem = LeaveCancelRules.problem("PENDING", req.getStartDate(), req.getEndDate(), today, owner, approver, adjuster, manager);
+            if (problem != null) throw new AccessDeniedException(problem);
             req.cancel(actor, reason);
             requestRepo.save(req);
             release(tenantId, req, actor, "Cancelled");
         } else if ("APPROVED".equals(req.getStatus())) {
-            boolean notStarted = req.getStartDate().isAfter(today);
-            if (!(notStarted ? (owner || approver || adjuster) : adjuster))
-                throw new AccessDeniedException(notStarted ? "Only the employee or an approver can cancel this leave."
-                        : "Leave that has already started can only be cancelled by someone who may adjust balances.");
-            if (!notStarted && (reason == null || reason.isBlank())) throw new IllegalArgumentException("Give a reason for cancelling leave that has already started.");
+            String problem = LeaveCancelRules.problem("APPROVED", req.getStartDate(), req.getEndDate(), today, owner, approver, adjuster, manager);
+            if (problem != null) throw new AccessDeniedException(problem);
+            if (LeaveCancelRules.reasonRequired(req.getStartDate(), today) && (reason == null || reason.isBlank())) throw new IllegalArgumentException("Give a reason for cancelling leave that has already started.");
             req.cancel(actor, reason);
             requestRepo.save(req);
             for (HrLeaveLedger t : ledgerRepo.forRequest(tenantId, requestId)) {
@@ -235,7 +239,23 @@ public class LeaveService {
         } else {
             throw new IllegalStateException("This request is already " + req.getStatus().toLowerCase() + ".");
         }
+        if (manager) tellEmployeeTheirManagerCancelled(tenantId, req, actorEmp.get(), reason);
         return toResponse(req, nameOf(tenantId, req.getEmployeeId()));
+    }
+
+    /** The employee is told, in the app, who cancelled and why. Only people who are platform users can be reached in the app; no e-mail is sent. */
+    private void tellEmployeeTheirManagerCancelled(TenantId tenantId, HrLeaveRequest req, HrEmployee manager, String reason) {
+        employeeRepo.findActiveById(tenantId, req.getEmployeeId()).filter(e -> e.getUserId() != null).ifPresent(emp ->
+                notificationService.send(NotificationRequest.builder()
+                        .tenantId(tenantId)
+                        .type(NotificationType.LEAVE_REQUEST_CANCELLED)
+                        .title("Leave cancelled by your line manager")
+                        .message(LeaveCancelRules.notice(req.getLeaveType(), req.getStartDate(), req.getEndDate(), manager.getFullName(), reason))
+                        .actionUrl("/hr/leave-requests")
+                        .sourceModule("hr")
+                        .sourceEntityId(req.getId().toString())
+                        .recipient(Recipient.user(emp.getUserId(), emp.getFullName(), null, null))
+                        .build()));
     }
 
     /** What happened to an employee's leave when employment ended: requests cancelled, and requests that straddle the last day and were left. */

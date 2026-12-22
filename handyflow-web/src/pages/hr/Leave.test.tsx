@@ -56,6 +56,13 @@ describe("leave rules in the browser", () => {
     expect(canCancel({ status: "APPROVED", startDate: "2026-10-01" }, approver, "2026-10-21")).toBe(false)
     expect(canCancel({ status: "APPROVED", startDate: "2026-10-01" }, hr, "2026-10-21")).toBe(true)
     expect(canCancel({ status: "REJECTED", startDate: "2026-11-02" }, hr, "2026-10-21")).toBe(false)
+    expect(canCancel({ status: "APPROVED", startDate: "2026-11-02" }, hr, "2026-10-21")).toBe(true)
+    // Running leave: an approver is offered Cancel (the server allows only the line manager); finished leave needs the adjust right.
+    expect(canCancel({ status: "APPROVED", startDate: "2026-10-20", endDate: "2026-10-23" }, approver, "2026-10-21")).toBe(true)
+    expect(canCancel({ status: "APPROVED", startDate: "2026-10-20", endDate: "2026-10-21" }, approver, "2026-10-21")).toBe(true)
+    expect(canCancel({ status: "APPROVED", startDate: "2026-10-18", endDate: "2026-10-20" }, approver, "2026-10-21")).toBe(false)
+    expect(canCancel({ status: "APPROVED", startDate: "2026-10-18", endDate: "2026-10-20" }, hr, "2026-10-21")).toBe(true)
+    expect(canCancel({ status: "APPROVED", startDate: "2026-10-20", endDate: "2026-10-23" }, none, "2026-10-21")).toBe(false)
   })
   it("labels and signs ledger lines", () => {
     expect(kindLabel("ACCRUAL")).toBe("Earned")
