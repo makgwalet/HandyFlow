@@ -58,6 +58,14 @@ public final class LeaveRules {
         return w != DayOfWeek.SATURDAY && w != DayOfWeek.SUNDAY;
     }
 
+    /** Working days on the given weekdays, public holidays left out. Used when a company counts leave days from each person's work schedule. */
+    public static List<LocalDate> workingDays(LocalDate from, LocalDate to, Set<LocalDate> holidays, Set<DayOfWeek> workDays) {
+        List<LocalDate> out = new ArrayList<>();
+        if (from == null || to == null || to.isBefore(from) || workDays == null || workDays.isEmpty()) return out;
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) if (workDays.contains(d.getDayOfWeek()) && !holidays.contains(d)) out.add(d);
+        return out;
+    }
+
     /** Days a request uses, by year of each day, so a request over a year end is charged to both years. */
     public static SortedMap<Integer, BigDecimal> daysByYear(List<LocalDate> days, boolean halfDay) {
         SortedMap<Integer, BigDecimal> m = new TreeMap<>();
@@ -76,11 +84,15 @@ public final class LeaveRules {
      * employment, the start of the ledger and 1 January, up to 15. Rounded down to two decimals.
      */
     public static BigDecimal annualEarned(LocalDate employmentStart, LocalDate ledgerStart, int year, LocalDate asOf) {
+        return annualEarned(employmentStart, ledgerStart, year, asOf, ANNUAL_PER_YEAR);
+    }
+
+    /** As above for an entitlement of {@code annualDays} a year: earned at the same pace, scaled, up to that figure. 15 gives the rule above. */
+    public static BigDecimal annualEarned(LocalDate employmentStart, LocalDate ledgerStart, int year, LocalDate asOf, BigDecimal annualDays) {
         LocalDate from = latest(employmentStart, ledgerStart, LocalDate.of(year, 1, 1));
         LocalDate to = asOf.isAfter(LocalDate.of(year, 12, 31)) ? LocalDate.of(year, 12, 31) : asOf;
         if (to.isBefore(from)) return BigDecimal.ZERO;
-        BigDecimal earned = BigDecimal.valueOf(weekdays(from, to)).divide(BigDecimal.valueOf(17), 2, RoundingMode.DOWN);
-        return earned.min(ANNUAL_PER_YEAR);
+        return LeaveEntitlementRules.annualEarned(weekdays(from, to), annualDays);
     }
 
     /** One line of the leave ledger, as far as working out what is owing needs it. Days taken are negative, as in the ledger. */
@@ -123,10 +135,14 @@ public final class LeaveRules {
 
     /** Family responsibility leave: 3 days a year once four months of service are complete. */
     public static BigDecimal familyEarned(LocalDate employmentStart, int year, LocalDate asOf) {
+        return familyEarned(employmentStart, year, asOf, FAMILY_PER_YEAR);
+    }
+
+    public static BigDecimal familyEarned(LocalDate employmentStart, int year, LocalDate asOf, BigDecimal familyDays) {
         LocalDate eligible = employmentStart.plusMonths(4);
         LocalDate yearEnd = LocalDate.of(year, 12, 31);
         if (asOf.isBefore(eligible) || eligible.isAfter(yearEnd) || asOf.getYear() < year) return BigDecimal.ZERO;
-        return FAMILY_PER_YEAR;
+        return familyDays;
     }
 
     public record Cycle(LocalDate from, LocalDate to) {
@@ -147,12 +163,16 @@ public final class LeaveRules {
      * with 30.
      */
     public static BigDecimal sickEarned(LocalDate employmentStart, LocalDate asOf) {
+        return sickEarned(employmentStart, asOf, SICK_PER_CYCLE);
+    }
+
+    public static BigDecimal sickEarned(LocalDate employmentStart, LocalDate asOf, BigDecimal sickDays) {
         Cycle c = sickCycle(employmentStart, asOf);
         boolean firstCycle = c.from().equals(employmentStart);
         if (firstCycle && asOf.isBefore(employmentStart.plusMonths(6))) {
-            return BigDecimal.valueOf(weekdays(employmentStart, asOf) / 26);
+            return LeaveEntitlementRules.sickEarnedFirstSixMonths(weekdays(employmentStart, asOf), sickDays);
         }
-        return SICK_PER_CYCLE;
+        return sickDays;
     }
 
     // ── Requests ────────────────────────────────────────────────────────────────────────────────

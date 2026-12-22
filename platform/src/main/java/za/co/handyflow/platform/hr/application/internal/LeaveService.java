@@ -52,6 +52,9 @@ public class LeaveService {
     private final TenantAdminRecipients tenantAdminRecipients;
     private final HrLeavePolicyRepository policyRepo;
     private final za.co.handyflow.platform.shared.SeparationOfDutiesChecker duties;
+    /** Optional, so older constructions still work: without it the standard 15 / 30 / 3 days and Monday to Friday apply. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LeaveEntitlementService entitlements;
 
     // ── Reading ─────────────────────────────────────────────────────────────────────────────────
 
@@ -111,7 +114,10 @@ public class LeaveService {
 
         Set<LocalDate> holidays = req.startDate() != null && req.endDate() != null && !req.endDate().isBefore(req.startDate()) && req.endDate().isBefore(req.startDate().plusDays(400))
                 ? new HashSet<>(holidayRepo.datesBetween(req.startDate(), req.endDate())) : Set.of();
-        List<LocalDate> days = LeaveRules.workingDays(req.startDate(), req.endDate(), holidays);
+        // With the company's switch on, leave days follow the schedule assigned to the employee; without it, or without a schedule, Monday to Friday.
+        java.util.Set<java.time.DayOfWeek> workDays = entitlements == null ? null : entitlements.workDays(tenantId, employeeId);
+        List<LocalDate> days = workDays == null ? LeaveRules.workingDays(req.startDate(), req.endDate(), holidays)
+                : LeaveRules.workingDays(req.startDate(), req.endDate(), holidays, workDays);
         fail(LeaveRules.requestProblem(type, req.startDate(), req.endDate(), half, days.size(), emp.getStartDate(), emp.getStatus(), today));
 
         if (!requestRepo.overlapping(tenantId, employeeId, req.startDate(), req.endDate()).isEmpty()) {
@@ -321,8 +327,9 @@ public class LeaveService {
             ensureAccrued(tenantId, emp, today);
             if (cap != null) {
                 BigDecimal available = totalsAt(tenantId, emp, LeaveRules.ANNUAL, today).available();
-                BigDecimal ahead = LeaveRules.annualEarned(emp.getStartDate(), ledgerStart(tenantId), today.getYear(), LocalDate.of(today.getYear(), 12, 31))
-                        .subtract(LeaveRules.annualEarned(emp.getStartDate(), ledgerStart(tenantId), today.getYear(), today)).max(BigDecimal.ZERO);
+                BigDecimal annualDays = figuresFor(tenantId, emp.getId()).annual();
+                BigDecimal ahead = LeaveRules.annualEarned(emp.getStartDate(), ledgerStart(tenantId), today.getYear(), LocalDate.of(today.getYear(), 12, 31), annualDays)
+                        .subtract(LeaveRules.annualEarned(emp.getStartDate(), ledgerStart(tenantId), today.getYear(), today, annualDays)).max(BigDecimal.ZERO);
                 BigDecimal lose = LeavePolicyRules.atRisk(available, ahead, cap);
                 if (lose.signum() > 0) out.add(new AtRisk(emp.getId(), emp.getFullName(), available, available.add(ahead), lose));
             }
@@ -371,6 +378,10 @@ public class LeaveService {
 
     // ── Accrual ─────────────────────────────────────────────────────────────────────────────────
 
+    private za.co.handyflow.platform.hr.domain.model.LeaveEntitlementRules.Figures figuresFor(TenantId tenantId, UUID employeeId) {
+        return entitlements == null ? za.co.handyflow.platform.hr.domain.model.LeaveEntitlementRules.resolve(null, null) : entitlements.inForce(tenantId, employeeId);
+    }
+
     /**
      * Posts what the employee has earned since the last time, and carries annual leave into each new year. Safe to call
      * any number of times: it posts only the difference, and each posting has a key the database accepts once.
@@ -379,6 +390,7 @@ public class LeaveService {
         LocalDate ledgerStart = ledgerStart(tenantId);
         LocalDate start = emp.getStartDate();
         UUID id = emp.getId();
+        var fig = figuresFor(tenantId, id);
         int firstAccrualYear = Math.max(start.getYear(), ledgerStart.getYear());
         int firstYear = ledgerRepo.firstEntry(tenantId, id, LeaveRules.ANNUAL).map(d -> Math.min(d.getYear(), firstAccrualYear)).orElse(firstAccrualYear);
 
@@ -386,13 +398,13 @@ public class LeaveService {
             LocalDate yearStart = LocalDate.of(y, 1, 1), yearEnd = LocalDate.of(y, 12, 31);
             LocalDate upTo = asOf.isAfter(yearEnd) ? yearEnd : asOf;
             if (y > firstYear) { carryForward(tenantId, id, y); expireCarried(tenantId, id, y, asOf); }
-            accrue(tenantId, id, LeaveRules.ANNUAL, yearStart, yearEnd, LeaveRules.annualEarned(start, ledgerStart, y, upTo), upTo);
+            accrue(tenantId, id, LeaveRules.ANNUAL, yearStart, yearEnd, LeaveRules.annualEarned(start, ledgerStart, y, upTo, fig.annual()), upTo);
             if (y >= ledgerStart.getYear()) {
-                accrue(tenantId, id, LeaveRules.FAMILY, yearStart, yearEnd, LeaveRules.familyEarned(start, y, upTo), upTo);
+                accrue(tenantId, id, LeaveRules.FAMILY, yearStart, yearEnd, LeaveRules.familyEarned(start, y, upTo, fig.family()), upTo);
             }
         }
         LeaveRules.Cycle cycle = LeaveRules.sickCycle(start, asOf);
-        accrue(tenantId, id, LeaveRules.SICK, cycle.from(), cycle.to(), LeaveRules.sickEarned(start, asOf), asOf);
+        accrue(tenantId, id, LeaveRules.SICK, cycle.from(), cycle.to(), LeaveRules.sickEarned(start, asOf, fig.sick()), asOf);
     }
 
     /**
@@ -420,7 +432,7 @@ public class LeaveService {
     }
 
     private BigDecimal leavingEarned(TenantId tenantId, HrEmployee emp, LocalDate leavingDate) {
-        return LeaveRules.annualEarned(emp.getStartDate(), ledgerStart(tenantId), leavingDate.getYear(), leavingDate);
+        return LeaveRules.annualEarned(emp.getStartDate(), ledgerStart(tenantId), leavingDate.getYear(), leavingDate, figuresFor(tenantId, emp.getId()).annual());
     }
 
     private void accrue(TenantId tenantId, UUID employeeId, String type, LocalDate from, LocalDate to, BigDecimal earned, LocalDate on) {
