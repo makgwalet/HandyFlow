@@ -1,5 +1,6 @@
 // src/pages/hr/SarsTab.tsx
 import { UIF_WORKSHEET_FAILED, UIF_WORKSHEET_HINT, uifWorksheetFile, uifWorksheetUrl } from "./uifWorksheet.logic"
+import UifDeclarationButton from "./UifDeclarationButton"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { FileText, Download, CheckCircle, Clock, AlertTriangle } from "lucide-react"
@@ -144,6 +145,7 @@ export default function SarsTab() {
                         style={{ display: "flex", alignItems: "center", gap: 5, background: "var(--hf-info-soft)", color: "var(--hf-info-text)", border: "none", borderRadius: 7, padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", marginTop: 4 }}>
                         <Download size={12} /> UIF worksheet
                       </button>
+                      <UifDeclarationButton emp201Id={e.id} period={periodKey} />
                     </td>
                   </tr>
                 )
