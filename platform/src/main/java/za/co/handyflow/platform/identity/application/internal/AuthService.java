@@ -156,7 +156,7 @@ public class AuthService {
 
         // Temporary lockout after repeated wrong passwords (off unless configured). Checked before the password, whatever is typed, and kept
         // for unknown addresses too, so the answer never shows whether an account exists.
-        boolean lockoutOn = lockout != null && lockout.enabled();
+        boolean lockoutOn = lockout != null && lockout.enabled(tenant.getTenantId());
         if (lockoutOn) {
             int wait = lockout.minutesLeft(tenant.getTenantId(), request.email());
             if (wait > 0) throw loginLocked(wait);

@@ -31,6 +31,18 @@ public final class LoginLockoutRules {
         return Math.min(configured, MAX_MINUTES);
     }
 
+    /** What is wrong with a company's own numbers, or null. Attempts of 0 switch the pause off for the company. */
+    public static String settingProblem(Integer attempts, Integer minutes, String reason) {
+        if (attempts == null || (attempts != 0 && (attempts < MIN_ATTEMPTS || attempts > MAX_ATTEMPTS)))
+            return "Wrong passwords allowed: 0 (off) or between " + MIN_ATTEMPTS + " and " + MAX_ATTEMPTS + ".";
+        if (minutes == null || minutes < 1 || minutes > MAX_MINUTES) return "Minutes to wait: between 1 and " + MAX_MINUTES + ".";
+        return reasonProblem(reason);
+    }
+
+    public static String reasonProblem(String reason) {
+        return reason == null || reason.trim().length() < 5 ? "Give a reason, so it can be explained later." : null;
+    }
+
     public static boolean locked(State s, Instant now) {
         return s != null && s.lockedUntil() != null && now.isBefore(s.lockedUntil());
     }

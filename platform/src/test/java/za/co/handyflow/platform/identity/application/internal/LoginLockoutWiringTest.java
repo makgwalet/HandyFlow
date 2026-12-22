@@ -16,7 +16,7 @@ class LoginLockoutWiringTest {
     void offByDefaultInCodeAndYaml() throws Exception {
         String s = id("application/internal/LoginLockoutService.java");
         assertThat(s.contains("${handyflow.auth.lockout.max-attempts:0}")).isTrue();
-        assertThat(count(s, "if (!enabled()) return 0;") == 2 && count(s, "if (!enabled()) return;") == 1).isTrue();
+        assertThat(count(s, "if (!enabled(tenantId)) return 0;") == 1 && count(s, "if (cfg.attempts() <= 0) return 0;") == 1 && count(s, "if (!enabled(tenantId)) return;") == 1).isTrue();
         assertThat(s.contains("ts(now.minusSeconds(86400))")).isTrue();
         String y = Files.readString(Path.of("src/main/resources/application.yaml"));
         assertThat(y.contains("max-attempts: ${AUTH_LOCKOUT_MAX_ATTEMPTS:0}")).isTrue();
@@ -25,7 +25,7 @@ class LoginLockoutWiringTest {
     @Test
     void everyCallRunsInItsOwnTransactionSoAWrongPasswordIsRemembered() throws Exception {
         String s = id("application/internal/LoginLockoutService.java");
-        assertThat(count(s, "@Transactional(propagation = Propagation.REQUIRES_NEW") == 4).isTrue();
+        assertThat(count(s, "@Transactional(propagation = Propagation.REQUIRES_NEW") == 5).isTrue();
         assertThat(s.contains("FOR UPDATE")).isTrue();
     }
 
@@ -40,7 +40,7 @@ class LoginLockoutWiringTest {
         assertThat(a.contains("lockout.failed(tenant.getTenantId(), request.email())")).isTrue();
         assertThat(a.contains("if (lockoutOn) lockout.succeeded(tenant.getTenantId(), request.email());")).isTrue();
         assertThat(count(a, "if (wait > 0) throw loginLocked(wait);") == 2).isTrue();
-        assertThat(a.contains("boolean lockoutOn = lockout != null && lockout.enabled();")).isTrue();
+        assertThat(a.contains("boolean lockoutOn = lockout != null && lockout.enabled(tenant.getTenantId());")).isTrue();
         assertThat(a.contains("HttpStatus.TOO_MANY_REQUESTS, \"LOGIN_LOCKED\"")).isTrue();
         assertThat(count(a, "\"Invalid email or password\"") == 1).isTrue();
     }

@@ -91,4 +91,26 @@ class LoginLockoutRulesTest {
         assertThat(LoginLockoutRules.key(null)).isEqualTo("");
         assertThat(LoginLockoutRules.key("a".repeat(400)).length() == 320).isTrue();
     }
+
+    @Test
+    void aCompanysOwnNumbersAreCheckedAndNeedAReason() {
+        String why = "Agreed with the owner";
+        assertThat(LoginLockoutRules.settingProblem(5, 15, why) == null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(0, 15, why) == null).as("0 switches the company off").isTrue();
+        assertThat(LoginLockoutRules.settingProblem(3, 1, why) == null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(50, 1440, why) == null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(2, 15, why) != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(1, 15, why) != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(51, 15, why) != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(-1, 15, why) != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(null, 15, why) != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(5, 0, why) != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(5, 1441, why) != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(5, null, why) != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(5, 15, "four") != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(5, 15, "  fiv ") != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(5, 15, "five!") == null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(5, 15, null) != null).isTrue();
+        assertThat(LoginLockoutRules.reasonProblem("12345") == null && LoginLockoutRules.reasonProblem("1234") != null).isTrue();
+    }
 }

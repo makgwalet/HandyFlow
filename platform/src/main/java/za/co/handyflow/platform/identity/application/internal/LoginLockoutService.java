@@ -35,22 +35,36 @@ public class LoginLockoutService {
 
     public boolean enabled() { return attempts > 0; }
 
+    /** The numbers that apply to one company: its own when it has set them, otherwise the server's. */
+    public record Setting(int attempts, int minutes) {}
+
+    public Setting defaults() { return new Setting(attempts, minutes); }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public Setting effective(UUID tenantId) {
+        return jdbc.query("SELECT max_attempts, minutes FROM login_lockout_settings WHERE tenant_id = ?",
+                rs -> rs.next() ? new Setting(LoginLockoutRules.attempts(rs.getInt(1)), LoginLockoutRules.minutes(rs.getInt(2))) : defaults(), tenantId);
+    }
+
+    public boolean enabled(UUID tenantId) { return effective(tenantId).attempts() > 0; }
+
     /** Minutes this sign-in must still wait, or 0 when it may be tried. */
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public int minutesLeft(UUID tenantId, String email) {
-        if (!enabled()) return 0;
+        if (!enabled(tenantId)) return 0;
         return LoginLockoutRules.minutesLeft(read(tenantId, LoginLockoutRules.key(email)), Instant.now());
     }
 
     /** One more wrong password. Returns the minutes to wait if this one locked the sign-in, otherwise 0. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public int failed(UUID tenantId, String email) {
-        if (!enabled()) return 0;
+        Setting cfg = effective(tenantId);
+        if (cfg.attempts() <= 0) return 0;
         String key = LoginLockoutRules.key(email);
         Instant now = Instant.now();
         jdbc.update("INSERT INTO login_lockouts (tenant_id, email_key) VALUES (?, ?) ON CONFLICT DO NOTHING", tenantId, key);
         jdbc.queryForList("SELECT 1 FROM login_lockouts WHERE tenant_id = ? AND email_key = ? FOR UPDATE", tenantId, key);
-        LoginLockoutRules.State next = LoginLockoutRules.onFailure(read(tenantId, key), now, attempts, minutes);
+        LoginLockoutRules.State next = LoginLockoutRules.onFailure(read(tenantId, key), now, cfg.attempts(), cfg.minutes());
         jdbc.update("UPDATE login_lockouts SET failed_count = ?, window_started_at = ?, locked_until = ?, updated_at = ? WHERE tenant_id = ? AND email_key = ?",
                 next.failed(), ts(next.windowStart()), ts(next.lockedUntil()), ts(now), tenantId, key);
         // Rows for addresses that were typed once and left alone do not pile up: idle for a day and not locked.
@@ -63,7 +77,7 @@ public class LoginLockoutService {
     /** A correct sign-in: the count starts again. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void succeeded(UUID tenantId, String email) {
-        if (!enabled()) return;
+        if (!enabled(tenantId)) return;
         jdbc.update("DELETE FROM login_lockouts WHERE tenant_id = ? AND email_key = ?", tenantId, LoginLockoutRules.key(email));
     }
 

@@ -5,6 +5,7 @@ import { Building2, Upload, Save, CreditCard, MapPin, Phone, X, Check, Users, Re
 import TeamTab from "./TeamTab"
 import VatSettingsSection from "./VatSettingsSection"
 import ReminderSettingsSection from "./ReminderSettingsSection"
+import SignInPauseSection from "./SignInPauseSection"
 import ApprovalSection from "./ApprovalSection"
 import OpeningDebtorsSection from "./OpeningDebtorsSection"
 import BranchesSection from "./BranchesSection"
@@ -49,6 +50,7 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [activeTab, setActiveTab] = useState<Tab>("company")
   const canSeeRecords = usePermission("RECORDS_READ")
+  const canManageSettings = usePermission("SETTINGS_MANAGE")
   const canSeeEntities = usePermission("ENTITY_READ")
   const [saved, setSaved] = useState<string | null>(null)
   const [error, setError] = useState("")
@@ -354,6 +356,10 @@ export function SettingsPage() {
           <Section title="Overdue reminders" icon={Receipt}>
             <ReminderSettingsSection />
           </Section>
+
+          {canManageSettings && <Section title="Sign-in protection" icon={Receipt}>
+            <SignInPauseSection />
+          </Section>}
 
           <Section title="Default notes on new invoices and quotes" icon={Receipt}>
             <DocumentDefaultsSection />
