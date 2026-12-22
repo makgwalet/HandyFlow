@@ -14,6 +14,7 @@ import { Plus, X, ChevronDown, ChevronUp, Download, DollarSign, AlertCircle } fr
 import { useAuth } from "../../hooks/useAuth"
 import { RunActions, RunReview } from "./PayRunControls"
 import PayRunPaymentsPanel from "./PayRunPaymentsPanel"
+import PayRunJournalPanel from "./PayRunJournalPanel"
 import { canPayRun } from "./payRunPayments.logic"
 import PayCorrectionModal from "./PayCorrectionModal"
 import { canCorrect } from "./payCorrection.logic"
@@ -181,6 +182,7 @@ export default function PayrollTab() {
                   <div style={{ borderTop: "1px solid var(--hf-border)", padding: "14px 20px", background: "var(--hf-surface-muted)" }}>
                     <RunReview run={run} userId={user?.userId} />
                     {canPayRun(run.status) && (rights.finalise || rights.read) && <PayRunPaymentsPanel runId={run.id} canAct={rights.finalise} />}
+                    {run.status === "FINALISED" && <PayRunJournalPanel runId={run.id} permissions={user?.permissions ?? []} />}
                     {(payslips as any[]).length > 0 ? (
                       <div>
                         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--hf-text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 10 }}>Payslips ({payslips.length} employees)</div>

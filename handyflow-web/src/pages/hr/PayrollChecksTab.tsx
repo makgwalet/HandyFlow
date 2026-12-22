@@ -17,6 +17,7 @@ import { isTaxMethod, TAX_METHODS, taxMethodBody, taxMethodHint } from "./taxMet
 import { etiSettingsBody } from "./eti.logic"
 import { SDL_BASE_HINT, sdlBaseBody } from "./sdlBase.logic"
 import TravelElectionPanel from "./TravelElectionPanel"
+import PayrollJournalPanel from "./PayrollJournalPanel"
 import {
   impactSummary, rand, signedRand, taxYearName, VERDICT_STYLE, VERDICT_TEXT,
   type Impact, type ImpactRun, type TaxYear,
@@ -416,6 +417,7 @@ export default function PayrollChecksTab() {
       <PayrollControlsPanel />
       <LeavePayRulesPanel permissions={user?.permissions ?? []} />
       <TravelElectionPanel permissions={user?.permissions ?? []} />
+      <PayrollJournalPanel permissions={user?.permissions ?? []} />
       <RetentionPanel permissions={user?.permissions ?? []} />
       <StatutoryRulesPanel />
       <ImpactReportPanel />
