@@ -21,7 +21,7 @@ const unwrap     = (r: any) => { const p = r.data?.data ?? r.data; return p?.con
 const unwrapList = (r: any): any[] => { const d = r.data?.data ?? r.data; return Array.isArray(d) ? d : (d?.content ?? []) }
 const fmtDate = (d: any) => d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
 
-const LEAVE_TYPES = ["ANNUAL","SICK","FAMILY_RESPONSIBILITY","MATERNITY","PATERNITY","STUDY","UNPAID"]
+const LEAVE_TYPES = ["ANNUAL","SICK","FAMILY_RESPONSIBILITY","MATERNITY","PATERNITY","STUDY","PARENTAL","UNPAID"]
 const LEAVE_CFG: Record<string, { color: string; bg: string; label: string }> = {
   ANNUAL:                { color: "var(--hf-info-text)", bg: "var(--hf-info-soft)", label: "Annual"        },
   SICK:                  { color: "var(--hf-danger-text)", bg: "var(--hf-danger-soft)", label: "Sick"          },
@@ -29,6 +29,7 @@ const LEAVE_CFG: Record<string, { color: string; bg: string; label: string }> = 
   MATERNITY:             { color: "var(--hf-orange-text)", bg: "var(--hf-orange-soft)", label: "Maternity"     },
   PATERNITY:             { color: "var(--hf-warning-text)", bg: "var(--hf-warning-soft)", label: "Paternity"     },
   STUDY:                 { color: "var(--hf-accent-text)", bg: "var(--hf-success-soft)", label: "Study"         },
+  PARENTAL:              { color: "var(--hf-warning-text)", bg: "var(--hf-warning-soft)", label: "Parental"      },
   UNPAID:                { color: "var(--hf-text-faint)", bg: "var(--hf-surface-muted)", label: "Unpaid"        },
 }
 const STATUS_CFG: Record<string, { color: string; bg: string; icon: React.ElementType }> = {

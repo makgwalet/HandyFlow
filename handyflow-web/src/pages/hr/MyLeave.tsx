@@ -13,7 +13,7 @@ import {
 } from "./selfService.logic"
 
 const BASE = "/api/v1/hr/me"
-const TYPES = ["ANNUAL", "SICK", "FAMILY_RESPONSIBILITY", "MATERNITY", "PATERNITY", "STUDY", "UNPAID"]
+const TYPES = ["ANNUAL", "SICK", "FAMILY_RESPONSIBILITY", "MATERNITY", "PATERNITY", "STUDY", "PARENTAL", "UNPAID"]
 const page = (r: unknown): MyLeaveRequest[] => { const d = unwrap<any>(r as never); return Array.isArray(d) ? d : (d?.content ?? []) }
 
 export default function MyLeave() {

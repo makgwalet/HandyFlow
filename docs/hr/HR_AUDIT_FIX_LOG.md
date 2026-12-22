@@ -25,7 +25,7 @@ own small patch first.
 | 2.3 Self-service My pay and My leave | Done in the app: "My pay" (issued payslips and PDF) and "My leave" (balances, requests, ask for leave, cancel while waiting) for anyone whose login is linked to an employee record. The portal is unchanged and stays for staff without a login. Leavers get no access | 0871 |
 | 2.5 Tax year 2028: machinery | Done: a platform administrator enters a year as a draft in the admin app (Payroll tax years), a second administrator approves it, and an approved year is locked in the database. Payroll warns payroll admins from 1 February if next year is not approved | 0870 |
 | 2.5 Tax year 2028: the figures | **Open: not loaded.** Nobody can enter them until SARS publishes the 2028 tables after the Budget (late February 2027). Nothing in this patch contains a 2028 figure | |
-| 2.6 Parental, study leave pay rules | Open | |
+| 2.6 Parental, study leave pay rules | Part done: a company can set pay for maternity, paternity, study and parental leave (paid in full, not paid, or a percentage of pay). Off until chosen: every company stays at full pay. A parental leave type exists, with days granted by HR. Sharing between two parents and the UIF claim pack are still open | 0872 |
 | 2.7 Encrypt sensitive columns, retention | Open | |
 | 2.8 iText to HtmlPdfDocumentRenderer, sections 5 and 6 | Open | |
 | Everything else in sections 3, 7, 8 | Open | |
@@ -75,4 +75,15 @@ own small patch first.
 - The 7 new calls are on the signed-in-only list because ownership is checked in the service; the guard test now pins 44.
 - The separate employee portal (`/api/v1/hr/portal`) is untouched. It still has no payslip PDF and does not offer cancel.
 - Not run where this was built: Spring/Mockito tests, a real browser. The server code was checked with the stub harness only (no Java compile of the new service and controller); compile and test it with Maven.
+
+## Notes for 0872
+
+- Migration V1452: tables `hr_leave_pay_rules` (the rules a company has chosen) and `hr_leave_pay_rule_history` (append-only: who, when, why), and `PARENTAL` added to the leave types the ledger and balances accept. No rule is inserted, so **nothing changes for any company until it chooses**.
+- **Owner decisions (22 Dec 2026):** keep full pay until a company chooses; payroll configuration admins set the rules; include a parental leave type now.
+- A rule is paid in full, not paid, or a percentage of pay (more than 0, less than 100). Unpaid leave is always deducted and annual, sick and family responsibility leave have no rule. A change needs a reason, applies to runs calculated afterwards, and never touches a finalised run.
+- In a pay run, the part of each day not paid is counted as unpaid leave days (for example 5 days at 60% pay show 2.00 unpaid days) and the run lists a point to check naming how many employees were affected. The payslip wording still says "unpaid leave".
+- **Parental leave:** handled like study leave. HR grants the employee's days as a balance (a leave adjustment), and requests are checked against it. **No number of days is built in** and nothing is shared between two parents automatically: HR records each parent's share once the parents have agreed it. The shared allowance rules and the 10-day minimum need a labour adviser to confirm before this is relied on.
+- UIF: a company that pays less than full pay during these leaves should check the UIF position with an adviser. No UIF claim pack exists yet.
+- Screen: "Pay during leave" on Payroll checks. Anyone with payroll or HR read sees it; only payroll configuration admins can save.
+- Not run where this was built: Spring/Mockito tests and a Maven compile of the new service, controller and PayrollService change. The migration was applied twice on a scratch database and its checks tried.
 

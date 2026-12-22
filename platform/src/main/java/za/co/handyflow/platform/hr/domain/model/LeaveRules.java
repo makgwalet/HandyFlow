@@ -10,18 +10,18 @@ import java.util.*;
  * Leave rules as pure functions. Based on the Basic Conditions of Employment Act for a five-day week:
  * annual leave accrues at one day for every 17 days worked (15 working days a year at most); sick leave is 30 days in a
  * 36-month cycle, and in the first six months one day for every 26 days worked; family responsibility leave is 3 days a
- * year after four months of service. Maternity, paternity and unpaid leave have no balance to check; study leave is
- * granted by HR.
+ * year after four months of service. Maternity, paternity and unpaid leave have no balance to check; study and parental leave are
+ * granted by HR as days on the balance (for parental leave, the employee's share once the parents have agreed it).
  */
 public final class LeaveRules {
 
     private LeaveRules() {}
 
     public static final String ANNUAL = "ANNUAL", SICK = "SICK", FAMILY = "FAMILY_RESPONSIBILITY", MATERNITY = "MATERNITY",
-            PATERNITY = "PATERNITY", UNPAID = "UNPAID", STUDY = "STUDY";
-    public static final List<String> TYPES = List.of(ANNUAL, SICK, FAMILY, MATERNITY, PATERNITY, STUDY, UNPAID);
+            PATERNITY = "PATERNITY", UNPAID = "UNPAID", STUDY = "STUDY", PARENTAL = "PARENTAL";
+    public static final List<String> TYPES = List.of(ANNUAL, SICK, FAMILY, MATERNITY, PATERNITY, STUDY, PARENTAL, UNPAID);
     /** Types whose requests are checked against a balance. */
-    public static final Set<String> CAPPED = Set.of(ANNUAL, SICK, FAMILY, STUDY);
+    public static final Set<String> CAPPED = Set.of(ANNUAL, SICK, FAMILY, STUDY, PARENTAL);
 
     public static final String OPENING = "OPENING", ACCRUAL = "ACCRUAL", CARRY_FORWARD = "CARRY_FORWARD", ADJUSTMENT = "ADJUSTMENT",
             RESERVED = "RESERVED", RELEASED = "RELEASED", TAKEN = "TAKEN", REVERSAL = "REVERSAL",

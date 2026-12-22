@@ -52,6 +52,9 @@ public class PayrollService {
     /** Optional so older constructions still work; without it the points to check are returned once and not kept. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     PayRunWarningStore warningStore;
+    /** Optional so older constructions still work; without it maternity, paternity, study and parental leave stay paid in full. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    LeavePayRuleService leavePayRules;
 
     // ── Pay runs ──────────────────────────────────────────────────────────────
 
@@ -142,8 +145,22 @@ public class PayrollService {
         for (HrLeaveRequest r : leaveRepo.approvedUnpaidIn(tenantId, run.getPeriodStart(), run.getPeriodEnd()))
             unpaidDays.merge(r.getEmployeeId(), PayPeriodRules.unpaidDaysIn(r.getStartDate(), r.getEndDate(), r.isHalfDay(),
                     run.getPeriodStart(), run.getPeriodEnd(), holidays), BigDecimal::add);
+        // Other leave the company has chosen not to pay in full: the share of each day that is not paid counts as unpaid days.
+        java.util.Set<UUID> reducedLeave = new java.util.HashSet<>();
+        var leaveRules = leavePayRules == null ? java.util.Map.<String, LeavePayRules.Rule>of() : leavePayRules.chosen(tenantId);
+        java.util.List<String> reducedTypes = LeavePayRules.deductedTypes(leaveRules);
+        if (!reducedTypes.isEmpty()) {
+            for (HrLeaveRequest r : leaveRepo.approvedOfTypesIn(tenantId, reducedTypes, run.getPeriodStart(), run.getPeriodEnd())) {
+                BigDecimal days = PayPeriodRules.unpaidDaysIn(r.getStartDate(), r.getEndDate(), r.isHalfDay(), run.getPeriodStart(), run.getPeriodEnd(), holidays);
+                BigDecimal unpaid = days.multiply(LeavePayRules.deductedShare(r.getLeaveType(), leaveRules)).setScale(2, java.math.RoundingMode.HALF_UP);
+                if (unpaid.signum() > 0) { unpaidDays.merge(r.getEmployeeId(), unpaid, BigDecimal::add); reducedLeave.add(r.getEmployeeId()); }
+            }
+        }
 
         List<String> warnings = new java.util.ArrayList<>();
+        if (!reducedLeave.isEmpty())
+            warnings.add("Leave the company pays at less than full pay (set in the leave pay rules) is part-deducted for " + reducedLeave.size()
+                    + " employee(s). The deducted share appears as unpaid leave days on their payslips. Check the rules are still what you intend.");
         if (taxYear != run.getTaxYear())
             warnings.add("This run was labelled tax year " + run.getTaxYear() + " but its pay date falls in " + taxYear
                     + ". It was calculated under " + taxYear + ".");

@@ -48,6 +48,12 @@ public interface HrLeaveRequestRepository extends JpaRepository<HrLeaveRequest, 
               AND r.leaveType = 'UNPAID' AND r.startDate <= :to AND r.endDate >= :from""")
     List<HrLeaveRequest> approvedUnpaidIn(TenantId tenantId, java.time.LocalDate from, java.time.LocalDate to);
 
+    /** Approved leave of the given types that touches a pay period. Used for types a company has chosen to pay at less than full pay. */
+    @Query("""
+            SELECT r FROM HrLeaveRequest r WHERE r.tenantId = :#{#tenantId.value} AND r.status = 'APPROVED'
+              AND r.leaveType IN :types AND r.startDate <= :to AND r.endDate >= :from""")
+    List<HrLeaveRequest> approvedOfTypesIn(TenantId tenantId, java.util.Collection<String> types, java.time.LocalDate from, java.time.LocalDate to);
+
     /** Waiting or approved requests of an employee that run past a date. Used when employment ends. */
     @Query("""
             SELECT r FROM HrLeaveRequest r WHERE r.tenantId = :#{#tenantId.value} AND r.employeeId = :employeeId

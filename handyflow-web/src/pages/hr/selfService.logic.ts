@@ -40,7 +40,7 @@ export function newestFirst(rows: MyPayslip[]): MyPayslip[] {
 }
 
 export const LEAVE_LABEL: Record<string, string> = {
-  ANNUAL: "Annual", SICK: "Sick", FAMILY_RESPONSIBILITY: "Family responsibility", MATERNITY: "Maternity", PATERNITY: "Paternity", STUDY: "Study", UNPAID: "Unpaid",
+  ANNUAL: "Annual", SICK: "Sick", FAMILY_RESPONSIBILITY: "Family responsibility", MATERNITY: "Maternity", PATERNITY: "Paternity", STUDY: "Study", PARENTAL: "Parental", UNPAID: "Unpaid",
 }
 export const leaveLabel = (t: string): string => LEAVE_LABEL[t] ?? t.charAt(0) + t.slice(1).toLowerCase().replace(/_/g, " ")
 

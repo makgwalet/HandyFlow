@@ -8,6 +8,7 @@ import { AlertCircle, CheckCircle2 } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { useAuth } from "../../hooks/useAuth"
 import TaxYearLabelsPanel from "./TaxYearLabelsPanel"
+import LeavePayRulesPanel from "./LeavePayRulesPanel"
 import { outlookHeadline, outlookUrgent, type TaxYearOutlook } from "./taxYearOutlook.logic"
 import { endingHeadline, endingUrgent, lossText, type AccessEnding } from "./accessEnding.logic"
 import { nominatedBody, nominatedProblem } from "./payRunPayments.logic"
@@ -393,9 +394,11 @@ export function PayrollControlsPanel() {
 }
 
 export default function PayrollChecksTab() {
+  const { user } = useAuth()
   return (
     <div>
       <PayrollControlsPanel />
+      <LeavePayRulesPanel permissions={user?.permissions ?? []} />
       <StatutoryRulesPanel />
       <ImpactReportPanel />
       <TaxYearLabelsPanel />
