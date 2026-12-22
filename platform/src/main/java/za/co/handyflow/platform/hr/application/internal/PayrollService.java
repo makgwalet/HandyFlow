@@ -69,6 +69,9 @@ public class PayrollService {
     /** Optional so older constructions still work; without it each person's history is asked for one payslip at a time, as before. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     PayrollHistoryService history;
+    /** Optional so older constructions still work; without it (or with its setting off) payslips are saved one row at a time, as before. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    PayRunWriteBatching writeBatching;
 
     // ── Pay runs ──────────────────────────────────────────────────────────────
 
@@ -115,6 +118,7 @@ public class PayrollService {
 
         PayRunWorkflowRules.checkCanPrepare(run.getStatus());
         String before = run.getStatus();
+        if (writeBatching != null) writeBatching.apply();
 
         // The tax year comes from the pay date, not from the label the run was created with: runs made before
         // this fix can carry a wrong label. The rules are loaded once, and a missing year stops the run before

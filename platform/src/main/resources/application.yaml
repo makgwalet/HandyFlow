@@ -223,6 +223,10 @@ contracting:
 # The dev OTP endpoint has its own switch (below) and is OFF unless DEV_OTP_ENDPOINT=true.
 
 handyflow:
+  hr:
+    # Pay run calculation only: how many payslip writes the database may group (2 to 200). 0 or unset = one row at a time, as always.
+    # Switch on only after timing a large run on a test company.
+    payrun-batch-size: ${HR_PAYRUN_BATCH_SIZE:0}
   contracting:
     # Proxies (addresses or CIDR ranges, comma-separated) whose X-Forwarded-For the Contracting public endpoints may believe.
     # Empty by default: forwarded headers are ignored and the connection address is used. Set only once the hosting topology is confirmed.
