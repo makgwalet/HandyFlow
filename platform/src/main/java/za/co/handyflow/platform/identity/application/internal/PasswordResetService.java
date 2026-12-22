@@ -29,6 +29,10 @@ public class PasswordResetService {
     private final PasswordEncoder             passwordEncoder;
     private final EmailService                emailService;
 
+    /** Optional so a hand-built service still works; without it (or with the lockout off) nothing extra happens. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LoginLockoutService               lockout;
+
     // ── Step 1: Request reset ─────────────────────────────────────────────────
 
     @Transactional
@@ -118,6 +122,13 @@ public class PasswordResetService {
 
         prt.markUsed();
         resetTokenRepository.save(prt);
+
+        // A reset link goes to the mailbox of the account, so it proves who is asking: any pause after wrong passwords ends now. The reset is already
+        // done, so a failure here must never undo it.
+        if (lockout != null) {
+            try { lockout.succeeded(prt.getTenantId(), user.getEmail()); }
+            catch (RuntimeException e) { log.warn("Sign-in pause could not be cleared after a password reset ({})", e.getClass().getSimpleName()); }
+        }
 
         // NEW: previously nothing sent here at all — a password could be
         // reset with no confirmation to the account owner, and no way

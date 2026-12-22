@@ -69,4 +69,16 @@ class LoginLockoutWiringTest {
         assertThat(code.contains("password") || code.contains("token")).isFalse();
         assertThat(m.contains("PRIMARY KEY (tenant_id, email_key)")).isTrue();
     }
+
+    @Test
+    void aPasswordResetEndsThePauseAfterTheNewPasswordIsSavedAndCannotUndoTheReset() throws Exception {
+        String r = id("application/internal/PasswordResetService.java");
+        int save = r.indexOf("userRepository.save(user);");
+        int used = r.indexOf("prt.markUsed();");
+        int clear = r.indexOf("lockout.succeeded(prt.getTenantId(), user.getEmail())");
+        assertThat(save > 0 && used > save && clear > used).isTrue();
+        assertThat(r.contains("if (lockout != null) {")).isTrue();
+        assertThat(r.contains("catch (RuntimeException e) { log.warn(\"Sign-in pause could not be cleared after a password reset ({})\", e.getClass().getSimpleName()); }")).isTrue();
+        assertThat(r.contains("required = false)\n    private LoginLockoutService               lockout;")).isTrue();
+    }
 }
