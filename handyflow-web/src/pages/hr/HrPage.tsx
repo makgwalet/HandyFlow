@@ -18,6 +18,8 @@ import OnboardingTab from "./OnboardingTab"
 import AttendanceTab from "./AttendanceTab"
 import MyTraining from "./MyTraining"
 import MyTaxCertificates from "./MyTaxCertificates"
+import MyPay from "./MyPay"
+import MyLeave from "./MyLeave"
 import MyProfile from "./MyProfile"
 import TeamTraining from "./TeamTraining"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
@@ -42,6 +44,8 @@ export function HrPage() {
           case "performance":  return <PerformanceTab />
           case "my-training":  return <MyTraining />
           case "my-profile": return <MyProfile />
+          case "my-pay": return <MyPay />
+          case "my-leave": return <MyLeave />
           case "my-tax-certificates": return <MyTaxCertificates />
           case "team-training": return <TeamTraining />
           case "hr-reports":   return <ReportsTab />

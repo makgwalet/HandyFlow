@@ -19,10 +19,10 @@ own small patch first.
 | 3.10 Reflection in `createPayRun` / `HrService` | `createPayRun` done. `HrService` (employee create) still uses reflection | 0867 |
 | 2.4 Generic `USER_READ` / `USER_UPDATE` open HR | Done: removed from every HR guard (employee register, org chart, leave, disciplinary, profiles, portal invite). Roles that only had them are listed live for HR managers and role admins; nothing is granted automatically | 0868 |
 | Section 4 Payslip access | Done: a payslip (list or PDF) is read by payroll read, pay (compensation) access, or the employee themselves, and the employee sees only issued ones. Plain HR read does not open payslips | 0868 |
-| Section 4 Endpoints open to any signed-in user | Pinned by a test: 37 named endpoints remain; a new one fails the build until added on purpose. Each still needs a person-by-person review | 0868 |
+| Section 4 Endpoints open to any signed-in user | Pinned by a test: 44 named endpoints (37 + the 7 My pay / My leave calls, 0871) remain; a new one fails the build until added on purpose. Each still needs a person-by-person review | 0868 |
 | Section 4 Line-manager rights | Done: anyone with people reporting to them sees those people on the Employees screen (working details only, no pay or personal data) and lists, approves or rejects leave for their direct reports. No permission needed; it follows the reporting lines. Cancelling leave is not extended | 0869 |
 | Section 4 HR role templates | Done: six starting roles (HR team lead, HR officer, HR manager, Payroll preparer, approver, finaliser) added one at a time by a role admin. Off until chosen; nobody is given the role | 0869 |
-| 2.3 Self-service My pay and My leave | Open | |
+| 2.3 Self-service My pay and My leave | Done in the app: "My pay" (issued payslips and PDF) and "My leave" (balances, requests, ask for leave, cancel while waiting) for anyone whose login is linked to an employee record. The portal is unchanged and stays for staff without a login. Leavers get no access | 0871 |
 | 2.5 Tax year 2028: machinery | Done: a platform administrator enters a year as a draft in the admin app (Payroll tax years), a second administrator approves it, and an approved year is locked in the database. Payroll warns payroll admins from 1 February if next year is not approved | 0870 |
 | 2.5 Tax year 2028: the figures | **Open: not loaded.** Nobody can enter them until SARS publishes the 2028 tables after the Budget (late February 2027). Nothing in this patch contains a 2028 figure | |
 | 2.6 Parental, study leave pay rules | Open | |
@@ -64,3 +64,15 @@ own small patch first.
 - **Warning:** `GET /api/v1/hr/statutory/outlook` (payroll configuration admins). Shown on the Payroll checks screen from 1 February (SAST) while next year is not approved, and any time the current year has no approved tables. Not shown on the admin screen, as chosen.
 - ETI tables and medical credits: the medical credit amounts are part of the tax year and are entered with it. ETI tables are **not** covered by this patch and remain open.
 - `HrControllerTest` (a new mock bean) and `TaxYearAdminControllerTest` are Spring tests and were not run where this was built. The admin app has no test runner, so its logic is tested from `handyflow-web/src/pages/hr/adminTaxYears.test.ts`. The admin page itself was type-checked but not opened in a browser.
+
+## Notes for 0871
+
+- No migration. Latest migration is still V1451.
+- **Owner decisions (22 Dec 2026):** one route, in the app, for everyone with a login (the audit's H1); nothing for leavers (H4: HR sends copies, so a terminated employee gets no access and the old portal behaviour is unchanged); always on, no company switch; an employee may cancel their own request only while it is waiting for approval.
+- New calls under `/api/v1/hr/me`: who I am, my payslips, my payslip PDF, my leave balances, my leave requests, ask for leave, cancel a waiting request. No employee id is taken from the address or the body; the person is found from the login. A login not linked to an employee record, or a leaver, is told why and sees nothing.
+- A payslip is shown only once its run is issued, and staff pay rights do not widen "My pay": a payroll person sees their own payslips there like anyone else. Use Payroll for other people's.
+- Leave goes through the same service HR uses, so the balance, overlap, certificate and notification rules are unchanged. Cancelling is done as the owner of the request, never as an approver. Approved leave is still cancelled by a manager or HR.
+- The 7 new calls are on the signed-in-only list because ownership is checked in the service; the guard test now pins 44.
+- The separate employee portal (`/api/v1/hr/portal`) is untouched. It still has no payslip PDF and does not offer cancel.
+- Not run where this was built: Spring/Mockito tests, a real browser. The server code was checked with the stub harness only (no Java compile of the new service and controller); compile and test it with Maven.
+

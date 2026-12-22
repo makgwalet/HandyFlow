@@ -487,6 +487,8 @@ export const HR_SECTIONS: ModuleSections = {
         { id: 'performance', label: 'Performance', icon: Target },
         { id: 'my-training', label: 'My training', icon: GraduationCap },
         { id: 'my-profile', label: 'My profile', icon: UserCheck },
+        { id: 'my-pay', label: 'My pay', icon: Wallet },
+        { id: 'my-leave', label: 'My leave', icon: CalendarCheck },
         { id: 'my-tax-certificates', label: 'My tax certificates', icon: FileText },
         { id: 'team-training', label: 'Team training', icon: UserCheck },
         { id: 'hr-reports', label: 'Reports', icon: FileBarChart, anyPermission: ['HR_REPORT_READ'] },

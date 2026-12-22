@@ -45,7 +45,11 @@ class HrEndpointGuardTest {
             "PayAdjustmentController.correct", "PayAdjustmentController.cancel",
             "PayRunPaymentController.summary", "PayRunPaymentController.makeUp", "PayRunPaymentController.file",
             "PayRunPaymentController.confirmPaid", "PayRunPaymentController.previewReturns", "PayRunPaymentController.applyReturns",
-            "PayRunPaymentController.markReturned");
+            "PayRunPaymentController.markReturned",
+            // My pay and My leave: the person is found from the login and no employee id is taken from the address.
+            "HrSelfServiceController.me", "HrSelfServiceController.payslips", "HrSelfServiceController.payslipPdf",
+            "HrSelfServiceController.balances", "HrSelfServiceController.requests", "HrSelfServiceController.submit",
+            "HrSelfServiceController.cancel");
 
     @Test
     @DisplayName("Every HR endpoint has a permission check, and only the named ones accept any signed-in person")
