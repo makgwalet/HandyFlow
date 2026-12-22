@@ -60,6 +60,10 @@ public class AuthService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private SsoPolicyService ssoPolicy;
 
+    /** Optional so a hand-built service still works; without it (or with its setting off) there is no lockout, as before. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LoginLockoutService lockout;
+
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         // FIX: registration previously validated only email format, with
@@ -150,15 +154,26 @@ public class AuthService {
             throw new IllegalStateException("This account is suspended or cancelled");
         }
 
+        // Temporary lockout after repeated wrong passwords (off unless configured). Checked before the password, whatever is typed, and kept
+        // for unknown addresses too, so the answer never shows whether an account exists.
+        boolean lockoutOn = lockout != null && lockout.enabled();
+        if (lockoutOn) {
+            int wait = lockout.minutesLeft(tenant.getTenantId(), request.email());
+            if (wait > 0) throw loginLocked(wait);
+        }
+
         User user = userRepository
                 .findByEmailAndTenantId(request.email(), tenant.getTenantId())
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Invalid email or password"
-                ));
+                .orElse(null);
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            if (lockoutOn) {
+                int wait = lockout.failed(tenant.getTenantId(), request.email());
+                if (wait > 0) throw loginLocked(wait);
+            }
             throw new IllegalArgumentException("Invalid email or password");
         }
+        if (lockoutOn) lockout.succeeded(tenant.getTenantId(), request.email());
 
         if (!user.isActive()) {
             throw new IllegalStateException("Your account has been deactivated");
@@ -173,6 +188,12 @@ public class AuthService {
         log.info("User logged in: userId={} tenantId={}", user.getId(), tenant.getId());
 
         return buildAuthResponse(user, tenant);
+    }
+
+    private static za.co.handyflow.platform.shared.HandyFlowException loginLocked(int minutes) {
+        return new za.co.handyflow.platform.shared.HandyFlowException(
+                za.co.handyflow.platform.identity.domain.model.LoginLockoutRules.lockedMessage(minutes),
+                org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "LOGIN_LOCKED");
     }
 
     private AuthResponse buildAuthResponse(User user, Tenant tenant) {

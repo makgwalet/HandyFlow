@@ -223,6 +223,12 @@ contracting:
 # The dev OTP endpoint has its own switch (below) and is OFF unless DEV_OTP_ENDPOINT=true.
 
 handyflow:
+  auth:
+    # Temporary sign-in lockout after repeated wrong passwords, per company and e-mail address. 0 or unset = off, as always.
+    # max-attempts: 3 to 50 wrong passwords within `minutes` lock the sign-in for `minutes` (1 to 1440). It ends by itself.
+    lockout:
+      max-attempts: ${AUTH_LOCKOUT_MAX_ATTEMPTS:0}
+      minutes: ${AUTH_LOCKOUT_MINUTES:15}
   hr:
     # Pay run calculation only: how many payslip writes the database may group (2 to 200). 0 or unset = one row at a time, as always.
     # Switch on only after timing a large run on a test company.
