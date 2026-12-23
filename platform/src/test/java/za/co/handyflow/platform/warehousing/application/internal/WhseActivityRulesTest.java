@@ -128,4 +128,78 @@ class WhseActivityRulesTest {
         assertThat(m.contains("UNIQUE (tenant_id, event_type, source_type, source_id)")).isTrue();
         assertThat(m.contains("amount = round(quantity * unit_price, 4)")).isTrue();
     }
+
+    // ---- 0951: which events become charges ----
+
+    private static WhseActivityRules.Event ev(String type, UUID client, String qty, LocalDate day) {
+        return new WhseActivityRules.Event(type, "OUTBOUND_ORDER", UUID.randomUUID(), client, day, n(qty));
+    }
+
+    @Test
+    void anEventIsChargedAtThePriceInForceOnItsDay() {
+        UUID c = UUID.randomUUID();
+        java.util.Map<UUID, List<WhseActivityRules.Rate>> rates = java.util.Map.of(c, List.of(
+                rate("UNIT_PICKED", "0.50", LocalDate.of(2026, 1, 1)), rate("UNIT_PICKED", "0.75", LocalDate.of(2026, 12, 20))));
+        List<WhseActivityRules.NewCharge> out = WhseActivityRules.plan(List.of(ev("UNIT_PICKED", c, "40", LocalDate.of(2026, 12, 22)),
+                ev("UNIT_PICKED", c, "40", LocalDate.of(2026, 12, 10))), rates);
+        assertThat(out.size() == 2).isTrue();
+        assertThat(out.get(0).amount().compareTo(n("30")) == 0).isTrue();
+        assertThat(out.get(1).amount().compareTo(n("20")) == 0).isTrue();
+    }
+
+    @Test
+    void noPriceMeansNoChargeAndAZeroPriceMeansNoChargeRow() {
+        UUID c = UUID.randomUUID();
+        java.util.Map<UUID, List<WhseActivityRules.Rate>> rates = java.util.Map.of(c, List.of(rate("ORDER", "0", LocalDate.of(2026, 1, 1))));
+        assertThat(WhseActivityRules.plan(List.of(ev("ORDER", c, "1", TODAY)), rates).isEmpty()).isTrue();
+        assertThat(WhseActivityRules.plan(List.of(ev("RECEIPT", c, "1", TODAY)), rates).isEmpty()).isTrue();
+        assertThat(WhseActivityRules.plan(List.of(ev("ORDER", UUID.randomUUID(), "1", TODAY)), rates).isEmpty()).isTrue();
+    }
+
+    @Test
+    void anotherClientsPriceIsNeverUsed() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        java.util.Map<UUID, List<WhseActivityRules.Rate>> rates = java.util.Map.of(a, List.of(rate("ORDER", "9", LocalDate.of(2026, 1, 1))));
+        assertThat(WhseActivityRules.plan(List.of(ev("ORDER", b, "1", TODAY)), rates).isEmpty()).isTrue();
+        assertThat(WhseActivityRules.plan(List.of(ev("ORDER", a, "1", TODAY)), rates).size() == 1).isTrue();
+    }
+
+    @Test
+    void anEventWithNothingInItIsSkipped() {
+        UUID c = UUID.randomUUID();
+        java.util.Map<UUID, List<WhseActivityRules.Rate>> rates = java.util.Map.of(c, List.of(rate("CARTON_PACKED", "4", LocalDate.of(2026, 1, 1))));
+        assertThat(WhseActivityRules.plan(List.of(ev("CARTON_PACKED", c, "0", TODAY)), rates).isEmpty()).isTrue();
+        assertThat(WhseActivityRules.plan(List.of(new WhseActivityRules.Event("CARTON_PACKED", "X", UUID.randomUUID(), c, TODAY, null)), rates).isEmpty()).isTrue();
+        assertThat(WhseActivityRules.plan(List.of(ev("CARTON_PACKED", c, "-1", TODAY)), rates).isEmpty()).isTrue();
+    }
+
+    @Test
+    void theAccrualServiceOnlyInsertsAndNeverChargesTwice() throws Exception {
+        String s = read("application/internal/WhseActivityAccrualService.java").replaceAll("(?s)/\\*.*?\\*/", "");
+        assertThat(s.contains("ON CONFLICT (tenant_id, event_type, source_type, source_id) DO NOTHING")).isTrue();
+        assertThat(s.contains("UPDATE")).isFalse();
+        assertThat(s.contains("DELETE")).isFalse();
+        assertThat(s.contains("AND activity_billing")).isTrue();
+        assertThat(s.split("enabled\\.contains\\(client\\)", -1).length - 1).as("both the receipts and the orders are filtered to switched-on clients").isEqualTo(2);
+        assertThat(s.contains("status = 'RECEIVED' AND received_date = ?")).isTrue();
+        assertThat(s.contains("o.status = 'SHIPPED' AND o.shipped_date = ?")).isTrue();
+        int at = 0, reads = 0;
+        while ((at = s.indexOf("FROM whse_", at)) > -1) {
+            int end = Math.min(s.indexOf("\"", at), s.length());
+            assertThat(s.substring(at, end).contains("tenant_id")).as(s.substring(at, Math.min(end, at + 50))).isTrue();
+            reads++; at++;
+        }
+        assertThat(reads >= 5).isTrue();
+    }
+
+    @Test
+    void theNightlyJobAndTheBackFillBothRunTheActivityAccrualInItsOwnTryBlock() throws Exception {
+        String j = read("application/internal/WhseStorageAccrualScheduler.java");
+        assertThat(j.contains("activityAccrualService.accrueForTenant(profile.getTenantId(), day)")).isTrue();
+        int storage = j.indexOf("accrualService.accrueForTenant(profile.getTenantId(), day)");
+        int activity = j.indexOf("activityAccrualService.accrueForTenant");
+        assertThat(j.substring(storage, activity).contains("catch (Exception e)")).isTrue();
+        String b = read("application/internal/WhseAccrualBackfillService.java");
+        assertThat(b.contains("activityAccrualService.accrueForTenant(tenantId, day)")).isTrue();
+    }
 }

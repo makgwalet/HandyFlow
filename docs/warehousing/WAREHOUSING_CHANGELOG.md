@@ -2,6 +2,13 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0951 — Activity rate cards, part 2: events become charges (no migration)
+The nightly accrual job (and the 0945 back-fill) now also writes activity charges, for clients whose switch is on, right after storage accrual and in its own error handling, so a failure in one cannot stop the other.
+What counts, for a day D: a fully received inbound shipment with received date D is one RECEIPT; a shipped order with shipped date D is one ORDER, plus ORDER_LINE (lines with something picked), UNIT_PICKED (units picked) and CARTON_PACKED (its packages). Each is priced at the client's price in force on D. No price, or a zero price, writes nothing. Partly received shipments and unshipped orders are not charged. A charge is written once per source event (the database refuses a second), so re-running a day writes nothing new.
+Because a price cannot start in the past, an event on a day before a price started is never charged, even by a back-fill.
+Still nothing reaches an invoice: that is part 3.
+Checks: `WhseActivityRulesTest` now 15 tests (workspace harness; 11/11 mutations caught for this part, including both the receipt and order switch filters). The service's queries were run on scratch Postgres: a shipped order with 3 lines (2 picked, 13 units) and 2 cartons returned 2 lines, 13 units and 2 cartons; a partial shipment, an unshipped order and a switched-off client's receipt were left out of the right sets; inserting twice wrote one row each time then none. Not run: Maven, the service inside Spring, the nightly job itself.
+
 ## 0950 — Activity rate cards, part 1: price list, switch, manual charges (V1482)
 Owner decisions: events RECEIPT (per receipt), ORDER, ORDER_LINE, UNIT_PICKED, CARTON_PACKED and MANUAL; prices per client with start dates; charges accrue like storage and then go onto the invoice. **Pallets received are not an event**: receiving does not record pallets, so a per-pallet price would have nothing to count. It needs a pallets field on receiving first.
 This patch adds the tables and the screens' API only. Nothing reaches an invoice yet.

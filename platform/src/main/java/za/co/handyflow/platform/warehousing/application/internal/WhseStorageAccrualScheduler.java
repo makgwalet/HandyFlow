@@ -17,6 +17,7 @@ public class WhseStorageAccrualScheduler {
 
     private final WhseProfileRepository profileRepository;
     private final WhseStorageAccrualService accrualService;
+    private final WhseActivityAccrualService activityAccrualService;
 
     /** Days re-checked on every run, so a night the job missed is made up. Days already accrued are left alone. */
     static final int CATCH_UP_DAYS = 3;
@@ -38,6 +39,12 @@ public class WhseStorageAccrualScheduler {
                     accrualService.accrueForTenant(profile.getTenantId(), day);
                 } catch (Exception e) {
                     log.error("[Warehousing] Storage accrual failed tenant={} date={}: {}",
+                            profile.getTenantId(), day, e.getMessage(), e);
+                }
+                try {
+                    activityAccrualService.accrueForTenant(profile.getTenantId(), day);
+                } catch (Exception e) {
+                    log.error("[Warehousing] Activity accrual failed tenant={} date={}: {}",
                             profile.getTenantId(), day, e.getMessage(), e);
                 }
             }

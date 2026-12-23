@@ -19,7 +19,7 @@ Off by default. When a warehouse administrator switches it on, a tariff or minim
 Free days reduce the chargeable quantity of per-unit storage; a fixed pallet or bin fee accrues per occupied position; a minimum charge applies on the basis chosen in settings (a default basis was set in V636).
 
 ## 6. Handling
-A basic handling fee is computed from shipments and orders touched since the last invoice's period end. The code comments flag this as an approximation (header update time, not a billable-events ledger). Per-activity rate cards are being built in parts (0950 onward): the price list, the per-client switch (off for every client) and manual charges exist, but nothing reaches an invoice until a later patch, and this approximation stays in force for every client until its switch is on and the invoice step is shipped.
+A basic handling fee is computed from shipments and orders touched since the last invoice's period end. The code comments flag this as an approximation (header update time, not a billable-events ledger). Per-activity rate cards are being built in parts (0950 onward): the price list, the per-client switch (off for every client) and manual charges exist, and from 0951 the nightly job writes charges for switched-on clients, but nothing reaches an invoice until a later patch, and this approximation stays in force for every client until its switch is on and the invoice step is shipped.
 
 ## 7. The client invoice
 1. **Prepare:** `generateInvoice` for a client and period end. Invoice number per client, starting `WHI-` (`WhseNumberGenerator`). Status **DRAFT**; nothing posts to the ledger; the accrual days it covers are reserved.

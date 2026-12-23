@@ -6,7 +6,9 @@ import za.co.handyflow.platform.shared.HandyFlowException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -42,6 +44,27 @@ final class WhseActivityRules {
     /** Quantity times price, to four decimals, the way the database checks it. */
     static BigDecimal amount(BigDecimal quantity, BigDecimal unitPrice) {
         return quantity.multiply(unitPrice).setScale(4, RoundingMode.HALF_UP);
+    }
+
+    /** Something that happened on {@code date} that a client may be charged for. {@code quantity} is how many of the event. */
+    record Event(String eventType, String sourceType, UUID sourceId, UUID clientId, LocalDate date, BigDecimal quantity) {}
+
+    /** A charge to write: the event, the price that applied to its day, and the amount. */
+    record NewCharge(Event event, Rate rate, BigDecimal amount) {}
+
+    /**
+     * The charges to write for these events. An event is skipped when its quantity is not more than zero, when the client has no price
+     * in force for it on its day, or when that price is zero. Nothing is charged by default.
+     */
+    static List<NewCharge> plan(List<Event> events, Map<UUID, List<Rate>> ratesByClient) {
+        List<NewCharge> out = new ArrayList<>();
+        for (Event e : events) {
+            if (e.quantity() == null || e.quantity().signum() <= 0) continue;
+            Rate r = priceFor(ratesByClient.getOrDefault(e.clientId(), List.of()), e.eventType(), e.date());
+            if (r == null || r.unitPrice().signum() == 0) continue;
+            out.add(new NewCharge(e, r, amount(e.quantity(), r.unitPrice())));
+        }
+        return out;
     }
 
     static void checkRate(String eventType, BigDecimal unitPrice, LocalDate effectiveFrom, String note, LocalDate today) {
