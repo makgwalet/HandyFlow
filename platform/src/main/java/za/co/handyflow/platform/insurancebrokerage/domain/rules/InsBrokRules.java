@@ -223,6 +223,14 @@ public final class InsBrokRules {
         }
     }
 
+    /**
+     * Whether commission can be taken back on an expected commission. While it is still expected, yes. Once the policy was cancelled the row is void but stays open to
+     * clawbacks (owner decision, 2026-12-23), up to what was expected. Void for any other reason, no.
+     */
+    public static boolean clawbackAllowed(String expectedStatus, String policyStatus) {
+        return "EXPECTED".equals(expectedStatus) || ("VOID".equals(expectedStatus) && "CANCELLED".equals(policyStatus));
+    }
+
     /** A suggested clawback and how it was worked out. {@code amount} is null when no suggestion can be made, and {@code note} says why or how. */
     public record ClawbackProposal(BigDecimal amount, long daysLeft, long termDays, String note) {}
 

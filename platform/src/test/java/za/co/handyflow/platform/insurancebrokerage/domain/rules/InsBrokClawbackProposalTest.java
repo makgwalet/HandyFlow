@@ -69,11 +69,30 @@ class InsBrokClawbackProposalTest {
         String s = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/insurancebrokerage/application/internal/InsBrokExpectedCommissionService.java"));
         String m = s.substring(s.indexOf("public InsBrokRules.ClawbackProposal clawbackProposal("), s.indexOf("A clawback entered by mistake"));
         assertThat(m).contains("requireVisible(tenantId, expectedId)");
-        assertThat(m).contains("WHERE tenant_id = ? AND id = ?").contains("This expected commission is void").contains("!\"EXPECTED\".equals(r.get(\"status\"))").contains("sastToday()");
+        assertThat(m).contains("WHERE e.tenant_id = ? AND e.id = ?").contains("This expected commission is void").contains("InsBrokRules.clawbackAllowed((String) r.get(\"status\"), (String) r.get(\"policy_status\"))").contains("sastToday()");
         assertThat(m).doesNotContain("INSERT").doesNotContain("UPDATE").doesNotContain("history.record");
         assertThat(s.substring(s.lastIndexOf("@Transactional", s.indexOf("public InsBrokRules.ClawbackProposal clawbackProposal(")), s.indexOf("public InsBrokRules.ClawbackProposal clawbackProposal("))).contains("readOnly = true");
         String c = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/insurancebrokerage/api/InsBrokAgreementController.java"));
         String e = c.substring(c.indexOf("@GetMapping(\"/expected-commissions/{id}/clawback-proposal\")"), c.indexOf("@PostMapping(\"/expected-commissions/{id}/clawbacks\")"));
         assertThat(e).contains("INSURANCEBROKERAGE_MANAGE").doesNotContain("INSURANCEBROKERAGE_READ").contains("requireModule(\"insurancebrokerage\")").contains("no-store");
     }
+
+    @Test void clawbacksAreAllowedWhileExpectedAndOnCancelledVoidRowsOnly() {
+        assertThat(InsBrokRules.clawbackAllowed("EXPECTED", "ACTIVE")).isTrue();
+        assertThat(InsBrokRules.clawbackAllowed("EXPECTED", "LAPSED")).isTrue();
+        assertThat(InsBrokRules.clawbackAllowed("VOID", "CANCELLED")).isTrue();
+        assertThat(InsBrokRules.clawbackAllowed("VOID", "ACTIVE")).isFalse();
+        assertThat(InsBrokRules.clawbackAllowed("VOID", "EXPIRED")).isFalse();
+        assertThat(InsBrokRules.clawbackAllowed("VOID", null)).isFalse();
+        assertThat(InsBrokRules.clawbackAllowed(null, "CANCELLED")).isFalse();
+    }
+    @Test void bothTheRecordingAndTheSuggestionUseTheSameRuleAndStayInTheCompany() throws Exception {
+        String s = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/insurancebrokerage/application/internal/InsBrokExpectedCommissionService.java"));
+        String add = s.substring(s.indexOf("public UUID addClawback("), s.indexOf("public InsBrokRules.ClawbackProposal clawbackProposal("));
+        assertThat(add).contains("InsBrokRules.clawbackAllowed(").contains("WHERE e.tenant_id = ? AND e.id = ?").contains("p.tenant_id = e.tenant_id");
+        assertThat(add.indexOf("clawbackAllowed(") < add.indexOf("INSERT INTO insbrok_clawbacks")).isTrue();
+        assertThat(add.indexOf("requireClawback(") < add.indexOf("INSERT INTO insbrok_clawbacks")).isTrue();
+        assertThat(count(s, "InsBrokRules.clawbackAllowed(") == 2).isTrue();
+    }
+    private static int count(String s, String w) { int n = 0, i = 0; while ((i = s.indexOf(w, i)) >= 0) { n++; i += w.length(); } return n; }
 }

@@ -85,9 +85,10 @@ public class InsBrokExpectedCommissionService {
     public UUID addClawback(TenantId tenantId, UUID expectedId, java.math.BigDecimal amount, String reason, UUID userId) {
         requireVisible(tenantId, expectedId);
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT amount, status FROM insbrok_expected_commissions WHERE tenant_id = ? AND id = ?", tenantId.getValue(), expectedId);
+                "SELECT e.amount, e.status, p.status AS policy_status FROM insbrok_expected_commissions e JOIN insbrok_policies p ON p.id = e.policy_id AND p.tenant_id = e.tenant_id "
+                        + "WHERE e.tenant_id = ? AND e.id = ?", tenantId.getValue(), expectedId);
         if (rows.isEmpty()) throw new za.co.handyflow.platform.shared.ResourceNotFoundException("InsBrokExpectedCommission", expectedId.toString());
-        if (!"EXPECTED".equals(rows.get(0).get("status"))) throw new IllegalStateException("This expected commission is void");
+        if (!InsBrokRules.clawbackAllowed((String) rows.get(0).get("status"), (String) rows.get(0).get("policy_status"))) throw new IllegalStateException("This expected commission is void");
         java.math.BigDecimal already = jdbc.queryForObject(
                 "SELECT COALESCE(SUM(amount), 0) FROM insbrok_clawbacks WHERE tenant_id = ? AND expected_id = ? AND status = 'ACTIVE'",
                 java.math.BigDecimal.class, tenantId.getValue(), expectedId);
@@ -104,10 +105,11 @@ public class InsBrokExpectedCommissionService {
     public InsBrokRules.ClawbackProposal clawbackProposal(TenantId tenantId, UUID expectedId, LocalDate asOf) {
         requireVisible(tenantId, expectedId);
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT amount, status, term_start, term_end FROM insbrok_expected_commissions WHERE tenant_id = ? AND id = ?", tenantId.getValue(), expectedId);
+                "SELECT e.amount, e.status, e.term_start, e.term_end, p.status AS policy_status FROM insbrok_expected_commissions e "
+                        + "JOIN insbrok_policies p ON p.id = e.policy_id AND p.tenant_id = e.tenant_id WHERE e.tenant_id = ? AND e.id = ?", tenantId.getValue(), expectedId);
         if (rows.isEmpty()) throw new za.co.handyflow.platform.shared.ResourceNotFoundException("InsBrokExpectedCommission", expectedId.toString());
         Map<String, Object> r = rows.get(0);
-        if (!"EXPECTED".equals(r.get("status"))) throw new IllegalStateException("This expected commission is void");
+        if (!InsBrokRules.clawbackAllowed((String) r.get("status"), (String) r.get("policy_status"))) throw new IllegalStateException("This expected commission is void");
         java.math.BigDecimal already = jdbc.queryForObject(
                 "SELECT COALESCE(SUM(amount), 0) FROM insbrok_clawbacks WHERE tenant_id = ? AND expected_id = ? AND status = 'ACTIVE'",
                 java.math.BigDecimal.class, tenantId.getValue(), expectedId);

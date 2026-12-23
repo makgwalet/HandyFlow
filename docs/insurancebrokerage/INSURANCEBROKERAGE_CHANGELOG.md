@@ -1,11 +1,19 @@
 # Insurance Brokerage changelog
 
+## 0919 — Clawbacks on cancelled policies (no migration)
+
+Owner decision (2026-12-23): allow clawbacks on cancelled rows and keep them void.
+- Cancelling a policy still marks its expected commission void, and the expected totals and the income report's expected column are unchanged. What changed: a void row whose policy was cancelled now takes a clawback (up to the amount that was expected, as before) and the 0918 suggestion, and shows the "Taken back" button. This includes policies cancelled before this patch. A row void for any other reason still takes none.
+- Server: one rule, `InsBrokRules.clawbackAllowed(expectedStatus, policyStatus)`, used by recording and by the suggestion, both limited to the company. The screen uses the same rule to show the button.
+- Clawbacks already counted in the income report (every active one) are unaffected; the difference column still shows a dash for a void row.
+- Tests: 2 rule and wiring tests added, 1 web test; mutations 9/9 (after tightening a wiring test that first missed a company filter). Not run: Maven or Spring tests, a browser.
+
 ## 0918 — Suggested clawback from the days left in the term (no migration)
 
 Owner decision (2026-12-23): the unexpired share of the term, by days. The rule is yours, not any insurer's: check each suggestion against the insurer's own terms.
 - `GET /expected-commissions/{id}/clawback-proposal?asOf=` (manage or admin; reads only, no-store). Suggested amount = commission expected x days left after the date / days in the term, to the cent (half up), never more than what is still expected after earlier clawbacks. Before the term starts the whole term is left; on or after the end, nothing. No term dates, or a term with no length, gives no suggestion and says why.
 - The "Taken back" dialog has a date ("Cancelled or lapsed on", today by default) and a "Suggest from days left" button. It fills the amount and a reason like "Pro rata: 100 of 365 days of the term left" and shows how it was worked out. Staff change it or record it as before; nothing is recorded, posted or sent by the suggestion, and the existing clawback checks still apply.
-- Worth knowing: cancelling a policy marks its expected commission void, and a void row takes no clawback (0839). So the suggestion is available for lapsed or still-expected rows, not for cancelled ones. If you want clawbacks on cancelled policies too, say so and I will ask what should change.
+- Worth knowing: cancelling a policy marks its expected commission void, and a void row took no clawback (0839); 0919 now allows it for cancelled policies.
 - Tests: 9 rule and wiring tests; 3 web tests; mutations 11 of 13 caught, the other two being a harmless clean-up of a negative remainder and a length cut that cannot happen. Not run: Maven or Spring tests, a browser.
 
 ## 0916 — Income report by branch (no migration)

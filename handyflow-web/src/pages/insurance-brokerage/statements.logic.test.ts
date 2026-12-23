@@ -70,3 +70,15 @@ describe("clawback suggestion", () => {
     expect(src.match(/apiClient\.post\(`\$\{BASE\}\/expected-commissions/g)?.length).toBe(1)
   })
 })
+
+import { canTakeBack } from "./statements.logic"
+describe("who can take commission back", () => {
+  it("allows still-expected rows and void rows of cancelled policies only", () => {
+    expect(canTakeBack("EXPECTED", "ACTIVE")).toBe(true)
+    expect(canTakeBack("EXPECTED", "LAPSED")).toBe(true)
+    expect(canTakeBack("VOID", "CANCELLED")).toBe(true)
+    expect(canTakeBack("VOID", "ACTIVE")).toBe(false)
+    expect(canTakeBack("VOID", "EXPIRED")).toBe(false)
+    expect(canTakeBack("OTHER", "CANCELLED")).toBe(false)
+  })
+})

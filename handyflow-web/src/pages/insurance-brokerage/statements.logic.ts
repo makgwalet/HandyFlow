@@ -48,3 +48,6 @@ export function proposalFill(p: unknown): { amount: string; reason: string } | n
   const days = typeof q.daysLeft === "number" && typeof q.termDays === "number" ? `${q.daysLeft} of ${q.termDays} days of the term left` : "days left in the term"
   return { amount: q.amount.toFixed(2), reason: `Pro rata: ${days}`.slice(0, 200) }
 }
+
+/** Whether commission can be recorded as taken back: while still expected, and on a void row only when the policy was cancelled. The server decides the same way. */
+export const canTakeBack = (status: string, policyStatus: string): boolean => status === "EXPECTED" || (status === "VOID" && policyStatus === "CANCELLED")

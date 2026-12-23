@@ -10,7 +10,7 @@ import { LINES } from "./quotes.logic"
 import { Input, Pick, money } from "../insurance/parts"
 import { BASE, useLookups } from "./lookups"
 import { agreementProblem } from "./commission.logic"
-import { clawbackProblem, clawbackProposalUrl, differenceLabel, proposalFill, riskLabel, type ClawbackProposal } from "./statements.logic"
+import { clawbackProblem, canTakeBack, clawbackProposalUrl, differenceLabel, proposalFill, riskLabel, type ClawbackProposal } from "./statements.logic"
 
 interface Agreement { id: string; insurerName: string; lineOfBusiness: string | null; ratePct: number; effectiveFrom: string; effectiveTo: string | null; active: boolean }
 interface Expected { id: string; policyNumber: string | null; insurerName: string; amount: number; received: number; clawedBack: number; policyStatus: string; ratePct: number; rateSource: string; status: string }
@@ -74,7 +74,7 @@ export default function AgreementsPanel() {
             <thead><tr><th style={th}>Policy</th><th style={th}>Insurer</th><th style={th}>Rate</th><th style={th}>Source</th><th style={th}>Expected</th><th style={th}>Taken back</th><th style={th}>Received</th><th style={th}>Difference</th><th style={th}>Status</th><th style={th} /></tr></thead>
             <tbody>{ex.map(e => (
               <tr key={e.id}><td style={td}>{e.policyNumber ?? "—"}</td><td style={td}>{e.insurerName}</td><td style={td}>{e.ratePct}%</td>
-                <td style={td}>{SOURCE[e.rateSource] ?? e.rateSource}</td><td style={td}>{money(e.amount)}</td><td style={td}>{e.clawedBack > 0 ? money(e.clawedBack) : "—"}</td><td style={td}>{money(e.received)}</td><td style={td}>{e.status === "VOID" ? "—" : differenceLabel(e.amount - e.clawedBack, e.received)}</td><td style={td}>{e.status === "VOID" ? "Void" : "Expected"}{riskLabel(e.policyStatus) && <div style={muted}>{riskLabel(e.policyStatus)}</div>}</td><td style={td}>{canWrite && e.status === "EXPECTED" && <Btn onClick={() => setClaw(e)}>Taken back</Btn>}</td></tr>))}</tbody>
+                <td style={td}>{SOURCE[e.rateSource] ?? e.rateSource}</td><td style={td}>{money(e.amount)}</td><td style={td}>{e.clawedBack > 0 ? money(e.clawedBack) : "—"}</td><td style={td}>{money(e.received)}</td><td style={td}>{e.status === "VOID" ? "—" : differenceLabel(e.amount - e.clawedBack, e.received)}</td><td style={td}>{e.status === "VOID" ? "Void" : "Expected"}{riskLabel(e.policyStatus) && <div style={muted}>{riskLabel(e.policyStatus)}</div>}</td><td style={td}>{canWrite && canTakeBack(e.status, e.policyStatus) && <Btn onClick={() => setClaw(e)}>Taken back</Btn>}</td></tr>))}</tbody>
           </table>)}
       </div>
       {claw && <ClawbackDialog exp={claw} onClose={() => setClaw(null)} onChanged={() => qc.invalidateQueries({ queryKey: ["ib-expected"] })} />}
