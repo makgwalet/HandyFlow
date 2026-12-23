@@ -1123,6 +1123,7 @@ export const WAREHOUSING_SECTIONS: ModuleSections = {
         { id: 'kitting', label: 'Kitting', icon: Boxes },
         { id: 'waves', label: 'Pick waves', icon: Layers },
         { id: 'cold', label: 'Cold chain', icon: Thermometer },
+        { id: 'labour', label: 'Labour', icon: Timer },
         { id: 'labels', label: 'Labels', icon: QrCode },
         { id: 'dock', label: 'Dock', icon: DoorOpen },
         { id: 'dispatch', label: 'Dispatch', icon: Truck },

@@ -56,6 +56,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0982: the Pick waves page (MANAGE and ADMIN to change; web only).
 - 0983: add pending orders to a draft wave; web only.
 - 0984: cold-chain on the server (optional limits per location, typed readings, excursions to acknowledge; nothing blocked automatically).
+- 0993: Warehouse labour screens: a Labour menu with My time (start/stop) and Team hours (report, stop, correct).
 - 0992: Warehouse labour timers on the server: start/stop per task type, supervisor corrections with a reason, hours per day. No pay or targets. Screens are next.
 - 0991: Tasks screen for it: a "Send back with comments" button and comment box for the approver on a task waiting for sign-off.
 - 0990: Tasks sign-off notice to the approver, and "return with comments" by the approver (server; the request is cleared, the comment is added, the assignee is told; in-app only).

@@ -2,6 +2,12 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0993 — Labour screens (web only, no migration)
+
+A new "Labour" menu entry in Operations, with two tabs. **My time** (RECEIVE, PICK_PACK, MANAGE or ADMIN): choose a warehouse (picked for you when there is only one) and a task, start the timer; while it runs the screen shows the task, warehouse, start time and minutes so far, and Stop timer; below it, my hours for the last 7 days. **Team hours** (MANAGE or ADMIN): hours per day, worker and task (timers, corrections, total) for a date range of up to 92 days and an optional warehouse, a total per worker, the timers running now with a Stop button each, and a Correct button on each row that opens a box for the warehouse, day, task, minutes (plus or minus) and reason. A server refusal shows in the box and keeps it open. Corrections are only started from an existing row for now, so a worker with no timer on a day cannot be corrected from the screen.
+- New: `WhseLabourTab.tsx`, `labour.logic.ts`, permissions `WHSE_LABOUR_WORK` and `WHSE_LABOUR_MANAGE`.
+- Checks: 23 tests in `WhseLabour.test.tsx`; 62 mutations all caught (6 missed at first, fixed with tests and one redundant rounding removed); warehousing and navigation suite 49 files, 496 tests; tsc 38 (same as before). Not run: a real browser.
+
 ## 0992 — Labour timers (server only, migration V1497)
 
 A worker starts a timer for a task type (receive, putaway, pick, pack, count, load, other) in a warehouse and stops it later. One running timer per worker (a database rule as well as a check). Stop: the worker's own timer, or any timer for MANAGE or ADMIN. A closed timer is never edited. A supervisor (MANAGE or ADMIN) adds a correction instead: plus or minus minutes (not zero, at most a day either way), a day that is not in the future, and a reason of 5 to 500 characters. Every start, stop and correction is audited.

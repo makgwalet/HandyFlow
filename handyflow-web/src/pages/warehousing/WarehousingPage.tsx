@@ -30,6 +30,7 @@ import WhseKittingTab from "./WhseKittingTab"
 import WhseLabelsTab from "./WhseLabelsTab"
 import WhseWavesTab from "./WhseWavesTab"
 import WhseColdTab from "./WhseColdTab"
+import WhseLabourTab from "./WhseLabourTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { WAREHOUSING_SECTIONS } from "../../navigation/moduleSections"
 
@@ -60,6 +61,7 @@ export default function WarehousingPage() {
           case "labels":     return <WhseLabelsTab />
           case "waves":      return <WhseWavesTab />
           case "cold":       return <WhseColdTab />
+          case "labour":     return <WhseLabourTab />
           default:          return null
         }
       }} />

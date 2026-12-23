@@ -69,3 +69,9 @@ export const WHSE_COLD_MANAGE = [...WHSE_WORK]
 
 /** Record or take off the stock on a pallet licence plate (server rule, patch 0986). */
 export const WHSE_PLATE_STOCK = ["WAREHOUSING_RECEIVE", "WAREHOUSING_PICK_PACK", ...WHSE_WORK]
+
+/** Start and stop my own labour timer and see my own hours (server rule, patch 0992). RECEIVE, PICK_PACK, MANAGE and ADMIN. */
+export const WHSE_LABOUR_WORK = ["WAREHOUSING_RECEIVE", "WAREHOUSING_PICK_PACK", ...WHSE_WORK]
+
+/** See everyone's hours, stop anyone's timer and add corrections (server rule, patch 0992). MANAGE and ADMIN only. */
+export const WHSE_LABOUR_MANAGE = [...WHSE_WORK]
