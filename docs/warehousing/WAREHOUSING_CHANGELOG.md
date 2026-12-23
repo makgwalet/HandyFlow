@@ -2,6 +2,17 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0950 — Activity rate cards, part 1: price list, switch, manual charges (V1482)
+Owner decisions: events RECEIPT (per receipt), ORDER, ORDER_LINE, UNIT_PICKED, CARTON_PACKED and MANUAL; prices per client with start dates; charges accrue like storage and then go onto the invoice. **Pallets received are not an event**: receiving does not record pallets, so a per-pallet price would have nothing to count. It needs a pallets field on receiving first.
+This patch adds the tables and the screens' API only. Nothing reaches an invoice yet.
+- `whse_clients.activity_billing`, false for every client. No client is affected until someone switches it on (reason of at least 5 characters, audited).
+- `whse_activity_rates`: a client's price per event, effective-dated, never edited or deleted (trigger). A new price is a new row starting today or later. No price is built in; an event with no price in force charges nothing.
+- `whse_activity_accruals`: one row per charge with quantity, price and amount frozen (trigger; only the invoice link can change later). One row per source event (unique), so a re-run adds nothing. The amount must equal quantity x price to 4 decimals (database check).
+- New endpoints: `GET /clients/{id}/activity-billing`, `POST /clients/{id}/activity-rates` and `PUT /clients/{id}/activity-billing` (ADMIN or TARIFF_MANAGE), `POST /clients/{id}/activity-charges` (ADMIN or BILLING_PREPARE; only while the client's switch is on), `GET /clients/{id}/activity-charges` (READ).
+- Control note: these prices do **not** go through the storage-tariff second-person rule. Every invoice still needs a second person's approval, and every price, switch and charge is audited.
+Still to come: accruing events (parts 2), putting the accruals on the invoice and releasing them on rejection (part 3), then the web screen.
+Checks: `WhseActivityRulesTest` (9 tests, workspace harness; 10/10 mutations caught). V1482 applied twice on scratch Postgres. The database rules were tried by hand: duplicate start refused, MANUAL as a rate refused, price edit/delete refused, wrong amount refused, duplicate source refused, charge edit and delete refused. Not run: Maven, the service against a real database, a request through the security chain.
+
 ## 0949 — Web follows the slice 3 rights (no migration, no server change)
 `whsePermissions.ts` gains `WHSE_ADJUST` (ADJUST, MANAGE, ADMIN) and `WHSE_INTEGRATIONS` (ADMIN, INTEGRATIONS). The Webhooks section now opens for ADMIN or INTEGRATIONS. The Adjust button on the stock list shows only to people the server lets adjust; before this it showed to everyone, including read-only users, and the server refused them. Approvals needed no change (the approve right is its own and was already followed). The reports need no change: the dashboard is open to everyone in the module and the server decides what each report returns.
 Checks: 3 new rights tests; warehousing and navigation web tests 34 files, 293 tests; 3/3 mutations caught. tsc held at 38 errors (the same ones as before). Not run: a browser.
