@@ -229,6 +229,9 @@ public class SecurityConfig {
                                 "/api/public/access/**",
                                 // Insurance broker private link (INS-14): the 256-bit secret in the address is the credential, hashed in the database, rate limited per IP, expiring and revocable.
                                 "/api/public/insurance-broker/**",
+                                // Insurance Brokerage client link (InsBrokClientPortalController): a client's private, read-only page. The 256-bit secret in the address is the
+                                // credential, hashed in the database, expiring and revocable; rate limited per IP here and in RateLimitFilter.
+                                "/api/public/brokerage-client/**",
                                 // Contract signing links (PublicSigningController): opened by an external signer with no login. The HMAC token is
                                 // checked against its stored hash on every request; rate limited per IP and token in PublicSigningRateLimiter.
                                 "/api/v1/sign/**",

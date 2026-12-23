@@ -1,5 +1,17 @@
 # Insurance Brokerage changelog
 
+## 0926 — Client link (read-only)
+
+A client can be given a private link to a read-only page of their own policies and their own commission invoices. No client accounts or passwords.
+
+- **How it works.** Staff with manage or admin rights make a link for one client (7, 30 or 90 days), from the client screen ("Client link"). The address is shown once; only its SHA-256 is kept (table `insbrok_client_links`, V1474). A link can be switched off, expires on its own, and stops working if the client is made inactive. Every call re-checks the link.
+- **Public path.** `/api/public/brokerage-client/{token}` (web page `/brokerage-client/:token`). Added to the public list in `SecurityConfig` and rate limited in `RateLimitFilter` (also 60 a minute per address inside the service); pinned in `PublicPathsPinnedTest`. Answers carry `no-store`. A wrong, expired, switched-off or inactive-client link all answer "not available".
+- **What the client sees.** Policies (not quotes): number, insurer, cover, asset type and reference, term, status, premium, sum insured, excess. Invoices (not drafts): number, dates, total, paid, credited, balance. Nothing else: no commission rate, adviser, notes, cancellation reason, contact details, identity numbers, fees, ledger detail or splits.
+- **Look only.** The page has no write endpoint, no upload and no payment.
+- **History.** Making and switching off a link is recorded against the client (no secret, no address). The staff list shows state, expiry and how often it was opened.
+- **Not built.** Policy documents: the brokerage module has no document store, so there is nothing to share yet. Client fees were not chosen.
+- **Not run here.** Maven, the real security chain, a browser, a live request, a real policy/invoice read (queries were checked on a scratch database for syntax and columns only).
+
 ## 0925 — Adviser statement for a month (no migration)
 
 Owner decisions (2026-12-23): each adviser can open their own statement as well as admins opening anyone's; on screen with a CSV download.

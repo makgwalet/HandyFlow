@@ -14,6 +14,7 @@ import { LINES } from "./quotes.logic"
 import { GroupsPanel, PeoplePanel } from "./ClientRelations"
 import { ChecklistSetup, OnboardingPanel } from "./OnboardingPanel"
 import { ClientProfilePanel, LabelSetup } from "./ClientProfilePanel"
+import { ClientLinkPanel } from "./ClientLinkPanel"
 import { BranchPanel } from "./BranchPanel"
 import HistoryDialog from "./HistoryDialog"
 
@@ -86,6 +87,7 @@ function ClientDetail({ client: c, onClose }: { client: BClient; onClose: () => 
       {c.notes && <Row k="Notes">{c.notes}</Row>}
       <ClientProfilePanel clientId={c.id} />
       <OnboardingPanel clientId={c.id} />
+      <ClientLinkPanel clientId={c.id} />
       <PeoplePanel clientId={c.id} />
       <GroupsPanel clientId={c.id} clientName={c.clientName} />
       <div style={{ fontSize: 13, fontWeight: 700, margin: "16px 0 6px" }}>Policies</div>

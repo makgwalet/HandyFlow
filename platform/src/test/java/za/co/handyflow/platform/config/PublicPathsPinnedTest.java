@@ -30,6 +30,7 @@ class PublicPathsPinnedTest {
 
     /** public list entry -> text that must appear in RateLimitFilter ("" = not rate limited by this filter on purpose). */
     private static final Map<String, String> PINNED = Map.of(
+            "/api/public/brokerage-client/**", "public/brokerage-client/",
             "/api/v1/audit-practice/public/confirmations/**", "audit-practice/public/confirmations/",
             "/api/v1/debtcollection/webhooks/**", "debtcollection/webhooks/",
             "/api/v1/recruitment-agency/public/interview-reply/**", "recruitment-agency/public/interview-reply/",

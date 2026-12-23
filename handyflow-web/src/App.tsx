@@ -60,6 +60,7 @@ import { CsPortalAcceptInvitePage } from "./pages/cs-portal/CsPortalAcceptInvite
 import { CsPortalHomePage } from "./pages/cs-portal/CsPortalHomePage"
 import { InsurancePage, PolicyRedirect } from "./pages/insurance/InsurancePage"
 import { BrokerPortalPage } from "./pages/insurance/BrokerPortalPage"
+import { BrokerageClientPortalPage } from "./pages/insurance/BrokerageClientPortalPage"
 import { LegalPracticePage } from "./pages/legalpractice/LegalPracticePage"
 import { InsuranceBrokeragePage } from "./pages/insurance-brokerage/InsuranceBrokeragePage"
 import { BookingsPage }                 from './pages/bookings/BookingsPage'
@@ -349,6 +350,7 @@ export default function App() {
           <Route path="/projects/client-portal/projects/:projectId" element={<ProjectClientPortalProtectedRoute><ClientPortalProjectPage /></ProjectClientPortalProtectedRoute>} />
           <Route path="/projects/portal/:token" element={<ClientPortalPage />} />
           <Route path="/insurance-broker/:token" element={<BrokerPortalPage />} />
+          <Route path="/brokerage-client/:token" element={<BrokerageClientPortalPage />} />
           <Route path="/portal/:token" element={<ClientPortalPage />} />
           <Route path="/site-portal/:token" element={<SecuritySitePortalPage />} />
           <Route path="/secure/share/:token" element={<RecipientTransmittalPage />} />
