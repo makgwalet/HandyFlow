@@ -4,6 +4,15 @@ Owner decisions for round one (2026-12-17): safe fixes first, plus one new permi
 New boards stay company-wide by default; existing boards are never hidden from anyone. Everything else in the review
 (private boards, projects, recurrence, rules, workload, timesheet approval) comes in later rounds, one decision at a time.
 
+## 0990 — Sign-off notice and "return with comments" (server only, no migration)
+
+Owner choices of 23 Dec 2026: the approver gets the same kind of in-app notice as for an assignment (no email); returning clears the request, adds the comment and tells the assignee; only the approver or a Tasks administrator may return a task.
+- **Notice to the approver.** `POST /tasks/{taskId}/request-approval` (unchanged) now also tells the approver once, in the app only ("Sign-off asked: TITLE", opening the task), and adds a history line "Approval requested". Nobody is told when the approver asked themselves (a Tasks administrator who is also the approver).
+- **Return with comments.** New `POST /api/v1/tasks/{taskId}/return-approval` with `{ "comment": ... }` (TASKS_CONTRIBUTE, MANAGE or ADMIN to reach it; the rule below decides who may). Only the task's approver or a Tasks administrator, only while a sign-off request is waiting, never on a finished task, and the comment must be 5 to 2000 characters. It clears the request (the assignee can ask again after making changes), adds the comment to the task as "Sent back for changes: ...", adds a history line "Approval returned" with a short piece of the comment, audits `TASK_APPROVAL_RETURNED`, and tells the assignee in the app ("Sent back for changes: TITLE"), unless they are the person who returned it. The task is not moved, completed or given a different approver.
+- Two new notice kinds, `TASK_APPROVAL_REQUESTED` and `TASK_APPROVAL_RETURNED`, both in-app only. The existing "assigned to you" and comment notices are unchanged.
+- Not built: a button on the task screen for the approver to return it (next patch), email for these notices, a notice when the approver signs off.
+- Checks: `TasksApprovalReturnTest` (7) passes, with the older `TasksApprovalRulesTest` and `TasksApprovalWiringTest`; 43 of 43 breakages caught. **Not run:** Maven/Spring (the service now takes the notification service and the recipient resolver; nothing in the tests constructs it by hand), a real request through security, the notices on a real inbox.
+
 ## 0971 — Tasks screens for department and approver (web only)
 
 - **Task detail:** two optional lines under Employee. "Department" and "Approver" are drop-downs for people with TASKS_MANAGE or ADMIN (the approver list leaves out the person the task is assigned to); everyone else sees them only when set. When there is an approver the box says in plain words who can mark it done and whether sign-off was asked for, and the person working on the task gets an "Ask NAME to sign off" button (once). On a finished task nothing can be changed and it says "Signed off by NAME". A department HR no longer lists is kept in the list so it is not lost.

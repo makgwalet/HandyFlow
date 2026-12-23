@@ -8,6 +8,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.notifications.application.NotificationRequest;
+import za.co.handyflow.platform.notifications.application.Recipient;
+import za.co.handyflow.platform.notifications.application.UserRecipientResolver;
+import za.co.handyflow.platform.notifications.application.internal.NotificationService;
+import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.tasks.domain.rules.TasksApprovalRules;
@@ -26,12 +31,15 @@ import java.util.UUID;
 public class TasksApprovalService {
 
     private final JdbcTemplate jdbc;
+    private final NotificationService notificationService;
+    private final UserRecipientResolver userRecipientResolver;
 
     public record Assignment(UUID taskId, String department, UUID approverId, String approverName, Instant approvalRequestedAt) {}
     public record Waiting(UUID taskId, UUID boardId, String title, String status, LocalDate dueDate, UUID assigneeId, Instant requestedAt) {}
     public record DepartmentTask(UUID taskId, UUID boardId, String title, String status, LocalDate dueDate, UUID assigneeId) {}
 
     private record TaskRow(String status, UUID assignee, UUID approver) {}
+    private record Facts(UUID id, String title, UUID boardId, UUID assignee, UUID approver, String status, Instant requestedAt) {}
 
     private TaskRow row(TenantId tenantId, UUID taskId) {
         List<TaskRow> r = jdbc.query("SELECT status, assignee_id, approver_id FROM tasks WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL",
@@ -90,7 +98,55 @@ public class TasksApprovalService {
         if (why != null) throw new HandyFlowException(why, HttpStatus.BAD_REQUEST, "INVALID_APPROVAL_REQUEST");
         jdbc.update("UPDATE tasks SET approval_requested_at = NOW(), updated_at = NOW() WHERE id = ? AND tenant_id = ?", taskId, tenantId.getValue());
         audit(tenantId.getValue(), actor, "TASK_APPROVAL_REQUESTED", taskId, "{\"approver\":" + q(task.approver()) + "}");
+        Facts f = facts(tenantId, taskId);
+        String requester = userName(tenantId.getValue(), actor);
+        activity(tenantId.getValue(), taskId, actor, requester, TasksApprovalRules.APPROVAL_REQUESTED, null);
+        // The approver is told once, unless they asked themselves (an administrator may be both).
+        if (!task.approver().equals(actor)) {
+            notice(tenantId, f, task.approver(), NotificationType.TASK_APPROVAL_REQUESTED, TasksApprovalRules.requestNoticeTitle(f.title()), TasksApprovalRules.requestNoticeMessage(requester, f.title()));
+        }
         return assignmentOf(tenantId, taskId);
+    }
+
+    /** The approver sends the task back with a comment: the request is cleared, the comment is added to the task, and the person doing the work is told. */
+    @Transactional
+    public Assignment returnForChanges(TenantId tenantId, UUID taskId, String comment, UUID actor) {
+        if (actor == null) throw new AccessDeniedException("Your user could not be identified, so this change cannot be recorded.");
+        UUID t = tenantId.getValue();
+        Facts f = facts(tenantId, taskId);
+        String why = TasksApprovalRules.returnProblem(f.status(), f.approver(), actor, isTasksAdmin(), f.requestedAt() != null, comment, userName(t, f.approver()));
+        if (why != null) throw new HandyFlowException(why, HttpStatus.BAD_REQUEST, "INVALID_APPROVAL_RETURN");
+        String who = userName(t, actor);
+        jdbc.update("UPDATE tasks SET approval_requested_at = NULL, updated_at = NOW() WHERE id = ? AND tenant_id = ?", taskId, t);
+        jdbc.update("INSERT INTO task_comments (id, task_id, tenant_id, author_id, author_name, body) VALUES (?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), taskId, t, actor, who == null ? "Team Member" : who, TasksApprovalRules.returnCommentBody(comment));
+        activity(t, taskId, actor, who, TasksApprovalRules.APPROVAL_RETURNED, TasksApprovalRules.returnActivityDetail(comment));
+        audit(t, actor, "TASK_APPROVAL_RETURNED", taskId, "{\"assignee\":" + q(f.assignee()) + "}");
+        if (f.assignee() != null && !f.assignee().equals(actor)) {
+            notice(tenantId, f, f.assignee(), NotificationType.TASK_APPROVAL_RETURNED, TasksApprovalRules.returnNoticeTitle(f.title()), TasksApprovalRules.returnNoticeMessage(who, f.title(), comment));
+        }
+        return assignmentOf(tenantId, taskId);
+    }
+
+    private Facts facts(TenantId tenantId, UUID taskId) {
+        List<Facts> r = jdbc.query("SELECT id, title, board_id, assignee_id, approver_id, status, approval_requested_at FROM tasks WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL",
+                (rs, i) -> new Facts(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class), rs.getObject(4, UUID.class), rs.getObject(5, UUID.class), rs.getString(6),
+                        rs.getTimestamp(7) == null ? null : rs.getTimestamp(7).toInstant()), taskId, tenantId.getValue());
+        if (r.isEmpty()) throw new HandyFlowException("That task was not found.", HttpStatus.NOT_FOUND, "TASK_NOT_FOUND");
+        return r.get(0);
+    }
+
+    private void activity(UUID tenant, UUID taskId, UUID actor, String actorName, String kind, String detail) {
+        jdbc.update("INSERT INTO task_activity (id, tenant_id, task_id, actor_id, actor_name, kind, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), tenant, taskId, actor, actorName == null ? "Team Member" : actorName, kind, detail);
+    }
+
+    /** One in-app notice to one person. */
+    private void notice(TenantId tenantId, Facts f, UUID userId, NotificationType type, String title, String message) {
+        Recipient recipient = userRecipientResolver.resolveUser(tenantId, userId).orElse(null);
+        if (recipient == null) return;
+        notificationService.send(NotificationRequest.builder().tenantId(tenantId).type(type).title(title).message(message)
+                .actionUrl("/tasks?board=" + f.boardId() + "&task=" + f.id()).sourceModule("tasks").sourceEntityId(f.id().toString()).recipient(recipient).build());
     }
 
     /** Called before a task is finished. Refuses unless there is no approver, or the person is the approver or a Tasks administrator. */

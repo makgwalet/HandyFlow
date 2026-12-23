@@ -507,6 +507,9 @@ public enum NotificationType {
     TASK_DUE_SOON(INFO, Set.of(IN_APP, EMAIL)),
     TASK_OVERDUE(WARNING, Set.of(IN_APP, EMAIL)),
     TASK_DIGEST(INFO, Set.of(IN_APP, EMAIL)),
+    // Sign-off asked of an approver, and a task sent back with comments. In-app only (owner choice, 23 Dec 2026).
+    TASK_APPROVAL_REQUESTED(INFO, Set.of(IN_APP)),
+    TASK_APPROVAL_RETURNED(INFO, Set.of(IN_APP)),
 
     // ── Business Compliance & Tender (compliancetender module, Phase 1) ─────
     // Same tier split as FACILITY_COMPLIANCE_EXPIRING/EXPIRED and

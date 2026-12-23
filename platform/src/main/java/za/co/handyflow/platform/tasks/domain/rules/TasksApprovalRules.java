@@ -62,4 +62,46 @@ public final class TasksApprovalRules {
         if (requested.strip().length() > DEPARTMENT_MAX) return "The department name is too long.";
         return canonicalDepartment(requested, known).isPresent() ? null : "That department was not found among the employees of this company.";
     }
+
+    public static final int RETURN_COMMENT_MIN = 5;
+    public static final int RETURN_COMMENT_MAX = 2000;
+    public static final String APPROVAL_REQUESTED = "APPROVAL_REQUESTED";
+    public static final String APPROVAL_RETURNED = "APPROVAL_RETURNED";
+
+    /**
+     * Null when the approver may send the task back. Only the approver (or a Tasks administrator) may; a request must be waiting; the comment says what to change.
+     */
+    public static String returnProblem(String taskStatus, UUID approver, UUID actor, boolean tasksAdmin, boolean requestWaiting, String comment, String approverName) {
+        if (finished(taskStatus)) return "This task is already finished.";
+        if (approver == null) return "This task has no approver.";
+        if (!mayComplete(approver, actor, tasksAdmin)) return "Only " + (approverName == null || approverName.isBlank() ? "the approver" : approverName) + " or a Tasks administrator can send this task back.";
+        if (!requestWaiting) return "Nobody has asked for sign-off, so there is nothing to send back.";
+        String c = comment == null ? "" : comment.strip();
+        if (c.length() < RETURN_COMMENT_MIN) return "Say what needs to change, in at least " + RETURN_COMMENT_MIN + " characters.";
+        if (c.length() > RETURN_COMMENT_MAX) return "The comment can be at most " + RETURN_COMMENT_MAX + " characters.";
+        return null;
+    }
+
+    /** The comment added to the task when it is sent back. */
+    public static String returnCommentBody(String comment) { return "Sent back for changes: " + comment.strip(); }
+
+    /** The history line when it is sent back: a short piece of the comment. */
+    public static String returnActivityDetail(String comment) {
+        String c = comment.strip().replaceAll("\\s+", " ");
+        return c.length() <= 200 ? c : c.substring(0, 199) + "\u2026";
+    }
+
+    public static String requestNoticeTitle(String taskTitle) { return "Sign-off asked: " + taskTitle; }
+
+    public static String requestNoticeMessage(String requesterName, String taskTitle) {
+        return (blank(requesterName) ? "Someone" : requesterName) + " asked you to sign off \"" + taskTitle + "\".";
+    }
+
+    public static String returnNoticeTitle(String taskTitle) { return "Sent back for changes: " + taskTitle; }
+
+    public static String returnNoticeMessage(String approverName, String taskTitle, String comment) {
+        return (blank(approverName) ? "The approver" : approverName) + " sent \"" + taskTitle + "\" back: " + returnActivityDetail(comment);
+    }
+
+    private static boolean blank(String s) { return s == null || s.isBlank(); }
 }

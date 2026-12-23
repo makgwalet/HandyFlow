@@ -23,6 +23,7 @@ public class TasksAssignmentController {
 
     public record ApproverBody(UUID approverId) {}
     public record DepartmentBody(String department) {}
+    public record ReturnBody(String comment) {}
 
     @GetMapping("/api/v1/tasks/{taskId}/assignment")
     @PreAuthorize("hasAuthority('TASKS_READ')")
@@ -43,6 +44,13 @@ public class TasksAssignmentController {
     @Operation(summary = "Say a task is ready for its approver to sign off. Audited")
     public ResponseEntity<ApiResponse<TasksApprovalService.Assignment>> requestApproval(@PathVariable UUID taskId) {
         return ResponseEntity.ok(ApiResponse.success("Sent", approvals.requestApproval(TenantContext.getTenantIdAsObject(), taskId, TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/api/v1/tasks/{taskId}/return-approval")
+    @PreAuthorize("hasAnyAuthority('TASKS_CONTRIBUTE','TASKS_MANAGE','TASKS_ADMIN')")
+    @Operation(summary = "The approver sends a task back with a comment (5 to 2000 characters): the sign-off request is cleared, the comment is added to the task and the assignee is told. Only the approver or a Tasks administrator. Audited")
+    public ResponseEntity<ApiResponse<TasksApprovalService.Assignment>> returnApproval(@PathVariable UUID taskId, @RequestBody ReturnBody b) {
+        return ResponseEntity.ok(ApiResponse.success("Sent back", approvals.returnForChanges(TenantContext.getTenantIdAsObject(), taskId, b.comment(), TenantContext.getCurrentUserId())));
     }
 
     @GetMapping("/api/v1/tasks/waiting-for-me")
