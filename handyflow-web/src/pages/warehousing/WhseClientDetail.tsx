@@ -16,8 +16,9 @@ import WhseOutboundOrdersTab from "./WhseOutboundOrdersTab"
 import WhseBillingInvoicesTab from "./WhseBillingInvoicesTab"
 import WhsePortalAccessTab from "./WhsePortalAccessTab"
 import WhseRatesTab from "./WhseRatesTab"
+import WhseActivityBillingTab from "./WhseActivityBillingTab"
 
-type SubTab = "items" | "inventory" | "inbound" | "outbound" | "billing" | "rates" | "portal"
+type SubTab = "items" | "inventory" | "inbound" | "outbound" | "billing" | "rates" | "activity" | "portal"
 
 const SUB_TABS: { key: SubTab; label: string; icon: typeof Package }[] = [
   { key: "items", label: "Items", icon: Package },
@@ -26,6 +27,7 @@ const SUB_TABS: { key: SubTab; label: string; icon: typeof Package }[] = [
   { key: "outbound", label: "Outbound Orders", icon: PackageCheck },
   { key: "billing", label: "Billing Invoices", icon: FileText },
   { key: "rates", label: "Rates & Terms", icon: Tags },
+  { key: "activity", label: "Activity Billing", icon: Tags },
   { key: "portal", label: "Portal Access", icon: UserPlus },
 ]
 
@@ -64,6 +66,7 @@ export default function WhseClientDetail({ clientId, clientName, onBack }: { cli
       {sub === "outbound" && <WhseOutboundOrdersTab clientId={clientId} />}
       {sub === "billing" && <WhseBillingInvoicesTab clientId={clientId} />}
       {sub === "rates" && <WhseRatesTab clientId={clientId} />}
+      {sub === "activity" && <WhseActivityBillingTab clientId={clientId} />}
       {sub === "portal" && <WhsePortalAccessTab clientId={clientId} />}
     </div>
   )

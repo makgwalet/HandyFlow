@@ -18,6 +18,7 @@ import { usePermission } from "../../hooks/usePermission"
 import { useAuthStore } from "../../store/auth.store"
 import { WHSE_ACCENT, WHSE_ACCENT_TEXT } from "./constants"
 import WhseAccrualBackfill from "./WhseAccrualBackfill"
+import WhseInvoiceCharges from "./WhseInvoiceCharges"
 
 interface BillingInvoiceResponse {
   id: string; clientId: string; invoiceNumber: string; periodStart: string; periodEnd: string
@@ -133,6 +134,7 @@ function PaymentModal({ invoice, onClose }: { invoice: BillingInvoiceResponse; o
 
 export default function WhseBillingInvoicesTab({ clientId }: { clientId: string }) {
   const [showGenerate, setShowGenerate] = useState(false)
+  const [showingCharges, setShowingCharges] = useState<BillingInvoiceResponse | null>(null)
   const [paying, setPaying] = useState<BillingInvoiceResponse | null>(null)
   const [deciding, setDeciding] = useState<{ invoice: BillingInvoiceResponse; mode: "approve" | "reject" } | null>(null)
   const canDecide = usePermission("WAREHOUSING_BILLING_APPROVE")
@@ -207,6 +209,12 @@ export default function WhseBillingInvoicesTab({ clientId }: { clientId: string 
                   {(inv.storageMinimumTopup ?? 0) > 0 && (
                     <p style={{ fontSize: 11.5, color: "var(--hf-text-muted)", margin: 0 }}>Storage includes {fmtMoney(inv.storageMinimumTopup!)} to reach the contract minimum</p>
                   )}
+                  {(inv.handlingFee ?? 0) > 0 && (
+                    <button type="button" onClick={() => setShowingCharges(inv)}
+                      style={{ background: "none", border: "none", padding: 0, fontSize: 11.5, color: WHSE_ACCENT_TEXT, cursor: "pointer", textAlign: "left" }}>
+                      Handling {fmtMoney(inv.handlingFee)} · see the charges
+                    </button>
+                  )}
                   {inv.status === "DRAFT" && inv.preparedBy && inv.preparedBy === myId && (
                     <p style={{ fontSize: 11.5, color: "var(--hf-warning-text)", margin: 0 }}>You prepared this invoice; a second person needs to approve it.</p>
                   )}
@@ -246,6 +254,7 @@ export default function WhseBillingInvoicesTab({ clientId }: { clientId: string 
       )}
 
       {showGenerate && <GenerateModal clientId={clientId} onClose={() => setShowGenerate(false)} />}
+      {showingCharges && <WhseInvoiceCharges invoiceId={showingCharges.id} invoiceNumber={showingCharges.invoiceNumber} onClose={() => setShowingCharges(null)} />}
       {paying && <PaymentModal invoice={paying} onClose={() => setPaying(null)} />}
       {deciding && <DecisionModal invoice={deciding.invoice} mode={deciding.mode} onClose={() => setDeciding(null)} />}
     </div>

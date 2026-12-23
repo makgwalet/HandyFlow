@@ -2,6 +2,14 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0963 — Activity billing screens (no migration, no server change)
+- New client sub-tab **Activity Billing**: the on/off switch (needs a reason of 5 or more characters; shown only to ADMIN or TARIFF_MANAGE), the prices in force for the five events (with "coming" prices and a collapsed list of earlier ones), a list of events that have no price and so are never charged, and an "Add a price" dialog (starts today or later, up to 4 decimals, note up to 300 characters).
+- Manual charges: "Add manual charge" shows only while the switch is on and only to ADMIN or BILLING_PREPARE. It previews the amount to two decimals; the server works out the real one. The charge list (newest 500) can be filtered to charges not yet on an invoice or already on one, with the two totals.
+- Invoices: an invoice with a handling fee shows "Handling R… · see the charges", which opens the charges behind it (the 0952 endpoint) with their total.
+- The checks in `activityBillingLogic.ts` only save a round trip; the server still decides and audits.
+- Tests: `WhseActivityBilling.test.tsx` (15); 12 of 12 mutations caught. Warehousing web tests 30 files, 275 tests pass.
+- Not built: the PDF charge list and a pallets-received event. Not run: a real browser, Maven/Spring tests.
+
 ## 0962 — Manual allocation screen (no migration, no server change)
 - On an outbound order that is being picked, each line with nothing picked yet gets a "Choose stock" button for people holding ALLOCATE_MANUAL, MANAGE or ADMIN. It opens a dialog listing the positions first expiry first (location, lot, expiry, free quantity), starts from what the line holds now, and shows a running "chosen X of Y".
 - Stock the server would refuse (not available, blocked or expired lot, too little shelf life, nothing free) is greyed with the reason and cannot be typed into. A reason of 5 to 300 characters is required and goes to the audit trail. When the server says the line cannot be changed (serial item, picking started), the dialog shows its reason and offers no save.
@@ -24,7 +32,7 @@ Owner decisions: replace the old estimate, take every unbilled charge up to the 
 - Linking refuses (and the invoice is not prepared) if another invoice took a charge at the same moment.
 - Rejecting an invoice releases its charges, so the next invoice takes them. Approving does not touch them. The second-person approval and the ledger posting are unchanged.
 - New `GET /billing-invoices/{id}/activity-charges` (READ): the charges behind an invoice's handling fee.
-Not built: the web screens (switch, price list, manual charge, invoice charge list), and the PDF does not list the charges yet.
+The web screens came in 0963. Not built: the PDF does not list the charges yet.
 Checks: `WhseActivityRulesTest` now 20 tests (workspace harness; 10/10 mutations caught). The invoice link statements were run on scratch Postgres with real invoice rows: pick took the 10 Dec and 23 Dec charges and not the 24 Dec one; attach linked both; a second invoice could not take the same charge; the invoice list showed them and another tenant saw none; release gave both back; a figure still could not be changed. Not run: Maven, `WhseBillingApprovalTest` and the other Mockito tests (they build the service without the new optional field, so should be unaffected), an invoice prepared through Spring.
 
 ## 0951 — Activity rate cards, part 2: events become charges (no migration)
