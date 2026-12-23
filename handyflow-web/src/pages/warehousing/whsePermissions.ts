@@ -60,3 +60,9 @@ export const WHSE_PLATE_VOID = [...WHSE_WORK]
 
 /** Make, change, release and cancel pick waves (0981). The server accepts MANAGE and ADMIN, the same as starting picking by hand. */
 export const WHSE_WAVE_WORK = [...WHSE_WORK]
+
+/** Type in a temperature reading (0984). The server accepts RECEIVE, DISPATCH, PICK_PACK, MANAGE and ADMIN. */
+export const WHSE_COLD_RECORD = ["WAREHOUSING_RECEIVE", "WAREHOUSING_DISPATCH", "WAREHOUSING_PICK_PACK", ...WHSE_WORK]
+
+/** Set or remove location temperature limits and acknowledge excursions (0984). MANAGE and ADMIN only. */
+export const WHSE_COLD_MANAGE = [...WHSE_WORK]
