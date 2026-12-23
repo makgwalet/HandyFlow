@@ -2,6 +2,15 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0992 — Labour timers (server only, migration V1497)
+
+A worker starts a timer for a task type (receive, putaway, pick, pack, count, load, other) in a warehouse and stops it later. One running timer per worker (a database rule as well as a check). Stop: the worker's own timer, or any timer for MANAGE or ADMIN. A closed timer is never edited. A supervisor (MANAGE or ADMIN) adds a correction instead: plus or minus minutes (not zero, at most a day either way), a day that is not in the future, and a reason of 5 to 500 characters. Every start, stop and correction is audited.
+- New: tables `whse_labour_timers` and `whse_labour_corrections`; `WhseLabourRules`, `WhseLabourService`, `WhseLabourController` at `/api/v1/warehousing/labour` (`GET /mine`, `POST /start`, `POST /{timerId}/stop`, `GET /report/mine`, `GET /report` (managers), `POST /corrections` (managers)).
+- Rights: RECEIVE, PICK_PACK, MANAGE or ADMIN run timers and see their own hours; only MANAGE or ADMIN see everyone's and add corrections.
+- Report: minutes per day, worker and task type (timer minutes, correction minutes, total), over at most 92 days, plus the timers still running. A timer that crosses midnight is split across the days. The day is worked out in a time zone you can pass (default Africa/Johannesburg). A timer left running counts up to now, so supervisors can see and stop it.
+- Hours only: no pay, rates, targets or productivity scores. Nothing else in the warehouse reads or changes.
+- Checks: `WhseLabourRulesTest` 9 pass; 47 mutations all caught (9 missed at first: 2 equivalent lines removed, 7 wiring checks tightened); V1497 run twice on a scratch Postgres, with the running-timer, task, time-order and correction constraints tried. Not run: Maven, the service and controller against Spring (checked by reading and source tests only).
+
 ## 0989 — Cluster pick screens (web only, no migration)
 A released wave now has two views of its pick list: "By location" (as before) and "By tote". By tote lists each tote (Tote 1 · SO-10 and so on) with how many stops it appears at and how many units are picked so far, then each stop in walking order with the quantity for each tote (a tick when done, "(short)" when short). "Download CSV" saves one row per stop per tote, followed by the tote totals; cells that a spreadsheet would read as a formula get a leading apostrophe. The list is a guide: picks are still recorded on each order. Nothing is written. The By tote list is only requested when chosen.
 Checks: `WhseCluster.test.tsx` 9 tests; 37 mutations caught after 5 were first missed (tests added, one cosmetic condition removed); warehousing and navigation suite 48 files and 473 tests passed; tsc 38 errors (the same as before, after one unused import in the new test was removed). Not run: a real browser or printer.

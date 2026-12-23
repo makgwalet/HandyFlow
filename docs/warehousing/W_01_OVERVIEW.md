@@ -22,7 +22,7 @@
 
 ## What it is not (yet)
 
-Not built: activity rate cards for per-event billing, plate moves that carry a plate's stock (ZPL labels, plate numbers, screens and a record of stock on a plate exist, 0978 to 0987), marketplace and courier connectors, cluster picking that changes how picks are confirmed (waves, the tote layout and its screens exist, 0981 to 0989), labour management, bonded storage, cold-chain device feeds (limits, readings, excursions and their screens exist, 0984 and 0985). Kitting recipes and builds are built (server 0974, screens 0975). Transfer orders in transit are built (server 0972, screens 0973). See `WAREHOUSING_AUDIT_2026-12-23.md` and `W_10_DECISIONS_AND_LIMITS.md`.
+Not built: activity rate cards for per-event billing, plate moves that carry a plate's stock (ZPL labels, plate numbers, screens and a record of stock on a plate exist, 0978 to 0987), marketplace and courier connectors, cluster picking that changes how picks are confirmed (waves, the tote layout and its screens exist, 0981 to 0989), labour management beyond the timers, corrections and hours report on the server (0992; no screens yet), bonded storage, cold-chain device feeds (limits, readings, excursions and their screens exist, 0984 and 0985). Kitting recipes and builds are built (server 0974, screens 0975). Transfer orders in transit are built (server 0972, screens 0973). See `WAREHOUSING_AUDIT_2026-12-23.md` and `W_10_DECISIONS_AND_LIMITS.md`.
 
 ## Principles
 - A correction to stock is a new movement, never an edit.
