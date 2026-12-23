@@ -51,3 +51,9 @@ export const WHSE_KIT_BUILD = ["WAREHOUSING_PICK_PACK", ...WHSE_WORK]
 
 /** Take a finished kit build apart again (0976). The server accepts MANAGE and ADMIN only. */
 export const WHSE_KIT_UNBUILD = [...WHSE_WORK]
+
+/** Issue new pallet licence plate numbers (0978). The server accepts RECEIVE, MANAGE and ADMIN. */
+export const WHSE_PLATE_ISSUE = ["WAREHOUSING_RECEIVE", ...WHSE_WORK]
+
+/** Void a pallet licence plate that was printed by mistake (0978). The server accepts MANAGE and ADMIN only. */
+export const WHSE_PLATE_VOID = [...WHSE_WORK]

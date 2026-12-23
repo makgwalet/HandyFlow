@@ -2,6 +2,10 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0979 — Label screens (web only, no migration)
+A new "Labels" page under Operations with three views. Locations: choose a warehouse, tick locations (or "Choose all", up to 200), optionally set width, height and dots per mm, and make the labels. Items: choose a client, tick items, set copies (1 to 20). Pallet plates: issue 1 to 200 new plate numbers for a warehouse (RECEIVE, MANAGE or ADMIN), see the plates issued, print chosen ones again, and void a plate with a reason (MANAGE or ADMIN). The text of the labels is shown in a box with "Copy text" and "Download .zpl"; nothing is sent to a printer. Blank size fields use the server's defaults. The package shipping label endpoint has no button yet.
+Checks: 20 new tests in `WhseLabels.test.tsx`; 49 of 49 mutations caught after 9 were first missed and tests added (client change, reload after void, file name, "1 label", read-only box); tsc 38; warehousing and navigation 44 files and 396 tests pass.
+
 ## 0978 — Labels in ZPL and pallet licence plates (migration V1493, server only)
 New endpoints under `/api/v1/warehousing/labels` return label text in ZPL (for Zebra-type printers) as JSON `{ labels, zpl }`: `POST /locations` (code, zone, description, barcode), `POST /items` (client, SKU, description, barcode or SKU; 1 to 20 copies), `POST /plates/issue`, `POST /plates/reprint`, `POST /plates/{id}/void`, `GET /plates`, and `GET /packages/{packageId}/zpl` (the shipping label of a closed package, from the same data as the PDF label). Up to 200 labels at a time. Sizes default to 100 x 50 mm (location, item) and 100 x 150 mm (plate, shipping) at 8 dots per mm; the request may set width 25 to 210 mm, height 20 to 300 mm and 6, 8 or 12 dots per mm.
 Nothing is sent to a printer and no printer is stored: the user copies or downloads the text and sends it themselves. All text is cleaned so that `^`, `~`, backslash and control characters cannot become printer commands; barcode text must be plain printable ASCII.
