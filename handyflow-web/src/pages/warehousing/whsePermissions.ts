@@ -1,0 +1,17 @@
+// src/pages/warehousing/whsePermissions.ts
+//
+// Which rights open which warehouse screens and buttons. The server decides in the end (a button that is shown to someone
+// the server refuses simply answers 403); these lists keep the screens in step with the server's rights from 0940 and 0941.
+// The old rights (MANAGE, ADMIN) stay in every list, so nobody who could do something before loses the button.
+
+/** Run the warehouse floor: what MANAGE and ADMIN could always do. */
+export const WHSE_WORK = ["WAREHOUSING_MANAGE", "WAREHOUSING_ADMIN"]
+
+/** Claim, hand back and do a pick or put-away task. */
+export const WHSE_TASK_DO = ["WAREHOUSING_PICK_PACK", ...WHSE_WORK]
+
+/** Draft storage tariffs and billing terms. Approval is a separate right and a separate screen. */
+export const WHSE_TARIFF_EDIT = ["WAREHOUSING_ADMIN", "WAREHOUSING_TARIFF_MANAGE"]
+
+/** Open the Setup section (settings, warehouses, billable days, tariffs). */
+export const WHSE_SETUP_SECTION = ["WAREHOUSING_ADMIN", "WAREHOUSING_CONFIG", "WAREHOUSING_TARIFF_MANAGE"]

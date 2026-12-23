@@ -12,6 +12,7 @@ import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { btnDanger, btnGhost, btnPrimary, card, Chip, ErrorLine, fmtQty, inputStyle, labelStyle, ReasonModal } from "./whseUi"
 import { parseQty } from "./receiving"
+import { WHSE_TASK_DO, WHSE_WORK } from "./whsePermissions"
 
 export interface TaskRow {
   id: string; taskType: "PICK" | "PUTAWAY" | "REPLEN" | "MOVE"; status: string; priority: number; clientName: string; sku: string; itemDescription: string | null
@@ -37,7 +38,7 @@ const RESOLUTION_TEXT: Record<string, string> = {
   MOVE_LINE: "The whole line was allocated again at another location.",
 }
 
-function TaskCard({ task, canWork }: { task: TaskRow; canWork: boolean }) {
+function TaskCard({ task, canWork, canDo }: { task: TaskRow; canWork: boolean; canDo: boolean }) {
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
   const [qty, setQty] = useState(String(task.qty - task.qtyDone))
@@ -96,7 +97,7 @@ function TaskCard({ task, canWork }: { task: TaskRow; canWork: boolean }) {
               <button onClick={() => setResolving("FIND_ELSEWHERE")} style={btnPrimary}>Find elsewhere</button>
             </>
           )}
-          {canWork && !finished && task.status !== "SHORT" && (
+          {canDo && !finished && task.status !== "SHORT" && (
             <>
               {task.status === "OPEN" && <button onClick={() => act.mutate("claim")} disabled={act.isPending} style={btnGhost}>Claim</button>}
               {task.status === "IN_PROGRESS" && <button onClick={() => act.mutate("release")} disabled={act.isPending} style={btnGhost}>Hand back</button>}
@@ -148,7 +149,8 @@ function TaskCard({ task, canWork }: { task: TaskRow; canWork: boolean }) {
 
 export default function WhseTasksTab() {
   const qc = useQueryClient()
-  const canWork = usePermissions(["WAREHOUSING_MANAGE", "WAREHOUSING_ADMIN"])
+  const canWork = usePermissions(WHSE_WORK)
+  const canDo = usePermissions(WHSE_TASK_DO)
   const [type, setType] = useState<"PICK" | "PUTAWAY" | "REPLEN" | "MOVE">("PICK")
   const [mine, setMine] = useState(false)
   const [chosenWh, setChosenWh] = useState<string | undefined>(undefined)
@@ -198,7 +200,7 @@ export default function WhseTasksTab() {
       <ErrorLine error={sync.error} />
       {isLoading ? <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</p> : tasks.length === 0
         ? <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>{type === "PICK" ? "No pick tasks. They appear when an order starts picking." : type === "MOVE" ? "No moves waiting. Create them from the Slotting suggestions." : type === "REPLEN" ? "Nothing to replenish. Tasks appear when a pick face falls below its minimum (set levels under Replenishment)." : "Nothing to put away. Stock received into a dock or staging location appears here."}</p>
-        : tasks.map(t => <TaskCard key={t.id} task={t} canWork={canWork} />)}
+        : tasks.map(t => <TaskCard key={t.id} task={t} canWork={canWork} canDo={canDo} />)}
     </div>
   )
 }

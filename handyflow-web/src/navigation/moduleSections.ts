@@ -1131,7 +1131,7 @@ export const WAREHOUSING_SECTIONS: ModuleSections = {
       label: 'Controls',
       sections: [
         { id: 'approvals', label: 'Approvals', icon: ShieldCheck, anyPermission: ['WAREHOUSING_MANAGE', 'WAREHOUSING_ADMIN', 'WAREHOUSING_ADJUST_APPROVE'] },
-        { id: 'setup', label: 'Setup', icon: SlidersHorizontal, permission: 'WAREHOUSING_ADMIN' },
+        { id: 'setup', label: 'Setup', icon: SlidersHorizontal, anyPermission: ['WAREHOUSING_ADMIN', 'WAREHOUSING_CONFIG', 'WAREHOUSING_TARIFF_MANAGE'] },
       ],
     },
   ],

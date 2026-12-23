@@ -3,11 +3,12 @@
 // A client's storage rates and minimum charge, as effective-dated versions.
 // Versions are never edited: a change is a new version that starts today or later, so past days keep the
 // rate they were charged. Rates shown include the warehouse-wide default's versions (marked "All clients").
-// Only WAREHOUSING_ADMIN can add one (the server enforces it and audits every addition).
+// Only WAREHOUSING_ADMIN or WAREHOUSING_TARIFF_MANAGE can add one (the server enforces it and audits every addition).
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { usePermissions } from "../../hooks/usePermission"
+import { WHSE_TARIFF_EDIT } from "./whsePermissions"
 import { WHSE_ACCENT } from "./constants"
 
 interface TariffRow { id: string; clientId: string | null; itemId: string | null; monthlyRate: number; effectiveFrom: string; note: string | null }
@@ -42,7 +43,7 @@ function Badge({ children, tone }: { children: React.ReactNode; tone: "on" | "so
 
 export default function WhseRatesTab({ clientId }: { clientId: string }) {
   const qc = useQueryClient()
-  const canEdit = usePermission("WAREHOUSING_ADMIN")
+  const canEdit = usePermissions(WHSE_TARIFF_EDIT)
   const { data: tariffs = [] } = useQuery<TariffRow[]>({ queryKey: ["whse-tariffs", clientId], queryFn: async () => (await apiClient.get(`/api/v1/warehousing/storage-tariffs?clientId=${clientId}`)).data })
   const { data: terms = [] } = useQuery<TermsRow[]>({ queryKey: ["whse-terms", clientId], queryFn: async () => (await apiClient.get(`/api/v1/warehousing/billing-terms?clientId=${clientId}`)).data })
   const { data: items = [] } = useQuery<ItemResponse[]>({ queryKey: ["whse-items", clientId], queryFn: async () => (await apiClient.get(`/api/v1/warehousing/clients/${clientId}/items`)).data })

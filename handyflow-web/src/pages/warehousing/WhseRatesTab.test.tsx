@@ -55,6 +55,13 @@ describe("rates and terms", () => {
       { clientId: "c1", itemId: null, monthlyRate: 6.5, effectiveFrom: day(3), note: null }))
   })
 
+  it("a tariff manager (not an administrator) can add a rate too", async () => {
+    perms = ["WAREHOUSING_TARIFF_MANAGE"]
+    wrap()
+    expect(await screen.findByText("Add rate")).toBeTruthy()
+    expect(screen.getByText("Set minimum")).toBeTruthy()
+  })
+
   it("an administrator sets a minimum charge", async () => {
     perms = ["WAREHOUSING_ADMIN"]
     wrap()

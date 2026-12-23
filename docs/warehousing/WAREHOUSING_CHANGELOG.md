@@ -2,6 +2,9 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0942 — Web follows the new rights (no migration, no server change)
+`whsePermissions.ts` holds the shared right lists. Tasks: claim, hand back and "Do it" show for PICK_PACK as well as MANAGE and ADMIN; cancel, ship-short and find-elsewhere and the put-away sync stay MANAGE and ADMIN. Rates: add a rate and set a minimum show for TARIFF_MANAGE as well as ADMIN. The Setup section opens for ADMIN, CONFIG or TARIFF_MANAGE. Tests: `whsePermissions.test.ts` (5) and one added to `WhseRatesTab.test.tsx`; 4 of 4 mutations caught; warehousing and navigation web tests 273 passed (31 files); tsc held at 38 errors (baseline). Not run: a browser, Maven.
+
 ## 0941 — Finer rights, slice 2 (V1480)
 New rights `WAREHOUSING_PICK_PACK` (task claim, release, complete; line pick and order pack; packing), `WAREHOUSING_COUNT` (start, enter counts, submit), `WAREHOUSING_TARIFF_MANAGE` (draft tariffs and billing terms), `WAREHOUSING_CONFIG` (settings, warehouses, billable-day rules and holidays), each accepted next to the old rights. V1480 grants PICK_PACK and COUNT to every role holding MANAGE or ADMIN, and TARIFF_MANAGE and CONFIG to every role holding ADMIN. Ship, cancel, resolve-short, count approve, close and cancel, tariff approve and the approval switch are unchanged. Web not changed. Tests: `WhseFinerRightsSlice2WiringTest` (6 tests; 6 of 6 mutations caught after the test learned to read rights held in constants). V1480 applied twice on a scratch PostgreSQL with read-only, manage and admin roles. Not run: Maven or Spring tests, a request through the real security chain, the web.
 
