@@ -43,7 +43,7 @@ SDL base, leave pay rules, entitlements, retention periods, equity (EE) counting
 | Per-payslip view on the employee's own payslip screen | Needs a decision on what the employee sees |
 | Employer fringe proration; ETI carried forward; non-cash benefits in the journal | Need an adviser's rule |
 | Payroll Bureau differences | Not started |
-| Deleting `SarsPayrollCalculator` and its test | You to confirm |
+| ~~Deleting `SarsPayrollCalculator` and its test~~ | Done in 0917 (your yes, 2026-12-23) |
 | Other modules' signed-in-only endpoint reviews | Same exercise as 0899; name the module |
 | ~~Line manager without a leave right reaching the cancel button~~ | Done in 0913 (your yes, 2026-12-23) |
 
