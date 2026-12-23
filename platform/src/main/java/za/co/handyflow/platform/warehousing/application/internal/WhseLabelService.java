@@ -29,6 +29,7 @@ public class WhseLabelService {
 
     private final JdbcTemplate jdbc;
     private final TenantSequenceService sequences;
+    private final WhsePlateStockService plateStock;
 
     public record Labels(int labels, String zpl) {}
     public record Plate(UUID id, String plateNumber, UUID warehouseId, String warehouseCode, String status, String voidReason, Instant issuedAt, Instant voidedAt) {}
@@ -131,6 +132,7 @@ public class WhseLabelService {
         List<String> st = jdbc.query("SELECT status FROM whse_license_plates WHERE id = ? AND tenant_id = ? FOR UPDATE", (rs, i) -> rs.getString(1), id, t);
         if (st.isEmpty()) throw new ResourceNotFoundException("Licence plate", id.toString());
         if (!"ISSUED".equals(st.get(0))) throw new IllegalStateException("This plate has already been voided.");
+        WhsePlateRules.checkCanVoid(plateStock.lineCount(t, id));
         jdbc.update("UPDATE whse_license_plates SET status = 'VOIDED', void_reason = ?, voided_by = ?, voided_at = now() WHERE id = ? AND tenant_id = ?", reason.strip(), actor, id, t);
         audit(t, actor, "WHSE_PLATE_VOIDED", id, "{\"reason\":" + jsonString(reason.strip()) + "}");
         return plates(tenantId, List.of(id)).get(0);
