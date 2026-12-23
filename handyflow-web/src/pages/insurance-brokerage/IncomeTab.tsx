@@ -9,7 +9,7 @@ import { BASE } from "./lookups"
 import { type Person } from "./adviser.logic"
 import { COLUMNS, GROUPS, NOT_A_PROFIT_NOTE, amountOf, defaultRange, emptyLine, rangeProblem, receivedLine, rowLabel, type IncomeRow } from "./income.logic"
 
-interface Report { from: string; to: string; totals: Record<string, number>; byClient: IncomeRow[]; byInsurer: IncomeRow[]; byAdviser: IncomeRow[] }
+interface Report { from: string; to: string; totals: Record<string, number>; byClient: IncomeRow[]; byInsurer: IncomeRow[]; byAdviser: IncomeRow[]; byBranch?: IncomeRow[] }
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
 export default function IncomeTab() {
@@ -24,7 +24,7 @@ export default function IncomeTab() {
     const rows = (await apiClient.get("/api/v1/identity/users")).data as { id: string; firstName?: string; lastName?: string; email?: string }[]
     return (Array.isArray(rows) ? rows : []).map(u => ({ id: u.id, name: `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() + (u.email ? ` · ${u.email}` : "") }))
   } })
-  const rows = data ? data[group] : []
+  const rows = data ? data[group] ?? [] : []
   return (
     <div>
       <SectionTitle>Income</SectionTitle>

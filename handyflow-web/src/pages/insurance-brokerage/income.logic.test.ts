@@ -65,3 +65,13 @@ describe("expected against matched", () => {
     expect(emptyLine([{ id: "a", name: "A", totals: {}, notYetReceived: 0 }])).toBe("")
   })
 })
+
+import { GROUPS as G2, rowLabel as rl2 } from "./income.logic"
+describe("income by branch", () => {
+  it("offers a branch grouping and labels a row with no branch", () => {
+    expect(G2.map(g => g[0])).toContain("byBranch")
+    expect(rl2("byBranch", { id: null, name: null }, [])).toBe("No branch set")
+    expect(rl2("byBranch", { id: "b1", name: "Pretoria" }, [])).toBe("Pretoria")
+    expect(rl2("byClient", { id: null, name: null }, [])).toBe("No client")
+  })
+})

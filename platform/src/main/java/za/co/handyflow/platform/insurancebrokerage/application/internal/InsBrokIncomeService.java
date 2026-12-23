@@ -41,8 +41,17 @@ public class InsBrokIncomeService {
         out.put("totals", InsBrokRules.incomeTotals(facts));
         out.put("byClient", named(tenantId, InsBrokRules.incomeRollup(facts, "CLIENT"), "insbrok_clients", "client_name"));
         out.put("byInsurer", named(tenantId, InsBrokRules.incomeRollup(facts, "INSURER"), "insbrok_insurers", "name"));
+        out.put("byBranch", named(tenantId, InsBrokRules.incomeRollupByBranch(facts, clientBranches(tenantId)), "insbrok_client_labels", "name"));
         out.put("byAdviser", named(tenantId, InsBrokRules.incomeRollup(facts, "ADVISER"), null, null));
         return out;
+    }
+
+    /** The branch of each client that has one, for this company only. */
+    private Map<UUID, UUID> clientBranches(TenantId tenantId) {
+        Map<UUID, UUID> m = new HashMap<>();
+        jdbc.query("SELECT id, branch_label_id FROM insbrok_clients WHERE tenant_id = ? AND branch_label_id IS NOT NULL",
+                rs -> { m.put((UUID) rs.getObject("id"), (UUID) rs.getObject("branch_label_id")); }, tenantId.getValue());
+        return m;
     }
 
     private List<IncomeFact> facts(TenantId tenantId, LocalDate from, LocalDate to) {

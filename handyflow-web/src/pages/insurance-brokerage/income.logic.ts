@@ -13,7 +13,7 @@ export const COLUMNS = [
   ["EXPECTED_RECEIVED", "Matched to expected"],
 ] as const
 
-export const GROUPS = [["byInsurer", "By insurer"], ["byClient", "By client"], ["byAdviser", "By adviser"]] as const
+export const GROUPS = [["byInsurer", "By insurer"], ["byClient", "By client"], ["byAdviser", "By adviser"], ["byBranch", "By branch"]] as const
 export const NOT_A_PROFIT_NOTE = "These are sums of what has been recorded. No costs are recorded here, so there is no profit or margin figure."
 
 export function rangeProblem(from: string, to: string): string | null {
@@ -38,7 +38,7 @@ export function amountOf(totals: Record<string, number> | undefined, kind: strin
 
 /** The name to show for a row. A missing id means the amounts have no client, insurer or adviser attached. */
 export function rowLabel(groupKey: string, row: { id: string | null; name: string | null }, people: { id: string; name: string }[]): string {
-  if (!row.id) return groupKey === "byAdviser" ? "No adviser set" : groupKey === "byInsurer" ? "No insurer (not tied to a policy)" : "No client"
+  if (!row.id) return groupKey === "byAdviser" ? "No adviser set" : groupKey === "byBranch" ? "No branch set" : groupKey === "byInsurer" ? "No insurer (not tied to a policy)" : "No client"
   if (groupKey === "byAdviser") return people.find(p => p.id === row.id)?.name ?? "Another user"
   return row.name ?? "Unknown"
 }

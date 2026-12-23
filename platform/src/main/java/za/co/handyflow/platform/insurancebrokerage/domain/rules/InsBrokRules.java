@@ -971,6 +971,23 @@ public final class InsBrokRules {
         return rows;
     }
 
+    /**
+     * The same roll-up, by the branch of each fact's client. {@code clientBranch} maps a client to its branch; a client with none, and a fact with no client
+     * (statement lines not yet matched to a policy), land under a null key. A branch only groups what is already recorded: it adds nothing of its own.
+     */
+    public static java.util.List<IncomeRow> incomeRollupByBranch(java.util.List<IncomeFact> facts, java.util.Map<java.util.UUID, java.util.UUID> clientBranch) {
+        java.util.Map<java.util.UUID, java.util.Map<String, BigDecimal>> acc = new java.util.LinkedHashMap<>();
+        for (IncomeFact f : facts) {
+            if (f.amount() == null || !INCOME_KINDS.contains(f.kind())) continue;
+            java.util.UUID key = f.clientId() == null || clientBranch == null ? null : clientBranch.get(f.clientId());
+            acc.computeIfAbsent(key, k -> zeroed()).merge(f.kind(), f.amount(), BigDecimal::add);
+        }
+        java.util.List<IncomeRow> rows = new java.util.ArrayList<>();
+        for (var e : acc.entrySet()) rows.add(new IncomeRow(e.getKey(), e.getValue()));
+        rows.sort((a, b) -> biggest(b.totals()).compareTo(biggest(a.totals())));
+        return rows;
+    }
+
     /** The total of every kind over all facts. */
     public static java.util.Map<String, BigDecimal> incomeTotals(java.util.List<IncomeFact> facts) {
         java.util.Map<String, BigDecimal> t = zeroed();

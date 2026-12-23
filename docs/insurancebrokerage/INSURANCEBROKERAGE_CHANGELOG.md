@@ -1,5 +1,10 @@
 # Insurance Brokerage changelog
 
+## 0916 — Income report by branch (no migration)
+
+The Income report gets a "By branch" grouping beside insurer, client and adviser. Each recorded amount goes under the branch of its client; a client with no branch, and statement lines not yet matched to a policy, go under "No branch set". It only groups what is already recorded, so the branch rows add up to the same totals; no profit figure, nothing posted. Same limit as the rest of the report: admins and people who can see every client only (the service checks first). Branch names are the company's own, read for this company only. Adviser-scope or branch-scope users still cannot open the report.
+- Tests: 5 rule and wiring tests, 1 web test; mutations 7/7. Not run: Maven or Spring tests, a browser.
+
 ## 0915 — Ready-filled credit note on the review flag (no migration, screen only)
 
 On the Commission screen, an invoice flagged "Policy cancelled" or "Policy lapsed: review this invoice" now has a "Credit this invoice" button. It opens the credit note dialog with the whole balance still owing and the reason "Policy cancelled" or "Policy lapsed" filled in. Staff can change both or close it; nothing is issued, posted or sent until they press "Issue credit note". No server change: the same checks as 0912 apply, and a pro rata amount is still for staff to work out.
