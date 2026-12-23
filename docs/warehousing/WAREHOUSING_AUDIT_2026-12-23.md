@@ -59,7 +59,7 @@ Note: V629 first allowed `REPORT`; V631 renames it to `MONITOR`, so the database
 | W-04 | Low | **The only module documentation in the repo** is the 6 Nov parity matrix. There is no overview, access model, billing guide, configuration, runbook or reference | Write the documentation set (as for HR and brokerage) |
 | W-05 | Info | Withdrawn during review: the OFF, MONITOR, ENFORCE names agree (see section 2 note). Kept so the numbering stays stable | None |
 | W-06 | Info | **Prices.** Packages carry limits only; no price is enforced or billed (as the plan says). Do not add prices until the owner approves the catalogue | Owner decision |
-| W-07 | Info | **Fourth package limit.** The code counts it as "webhooks" (`WhsePackageRules.Limit.WEBHOOKS`), while the plan reads it as "integrations". Confirm the meaning before it is used in prices or marketing | Owner decision |
+| W-07 | Info | **Fourth package limit.** Code and the owner-approved migration V631 call it "webhooks" (`WhsePackageRules.Limit.WEBHOOKS`, Enterprise unlimited); the 10 Dec plan reads it as "integrations". The plan's reading is the one to correct | Plan text only |
 | W-08 | Info | The accrual job runs 00:15 in a configurable zone. `WhseBillableDayAccrualTest` exists; a weekend back-fill case was not confirmed by reading | Confirm the test covers a Saturday and Sunday gap |
 | W-09 | Info | Plan G1 (verify patches 0693 to 0727 and V631 to V638 on the real database) is **not something this workspace can do**. The repo ends at V637, so V638 is not in this branch | Owner runs `mvn test -Dtest="Whse*Test"` and applies migrations to a copy of the database |
 
@@ -77,4 +77,4 @@ Note: V629 first allowed `REPORT`; V631 renames it to `MONITOR`, so the database
 3. First marketplace and courier to connect (plan suggests Takealot plus one aggregator)?
 4. Mobile hardware target (Zebra or Honeywell Android scanners, or phones only)?
 5. Should Supply Chain internal inventory move onto this engine long term, or stay separate?
-6. The fourth package limit is "webhooks" in code but "integrations" in the plan: which is right?
+6. (Resolved by reading V631: the fourth limit is webhooks.)

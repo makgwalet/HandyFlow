@@ -1,0 +1,28 @@
+# Warehousing: decisions, limits and open questions
+
+## Decisions on record
+| Date | Decision |
+| --- | --- |
+| 11 Nov | One engine for internal, 3PL and hybrid; model and industry profile are separate settings |
+| 11 Nov | Tier limits approved (see `W_06`); Enterprise unlimited; limits are webhooks, not integrations, in code |
+| Standing | No prices are enforced or invented in this module; the platform still bills one flat catalogue price |
+| Standing | Everything new is off by default; second-person controls are opt-in except count, inspection and invoice approval |
+| Standing | No tax, legal, customs or standards claims; VAT is left at zero |
+| Standing | AI is paused |
+
+## Not built (against the 10 Dec plan)
+Activity rate cards (B5), kitting (B10), label printing and pallet licence plates (B2), Shopify, WooCommerce and Takealot connectors (B7), courier rates and labels (B8), wave or cluster picking (B9), labour (B13), bonded storage (B16), cold-chain readings (B17), inter-warehouse transfer orders (B15), the plan's finer rights (section 8), the KPI set, the client "why is this on my invoice" drill-down, a mobile scanning app (scan lookup exists on the web).
+
+## Known limits in current code (from code comments)
+- Handling fees are an approximation based on header update time.
+- The snapshot storage fallback prorates by 30 days.
+- VAT is zero.
+- The platform bills a flat catalogue price per module regardless of tier.
+
+## Open owner questions
+1. Finer warehouse rights (patch 0940 begins; each existing MANAGE holder keeps today's access).
+2. Rate cards: which events bill, per client or per tariff version.
+3. First marketplace and courier to connect.
+4. Mobile hardware target.
+5. Whether Supply Chain inventory moves onto this engine long term.
+6. Tier prices and when they bill.
