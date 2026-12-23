@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
-import { WHSE_SETUP_SECTION, WHSE_TARIFF_EDIT, WHSE_TASK_DO, WHSE_WORK } from "./whsePermissions"
+import { WHSE_BILLING_PREPARE, WHSE_SETUP_SECTION, WHSE_TARIFF_EDIT, WHSE_TASK_DO, WHSE_WORK } from "./whsePermissions"
 
 const src = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8")
 
@@ -20,6 +20,10 @@ describe("warehouse screen rights", () => {
     expect(WHSE_TARIFF_EDIT).toContain("WAREHOUSING_TARIFF_MANAGE")
     expect(WHSE_SETUP_SECTION).toContain("WAREHOUSING_CONFIG")
     expect(WHSE_SETUP_SECTION).toContain("WAREHOUSING_TARIFF_MANAGE")
+  })
+
+  it("making up missed days follows the server: ADMIN and BILLING_PREPARE, not MANAGE", () => {
+    expect(WHSE_BILLING_PREPARE).toEqual(["WAREHOUSING_ADMIN", "WAREHOUSING_BILLING_PREPARE"])
   })
 
   it("approval rights never open an editing list", () => {

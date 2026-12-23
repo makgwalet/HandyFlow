@@ -15,3 +15,6 @@ export const WHSE_TARIFF_EDIT = ["WAREHOUSING_ADMIN", "WAREHOUSING_TARIFF_MANAGE
 
 /** Open the Setup section (settings, warehouses, billable days, tariffs). */
 export const WHSE_SETUP_SECTION = ["WAREHOUSING_ADMIN", "WAREHOUSING_CONFIG", "WAREHOUSING_TARIFF_MANAGE"]
+
+/** Prepare invoices and make up missed storage accrual days (the server allows ADMIN and BILLING_PREPARE). */
+export const WHSE_BILLING_PREPARE = ["WAREHOUSING_ADMIN", "WAREHOUSING_BILLING_PREPARE"]

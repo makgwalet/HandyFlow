@@ -2,9 +2,13 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0946 — Back-fill button (web only, no server change)
+A "Make up missed days" button next to "Prepare invoice" on the client billing tab, shown only to ADMIN and BILLING_PREPARE (`WHSE_BILLING_PREPARE` in `whsePermissions.ts`; MANAGE does not see it, matching the server). It asks for a from and to day, calls the 0945 endpoint, and shows rows written and any failed days. The server still decides: a refusal is shown as is.
+Checks: `WhseAccrualBackfill.test.tsx` (5 tests) and one rights test; warehousing and navigation web tests 33 files, 284 tests; 3/3 mutations caught; tsc held at 38 errors, none in these files. Not run: a browser.
+
 ## 0945 — Accrual back-fill (no migration)
 New `POST /api/v1/warehousing/billing/accrual/backfill` with `{from, to}`. Rights: ADMIN or BILLING_PREPARE only. It runs the same per-day storage accrual the nightly job runs, for each finished day in the range (to = yesterday at the latest, at most 62 days, oldest first), and returns rows written per day and any day that failed. Days already accrued are left alone, so repeating a request writes nothing new. It never edits or deletes an accrual and never touches an invoice; late days show up as unbilled storage and go onto the client's next invoice. Closes finding W-11 (the nightly job re-checks only 3 nights).
-Not built: a button on the web billing screen (call the endpoint for now).
+The web button came in 0946.
 Checks: `WhseAccrualBackfillTest` (8 tests, workspace harness; 5/5 mutations caught). Not run: Maven, the real accrual against a database, a request through the security chain.
 
 ## 0944 — Lot trace for recalls (no migration)

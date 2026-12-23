@@ -17,6 +17,7 @@ import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { useAuthStore } from "../../store/auth.store"
 import { WHSE_ACCENT, WHSE_ACCENT_TEXT } from "./constants"
+import WhseAccrualBackfill from "./WhseAccrualBackfill"
 
 interface BillingInvoiceResponse {
   id: string; clientId: string; invoiceNumber: string; periodStart: string; periodEnd: string
@@ -175,6 +176,7 @@ export default function WhseBillingInvoicesTab({ clientId }: { clientId: string 
           <button onClick={downloadStatement} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "1px solid var(--hf-border)", color: "var(--hf-text-muted)", borderRadius: 8, padding: "9px 14px", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>
             <Download size={14} /> Inventory statement
           </button>
+          <WhseAccrualBackfill />
           {/* ADMIN-only server-side — not hidden client-side, see this tab's own header note */}
           <button onClick={() => setShowGenerate(true)}
             style={{ display: "flex", alignItems: "center", gap: 6, background: WHSE_ACCENT, color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
