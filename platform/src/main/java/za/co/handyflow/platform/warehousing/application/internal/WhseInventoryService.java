@@ -371,6 +371,32 @@ public class WhseInventoryService {
         return dest;
     }
 
+    /** Takes unallocated AVAILABLE component stock out of a position for a kit build: one KIT_USE row. */
+    @Transactional
+    public WhseInventory removeForKit(TenantId tenantId, UUID clientId, UUID itemId, UUID locationId, UUID lotId, BigDecimal qty,
+                                       String referenceType, UUID referenceId, String referenceNumber, String note, UUID recordedBy, String idempotencyKey) {
+        WhseInventory source = find(tenantId, clientId, itemId, locationId, WhseInventory.STATUS_AVAILABLE, lotId)
+                .orElseThrow(() -> new IllegalStateException("No available stock of a component" + (lotId == null ? "" : " and lot") + " at the chosen location"));
+        BigDecimal before = source.getQtyOnHand();
+        source.decreaseOnHandUnallocated(qty);
+        source = repository.save(source);
+        recordMovement(tenantId, source, "KIT_USE", qty.negate(), before, referenceType, referenceId, referenceNumber, note, recordedBy, idempotencyKey);
+        return source;
+    }
+
+    /** Puts finished kits into AVAILABLE stock at a location: one KIT_BUILD row. */
+    @Transactional
+    public WhseInventory addFromKit(TenantId tenantId, UUID clientId, UUID itemId, UUID locationId, BigDecimal qty,
+                                     String referenceType, UUID referenceId, String referenceNumber, String note, UUID recordedBy, String idempotencyKey) {
+        WhseInventory dest = find(tenantId, clientId, itemId, locationId, WhseInventory.STATUS_AVAILABLE, null)
+                .orElseGet(() -> repository.save(WhseInventory.create(tenantId.getValue(), clientId, itemId, locationId, WhseInventory.STATUS_AVAILABLE, null)));
+        BigDecimal before = dest.getQtyOnHand();
+        dest.increaseOnHand(qty);
+        dest = repository.save(dest);
+        recordMovement(tenantId, dest, "KIT_BUILD", qty, before, referenceType, referenceId, referenceNumber, note, recordedBy, idempotencyKey);
+        return dest;
+    }
+
     static String statusChangeType(String from, String to) {
         if (WhseInventory.STATUS_AVAILABLE.equals(from) && WhseInventory.STATUS_QUARANTINE.equals(to)) return "QUARANTINE";
         if (WhseInventory.STATUS_QUARANTINE.equals(from) && WhseInventory.STATUS_AVAILABLE.equals(to)) return "RELEASE";

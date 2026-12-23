@@ -175,7 +175,7 @@ class WhseTransferRulesTest {
         assertThat(out.contains("decreaseOnHandUnallocated(qty)")).isTrue();
         assertThat(out.contains("\"TRANSFER\", qty.negate()")).isTrue();
         String in = inv.substring(inv.indexOf("public WhseInventory addFromTransfer"));
-        in = in.substring(0, in.indexOf("static String statusChangeType"));
+        in = in.substring(0, in.indexOf("public WhseInventory removeForKit"));
         assertThat(in.contains("STATUS_AVAILABLE")).isTrue();
         assertThat(in.contains("increaseOnHand(qty)")).isTrue();
         assertThat(in.contains("\"TRANSFER\", qty,")).isTrue();
