@@ -70,3 +70,5 @@ I read each controller method and the service method behind it, to see whether i
 No endpoint in this pass returned another person's records.
 
 **Update (patch 0929):** `AdminAuthController.impersonate` now also has `@PreAuthorize("hasRole('SUPERADMIN')")`, so it no longer relies only on `AdminJwtFilter`. Pinned by `AdminImpersonateGuardTest`.
+
+**Update (patch 0931):** the audit report comment mismatch was confirmed in the code: with engagement scoping on, a named reviewer who is not assigned to the engagement could read a report but `raise` refused them. `raise` now runs the engagement check only for managers, the same as `get`; the service still limits a comment to a named reviewer or a manager, and only while the report is in factual review. Pinned by `AuditReportCommentAccessTest`.

@@ -100,7 +100,9 @@ public class AuditReportController {
 
     @PostMapping("/{id}/factual-review/items")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<ApiResponse<View>> raise(Authentication auth, @PathVariable UUID id, @RequestBody ItemRequest req) { access.requireFor(EngagementAccess.Kind.REPORT, id);
+    public ResponseEntity<ApiResponse<View>> raise(Authentication auth, @PathVariable UUID id, @RequestBody ItemRequest req) {
+        // Same rule as reading: a named reviewer may comment without being assigned to the engagement (the service limits them to reports they review, in factual review).
+        if (actor(auth).manager()) access.requireFor(EngagementAccess.Kind.REPORT, id);
         gate(); return ok(service.raiseItem(TenantContext.getTenantIdAsObject(), actor(auth), id, req.sectionPosition(), req.comment()));
     }
 
