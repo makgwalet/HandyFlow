@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { approvalNote, approverChoices, canAskForApproval } from './tasks.approval.logic'
 
-const setDept = vi.fn(), setApprover = vi.fn(), ask = vi.fn()
+const setDept = vi.fn(), setApprover = vi.fn(), ask = vi.fn(), sendBackMutate = vi.fn()
 type A = { taskId: string; department: string | null; approverId: string | null; approverName: string | null; approvalRequestedAt: string | null }
 let data: A | undefined
 let waiting: { taskId: string; boardId: string; title: string; status: string; dueDate: string | null; assigneeId: string | null; requestedAt: string }[] = []
@@ -13,6 +13,7 @@ vi.mock('./tasks.api', () => ({
   useSetTaskDepartment: () => ({ mutate: setDept, isPending: false }),
   useSetTaskApprover: () => ({ mutate: setApprover, isPending: false }),
   useRequestApproval: () => ({ mutate: ask, isPending: false }),
+  useReturnApproval: () => ({ mutate: sendBackMutate, isPending: false }),
   useWaitingForMe: () => ({ data: waiting, isLoading: false, isError: false }),
 }))
 import { TaskAssignmentPanel } from './TaskAssignmentPanel'
@@ -24,7 +25,7 @@ const users = [{ id: 'ann', name: 'Ann' }, { id: 'boss', name: 'Bob Boss' }, { i
 const panel = (over: Partial<React.ComponentProps<typeof TaskAssignmentPanel>> = {}) =>
   render(<TaskAssignmentPanel taskId="t1" assigneeId="ann" users={users} canEdit mayWork finished={false} isAdmin={false} {...over} />)
 
-beforeEach(() => { setDept.mockReset(); setApprover.mockReset(); ask.mockReset(); data = none; waiting = [] })
+beforeEach(() => { setDept.mockReset(); setApprover.mockReset(); ask.mockReset(); sendBackMutate.mockReset(); data = none; waiting = [] })
 afterEach(cleanup)
 
 describe('approval wording', () => {

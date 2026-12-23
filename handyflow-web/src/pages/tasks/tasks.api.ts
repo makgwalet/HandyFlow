@@ -430,6 +430,22 @@ export function useRequestApproval(taskId: string) {
   return useAssignmentMutation<void>(taskId, () => apiClient.post(`/api/v1/tasks/${taskId}/request-approval`), "Couldn't ask for approval.")
 }
 
+/** The approver sends a task back with a comment (0990). The server clears the request, adds the comment and the history line, and tells the assignee. */
+export function useReturnApproval(taskId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (comment: string) => apiClient.post(`/api/v1/tasks/${taskId}/return-approval`, { comment }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tasks', 'assignment', taskId] })
+      qc.invalidateQueries({ queryKey: ['tasks', 'waiting-for-me'] })
+      qc.invalidateQueries({ queryKey: ['task-activity', taskId] })
+      qc.invalidateQueries({ queryKey: ['tasks', 'board'] })
+      toast.success('Sent back with your comment.')
+    },
+    onError: e => toast.error(errorMessage(e, "Couldn't send it back.")),
+  })
+}
+
 export function useWaitingForMe() {
   return useQuery<WaitingTask[]>({
     queryKey: ['tasks', 'waiting-for-me'],

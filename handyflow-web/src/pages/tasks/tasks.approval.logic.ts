@@ -24,3 +24,20 @@ export function approvalNote(a: TaskAssignment, myId: string | undefined, isAdmi
 export function canAskForApproval(a: TaskAssignment, finished: boolean, mayWork: boolean): boolean {
   return mayWork && !finished && !!a.approverId && !a.approvalRequestedAt
 }
+
+export const SEND_BACK_MIN = 5
+export const SEND_BACK_MAX = 2000
+
+/** Sending back: the person is the approver (or a Tasks administrator), a sign-off request is waiting, and the task is open. */
+export function canSendBack(a: TaskAssignment, myId: string | undefined, isAdmin: boolean, finished: boolean): boolean {
+  if (finished || !a.approverId || !a.approvalRequestedAt) return false
+  return isAdmin || myId === a.approverId
+}
+
+/** Why the comment cannot be sent yet, or null. The server checks again. */
+export function sendBackProblem(comment: string): string | null {
+  const c = comment.trim()
+  if (c.length < SEND_BACK_MIN) return `Say what needs to change, in at least ${SEND_BACK_MIN} characters.`
+  if (c.length > SEND_BACK_MAX) return `The comment can be at most ${SEND_BACK_MAX} characters.`
+  return null
+}

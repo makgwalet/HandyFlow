@@ -4,6 +4,11 @@ Owner decisions for round one (2026-12-17): safe fixes first, plus one new permi
 New boards stay company-wide by default; existing boards are never hidden from anyone. Everything else in the review
 (private boards, projects, recurrence, rules, workload, timesheet approval) comes in later rounds, one decision at a time.
 
+## 0991 — Send back with comments, on the task (web only)
+
+On a task that is waiting for sign-off, the approver (or a Tasks administrator) sees "Send back with comments" under the approver box. It opens a comment box ("What needs to change"); "Send back" stays off until the comment has at least 5 characters (at most 2000), then uses the 0990 endpoint. When it succeeds the box closes and clears, the "waiting for sign-off" list, the task's history and the board refresh (so the comment shows under Comments), and a message says it was sent back. Cancel closes and clears the box. Nobody else sees the button, and it is not shown once there is no request waiting or the task is finished. A server refusal is shown as a message.
+- Checks: 10 new web tests in 2 files (the 13 older panel tests still pass); 30 mutations all caught (3 missed at first: a redundant `!!myId` check removed, a comment-box length-limit test added); tsc 38 (same as before); Tasks suite 18 files, 105 tests. Not run: a real browser.
+
 ## 0990 — Sign-off notice and "return with comments" (server only, no migration)
 
 Owner choices of 23 Dec 2026: the approver gets the same kind of in-app notice as for an assignment (no email); returning clears the request, adds the comment and tells the assignee; only the approver or a Tasks administrator may return a task.
