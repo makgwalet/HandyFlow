@@ -2,6 +2,12 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0948 — Finer rights, slice 3 (V1481)
+New rights `WAREHOUSING_ADJUST` (direct stock adjust, stock status change, raise or cancel an adjustment request; approving or rejecting stays `ADJUST_APPROVE`, the threshold stays ADMIN), `WAREHOUSING_INTEGRATIONS` (all 10 webhook endpoints) and `WAREHOUSING_REPORTS` (the 6 operations reports, read only). Each is accepted next to the old rights, which keep working on the same endpoints.
+The migration grants ADJUST to every role holding MANAGE or ADMIN, INTEGRATIONS to every role holding ADMIN, and REPORTS to every role holding READ, MANAGE or ADMIN, so nobody gains or loses anything today. It can be run twice.
+Not done: the web screens do not yet follow these rights (someone holding only the new right would reach the data but not see the button); EXPORT, ALLOCATE_MANUAL and the split for locations, floor map, replenishment and alerts.
+Checks: `WhseFinerRightsSlice3WiringTest` (6 tests, workspace harness; 11/11 mutations caught). V1481 run twice on scratch Postgres with read-only, manager and admin roles: read-only got REPORTS; manager got ADJUST and REPORTS; admin got all three. Not run: Maven, a request through the real security chain.
+
 ## 0947 — Lot trace CSV (web only, no server change)
 A "Download CSV" button on the lot trace. The file is built in the browser from what the trace screen already shows: lot details and summary, then orders and customers, where the stock is now, and every movement. A warning line is written into the file when the history was cut short or the movements do not add up. Cells a spreadsheet could run as a formula (starting with = + - @) get a leading apostrophe; real negative numbers are left as numbers. It holds customer names and carrier tracking numbers, so it should be shared like any customer record.
 Checks: `lotTraceCsv.test.ts` (5 tests) and one screen test; warehousing and navigation web tests 34 files, 290 tests; 4/4 mutations caught; tsc held at 38 errors. Not run: a browser download, opening the file in Excel.

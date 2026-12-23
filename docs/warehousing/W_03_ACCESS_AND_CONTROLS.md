@@ -14,6 +14,9 @@
 | `WAREHOUSING_COUNT` (0941) | Start a cycle count, enter counts, submit. Not approve, close or cancel |
 | `WAREHOUSING_TARIFF_MANAGE` (0941) | Draft storage tariffs and billing terms. Not approve, not the approval switch. Where the approval rule is off a draft applies at once, as it does for ADMIN today |
 | `WAREHOUSING_CONFIG` (0941) | Settings, warehouses, billable-day rules and holidays |
+| `WAREHOUSING_ADJUST` (0948) | Adjust stock, change stock status, raise or cancel an adjustment request. Not approve or reject, not the threshold |
+| `WAREHOUSING_INTEGRATIONS` (0948) | Webhook setup and delivery (all webhook endpoints) |
+| `WAREHOUSING_REPORTS` (0948) | The operations reports (summary, trend, inventory, movements, stock alerts, reservations), read only |
 | `WAREHOUSING_ADJUST_APPROVE` | Decide a stock adjustment asked for by someone else |
 | `WAREHOUSING_COUNT_APPROVE` | Approve cycle-count differences |
 | `WAREHOUSING_QC_RELEASE` | Clear held stock after inspection |

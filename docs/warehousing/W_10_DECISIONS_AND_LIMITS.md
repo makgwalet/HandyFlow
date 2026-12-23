@@ -20,7 +20,7 @@ Activity rate cards (B5), kitting (B10), label printing and pallet licence plate
 - The platform bills a flat catalogue price per module regardless of tier.
 
 ## Open owner questions
-1. Finer warehouse rights: slices 1 and 2 are in (0940: RECEIVE, DISPATCH, BILLING_PREPARE; 0941: PICK_PACK, COUNT, TARIFF_MANAGE, CONFIG). Still to do: ADJUST (propose), ALLOCATE_MANUAL (no manual allocation exists yet), REPORTS, EXPORT, a rights split for locations, floor map, replenishment and alerts, and cleaner web handling of the Setup page for someone holding only TARIFF_MANAGE (they see the whole page; the server refuses what they may not change). The shared lists are in `handyflow-web/src/pages/warehousing/whsePermissions.ts`.
+1. Finer warehouse rights: slices 1 to 3 are in (0940: RECEIVE, DISPATCH, BILLING_PREPARE; 0941: PICK_PACK, COUNT, TARIFF_MANAGE, CONFIG; 0948: ADJUST, INTEGRATIONS, REPORTS). Still to do: the web following the 0948 rights, ALLOCATE_MANUAL (no manual allocation exists yet), EXPORT, a rights split for locations, floor map, replenishment and alerts, and cleaner web handling of the Setup page for someone holding only TARIFF_MANAGE (they see the whole page; the server refuses what they may not change). The shared lists are in `handyflow-web/src/pages/warehousing/whsePermissions.ts`.
 2. Rate cards: which events bill, per client or per tariff version.
 3. First marketplace and courier to connect.
 4. Mobile hardware target.

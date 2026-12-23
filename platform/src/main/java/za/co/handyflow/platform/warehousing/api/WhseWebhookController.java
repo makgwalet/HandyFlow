@@ -25,7 +25,7 @@ import java.util.UUID;
 @Tag(name = "Warehousing - Webhooks", description = "Send warehousing events to your own systems, signed and retried")
 public class WhseWebhookController {
 
-    private static final String ADMIN = "hasAuthority('WAREHOUSING_ADMIN')";
+    private static final String ADMIN = "hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_INTEGRATIONS')";
 
     private final WhseWebhookService service;
     private final FeatureGuard featureGuard;

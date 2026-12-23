@@ -26,7 +26,7 @@ public class WhseOperationsController {
     private final FeatureGuard featureGuard;
 
     @GetMapping("/summary")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_REPORTS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Dashboard numbers: stock by status, work in progress, today's activity, top movers")
     public ResponseEntity<ApiResponse<WhseOperationsService.Summary>> summary(@RequestParam(required = false) UUID warehouseId) {
         featureGuard.requireModule("warehousing");
@@ -34,7 +34,7 @@ public class WhseOperationsController {
     }
 
     @GetMapping("/trend")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_REPORTS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Units received, dispatched and adjusted per day (default 7 days, at most 90)")
     public ResponseEntity<ApiResponse<List<WhseOperationsService.TrendPoint>>> trend(@RequestParam(defaultValue = "7") int days, @RequestParam(required = false) UUID warehouseId) {
         featureGuard.requireModule("warehousing");
@@ -42,7 +42,7 @@ public class WhseOperationsController {
     }
 
     @GetMapping("/inventory")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_REPORTS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Stock across all clients, filterable by client, status and SKU/description")
     public ResponseEntity<ApiResponse<WhseOperationsService.Page<WhseOperationsService.StockRow>>> inventory(
             @RequestParam(required = false) UUID clientId, @RequestParam(required = false) String status,
@@ -54,7 +54,7 @@ public class WhseOperationsController {
     }
 
     @GetMapping("/movements")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_REPORTS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "The stock movement ledger, newest first")
     public ResponseEntity<ApiResponse<WhseOperationsService.Page<WhseOperationsService.MovementRow>>> movements(
             @RequestParam(required = false) UUID clientId, @RequestParam(required = false) UUID itemId,
@@ -68,7 +68,7 @@ public class WhseOperationsController {
     }
 
     @GetMapping("/stock-alerts")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_REPORTS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Items below their minimum or above their maximum level, with a suggested top-up quantity")
     public ResponseEntity<ApiResponse<List<WhseOperationsService.StockAlert>>> stockAlerts(@RequestParam(required = false) UUID clientId) {
         featureGuard.requireModule("warehousing");
@@ -76,7 +76,7 @@ public class WhseOperationsController {
     }
 
     @GetMapping("/reservations")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_REPORTS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "What is reserved right now, per order and position")
     public ResponseEntity<ApiResponse<List<WhseOperationsService.ReservationRow>>> reservations(@RequestParam(required = false) UUID clientId, @RequestParam(required = false) UUID warehouseId) {
         featureGuard.requireModule("warehousing");

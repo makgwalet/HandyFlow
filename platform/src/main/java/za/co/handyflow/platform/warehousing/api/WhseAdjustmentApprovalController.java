@@ -56,7 +56,7 @@ public class WhseAdjustmentApprovalController {
     }
 
     @PostMapping("/inventory/{id}/adjustment-requests")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADJUST','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Ask for a stock adjustment that a second person must approve")
     public ResponseEntity<ApiResponse<Map<String, UUID>>> request(@PathVariable UUID id, @Valid @RequestBody RequestAdjustmentRequest req) {
         featureGuard.requireModule("warehousing");
@@ -81,7 +81,7 @@ public class WhseAdjustmentApprovalController {
     }
 
     @PostMapping("/adjustment-requests/{id}/cancel")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADJUST','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     public ResponseEntity<ApiResponse<Void>> cancel(@PathVariable UUID id) {
         featureGuard.requireModule("warehousing");
         service.cancel(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId());

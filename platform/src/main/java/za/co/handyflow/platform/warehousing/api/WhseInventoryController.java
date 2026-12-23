@@ -48,7 +48,7 @@ public class WhseInventoryController {
     }
 
     @PostMapping("/inventory/{id}/adjust")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADJUST','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Manually adjust a stock position (count correction, damage write-off, ...) — always recorded as an ADJUSTMENT movement")
     public ResponseEntity<ApiResponse<InventoryResponse>> adjust(@PathVariable UUID id,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
@@ -61,7 +61,7 @@ public class WhseInventoryController {
     }
 
     @PostMapping("/clients/{clientId}/inventory/status-change")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADJUST','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Move unallocated stock between statuses (quarantine, release, damaged) — posted as two ledger movements")
     public ResponseEntity<ApiResponse<InventoryResponse>> changeStatus(@PathVariable UUID clientId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
