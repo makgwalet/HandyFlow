@@ -1,0 +1,31 @@
+# Owner decisions recorded 23 Dec 2026
+
+Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and implementation baselines. They do not mean the current code already complies. Nothing here is a legal, tax or standards claim.
+
+## Decided
+
+**HandyFarm**
+- Offline: full capture with server-side validation on sync. Every offline record gets a device-generated unique ID and an idempotent sync identity. States PENDING_SYNC, SYNCED, REJECTED, CONFLICT are visible. Server changes are never silently overwritten; conflicts follow explicit rules and a supervisor review queue. Final financial postings, permission changes and controlled approvals are server-confirmed only. Keep who captured it, the device, local time, server receipt time and validation outcome.
+- Sire or dam from another farm: allowed as an external breeding reference (external animal reference, farm of origin, owner/breeder, registration number, breed, pedigree, documents). Linked to a HandyFarm animal only when the source farm explicitly shares that breeding information. Internal record and external reference stay clearly distinct. No access to the other farm's records.
+- Access scopes down to production units: Tenant → Farm → Production Unit → Enterprise/Area → Resource. Farm access does not mean every unit. Managers get wider access by explicit permission. Cross-farm access is granted separately and audited.
+
+**POS** (baseline, see the owner's list): Supply Chain is the stock authority once switched; prices VAT-inclusive by default; count variances of R500 or more per line (at valuation cost) need manager approval and a counter cannot approve their own; account sales via CRM and Invoicing; one journal posting per shift with tenders identifiable; gift cards and loyalty POS-owned; till slips for sales and formal tax invoices through invoicing; browser printing and keyboard-wedge scanners; card payments recorded externally; offline cash-only; missing ledger postings reported and reconciled before catch-up; Payment capability owns combined fuel-and-shop allocation; AI paused. Preserve the original sale and full history for exchanges, returns, refunds and adjustments.
+
+**Timestamps (platform-wide)**: store UTC instants; expose ISO 8601 with Z; store each tenant's IANA timezone; render in the tenant zone unless a user preference overrides; never rewrite history when a tenant changes zone; date-only business values use a date type; offline events keep device-local time with offset plus server-received time. Do not hard-code +02:00. First step is an audit of created_at columns, DTOs, scheduled jobs, reports and frontend formatting before any change.
+
+**Tasks**: explicit Task–Employee link, but employee is not the only assignee type (employee, team/department where supported, external collaborator via controlled identity/contact, unassigned). Creator, owner, assignee and approver are separate. Assignment is tenant-scoped and checked for active status and access. When an employee leaves, keep history and reassign or close open work. Plan limits count active users assigned to Tasks, with enforcement OFF, MONITOR or ENFORCE; numbers come from the commercial catalogue; no per-task charges in the first release.
+
+**Leads nav**: order Leads, Clients, Contacts, Opportunities/Deals, Activities, Reports (Leads must stay a distinct workflow). Conversion is an explicit workflow with duplicate detection, keeps the lead's history, and never creates a second client.
+
+**0908 Sign-in pause**: cannot be switched off. Tenants may set thresholds and pause length within platform minimums (never zero, no bypass). Audited administrator recovery and secure self-service recovery.
+
+**0910 Completed leave**: line managers see completed leave in their reporting line (dates, type, duration, outcome where needed). Not exposed: medical certificates or attachments, sensitive reasons, bank, payroll or unrelated personal data, anyone outside their line. HR keeps broader access. Changes and access to sensitive documents are audited.
+
+**0800 API keys**: first-class integration credential, never a user password or login. Cryptographically random; secret shown once; only a strong one-way hash stored, with a non-secret prefix/key ID; scoped to tenant, integration, environment and explicit permissions; expiry, rotation, revocation, last used, owner; admin creates or rotates, high-risk scopes need a separate approval; no default wildcards; rate limits, monitoring and alerts; secrets redacted from logs, audit, errors and support tools; last-used and access history without the secret; tenant isolation and normal permission checks on every request. Payments, payroll, financial posting, user administration and security settings need stronger controls. Prefer short-lived OAuth client-credentials where supported.
+
+**Events payment webhook**: build it as a reusable, provider-independent payment integration, not an Events-only callback. Verify signatures; store the raw or safely redacted event before processing; idempotent on provider event ID and payment reference; handle duplicate, delayed and out-of-order events; match tenant, event, booking and payment; update state only after server-side verification; refunds and reversals are distinct events; reconciliation queue for unmatched, failed or contradictory events; never trust the browser return URL. Events owns ticket/booking status; the shared payment capability owns execution and allocation; Accounting gets the posting through its controlled integration.
+
+## Still open
+- Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.
+- HR: H2 payslip delivery default (safe default off); H5 price model.
+- Insurance and Insurance Brokerage catalogue price and activation.
