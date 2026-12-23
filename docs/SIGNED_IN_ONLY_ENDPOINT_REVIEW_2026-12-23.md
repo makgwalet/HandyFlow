@@ -30,7 +30,7 @@ These fall through to "any signed-in person".
 
 ## Not reviewed in depth
 
-- The explicit signed-in-only endpoints outside HR (legal compliance, training, internal audit, notifications, usage). Their names (`mine`, `respond`, `report`, `declare`) say they act on the caller's own record, but I did not read the services to check that each one filters by the caller. HR got that check one by one; these have not.
+- ~~The explicit signed-in-only endpoints outside HR.~~ Done in the second pass (0923) below.
 - Endpoints guarded by a permission that is too wide (for example a read permission on a write) are out of scope of this scan.
 - Nothing here was run: no Maven, no security test, no request against a server.
 
@@ -44,3 +44,27 @@ You chose to restore the public paths and add a guard test.
 - New `PublicPathsPinnedTest` pins five public paths (the two restored ones, the recruitment agency interview reply, and online booking and booking manage) in `SecurityConfig` and `RateLimitFilter`, and checks that every controller whose own comment asks for a public entry has one.
 - Not done: the optional `@PreAuthorize("hasRole('SUPERADMIN')")` on `impersonate`, and the in-depth review of the signed-in-only endpoints outside HR.
 - Not run: Maven, the Spring security chain, a real request. The new test was run in the workspace harness only.
+
+## Second pass (0923): the signed-in-only endpoints outside HR
+
+I read each controller method and the service method behind it, to see whether it limits the answer to the caller's own records. Report only, no code changed. This is a reading of the source, not a test run.
+
+| Area | Endpoints | Result |
+|---|---|---|
+| Legal compliance, attestations | `GET /mine`, `POST /{id}/respond` | Own only. `mine` asks for the caller's rows; `respond` returns "not found" for someone else's, so a stranger cannot tell it exists. |
+| Legal compliance, written resolutions | `GET /mine`, `POST /{id}/respond` | Own only, same pattern. Closed or past-deadline answers are refused. |
+| Legal compliance, declaration returns | answer, declare | Own only (`own()` rejects a return that is not the caller's, as "not found"). |
+| Legal compliance, incidents | `POST` report | Open to any signed-in person on purpose: anyone can report. The reporter is recorded and sees what they filed. |
+| Training | `GET`, `GET /sessions`, `POST /bookings`, `DELETE /bookings/{id}`, certificate PDF | Own only, through the caller's linked employee. Someone else's booking or certificate looks the same as none. A login not linked to an employee is refused. The open-sessions list shows the company's open sessions to any employee, which is the point of it. |
+| Training, team | `GET` team | Only the caller's direct reports (empty if they have none). |
+| Internal audit reports | list, read, raise a comment | Managers see all (narrowed by engagement scoping when on); anyone else sees only reports they are named on, only where the kind may see that stage. Raising a comment needs the manager or a named reviewer. Reading an issued report as a named recipient is counted and put on the audit trail. |
+| Notifications | list, unread count, mark read, mark all, preferences | Own only. Marking one read looks it up by the caller, so someone else's id is "not found". |
+| UI preferences | `GET`, `PUT /me` | Own only; the tenant defaults need a separate right. |
+| Usage | `GET` | **Company-wide, not own.** Any signed-in person sees this month's invoice count and seats against the plan limits. Low sensitivity, and the endpoint says limits are provisional, but it is not limited to roles that run billing. Your call whether that matters. |
+
+### Two things to look at
+
+1. **Usage snapshot visible to every signed-in person.** Option: require a billing or admin right. Behaviour change, not done.
+2. **Possible mismatch on audit report comments (not confirmed).** `AuditReportController.get` skips the engagement-assignment check for non-managers so that named recipients can read without being on the engagement, but `raise` runs `access.requireFor(REPORT, id)` for everyone. If engagement scoping is on and a named reviewer is not assigned to the engagement, they may be refused when raising a comment. That would be a usability gap, not a leak. I did not run it and did not check how reviewers are normally assigned.
+
+No endpoint in this pass returned another person's records.
