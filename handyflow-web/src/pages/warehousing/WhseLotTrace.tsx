@@ -5,10 +5,10 @@
 // lot was recorded on movements, or orders shipped before lots were allocated, are not in it.
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { card, Chip, fmtQty } from "./whseUi"
-import { Modal } from "./whseUi"
+import { btnGhost, card, Chip, fmtQty, Modal } from "./whseUi"
+import { downloadLotTraceCsv } from "./lotTraceCsv"
 
-interface Trace {
+export interface Trace {
   lot: { id: string; clientName: string; sku: string; description: string | null; lotNumber: string; expiryDate: string | null; blocked: boolean; blockedReason: string | null }
   summary: { received: number; returnedIn: number; shipped: number; otherNet: number; onHandNow: number; allocatedNow: number; ledgerBalances: boolean }
   positions: { inventoryId: string; locationCode: string; status: string; qtyOnHand: number; qtyAllocated: number }[]
@@ -55,6 +55,8 @@ export default function WhseLotTrace({ lotId, lotNumber, onClose }: { lotId: str
               This lot has more history than can be shown here. The list is cut short, so the figures above cover only what is listed.
             </p>
           )}
+
+          <div style={{ marginTop: 10 }}><button onClick={() => downloadLotTraceCsv(data)} style={btnGhost}>Download CSV</button></div>
 
           <p style={h}>Where it is now</p>
           <div style={{ ...card, overflow: "hidden" }}>

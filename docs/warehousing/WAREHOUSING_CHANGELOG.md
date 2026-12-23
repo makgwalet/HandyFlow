@@ -2,6 +2,10 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0947 — Lot trace CSV (web only, no server change)
+A "Download CSV" button on the lot trace. The file is built in the browser from what the trace screen already shows: lot details and summary, then orders and customers, where the stock is now, and every movement. A warning line is written into the file when the history was cut short or the movements do not add up. Cells a spreadsheet could run as a formula (starting with = + - @) get a leading apostrophe; real negative numbers are left as numbers. It holds customer names and carrier tracking numbers, so it should be shared like any customer record.
+Checks: `lotTraceCsv.test.ts` (5 tests) and one screen test; warehousing and navigation web tests 34 files, 290 tests; 4/4 mutations caught; tsc held at 38 errors. Not run: a browser download, opening the file in Excel.
+
 ## 0946 — Back-fill button (web only, no server change)
 A "Make up missed days" button next to "Prepare invoice" on the client billing tab, shown only to ADMIN and BILLING_PREPARE (`WHSE_BILLING_PREPARE` in `whsePermissions.ts`; MANAGE does not see it, matching the server). It asks for a from and to day, calls the 0945 endpoint, and shows rows written and any failed days. The server still decides: a refusal is shown as is.
 Checks: `WhseAccrualBackfill.test.tsx` (5 tests) and one rights test; warehousing and navigation web tests 33 files, 284 tests; 3/3 mutations caught; tsc held at 38 errors, none in these files. Not run: a browser.

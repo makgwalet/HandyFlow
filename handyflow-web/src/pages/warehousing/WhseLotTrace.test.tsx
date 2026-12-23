@@ -56,4 +56,11 @@ describe("lot trace", () => {
     wrap()
     expect((await screen.findByRole("alert")).textContent).toMatch(/could not be loaded/)
   })
+
+  it("offers the CSV download once the trace is loaded", async () => {
+    get.mockResolvedValue({ data: trace() })
+    wrap()
+    expect(screen.queryByText("Download CSV")).toBeNull()
+    expect(await screen.findByText("Download CSV")).toBeTruthy()
+  })
 })
