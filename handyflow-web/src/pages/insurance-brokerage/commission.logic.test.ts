@@ -80,3 +80,24 @@ describe("credit note screen wiring", () => {
   })
   it("colours a credited invoice", () => expect(COMMISSION_TONE.CREDITED).toBe("neutral"))
 })
+
+import { creditPrefill } from "./commission.logic"
+describe("creditPrefill", () => {
+  it("fills what is owing and a reason for a cancelled or lapsed policy", () => {
+    expect(creditPrefill("CANCELLED", 115)).toEqual({ amount: "115.00", reason: "Policy cancelled" })
+    expect(creditPrefill("LAPSED", 40.5)).toEqual({ amount: "40.50", reason: "Policy lapsed" })
+  })
+  it("fills nothing otherwise", () => {
+    expect(creditPrefill(undefined, 100)).toEqual({ amount: "", reason: "" })
+    expect(creditPrefill("ACTIVE", 100)).toEqual({ amount: "", reason: "" })
+    expect(creditPrefill("CANCELLED", 0).amount).toBe("")
+  })
+  it("passes the check the dialog applies, and still needs a click to issue", () => {
+    const p = creditPrefill("CANCELLED", 115)
+    expect(creditProblem(115, p.amount, p.reason)).toBeNull()
+    const tab = readFileSync(`${process.cwd()}/src/pages/insurance-brokerage/CommissionTab.tsx`, "utf8")
+    expect(tab).toContain("setPrefill(creditPrefill(flagged.get(i.id), i.balance))")
+    expect(tab).toContain("useState(initial.amount)")
+    expect(tab.match(/\/credit-notes`, \{/g)?.length).toBe(1)
+  })
+})

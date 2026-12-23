@@ -10,7 +10,7 @@ import { Btn, Dialog, Empty, ErrorLine, Pill, SectionTitle, Stat, card, day, mut
 import { paymentProblem } from "../insurance/insurance.logic"
 import { Input, Pager, Pick, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups } from "./lookups"
-import { COMMISSION_TONE as TONE, bankAccountLabel, creditProblem } from "./commission.logic"
+import { COMMISSION_TONE as TONE, bankAccountLabel, creditPrefill, creditProblem } from "./commission.logic"
 import VatSetting from "./VatSetting"
 import AgreementsPanel from "./AgreementsPanel"
 import StatementsPanel from "./StatementsPanel"
@@ -23,7 +23,7 @@ export default function CommissionTab() {
   const qc = useQueryClient()
   const canWrite = usePermissions(["INSURANCEBROKERAGE_MANAGE", "INSURANCEBROKERAGE_ADMIN"])
   const { clientName } = useLookups()
-  const [page, setPage] = useState(0), [paying, setPaying] = useState<Inv | null>(null), [crediting, setCrediting] = useState<Inv | null>(null)
+  const [page, setPage] = useState(0), [paying, setPaying] = useState<Inv | null>(null), [crediting, setCrediting] = useState<Inv | null>(null), [prefill, setPrefill] = useState<{ amount: string; reason: string }>({ amount: "", reason: "" })
   const { data, isLoading, isError } = useQuery({ queryKey: ["ib-commission", page], queryFn: async () => pageOf<Inv>(await apiClient.get(`${BASE}/commission-invoices`, { params: { page, size: 24 } })) })
   const review = useQuery({ queryKey: ["ib-invoices-review"], queryFn: async () => (await apiClient.get(`${BASE}/commission-invoices-to-review`)).data as { invoiceId: string; policyStatus: string }[] })
   const flagged = new Map((review.data ?? []).map(r => [r.invoiceId, r.policyStatus]))
@@ -52,13 +52,13 @@ export default function CommissionTab() {
                 <td style={{ ...td, textAlign: "right" }}>{money(i.amountPaid)}{!!i.creditedAmount && <div style={muted}>Credited {money(i.creditedAmount)}</div>}</td>
                 <td style={{ ...td, textAlign: "right", fontWeight: 700 }}>{money(i.balance)}</td>
                 <td style={td}><Pill tone={TONE[i.status] ?? "neutral"}>{WORDS(i.status)}</Pill></td>
-                <td style={{ ...td, textAlign: "right" }}>{canWrite && i.balance > 0 && <><Btn small onClick={() => setPaying(i)}>Record payment</Btn>{" "}<Btn small onClick={() => setCrediting(i)}>Credit note</Btn></>}</td>
+                <td style={{ ...td, textAlign: "right" }}>{canWrite && i.balance > 0 && <><Btn small onClick={() => setPaying(i)}>Record payment</Btn>{" "}<Btn small onClick={() => { setPrefill(creditPrefill(flagged.get(i.id), i.balance)); setCrediting(i) }}>{flagged.has(i.id) ? "Credit this invoice" : "Credit note"}</Btn></>}</td>
               </tr>))}</tbody>
           </table>)}
       </div>
       <Pager page={page} pages={data?.totalPages ?? 0} onPage={setPage} />
       {paying && <PayDialog invoice={paying} onClose={() => setPaying(null)} onDone={() => { qc.invalidateQueries({ queryKey: ["ib-commission"] }); qc.invalidateQueries({ queryKey: ["ib-client-invoices"] }) }} />}
-      {crediting && <CreditDialog invoice={crediting} onClose={() => setCrediting(null)} onDone={() => { qc.invalidateQueries({ queryKey: ["ib-commission"] }); qc.invalidateQueries({ queryKey: ["ib-client-invoices"] }) }} />}
+      {crediting && <CreditDialog invoice={crediting} initial={prefill} onClose={() => setCrediting(null)} onDone={() => { qc.invalidateQueries({ queryKey: ["ib-commission"] }); qc.invalidateQueries({ queryKey: ["ib-client-invoices"] }) }} />}
       <AgreementsPanel />
       <StatementsPanel />
     </div>
@@ -87,8 +87,8 @@ function PayDialog({ invoice: i, onClose, onDone }: { invoice: Inv; onClose: () 
   )
 }
 
-function CreditDialog({ invoice: i, onClose, onDone }: { invoice: Inv; onClose: () => void; onDone: () => void }) {
-  const [amount, setAmount] = useState(""), [reason, setReason] = useState(""), [err, setErr] = useState("")
+function CreditDialog({ invoice: i, initial, onClose, onDone }: { invoice: Inv; initial: { amount: string; reason: string }; onClose: () => void; onDone: () => void }) {
+  const [amount, setAmount] = useState(initial.amount), [reason, setReason] = useState(initial.reason), [err, setErr] = useState("")
   const problem = creditProblem(i.balance, amount, reason)
   const notes = useQuery({ queryKey: ["ib-credit-notes", i.id], queryFn: async () => (await apiClient.get(`${BASE}/commission-invoices/${i.id}/credit-notes`)).data as { id: string; creditNoteNumber: string; total: number; reason: string; issuedOn: string }[] })
   const credit = useMutation({

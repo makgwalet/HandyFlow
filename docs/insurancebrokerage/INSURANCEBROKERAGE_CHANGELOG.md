@@ -1,5 +1,10 @@
 # Insurance Brokerage changelog
 
+## 0915 — Ready-filled credit note on the review flag (no migration, screen only)
+
+On the Commission screen, an invoice flagged "Policy cancelled" or "Policy lapsed: review this invoice" now has a "Credit this invoice" button. It opens the credit note dialog with the whole balance still owing and the reason "Policy cancelled" or "Policy lapsed" filled in. Staff can change both or close it; nothing is issued, posted or sent until they press "Issue credit note". No server change: the same checks as 0912 apply, and a pro rata amount is still for staff to work out.
+- Tests: 3 new web tests; mutations 6/6. Not run: a browser.
+
 ## 0912 — Credit notes on commission invoices (V1471)
 
 Owner decisions (2026-12-23): partial or full credit with a reversing ledger entry; only what is still owing can be credited.

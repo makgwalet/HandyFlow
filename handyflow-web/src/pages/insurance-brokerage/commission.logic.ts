@@ -46,3 +46,9 @@ export function creditProblem(balance: number, amount: string, reason: string): 
   if (/\d(?:[ -]?\d){12}/.test(r)) return "Do not put identity numbers in a note"
   return null
 }
+
+/** What to fill in on the credit note dialog for an invoice whose policy was cancelled or lapsed: everything still owing, and a reason. Staff confirm or change it; nothing is sent from here. */
+export function creditPrefill(policyStatus: string | undefined, balance: number): { amount: string; reason: string } {
+  const reason = policyStatus === "CANCELLED" ? "Policy cancelled" : policyStatus === "LAPSED" ? "Policy lapsed" : ""
+  return { amount: reason && balance > 0 ? balance.toFixed(2) : "", reason }
+}
