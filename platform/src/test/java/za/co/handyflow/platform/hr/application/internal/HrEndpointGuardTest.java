@@ -38,7 +38,7 @@ class HrEndpointGuardTest {
             "ProfileController.careerMine",
             "TaxCertificateController.mine", "TaxCertificateController.minePdf",
             // My pay and My leave: the person is found from the login and no employee id is taken from the address.
-            "HrSelfServiceController.me", "HrSelfServiceController.payslips", "HrSelfServiceController.payslipPdf",
+            "HrSelfServiceController.me", "HrSelfServiceController.payslips", "HrSelfServiceController.payslipPdf", "HrSelfServiceController.payslipNotes",
             "HrSelfServiceController.balances", "HrSelfServiceController.requests", "HrSelfServiceController.submit",
             "HrSelfServiceController.cancel");
 

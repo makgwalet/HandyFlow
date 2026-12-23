@@ -7,6 +7,7 @@
 // 5. Payslip query now properly scoped to expanded pay run ID
 // 6. Variance vs prior month added
 import SlipPoints from "./SlipPoints"
+import PayslipNotesPanel from "./PayslipNotesPanel"
 import { pointsByPerson, slipPointsUrl } from "./slipPoints.logic"
 import { payslipNotes } from "./payslipNotes"
 import { useState } from "react"
@@ -204,6 +205,7 @@ export default function PayrollTab() {
                     {["PREPARED", "APPROVED", "FINALISED", "COMPLETED"].includes(run.status) && <PayRunCostPanel runId={run.id} />}
                     {run.status === "FINALISED" && <PayRunJournalPanel runId={run.id} permissions={user?.permissions ?? []} />}
                     {["FINALISED", "COMPLETED"].includes(run.status) && <PayslipDeliveryPanel runId={run.id} permissions={user?.permissions ?? []} />}
+                    {(payslips as any[]).length > 0 && <PayslipNotesPanel runId={run.id} status={run.status} slips={payslips as any[]} points={personPoints} canWrite={rights.prepare} />}
                     {(payslips as any[]).length > 0 ? (
                       <div>
                         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--hf-text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 10 }}>Payslips ({payslips.length} employees)</div>

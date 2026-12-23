@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.hr.application.internal.HrSelfService;
+import za.co.handyflow.platform.hr.application.internal.PayslipNoteService;
 import za.co.handyflow.platform.hr.application.internal.PayslipPdfGenerator;
 import za.co.handyflow.platform.hr.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -32,6 +33,7 @@ public class HrSelfServiceController {
 
     private final HrSelfService self;
     private final PayslipPdfGenerator payslipPdfGenerator;
+    private final PayslipNoteService payslipNotes;
 
     @GetMapping
     @PreAuthorize("isAuthenticated()")
@@ -45,6 +47,16 @@ public class HrSelfServiceController {
     @Operation(summary = "My payslips. Only those of runs that have been issued")
     public ResponseEntity<ApiResponse<List<PayslipResponse>>> payslips(Principal principal) {
         return ResponseEntity.ok(ApiResponse.success(self.payslips(TenantContext.getTenantIdAsObject(), user(principal))));
+    }
+
+    @GetMapping("/payslips/{id}/notes")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "What payroll staff wrote to me about one of my payslips. Only my own, only once its run is issued, and never the internal pay run points")
+    public ResponseEntity<ApiResponse<List<PayslipNoteService.OwnNote>>> payslipNotes(@PathVariable UUID id, Principal principal) {
+        var tenantId = TenantContext.getTenantIdAsObject();
+        var src = self.payslipForPdf(tenantId, user(principal), id);
+        return ResponseEntity.ok().header("Cache-Control", "no-store")
+                .body(ApiResponse.success(payslipNotes.ownNotes(tenantId, src.run().getId(), src.employee().getId())));
     }
 
     @GetMapping("/payslips/{id}/pdf")

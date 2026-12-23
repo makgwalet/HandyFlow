@@ -5,6 +5,7 @@ import { apiClient } from "../../api/client"
 import { fmtDate } from "./er.logic"
 import { card, downloadLetter, errorText, plain, td, th, unwrap } from "./letters.shared"
 import { Notice } from "./ErParts"
+import { cleanNotes, noteHeading, ownNotesUrl, type OwnNote } from "./payslipNoteText.logic"
 import { newestFirst, notLinkedText, payslipFileName, payslipTitle, rand, type MyPayslip, type SelfMe } from "./selfService.logic"
 
 const BASE = "/api/v1/hr/me"
@@ -42,7 +43,7 @@ export default function MyPay() {
               {!q.isLoading && rows.length === 0 && <tr><td style={td} colSpan={6}>No payslip has been issued to you yet.</td></tr>}
               {rows.map(p => (
                 <tr key={p.id}>
-                  <td style={td}><strong>{payslipTitle(p)}</strong><div style={{ color: "var(--hf-text-muted)" }}>Tax year {p.taxYear}</div></td>
+                  <td style={td}><strong>{payslipTitle(p)}</strong><div style={{ color: "var(--hf-text-muted)" }}>Tax year {p.taxYear}</div><OwnNotes slipId={p.id} /></td>
                   <td style={td}>{p.createdAt ? fmtDate(p.createdAt.slice(0, 10)) : "—"}</td>
                   <td style={{ ...td, textAlign: "right" }}>{rand(p.totalEarnings)}</td>
                   <td style={{ ...td, textAlign: "right" }}>{rand(p.totalDeductions)}</td>
@@ -56,4 +57,19 @@ export default function MyPay() {
       )}
     </div>
   )
+}
+
+/** What payroll staff wrote to this person about this payslip. Nothing shows when there is no note. */
+function OwnNotes({ slipId }: { slipId: string }) {
+  const q = useQuery<OwnNote[]>({
+    queryKey: ["hr-me-payslip-notes", slipId], retry: false,
+    queryFn: async () => cleanNotes<OwnNote>(unwrap<OwnNote[]>(await apiClient.get(ownNotesUrl(slipId)))),
+  })
+  const rows = q.data ?? []
+  if (rows.length === 0) return null
+  return (
+    <div style={{ marginTop: 4, fontSize: 12 }}>
+      <div style={{ fontWeight: 600 }}>{noteHeading(rows.length)}</div>
+      <ul aria-label="Notes from payroll" style={{ margin: "2px 0 0", paddingLeft: 16 }}>{rows.map(n => <li key={n.id}>{n.note}</li>)}</ul>
+    </div>)
 }
