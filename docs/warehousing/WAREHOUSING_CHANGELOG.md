@@ -2,13 +2,20 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0962 — Manual allocation screen (no migration, no server change)
+- On an outbound order that is being picked, each line with nothing picked yet gets a "Choose stock" button for people holding ALLOCATE_MANUAL, MANAGE or ADMIN. It opens a dialog listing the positions first expiry first (location, lot, expiry, free quantity), starts from what the line holds now, and shows a running "chosen X of Y".
+- Stock the server would refuse (not available, blocked or expired lot, too little shelf life, nothing free) is greyed with the reason and cannot be typed into. A reason of 5 to 300 characters is required and goes to the audit trail. When the server says the line cannot be changed (serial item, picking started), the dialog shows its reason and offers no save.
+- The checks in `manualAllocationLogic.ts` only save a round trip; the server still decides. Quantities are compared in thousandths.
+- Tests: `WhseManualAllocation.test.tsx` (11); 10 of 11 mutations caught, the other is equivalent (the total is rounded again at the comparison). Warehousing web tests 29 files, 260 tests pass; tsc stays at the 38-error baseline.
+- Not run: a real browser, a real order allocated through the screen, Maven/Spring tests.
+
 ## 0953 — Manual allocation: choose which stock fills an order line (migration V1483)
 - New right `WAREHOUSING_ALLOCATE_MANUAL`, accepted next to MANAGE and ADMIN. V1483 grants it to every role that holds MANAGE or ADMIN (they can already re-allocate an order's lots). Nothing is taken away; orders still allocate first-expiry-first-out when picking starts.
 - `GET /api/v1/warehousing/outbound-orders/{id}/lines/{lineId}/allocation-options` (READ, MANAGE or ADMIN): every position of the line's item for its client in first-expiry-first-out order, with the quantity free to this line (what the line holds counts as free), the lot's expiry and blocked flag, and for each position the plain reason it cannot be chosen (`blockedBecause`). It also says whether the line can be changed now, and if not, why.
 - `POST .../lines/{lineId}/manual-allocation` (ALLOCATE_MANUAL, MANAGE or ADMIN): body `{pieces:[{inventoryId, qty}], reason}`. Allowed only while the order is PICKING, the item is not serial tracked, nothing on the line is picked and no pick task of the order is in progress, done or short. The pieces must add up to exactly what the line ships; each position may appear once; stock automatic allocation would refuse is refused (not AVAILABLE, blocked lot, expired lot, less shelf life than the item requires, more than is free). A reason of 5 to 300 characters is required.
 - What it does, in one transaction: gives back the line's old allocation and makes the new one through the inventory service (the one place allocation changes), writes the allocation rows, cancels the order's open pick tasks and builds them again from the allocations, and writes an audit entry `WHSE_MANUAL_ALLOCATION` with the reason and the before and after pieces.
 - Tests: `WhseManualAllocationRulesTest` (11, incl. source wiring); 13 of 13 mutations caught. SQL of the new queries run on scratch Postgres against the real schema (empty data); V1483 applied twice.
-- Not run: Maven/Spring tests, a request through the real security chain, a real order allocated by hand, a browser. There is no web screen yet.
+- Not run: Maven/Spring tests, a request through the real security chain, a real order allocated by hand, a browser. The web screen came in 0962.
 
 ## 0952 — Activity rate cards, part 3: charges reach the invoice (no migration)
 Owner decisions: replace the old estimate, take every unbilled charge up to the period end, and show a charge list per invoice.

@@ -18,6 +18,8 @@ import { ErrorLine, fmtQty } from "./whseUi"
 import { DeliveryPanel } from "./WhseDispatchTab"
 import SerialPanel from "./WhseSerialPanel"
 import PackingPanel from "./WhsePackingPanel"
+import WhseManualAllocation from "./WhseManualAllocation"
+import { usePermissions } from "../../hooks/usePermission"
 
 interface OutboundOrderResponse {
   id: string; orderReference: string | null; shipToName: string | null; status: string
@@ -36,6 +38,8 @@ export default function WhseOutboundOrderDetail({ orderId, clientId, items, onBa
   orderId: string; clientId: string; items: ItemLite[]; onBack: () => void
 }) {
   const qc = useQueryClient()
+  const canChoose = usePermissions(["WAREHOUSING_ALLOCATE_MANUAL", "WAREHOUSING_MANAGE", "WAREHOUSING_ADMIN"])
+  const [choosing, setChoosing] = useState<{ lineId: string; sku: string } | null>(null)
   const [pickQty, setPickQty] = useState<Record<string, string>>({})
   const [carrier, setCarrier] = useState("")
   const [trackingNumber, setTrackingNumber] = useState("")
@@ -191,6 +195,11 @@ export default function WhseOutboundOrderDetail({ orderId, clientId, items, onBa
               </div>
               {status === "PICKING" && line.qtyPicked < line.qtyOrdered - (line.qtyShort ?? 0) && (
                 <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  {canChoose && line.qtyPicked === 0 && (
+                    <button type="button" onClick={() => setChoosing({ lineId: line.id, sku: skuOf(line.itemId) })} style={{ ...btnStyle, background: "none", border: "1px solid var(--hf-border)", color: "var(--hf-text-muted)" }}>
+                      Choose stock
+                    </button>
+                  )}
                   <input type="number" step="0.01" placeholder="Qty" style={{ ...inputStyle, width: 80 }}
                     value={pickQty[line.id] ?? ""} onChange={e => setPickQty(s => ({ ...s, [line.id]: e.target.value }))} />
                   <button onClick={() => markPicked.mutate({ lineId: line.id, qty: parseFloat(pickQty[line.id]) })}
@@ -204,6 +213,7 @@ export default function WhseOutboundOrderDetail({ orderId, clientId, items, onBa
           ))}
         </div>
       )}
+      {choosing && <WhseManualAllocation orderId={orderId} lineId={choosing.lineId} sku={choosing.sku} onClose={() => setChoosing(null)} onDone={invalidateAll} />}
       <SerialPanel orderId={orderId} status={status ?? ""} />
       <PackingPanel orderId={orderId} status={status ?? ""} />
 

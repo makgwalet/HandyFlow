@@ -33,6 +33,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0959: Tasks employee link (optional employee reference on a task) and the Tasks plan limit (OFF/MONITOR/ENFORCE, number set by a platform administrator). Team, external collaborator and approver assignment are still to build.
 - 0960: platform API keys, part 1 (store, create, approve, rotate, revoke, history). Keys cannot authenticate requests yet; see `docs/platform/PLATFORM_API_KEYS.md`.
 - 0961: Tasks screens for the employee link, the plan-limit banner and a list of open tasks linked to people who have left (see `docs/tasks/TASKS_CHANGELOG.md`).
+- 0962: warehouse manual allocation screen ("Choose stock" on an order line while picking), using the 0953 endpoints.
 
 ## Still open
 - Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.
