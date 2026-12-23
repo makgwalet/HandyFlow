@@ -167,6 +167,20 @@ describe("pallet plates", () => {
     expect(screen.queryByLabelText("Choose LP0000000002")).toBeNull()
     expect(screen.getAllByText("Void").length).toBe(1)
   })
+  it("opens the stock on an issued plate, and a voided plate has no Stock button", async () => {
+    const base = get.getMockImplementation()!
+    get.mockImplementation(async (url: string) => url.includes("/plate-stock/P1")
+      ? { data: { plateId: "P1", plateNumber: "LP0000000001", plateStatus: "ISSUED", warehouseId: "W1", warehouseCode: "JHB", locationId: null, locationCode: null, lines: [] } }
+      : base(url))
+    await open()
+    expect(screen.queryByLabelText("Stock on LP0000000002")).toBeNull()
+    expect(screen.getAllByText("Stock").length).toBe(1)
+    fireEvent.click(screen.getByLabelText("Stock on LP0000000001"))
+    expect(await screen.findByText("Nothing is recorded on this plate.")).toBeTruthy()
+    expect(get).toHaveBeenCalledWith("/api/v1/warehousing/plate-stock/P1")
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0])
+    await waitFor(() => expect(screen.queryByText("Nothing is recorded on this plate.")).toBeNull())
+  })
   it("issues plates for a warehouse and shows the text", async () => {
     post.mockResolvedValue({ data: { plates: [plate(), plate({ id: "P3" })], zpl: "^XA^XZ\n" } })
     await open()

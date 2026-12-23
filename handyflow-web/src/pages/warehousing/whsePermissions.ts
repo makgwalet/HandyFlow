@@ -66,3 +66,6 @@ export const WHSE_COLD_RECORD = ["WAREHOUSING_RECEIVE", "WAREHOUSING_DISPATCH", 
 
 /** Set or remove location temperature limits and acknowledge excursions (0984). MANAGE and ADMIN only. */
 export const WHSE_COLD_MANAGE = [...WHSE_WORK]
+
+/** Record or take off the stock on a pallet licence plate (server rule, patch 0986). */
+export const WHSE_PLATE_STOCK = ["WAREHOUSING_RECEIVE", "WAREHOUSING_PICK_PACK", ...WHSE_WORK]

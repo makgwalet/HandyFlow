@@ -8,6 +8,7 @@ import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { WHSE_PLATE_ISSUE, WHSE_PLATE_VOID } from "./whsePermissions"
 import { btnGhost, btnPrimary, card, Chip, ErrorLine, inputStyle, labelStyle, ReasonModal, today } from "./whseUi"
+import { PlateContents } from "./PlateContents"
 import { copiesProblem, idsProblem, issueProblem, PLATE_STATUS, sizeBody, zplFileName, MAX_LABELS } from "./labels.logic"
 
 interface Warehouse { id: string; code: string; name: string; active: boolean }
@@ -144,6 +145,7 @@ function PlateLabels() {
   const [count, setCount] = useState("10")
   const [picked, setPicked] = useState<string[]>([])
   const [voiding, setVoiding] = useState<Plate | null>(null)
+  const [viewing, setViewing] = useState<string | null>(null)
   const size = useSize()
   const [result, setResult] = useState<Labels | null>(null)
   const { data: warehouses = [] } = useQuery<Warehouse[]>({ queryKey: ["whse-warehouses"], queryFn: async () => (await apiClient.get(`${BASE}/warehouses`)).data })
@@ -171,7 +173,7 @@ function PlateLabels() {
           <button style={btnPrimary} disabled={issueBlock != null || issue.isPending} title={issueBlock ?? undefined} onClick={() => issue.mutate()}>{issue.isPending ? "Issuing…" : "Issue new plates"}</button>
         </div>)}
       <div style={{ marginBottom: 10 }}><SizeFields w={size.w} h={size.h} d={size.d} set={size.set} /></div>
-      <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: "0 0 10px" }}>Default size 100 × 150 mm. Plate numbers are never reused. A plate is not tied to any stock yet; it is only a numbered label.</p>
+      <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: "0 0 10px" }}>Default size 100 × 150 mm. Plate numbers are never reused. Use Stock on a plate to record what is on it; that does not move stock.</p>
       <ErrorLine error={issue.error} fallback="Could not issue the plates" />
       <Output result={result} kind="plates" />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "14px 0 6px" }}>
@@ -192,11 +194,14 @@ function PlateLabels() {
                   <td style={{ padding: "6px 12px" }}>{p.warehouseCode}</td>
                   <td style={{ padding: "6px 12px" }}><Chip bg={st.bg} fg={st.fg}>{st.label}</Chip>{p.voidReason && <span style={{ color: "var(--hf-text-faint)", marginLeft: 6 }}>{p.voidReason}</span>}</td>
                   <td style={{ padding: "6px 12px" }}>{p.issuedAt.slice(0, 10)}</td>
-                  <td style={{ padding: "6px 12px" }}>{p.status === "ISSUED" && canVoid && <button style={{ ...btnGhost, padding: "4px 10px" }} onClick={() => setVoiding(p)}>Void</button>}</td>
+                  <td style={{ padding: "6px 12px", whiteSpace: "nowrap" }}>
+                    {p.status === "ISSUED" && <button style={{ ...btnGhost, padding: "4px 10px", marginRight: 6 }} aria-label={`Stock on ${p.plateNumber}`} onClick={() => setViewing(p.id)}>Stock</button>}
+                    {p.status === "ISSUED" && canVoid && <button style={{ ...btnGhost, padding: "4px 10px" }} onClick={() => setVoiding(p)}>Void</button>}</td>
                 </tr>) })}</tbody>
             </table>
           </div>)}
       {issued.length > 0 && <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: "6px 0 0" }}>The list shows the newest 500 plates.</p>}
+      {viewing && <PlateContents plateId={viewing} onClose={() => setViewing(null)} />}
       {voiding && (
         <ReasonModal title={`Void ${voiding.plateNumber}`} intro="Use this when a plate was printed by mistake. The number is never used again." confirmLabel="Void plate"
           pending={doVoid.isPending} error={doVoid.error} onConfirm={r => doVoid.mutate(r)} onClose={() => setVoiding(null)} />)}
