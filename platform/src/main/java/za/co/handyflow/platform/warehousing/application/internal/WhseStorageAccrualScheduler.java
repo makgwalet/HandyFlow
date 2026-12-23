@@ -21,13 +21,19 @@ public class WhseStorageAccrualScheduler {
     /** Days re-checked on every run, so a night the job missed is made up. Days already accrued are left alone. */
     static final int CATCH_UP_DAYS = 3;
 
+    /** The days a run covers, oldest first: {@link #CATCH_UP_DAYS} days ending on {@code yesterday}. */
+    static java.util.List<LocalDate> daysToCheck(LocalDate yesterday) {
+        java.util.List<LocalDate> days = new java.util.ArrayList<>();
+        for (int back = CATCH_UP_DAYS - 1; back >= 0; back--) days.add(yesterday.minusDays(back));
+        return days;
+    }
+
     /** Just after midnight, so the day being accrued is complete and includes late movements. */
     @Scheduled(cron = "0 15 0 * * *", zone = "${handyflow.warehousing.billing-zone:Africa/Johannesburg}")
     public void accrueRecentDays() {
         LocalDate yesterday = LocalDate.now(accrualService.zone()).minusDays(1);
         for (WhseProfile profile : profileRepository.findAll()) {
-            for (int back = CATCH_UP_DAYS - 1; back >= 0; back--) {
-                LocalDate day = yesterday.minusDays(back);
+            for (LocalDate day : daysToCheck(yesterday)) {
                 try {
                     accrualService.accrueForTenant(profile.getTenantId(), day);
                 } catch (Exception e) {

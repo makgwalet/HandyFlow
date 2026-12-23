@@ -2,6 +2,9 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0943 — Ledger safety tests (no behaviour change)
+`WhseLedgerSafetyTest` (8 tests): the last unit can be promised only once; a released unit can be promised again but no more than was released; the database check `qty_allocated <= qty_on_hand` and the entity version are present; every allocation writes its allocation event; a Monday run covers Friday, Saturday and Sunday oldest first; the catch-up window is three nights; accrual quantity comes from the movement ledger. The scheduler's day list moved into a small static method `daysToCheck` (same days, same order) so it can be tested. 5 of 5 mutations caught. Shown by hand on a scratch PostgreSQL: with two writers holding the same version only one updates the row, and an update that ignores the version and over-allocates is refused by `chk_whse_inventory_nonneg`. Findings: (1) there is no recall trace (batch to every receipt, location, order and customer): blocking a lot lists only open orders; (2) the nightly accrual re-checks three nights only. Not run: Maven or Spring tests, two real transactions racing through Hibernate.
+
 ## 0942 — Web follows the new rights (no migration, no server change)
 `whsePermissions.ts` holds the shared right lists. Tasks: claim, hand back and "Do it" show for PICK_PACK as well as MANAGE and ADMIN; cancel, ship-short and find-elsewhere and the put-away sync stay MANAGE and ADMIN. Rates: add a rate and set a minimum show for TARIFF_MANAGE as well as ADMIN. The Setup section opens for ADMIN, CONFIG or TARIFF_MANAGE. Tests: `whsePermissions.test.ts` (5) and one added to `WhseRatesTab.test.tsx`; 4 of 4 mutations caught; warehousing and navigation web tests 273 passed (31 files); tsc held at 38 errors (baseline). Not run: a browser, Maven.
 
