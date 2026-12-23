@@ -2,6 +2,10 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0980 — ZPL shipping label button (web only, no migration)
+On a closed package in the packing panel (also on a packed order), a "ZPL label" button now sits next to "Print label". It calls `GET /api/v1/warehousing/labels/packages/{id}/zpl` (0978) and saves the text as `label-package-N.zpl`; nothing is sent to a printer. Like the PDF, it marks the label as printed on the server, and the panel reloads afterwards. It shows the server's refusal if the package is still open.
+Checks: 4 new tests in `WhsePacking.test.tsx` (shown only for closed packages, file name and content, disabled while working, refusal text); 10 of 10 mutations caught after 3 were first missed and tests added; tsc 38.
+
 ## 0979 — Label screens (web only, no migration)
 A new "Labels" page under Operations with three views. Locations: choose a warehouse, tick locations (or "Choose all", up to 200), optionally set width, height and dots per mm, and make the labels. Items: choose a client, tick items, set copies (1 to 20). Pallet plates: issue 1 to 200 new plate numbers for a warehouse (RECEIVE, MANAGE or ADMIN), see the plates issued, print chosen ones again, and void a plate with a reason (MANAGE or ADMIN). The text of the labels is shown in a box with "Copy text" and "Download .zpl"; nothing is sent to a printer. Blank size fields use the server's defaults. The package shipping label endpoint has no button yet.
 Checks: 20 new tests in `WhseLabels.test.tsx`; 49 of 49 mutations caught after 9 were first missed and tests added (client change, reload after void, file name, "1 label", read-only box); tsc 38; warehousing and navigation 44 files and 396 tests pass.

@@ -51,6 +51,17 @@ function PackageCard({ orderId, pkg, lines, editable }: { orderId: string; pkg: 
     },
     onSuccess: refresh,
   })
+  /** The same label as ZPL text for a Zebra-type printer; saved as a file, not sent anywhere. */
+  const zpl = useMutation({
+    mutationFn: async () => {
+      const res = await apiClient.get(`/api/v1/warehousing/labels/packages/${pkg.id}/zpl`)
+      const url = window.URL.createObjectURL(new Blob([(res.data as { zpl: string }).zpl], { type: "text/plain" }))
+      const a = document.createElement("a")
+      a.href = url; a.download = `label-package-${pkg.packageNo}.zpl`
+      document.body.appendChild(a); a.click(); a.remove(); window.URL.revokeObjectURL(url)
+    },
+    onSuccess: refresh,
+  })
   const qtyN = parseWeight(qty)
   const grossN = parseWeight(gross)
   return (
@@ -95,10 +106,11 @@ function PackageCard({ orderId, pkg, lines, editable }: { orderId: string; pkg: 
       {!open && (
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
           <button style={btnGhost} disabled={label.isPending} onClick={() => label.mutate()}><Printer size={13} /> {pkg.labelPrintedAt ? "Print label again" : "Print label"}</button>
+          <button style={btnGhost} disabled={zpl.isPending} title="Label text for a Zebra-type printer, saved as a file" onClick={() => zpl.mutate()}>ZPL label</button>
           {editable && <button style={btnGhost} disabled={reopen.isPending} onClick={() => reopen.mutate()}>Reopen</button>}
         </div>
       )}
-      <ErrorLine error={setItem.error ?? close.error ?? reopen.error ?? del.error ?? label.error} fallback="That could not be done" />
+      <ErrorLine error={setItem.error ?? close.error ?? reopen.error ?? del.error ?? label.error ?? zpl.error} fallback="That could not be done" />
     </div>
   )
 }

@@ -93,4 +93,58 @@ describe("packing panel", () => {
     await waitFor(() => expect(get).toHaveBeenCalled())
     expect(container.textContent).toBe("")
   })
+
+  describe("ZPL label", () => {
+    it("is offered for a closed package, also on a packed order, and not for an open one", async () => {
+      get.mockResolvedValue({ data: summary({ packages: [pkg({ status: "CLOSED", grossKg: 3 }), pkg({ id: "P2", packageNo: 2 })] }) })
+      wrap(<PackingPanel orderId="O1" status="PICKING" />)
+      await waitFor(() => expect(screen.getByText("Print label")).toBeTruthy())
+      expect(screen.getAllByText("ZPL label").length).toBe(1)
+      cleanup()
+      get.mockResolvedValue({ data: summary({ packages: [pkg({ status: "CLOSED", grossKg: 3 })] }) })
+      wrap(<PackingPanel orderId="O1" status="PACKED" />)
+      await waitFor(() => expect(screen.getByText("ZPL label")).toBeTruthy())
+    })
+
+    it("saves the text as a .zpl file named for the package, and reloads", async () => {
+      const blobs: Blob[] = []
+      const create = vi.fn((b: Blob) => { blobs.push(b); return "blob:z" }), revoke = vi.fn()
+      Object.defineProperty(URL, "createObjectURL", { value: create, configurable: true })
+      Object.defineProperty(URL, "revokeObjectURL", { value: revoke, configurable: true })
+      const names: string[] = []
+      const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download) })
+      get.mockImplementation(async (url: string) => url.includes("/labels/packages/P3/zpl") ? { data: { labels: 1, zpl: "^XA^XZ\n" } } : { data: summary({ packages: [pkg({ id: "P3", packageNo: 3, status: "CLOSED", grossKg: 3 })] }) })
+      wrap(<PackingPanel orderId="O1" status="PICKING" />)
+      await waitFor(() => expect(screen.getByText("ZPL label")).toBeTruthy())
+      const before = get.mock.calls.length
+      fireEvent.click(screen.getByText("ZPL label"))
+      await waitFor(() => expect(names).toEqual(["label-package-3.zpl"]))
+      expect(get.mock.calls.some(c => c[0] === "/api/v1/warehousing/labels/packages/P3/zpl")).toBe(true)
+      expect(create).toHaveBeenCalledTimes(1); expect(revoke).toHaveBeenCalledWith("blob:z")
+      expect(blobs[0].size).toBe("^XA^XZ\n".length); expect(blobs[0].type).toBe("text/plain")
+      await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(before + 1))
+      click.mockRestore()
+    })
+
+    it("cannot be pressed twice while it is working", async () => {
+      get.mockImplementation((url: string) => url.includes("/labels/packages/") ? new Promise(() => {}) : Promise.resolve({ data: summary({ packages: [pkg({ status: "CLOSED", grossKg: 3 })] }) }))
+      wrap(<PackingPanel orderId="O1" status="PICKING" />)
+      await waitFor(() => expect(screen.getByText("ZPL label")).toBeTruthy())
+      const b = screen.getByText("ZPL label") as HTMLButtonElement
+      expect(b.disabled).toBe(false)
+      fireEvent.click(b)
+      await waitFor(() => expect(b.disabled).toBe(true))
+    })
+
+    it("shows the server's refusal", async () => {
+      get.mockImplementation(async (url: string) => {
+        if (url.includes("/labels/packages/")) throw { response: { data: { message: "This package is still open." } } }
+        return { data: summary({ packages: [pkg({ status: "CLOSED", grossKg: 3 })] }) }
+      })
+      wrap(<PackingPanel orderId="O1" status="PICKING" />)
+      await waitFor(() => expect(screen.getByText("ZPL label")).toBeTruthy())
+      fireEvent.click(screen.getByText("ZPL label"))
+      expect(await screen.findByText(/still open/)).toBeTruthy()
+    })
+  })
 })
