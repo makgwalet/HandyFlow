@@ -7,6 +7,9 @@
 | `WAREHOUSING_READ` | View stock, shipments, orders, billing |
 | `WAREHOUSING_MANAGE` | Run the warehouse: receive, pick, pack, dispatch, returns, counts, propose adjustments, prepare billing, most configuration |
 | `WAREHOUSING_ADMIN` | Everything MANAGE does, plus 29 admin-only endpoints (settings, thresholds, packages, billing rules, and similar) |
+| `WAREHOUSING_RECEIVE` (0940) | Receive goods against an inbound shipment, record unexpected lines, close a shipment. Also needs READ to see the screens |
+| `WAREHOUSING_DISPATCH` (0940) | Build, load and dispatch manifests, record proof of delivery. Also needs READ |
+| `WAREHOUSING_BILLING_PREPARE` (0940) | Prepare (generate) a client invoice; approval stays with BILLING_APPROVE |
 | `WAREHOUSING_ADJUST_APPROVE` | Decide a stock adjustment asked for by someone else |
 | `WAREHOUSING_COUNT_APPROVE` | Approve cycle-count differences |
 | `WAREHOUSING_QC_RELEASE` | Clear held stock after inspection |
@@ -15,7 +18,7 @@
 | `PORTAL_USER` | A client portal user (separate identity; scoped by grant) |
 | platform `SUPERADMIN` | Package, tier and override endpoints under `/api/v1/admin/warehousing` |
 
-Of 220 endpoints, 92 accept MANAGE or ADMIN, 74 also READ, 29 ADMIN only, the rest use a specialist right, PORTAL_USER, SUPERADMIN, or are public (portal register and login). The target of finer rights (receive, pick and pack, dispatch, count, billing prepare, configuration, export, and others) is in the plan and the audit; see `W_10`.
+Of 220 endpoints, 92 accept MANAGE or ADMIN, 74 also READ, 29 ADMIN only, the rest use a specialist right, PORTAL_USER, SUPERADMIN, or are public (portal register and login). From 0940 the new rights are accepted **next to** the old ones on the same endpoints, and V1479 grants RECEIVE and DISPATCH to every role holding MANAGE or ADMIN, and BILLING_PREPARE to every role holding ADMIN, so nobody gains or loses anything today. The web screens still key on MANAGE and ADMIN, so a person given only a new right (plus READ) can use the API but the matching screen will not yet show for them. The rest of the target set of finer rights (receive, pick and pack, dispatch, count, billing prepare, configuration, export, and others) is in the plan and the audit; see `W_10`.
 
 ## Separation of duties
 

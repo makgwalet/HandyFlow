@@ -75,7 +75,7 @@ public class WhseBillingController {
     }
 
     @PostMapping("/clients/{clientId}/billing-invoices/generate")
-    @PreAuthorize("hasAuthority('WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_BILLING_PREPARE')")
     @Operation(summary = "Generate and issue a billing invoice for storage + handling since the last invoice — posts real revenue to the GL. See WhseBillingService's own Javadoc for the deliberate simplifications this computation makes.")
     public ResponseEntity<ApiResponse<BillingInvoiceResponse>> generateInvoice(@PathVariable UUID clientId,
             @Valid @RequestBody GenerateInvoiceRequest req) {

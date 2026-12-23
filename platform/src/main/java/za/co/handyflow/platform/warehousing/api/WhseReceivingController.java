@@ -29,7 +29,7 @@ import java.util.UUID;
 public class WhseReceivingController {
 
     private static final String READ = "hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
-    private static final String WRITE = "hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
+    private static final String WRITE = "hasAnyAuthority('WAREHOUSING_RECEIVE','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
     private static final String QC = "hasAuthority('WAREHOUSING_QC_RELEASE')";
 
     private final WhseReceivingService service;

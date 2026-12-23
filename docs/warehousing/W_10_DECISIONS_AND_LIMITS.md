@@ -20,7 +20,7 @@ Activity rate cards (B5), kitting (B10), label printing and pallet licence plate
 - The platform bills a flat catalogue price per module regardless of tier.
 
 ## Open owner questions
-1. Finer warehouse rights (patch 0940 begins; each existing MANAGE holder keeps today's access).
+1. Finer warehouse rights: slice 1 is in (0940: RECEIVE, DISPATCH, BILLING_PREPARE). Still to do: PICK_PACK, COUNT, ADJUST (propose), ALLOCATE_MANUAL, CONFIG, TARIFF_MANAGE, REPORTS, EXPORT, and web screens that follow the new rights.
 2. Rate cards: which events bill, per client or per tariff version.
 3. First marketplace and courier to connect.
 4. Mobile hardware target.

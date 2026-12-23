@@ -33,7 +33,7 @@ import java.util.UUID;
 public class WhseDispatchController {
 
     private static final String READ = "hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
-    private static final String WRITE = "hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
+    private static final String WRITE = "hasAnyAuthority('WAREHOUSING_DISPATCH','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
 
     private final WhseDispatchService service;
     private final WhsePdfService pdfService;
