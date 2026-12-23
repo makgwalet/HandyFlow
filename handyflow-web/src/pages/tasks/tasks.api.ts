@@ -387,3 +387,52 @@ export function usePlanLimit() {
     queryFn: async () => (await apiClient.get('/api/v1/tasks/plan-limit')).data as PlanLimit,
   })
 }
+
+// -- Department and approver (0970 endpoints) -------------------------------------
+
+export interface TaskAssignment { taskId: string; department: string | null; approverId: string | null; approverName: string | null; approvalRequestedAt: string | null }
+export interface WaitingTask { taskId: string; boardId: string; title: string; status: string; dueDate: string | null; assigneeId: string | null; requestedAt: string }
+
+export function useTaskAssignment(taskId: string) {
+  return useQuery<TaskAssignment>({
+    queryKey: ['tasks', 'assignment', taskId],
+    queryFn: async () => (await apiClient.get(`/api/v1/tasks/${taskId}/assignment`)).data as TaskAssignment,
+  })
+}
+
+export function useDepartmentOptions(enabled: boolean) {
+  return useQuery<string[]>({
+    queryKey: ['tasks', 'department-options'],
+    enabled,
+    queryFn: async () => ((await apiClient.get('/api/v1/tasks/department-options')).data ?? []) as string[],
+  })
+}
+
+function useAssignmentMutation<V>(taskId: string, fn: (v: V) => Promise<unknown>, failure: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tasks', 'assignment', taskId] })
+      qc.invalidateQueries({ queryKey: ['tasks', 'waiting-for-me'] })
+    },
+    onError: e => toast.error(errorMessage(e, failure)),
+  })
+}
+
+export function useSetTaskDepartment(taskId: string) {
+  return useAssignmentMutation<string | null>(taskId, department => apiClient.put(`/api/v1/tasks/${taskId}/department`, { department }), "Couldn't set that department.")
+}
+export function useSetTaskApprover(taskId: string) {
+  return useAssignmentMutation<string | null>(taskId, approverId => apiClient.put(`/api/v1/tasks/${taskId}/approver`, { approverId }), "Couldn't set that approver.")
+}
+export function useRequestApproval(taskId: string) {
+  return useAssignmentMutation<void>(taskId, () => apiClient.post(`/api/v1/tasks/${taskId}/request-approval`), "Couldn't ask for approval.")
+}
+
+export function useWaitingForMe() {
+  return useQuery<WaitingTask[]>({
+    queryKey: ['tasks', 'waiting-for-me'],
+    queryFn: async () => ((await apiClient.get('/api/v1/tasks/waiting-for-me')).data ?? []) as WaitingTask[],
+  })
+}

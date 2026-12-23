@@ -32,6 +32,7 @@ import { BoardSettingsModal } from './BoardSettingsModal'
 import { DigestSetting } from './DigestSetting'
 import { PlanLimitBanner } from './PlanLimitBanner'
 import { LeaverTasksPanel } from './LeaverTasksPanel'
+import { WaitingForMePanel } from './WaitingForMePanel'
 import { BulkBar } from './BulkBar'
 
 const VIEWS: TasksView[] = ['board', 'calendar', 'timeline']
@@ -118,6 +119,7 @@ export function TasksPage() {
           case 'boards': return (
             !board ? (<>
               <PlanLimitBanner />
+              <WaitingForMePanel onOpenTask={t => setUrl({ board: t.boardId, task: t.id }, true)} />
               {(canManage || canAdmin) && <LeaverTasksPanel onOpenTask={t => setUrl({ board: t.boardId, task: t.id }, true)} />}
               {canAdmin && <DigestSetting />}
               <BoardList boards={boardsQ.data} loading={boardsQ.isLoading} error={boardsQ.isError} onRetry={() => boardsQ.refetch()}

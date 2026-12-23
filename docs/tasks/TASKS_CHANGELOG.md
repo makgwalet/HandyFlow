@@ -4,6 +4,13 @@ Owner decisions for round one (2026-12-17): safe fixes first, plus one new permi
 New boards stay company-wide by default; existing boards are never hidden from anyone. Everything else in the review
 (private boards, projects, recurrence, rules, workload, timesheet approval) comes in later rounds, one decision at a time.
 
+## 0971 — Tasks screens for department and approver (web only)
+
+- **Task detail:** two optional lines under Employee. "Department" and "Approver" are drop-downs for people with TASKS_MANAGE or ADMIN (the approver list leaves out the person the task is assigned to); everyone else sees them only when set. When there is an approver the box says in plain words who can mark it done and whether sign-off was asked for, and the person working on the task gets an "Ask NAME to sign off" button (once). On a finished task nothing can be changed and it says "Signed off by NAME". A department HR no longer lists is kept in the list so it is not lost.
+- **Tasks home:** a "Waiting for your sign-off" list (silent when empty), next to the plan-limit banner; each row opens the task.
+- No server change. Marking done still goes through the 0970 rule, so someone who is not the approver is refused with its message.
+- Checks: 18 new web tests in 2 files; every mutation caught except one equivalent (an early return that both inner sections already imply), after one gap (the waiting-list refresh) was closed; tsc 38 (none in the new files); web Tasks suite 16 files and 97 tests. Not run: a real browser.
+
 ## 0970 — Department and approver on a task (migration V1489, server only)
 
 Owner choices of 23 Dec 2026: "team" means the HR department; an approver is an optional sign-off, off by default.
