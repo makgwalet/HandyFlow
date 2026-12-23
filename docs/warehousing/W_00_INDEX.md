@@ -1,6 +1,6 @@
 # Warehousing documentation: index
 
-State: after patch 0963 (documentation added in 0939 and kept current to 0963). Read `W_10` for what is decided and not built.
+State: after patch 0964 (documentation added in 0939 and kept current to 0964). Read `W_10` for what is decided and not built.
 
 | Document | For | Contents |
 | --- | --- | --- |

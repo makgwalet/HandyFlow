@@ -72,4 +72,31 @@ class WhsePdfServiceInvoiceTest {
         assertTrue(text.contains("620.00"));
         assertTrue(text.contains("NOT A TAX INVOICE"), "a DRAFT invoice must not read as an issued tax invoice");
     }
+
+    private static WhseActivityBillingService.ChargeRow charge(String type, String desc, String qty, String price, String amount) {
+        return new WhseActivityBillingService.ChargeRow(UUID.randomUUID(), type, LocalDate.of(2026, 10, 5), null, null,
+                new BigDecimal(qty), new BigDecimal(price), new BigDecimal(amount), desc, UUID.randomUUID());
+    }
+
+    @Test
+    @DisplayName("the PDF lists the activity charges behind the handling fee, with their total")
+    void pdfListsActivityCharges() throws Exception {
+        WhseClient client = WhseClient.create(UUID.randomUUID(), "Acme Traders", null, null, null, null, null, null, null, null, null);
+        byte[] bytes = pdf.generateBillingInvoice("Cape Cold Store", "2019/123456/07", client, invoice("900.00", null),
+                List.of(charge("UNIT_PICKED", null, "40", "0.75", "30.00"), charge("MANUAL", "Labelling pallets", "4", "5.00", "20.00")));
+        String text = new PdfTextExtractor(new PdfReader(bytes)).getTextFromPage(1);
+        assertTrue(text.contains("Handling charges"));
+        assertTrue(text.contains("Units picked"));
+        assertTrue(text.contains("Labelling pallets"));
+        assertTrue(text.contains("Total of the charges above: 50.00"));
+        assertFalse(text.contains("the handling fee on this invoice is"), "the list matches the 50.00 handling fee, so no note");
+    }
+
+    @Test
+    @DisplayName("with no activity charges the PDF has no charge section (the four-argument form is unchanged)")
+    void pdfWithoutCharges() throws Exception {
+        WhseClient client = WhseClient.create(UUID.randomUUID(), "Acme Traders", null, null, null, null, null, null, null, null, null);
+        String text = new PdfTextExtractor(new PdfReader(pdf.generateBillingInvoice("Cape Cold Store", null, client, invoice("900.00", null)))).getTextFromPage(1);
+        assertFalse(text.contains("Handling charges"));
+    }
 }

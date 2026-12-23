@@ -58,6 +58,7 @@ public class WhseBillingController {
     private final WhseItemService itemService;
     private final WhseLocationService locationService;
     private final WhsePdfService pdfService;
+    private final za.co.handyflow.platform.warehousing.application.internal.WhseActivityBillingService activityBilling;
     private final FeatureGuard featureGuard;
 
     @GetMapping("/clients/{clientId}/billing-invoices")
@@ -126,7 +127,7 @@ public class WhseBillingController {
 
     @GetMapping(value = "/billing-invoices/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
-    @Operation(summary = "The invoice as a PDF, with any contract-minimum top-up shown as its own line")
+    @Operation(summary = "The invoice as a PDF, with any contract-minimum top-up shown as its own line and any activity charges listed under the handling fee")
     public ResponseEntity<byte[]> invoicePdf(@PathVariable UUID id) {
         featureGuard.requireModule("warehousing");
         TenantId tenantId = TenantContext.getTenantIdAsObject();
@@ -134,7 +135,8 @@ public class WhseBillingController {
         WhseClient client = clientService.get(tenantId, invoice.getClientId());
         WhseProfile profile = profileService.get(tenantId);
         byte[] pdf = pdfService.generateBillingInvoice(profile != null ? profile.getWarehouseName() : null,
-                profile != null ? profile.getRegistrationNumber() : null, client, invoice);
+                profile != null ? profile.getRegistrationNumber() : null, client, invoice,
+                activityBilling.invoiceCharges(tenantId, id));
         return ResponseEntity.ok()
                 .header("Content-Disposition", "attachment; filename=\"invoice-" + invoice.getInvoiceNumber() + ".pdf\"")
                 .body(pdf);

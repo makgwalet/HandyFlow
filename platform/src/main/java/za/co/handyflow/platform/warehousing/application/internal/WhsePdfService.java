@@ -224,6 +224,12 @@ public class WhsePdfService {
     }
 
     public byte[] generateBillingInvoice(String warehouseName, String warehouseRegistration, WhseClient client, WhseBillingInvoice inv) {
+        return generateBillingInvoice(warehouseName, warehouseRegistration, client, inv, List.of());
+    }
+
+    /** As above, and when the invoice's handling fee is made of activity charges, a second table lists them. */
+    public byte[] generateBillingInvoice(String warehouseName, String warehouseRegistration, WhseClient client, WhseBillingInvoice inv,
+                                         List<WhseActivityBillingService.ChargeRow> activityCharges) {
         Document doc = new Document(PageSize.A4, 50, 50, 60, 50);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {
@@ -288,12 +294,45 @@ public class WhsePdfService {
                 doc.add(new Paragraph(" "));
                 doc.add(new Paragraph("The top-up brings this period's storage up to the minimum storage charge agreed for your account.", FOOTER_FONT));
             }
+            addActivityCharges(doc, inv, activityCharges);
             doc.close();
             return out.toByteArray();
         } catch (Exception e) {
             log.error("Failed to generate invoice {}: {}", inv.getId(), e.getMessage(), e);
             throw new RuntimeException("Failed to generate invoice", e);
         }
+    }
+
+    /** The charges behind the handling fee, when there are any. Listed as they were written; nothing is recalculated. */
+    private void addActivityCharges(Document doc, WhseBillingInvoice inv, List<WhseActivityBillingService.ChargeRow> activityCharges) throws Exception {
+        if (activityCharges == null || activityCharges.isEmpty()) return;
+        List<WhseInvoiceChargeRules.Charge> charges = activityCharges.stream()
+                .map(c -> new WhseInvoiceChargeRules.Charge(c.eventDate(), c.eventType(), c.description(), c.quantity(), c.unitPrice(), c.amount())).toList();
+        doc.add(new Paragraph(" "));
+        doc.add(new Paragraph("Handling charges", SECTION_FONT));
+        PdfPTable t = new PdfPTable(new float[]{1.3f, 3.1f, 0.9f, 1.2f, 1.3f});
+        t.setWidthPercentage(100);
+        String[] heads = {"Date", "Work done", "Qty", "Price (ZAR)", "Amount (ZAR)"};
+        for (int i = 0; i < heads.length; i++) {
+            PdfPCell cell = new PdfPCell(new Phrase(heads[i], TABLE_HEADER_FONT));
+            cell.setBackgroundColor(BRAND_COLOR);
+            cell.setPadding(5);
+            if (i >= 2) cell.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            t.addCell(cell);
+        }
+        for (WhseInvoiceChargeRules.Row r : WhseInvoiceChargeRules.rows(charges)) {
+            String[] cells = {r.date(), r.description(), r.quantity(), r.unitPrice(), r.amount()};
+            for (int i = 0; i < cells.length; i++) {
+                PdfPCell cell = new PdfPCell(new Phrase(cells[i], TABLE_CELL_FONT));
+                cell.setPadding(4);
+                if (i >= 2) cell.setHorizontalAlignment(Element.ALIGN_RIGHT);
+                t.addCell(cell);
+            }
+        }
+        doc.add(t);
+        doc.add(new Paragraph("Total of the charges above: " + WhseInvoiceChargeRules.total(charges).toPlainString(), BODY_BOLD_FONT));
+        String note = WhseInvoiceChargeRules.mismatchNote(charges, inv.getHandlingFee());
+        if (note != null) doc.add(new Paragraph(note, FOOTER_FONT));
     }
 
     /** The dispatch manifest: what is on the vehicle, order by order, with sign-off lines for the dispatcher and the driver. */

@@ -2,6 +2,13 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0964 — Activity charges on the invoice PDF (no migration)
+- The invoice PDF now has a **Handling charges** table under the amounts when the invoice's handling fee is made of activity charges: date, work done, quantity, price and amount for each, then "Total of the charges above". Manual charges show their own description; the others use plain wording (Receipt of goods, Order shipped, Order lines picked, Units picked, Cartons packed).
+- Amounts and prices print at the precision they were stored with (at least two decimals), so the rows add up exactly to the total. Nothing is recalculated.
+- If the listed charges do not add up to the invoice's handling fee, a small note says both figures. Nothing is hidden or adjusted. Invoices with no activity charges look exactly as before; the old four-argument PDF method is kept.
+- No endpoint changed shape: the invoice PDF endpoint now also reads the invoice's charges (the same read the 0952 charge list uses).
+- Tests: `WhseInvoiceChargeRulesTest` (6, incl. source wiring), 11 of 11 mutations caught after one test was added; two PDF text tests added to `WhsePdfServiceInvoiceTest`. Not run: those two PDF tests and the rest of the Maven/Spring suite (the PDF library is not available in this workspace), a real PDF opened, the controller through Spring. The PDF service was only checked for syntax.
+
 ## 0963 — Activity billing screens (no migration, no server change)
 - New client sub-tab **Activity Billing**: the on/off switch (needs a reason of 5 or more characters; shown only to ADMIN or TARIFF_MANAGE), the prices in force for the five events (with "coming" prices and a collapsed list of earlier ones), a list of events that have no price and so are never charged, and an "Add a price" dialog (starts today or later, up to 4 decimals, note up to 300 characters).
 - Manual charges: "Add manual charge" shows only while the switch is on and only to ADMIN or BILLING_PREPARE. It previews the amount to two decimals; the server works out the real one. The charge list (newest 500) can be filtered to charges not yet on an invoice or already on one, with the two totals.
