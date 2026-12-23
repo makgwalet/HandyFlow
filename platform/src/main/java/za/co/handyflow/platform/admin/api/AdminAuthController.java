@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.admin.application.internal.AdminAuthService;
 import za.co.handyflow.platform.admin.application.internal.AdminService;
@@ -67,7 +68,9 @@ public class AdminAuthController {
                 "TOTP enabled. Use Google Authenticator for all future logins.", null));
     }
 
+    // Second lock: AdminJwtFilter already requires a SUPERADMIN token for this path, and this keeps it safe if the filter's path rules ever change.
     @PostMapping("/impersonate")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     @Operation(summary = "Generate a read-only 15-minute impersonation token for a tenant — logged in audit trail")
     public ResponseEntity<ApiResponse<String>> impersonate(
             @Valid @RequestBody ImpersonateRequest req,

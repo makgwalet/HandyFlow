@@ -68,3 +68,5 @@ I read each controller method and the service method behind it, to see whether i
 2. **Possible mismatch on audit report comments (not confirmed).** `AuditReportController.get` skips the engagement-assignment check for non-managers so that named recipients can read without being on the engagement, but `raise` runs `access.requireFor(REPORT, id)` for everyone. If engagement scoping is on and a named reviewer is not assigned to the engagement, they may be refused when raising a comment. That would be a usability gap, not a leak. I did not run it and did not check how reviewers are normally assigned.
 
 No endpoint in this pass returned another person's records.
+
+**Update (patch 0929):** `AdminAuthController.impersonate` now also has `@PreAuthorize("hasRole('SUPERADMIN')")`, so it no longer relies only on `AdminJwtFilter`. Pinned by `AdminImpersonateGuardTest`.
