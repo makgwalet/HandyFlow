@@ -1,5 +1,15 @@
 # Insurance Brokerage changelog
 
+## 0924 — Adviser splits on a policy (V1473)
+
+Owner decisions (2026-12-23): set per policy; changes the by-adviser income report only; whole percents adding up to 100.
+- New table `insbrok_policy_splits` (policy, adviser, whole percent 1 to 100, one row per adviser per policy). A policy with no rows is credited wholly to its client's adviser, as before.
+- Rules (`InsBrokRules`): two to five advisers, each once, each a whole percent, adding up to 100. `apportion` shares an amount to the cent (HALF_UP) and gives whatever rounding leaves over, positive or negative, to the first adviser, so the shares always add up to the amount. `adviserFacts` turns each income fact on a split policy into one fact per adviser; every other fact stays with the client's adviser. The report's grand total does not change.
+- Server: `GET /policies/{id}/splits` (read access, limited to policies of clients the caller may see, no-store) and `PUT /policies/{id}/splits` (admins only, like setting a client's adviser; an empty list removes it). Advisers must be users of the company. A change is written to the change history as a count and percents only, no names. A renewal term copies its predecessor's split, so renewing does not quietly move the income. The income report's facts now carry the policy they came from.
+- Screen: an "Adviser split" panel on a bound policy (everyone who can open it sees who shares it; admins get Change, with Add adviser, Share evenly and a running total).
+- Nothing is posted, nobody is paid, no invoice or expected commission changes. There is no effective date: the split in force today is used for every date in a report, so changing it changes past reports (the screen says so).
+- Tests: 22 rule and wiring tests (`InsBrokSplitTest`), 1 existing wiring test updated for the new fact shape, 17 web tests; mutations 17/17 Java after tightening two tests that first missed (history message, delete company filter), 9/10 web (the survivor is equivalent: a blank percent cannot reach the request). V1473 applied three times on a scratch database; the changed income query was rebuilt from the Java source and run there, and the split queries and constraints (duplicate adviser, percent 0) were checked. Not run: Maven or Spring, the Java mapping of the new column, the screen in a browser.
+
 ## 0919 — Clawbacks on cancelled policies (no migration)
 
 Owner decision (2026-12-23): allow clawbacks on cancelled rows and keep them void.

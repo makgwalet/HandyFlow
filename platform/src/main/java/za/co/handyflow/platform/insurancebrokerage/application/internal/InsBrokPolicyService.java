@@ -40,6 +40,7 @@ public class InsBrokPolicyService {
     private final InsBrokInsurerService insurerService;
     private final InsBrokSettingsService settingsService;
     private final InsBrokHistoryService history;
+    private final InsBrokPolicySplitService splits;
     private final InsBrokExpectedCommissionService expectedCommissionService;
     private final InsBrokAccessService access;
 
@@ -189,6 +190,7 @@ public class InsBrokPolicyService {
 
         current.markRenewed();
         repository.save(current);
+        splits.copy(tenantId, current.getId(), renewal.getId());
 
         issueCommission(tenantId, renewal);
         history.record(tenantId, "POLICY", renewal.getId(), "RENEWED", "Renewed from policy " + current.getPolicyNumber());

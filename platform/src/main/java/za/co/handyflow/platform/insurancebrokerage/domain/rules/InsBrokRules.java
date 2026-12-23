@@ -968,6 +968,66 @@ public final class InsBrokRules {
     /** One recorded sum for one client, insurer and adviser (any may be null: none). */
     public record IncomeFact(java.util.UUID clientId, java.util.UUID insurerId, java.util.UUID adviserId, String kind, BigDecimal amount) {}
 
+    // ── Adviser splits (0924) ──
+
+    /** The most advisers one policy's commission can be shared between. */
+    public static final int MAX_SPLIT_ADVISERS = 5;
+
+    /** One adviser's whole-percent share of a policy's commission. */
+    public record Split(java.util.UUID adviserUserId, int percent) {}
+
+    /** An income fact together with the policy it came from (null when it has none, such as statement lines not yet matched). */
+    public record PolicyFact(IncomeFact fact, java.util.UUID policyId) {}
+
+    /** Why a list of shares cannot be saved, or null when it can. An empty list is not checked here: it means "no split". */
+    public static String splitProblem(java.util.List<Split> shares) {
+        if (shares == null || shares.isEmpty()) return null;
+        if (shares.size() < 2) return "A split needs at least two advisers. To give everything to one adviser, remove the split and set that adviser on the client.";
+        if (shares.size() > MAX_SPLIT_ADVISERS) return "A split can have at most " + MAX_SPLIT_ADVISERS + " advisers.";
+        java.util.Set<java.util.UUID> seen = new java.util.HashSet<>();
+        int total = 0;
+        for (Split s : shares) {
+            if (s == null || s.adviserUserId() == null) return "Choose an adviser for every line.";
+            if (!seen.add(s.adviserUserId())) return "An adviser can appear only once.";
+            if (s.percent() < 1 || s.percent() > 100) return "Each share must be a whole percent from 1 to 100.";
+            total += s.percent();
+        }
+        if (total != 100) return "The shares must add up to 100 (they add up to " + total + ").";
+        return null;
+    }
+
+    /**
+     * Shares an amount between advisers by whole percent, to the cent (HALF_UP). Whatever rounding leaves over, positive or negative, goes to the first adviser,
+     * so the shares always add up to the amount exactly.
+     */
+    public static java.util.List<java.util.Map.Entry<java.util.UUID, BigDecimal>> apportion(BigDecimal amount, java.util.List<Split> shares) {
+        java.util.List<java.util.Map.Entry<java.util.UUID, BigDecimal>> out = new java.util.ArrayList<>();
+        BigDecimal given = BigDecimal.ZERO;
+        for (Split s : shares) {
+            BigDecimal part = amount.multiply(BigDecimal.valueOf(s.percent())).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+            out.add(new java.util.AbstractMap.SimpleEntry<>(s.adviserUserId(), part));
+            given = given.add(part);
+        }
+        BigDecimal rest = amount.setScale(2, java.math.RoundingMode.HALF_UP).subtract(given);
+        if (rest.signum() != 0 && !out.isEmpty()) out.get(0).setValue(out.get(0).getValue().add(rest));
+        return out;
+    }
+
+    /**
+     * The facts as the "by adviser" view should see them: a fact from a policy with a split is replaced by one fact per adviser for their share;
+     * every other fact is kept as it is (its adviser is the client's). The grand total is unchanged.
+     */
+    public static java.util.List<IncomeFact> adviserFacts(java.util.List<PolicyFact> facts, java.util.Map<java.util.UUID, java.util.List<Split>> splitsByPolicy) {
+        java.util.List<IncomeFact> out = new java.util.ArrayList<>();
+        for (PolicyFact pf : facts) {
+            IncomeFact f = pf.fact();
+            java.util.List<Split> shares = pf.policyId() == null || splitsByPolicy == null ? null : splitsByPolicy.get(pf.policyId());
+            if (f.amount() == null || shares == null || shares.isEmpty()) { out.add(f); continue; }
+            for (var e : apportion(f.amount(), shares)) out.add(new IncomeFact(f.clientId(), f.insurerId(), e.getKey(), f.kind(), e.getValue()));
+        }
+        return out;
+    }
+
     /** One line of a roll-up: who it is for (null = none) and a total for every kind, zero where nothing was recorded. */
     public record IncomeRow(java.util.UUID key, java.util.Map<String, BigDecimal> totals) {}
 

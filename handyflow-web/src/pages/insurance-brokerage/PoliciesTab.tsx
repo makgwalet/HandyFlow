@@ -14,6 +14,7 @@ import { ExpiryNote, Input, Pager, Pick, RenewDialog, RenewalHistory, Row, Statu
 import { BASE, pageOf, useLookups } from "./lookups"
 import { activationMessage } from "./commission.logic"
 import HistoryDialog from "./HistoryDialog"
+import SplitPanel from "./SplitPanel"
 import { LINES } from "./quotes.logic"
 
 interface Policy {
@@ -122,6 +123,7 @@ function Detail({ policy: p, canWrite, lookups, onClose, onEdit, onOpen }:
       {p.activatedAt && <Row k="Cover started">{day(p.activatedAt)}</Row>}
       {p.status === "CANCELLED" && <Row k="Cancelled">{day(p.cancelledDate)}{p.cancelReason ? ` — ${p.cancelReason}` : ""}</Row>}
       {p.notes && <Row k="Notes">{p.notes}</Row>}
+      {p.policyNumber && <SplitPanel policyId={p.id} />}
       {p.policyNumber && (<>
         <div style={{ fontSize: 13, fontWeight: 700, margin: "16px 0 6px" }}>Renewal history</div>
         <RenewalHistory url={`${P}/${p.id}/renewal-chain`} currentId={p.id} />
