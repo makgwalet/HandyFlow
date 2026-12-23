@@ -44,6 +44,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0970: Tasks department (the HR department a task is for) and optional approver. A task with an approver can only be finished by that person or a Tasks administrator; no task has one at upgrade.
 - 0971: the Tasks screens for department and approver (panel on the task, ask-for-sign-off button, a "waiting for your sign-off" list on Tasks home).
 - 0972: warehouse transfer orders in transit (migration V1490): stock moves between two warehouses, in transit in between; good unallocated stock only, lots kept, no serial items; a shortfall goes back to a source location; nothing written off automatically; server only, no screens yet.
+- 0973: the Transfers screen in Warehousing: list, new transfer, dispatch, cancel draft, receive and send back, and an "on its way now" panel (web only).
 
 ## Still open
 - Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.

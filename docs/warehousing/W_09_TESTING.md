@@ -2,7 +2,7 @@
 
 ## What exists
 - **Java:** 80 test files under `platform/src/test/java/za/co/handyflow/platform/warehousing/` (rules, transfer orders, services with mocks, accrual, billing, FEFO, tariff book, billable days, webhooks, outbox, packages, portal invoice visibility, `WhsePortalIsolationTest` from 0938 and `WhseFinerRightsWiringTest` from 0940 and `WhseFinerRightsSlice2WiringTest` from 0941 and `WhseLedgerSafetyTest` from 0943 and `WhseManualAllocationRulesTest` from 0953).
-- **Web:** 34 test files (`PalletsOnReceipt.test.tsx` from 0967, `WhseRightsSlice4.test.tsx` from 0966, `WhsePalletsField.test.tsx` from 0965, `WhseActivityBilling.test.tsx` from 0963, `WhseManualAllocation.test.tsx` from 0962, `whsePermissions.test.ts` from 0942, `WhseLotTrace.test.tsx` from 0944) under `handyflow-web/src/pages/warehousing` and `warehousing-portal`.
+- **Web:** 35 test files (`WhseTransfers.test.tsx` from 0973, `PalletsOnReceipt.test.tsx` from 0967, `WhseRightsSlice4.test.tsx` from 0966, `WhsePalletsField.test.tsx` from 0965, `WhseActivityBilling.test.tsx` from 0963, `WhseManualAllocation.test.tsx` from 0962, `whsePermissions.test.ts` from 0942, `WhseLotTrace.test.tsx` from 0944) under `handyflow-web/src/pages/warehousing` and `warehousing-portal`.
 
 ## Running
 ```

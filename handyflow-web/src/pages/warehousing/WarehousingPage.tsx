@@ -25,6 +25,7 @@ import WhseWebhooksTab from "./WhseWebhooksTab"
 import WhseSetupTab from "./WhseSetupTab"
 import WhseSlottingTab from "./WhseSlottingTab"
 import WhseStockTab from "./WhseStockTab"
+import WhseTransfersTab from "./WhseTransfersTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { WAREHOUSING_SECTIONS } from "../../navigation/moduleSections"
 
@@ -50,6 +51,7 @@ export default function WarehousingPage() {
           case "webhooks":   return <WhseWebhooksTab />
           case "setup":      return <WhseSetupTab />
           case "slotting":   return <WhseSlottingTab />
+          case "transfers":  return <WhseTransfersTab />
           default:          return null
         }
       }} />

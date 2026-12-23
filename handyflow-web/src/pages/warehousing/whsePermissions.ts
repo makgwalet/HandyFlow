@@ -36,3 +36,9 @@ export const WHSE_REPLENISHMENT = ["WAREHOUSING_REPLENISHMENT", ...WHSE_WORK]
 
 /** Acknowledge and resolve stock alerts and set alert levels (slice 4). */
 export const WHSE_ALERTS = ["WAREHOUSING_ALERTS", ...WHSE_WORK]
+
+/** Draft, dispatch and cancel a transfer between warehouses (0972). The server accepts DISPATCH, MANAGE and ADMIN. */
+export const WHSE_TRANSFER_SEND = ["WAREHOUSING_DISPATCH", ...WHSE_WORK]
+
+/** Receive a transfer or send the remainder back (0972). The server accepts RECEIVE, MANAGE and ADMIN. */
+export const WHSE_TRANSFER_ARRIVE = ["WAREHOUSING_RECEIVE", ...WHSE_WORK]

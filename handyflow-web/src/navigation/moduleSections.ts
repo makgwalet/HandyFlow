@@ -1119,6 +1119,7 @@ export const WAREHOUSING_SECTIONS: ModuleSections = {
         { id: 'tasks', label: 'Tasks', icon: ListChecks },
         { id: 'replenishment', label: 'Replenishment', icon: PackageCheck },
         { id: 'slotting', label: 'Slotting', icon: ArrowDownUp },
+        { id: 'transfers', label: 'Transfers', icon: ArrowRightLeft },
         { id: 'dock', label: 'Dock', icon: DoorOpen },
         { id: 'dispatch', label: 'Dispatch', icon: Truck },
         { id: 'inspection', label: 'Inspection', icon: ClipboardCheck },
