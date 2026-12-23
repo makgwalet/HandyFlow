@@ -1658,6 +1658,7 @@ export const INSURANCE_BROKERAGE_SECTIONS: ModuleSections = {
       { id: 'commission', label: 'Commission', icon: Receipt, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
       { id: 'fees', label: 'Client fees', icon: Receipt, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
       { id: 'income', label: 'Income', icon: Coins, anyPermission: ['INSURANCEBROKERAGE_ADMIN', 'INSURANCEBROKERAGE_VIEW_ALL'] },
+      { id: 'adviserstatement', label: 'Adviser statement', icon: Receipt, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN', 'INSURANCEBROKERAGE_VIEW_ALL'] },
     ] },
   ],
 }

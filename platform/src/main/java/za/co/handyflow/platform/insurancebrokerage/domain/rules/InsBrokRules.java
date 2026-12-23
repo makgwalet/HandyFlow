@@ -1014,18 +1014,77 @@ public final class InsBrokRules {
     }
 
     /**
-     * The facts as the "by adviser" view should see them: a fact from a policy with a split is replaced by one fact per adviser for their share;
-     * every other fact is kept as it is (its adviser is the client's). The grand total is unchanged.
+     * Each fact credited to the adviser(s) who share it, keeping the policy it came from: a fact on a split policy becomes one fact per adviser for their
+     * share; every other fact stays with the client's adviser. The grand total does not change.
      */
-    public static java.util.List<IncomeFact> adviserFacts(java.util.List<PolicyFact> facts, java.util.Map<java.util.UUID, java.util.List<Split>> splitsByPolicy) {
-        java.util.List<IncomeFact> out = new java.util.ArrayList<>();
+    public static java.util.List<PolicyFact> adviserShares(java.util.List<PolicyFact> facts, java.util.Map<java.util.UUID, java.util.List<Split>> splitsByPolicy) {
+        java.util.List<PolicyFact> out = new java.util.ArrayList<>();
         for (PolicyFact pf : facts) {
             IncomeFact f = pf.fact();
             java.util.List<Split> shares = pf.policyId() == null || splitsByPolicy == null ? null : splitsByPolicy.get(pf.policyId());
-            if (f.amount() == null || shares == null || shares.isEmpty()) { out.add(f); continue; }
-            for (var e : apportion(f.amount(), shares)) out.add(new IncomeFact(f.clientId(), f.insurerId(), e.getKey(), f.kind(), e.getValue()));
+            if (f.amount() == null || shares == null || shares.isEmpty()) { out.add(pf); continue; }
+            for (var e : apportion(f.amount(), shares)) out.add(new PolicyFact(new IncomeFact(f.clientId(), f.insurerId(), e.getKey(), f.kind(), e.getValue()), pf.policyId()));
         }
         return out;
+    }
+
+    /** The facts as the "by adviser" view should see them (see {@link #adviserShares}). */
+    public static java.util.List<IncomeFact> adviserFacts(java.util.List<PolicyFact> facts, java.util.Map<java.util.UUID, java.util.List<Split>> splitsByPolicy) {
+        return adviserShares(facts, splitsByPolicy).stream().map(PolicyFact::fact).toList();
+    }
+
+    // ── Adviser statement (0925) ──
+
+    /** What an adviser statement lists. Clawbacks are shown beside commission and are not taken off it, as in the income report. */
+    public static final java.util.List<String> STATEMENT_KINDS = java.util.List.of("INSURER_COMMISSION", "CLIENT_COMMISSION_PAID", "FEE_PAID", "CLAWBACK");
+
+    /** One policy's line on an adviser statement (policyId null: income not tied to a policy, such as a client fee). Every statement kind is present, zero when none. */
+    public record StatementLine(java.util.UUID policyId, java.util.Map<String, BigDecimal> amounts) {}
+
+    /** Why a month cannot be used (it must look like 2026-12), or null. */
+    public static String monthProblem(String month) {
+        if (month == null || !month.matches("^\\d{4}-(0[1-9]|1[0-2])$")) return "Choose a month";
+        int year = Integer.parseInt(month.substring(0, 4));
+        return year < 2000 || year > 2100 ? "Choose a month between 2000 and 2100" : null;
+    }
+
+    public static void requireMonth(String month) {
+        String p = monthProblem(month);
+        if (p != null) throw new IllegalArgumentException(p);
+    }
+
+    public static LocalDate monthStart(String month) {
+        String p = monthProblem(month);
+        if (p != null) throw new IllegalArgumentException(p);
+        return LocalDate.of(Integer.parseInt(month.substring(0, 4)), Integer.parseInt(month.substring(5, 7)), 1);
+    }
+
+    public static LocalDate monthEnd(String month) { return monthStart(month).with(java.time.temporal.TemporalAdjusters.lastDayOfMonth()); }
+
+    /** One adviser's lines, one per policy, from facts already shared out by {@link #adviserShares}. Only the statement kinds count. */
+    public static java.util.List<StatementLine> statementLines(java.util.List<PolicyFact> shares, java.util.UUID adviserId) {
+        java.util.Map<java.util.UUID, java.util.Map<String, BigDecimal>> acc = new java.util.LinkedHashMap<>();
+        for (PolicyFact pf : shares) {
+            IncomeFact f = pf.fact();
+            if (adviserId == null || !adviserId.equals(f.adviserId()) || f.amount() == null || !STATEMENT_KINDS.contains(f.kind())) continue;
+            java.util.Map<String, BigDecimal> m = acc.computeIfAbsent(pf.policyId(), k -> {
+                java.util.Map<String, BigDecimal> z = new java.util.LinkedHashMap<>();
+                for (String kind : STATEMENT_KINDS) z.put(kind, BigDecimal.ZERO);
+                return z;
+            });
+            m.merge(f.kind(), f.amount(), BigDecimal::add);
+        }
+        java.util.List<StatementLine> out = new java.util.ArrayList<>();
+        for (var e : acc.entrySet()) out.add(new StatementLine(e.getKey(), e.getValue()));
+        return out;
+    }
+
+    /** The total of each statement kind over the lines. */
+    public static java.util.Map<String, BigDecimal> statementTotals(java.util.List<StatementLine> lines) {
+        java.util.Map<String, BigDecimal> t = new java.util.LinkedHashMap<>();
+        for (String kind : STATEMENT_KINDS) t.put(kind, BigDecimal.ZERO);
+        for (StatementLine l : lines) l.amounts().forEach((k, v) -> t.merge(k, v, BigDecimal::add));
+        return t;
     }
 
     /** One line of a roll-up: who it is for (null = none) and a total for every kind, zero where nothing was recorded. */

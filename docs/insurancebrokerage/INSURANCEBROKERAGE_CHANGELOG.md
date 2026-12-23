@@ -1,5 +1,14 @@
 # Insurance Brokerage changelog
 
+## 0925 — Adviser statement for a month (no migration)
+
+Owner decisions (2026-12-23): each adviser can open their own statement as well as admins opening anyone's; on screen with a CSV download.
+- `GET /adviser-statement?month=2026-12&adviserUserId=` (anyone with module read, manage, admin or view-all; read-only, no-store). It takes the same recorded facts as the income report for that month, shares them by the policy splits (0924), and lists one adviser's share by policy: insurer commission, commission paid by clients, fees paid, and clawbacks beside them (not taken off). It adds up recorded amounts only: no payslip, no payout, nothing posted, and no combined figure that mixes commission with clawbacks.
+- Who sees what: admins and see-all holders may open any adviser's statement and see client names. Anyone else may open only their own (asking for another adviser is refused before anything is read), and their statement names policies by number and insurer but never a client, because a split can include policies of clients outside their scope. The adviser must be a user of the company; every query is company-scoped.
+- Rules (`InsBrokRules`): `adviserShares` (the 0924 sharing, now keeping the policy on each fact; `adviserFacts` uses it, so the report is unchanged), `STATEMENT_KINDS`, `statementLines`, `statementTotals`, month checks (2000 to 2100). Income not tied to a policy (a client fee with no policy) gets its own line.
+- Screen: a new "Adviser statement" section under Money, month picker (starts on the last complete month), an adviser picker for people who see every client, and a CSV download. The CSV reuses the HR export helper that stops a cell starting with = + - or @ from running as a formula, is named by month only (never by adviser), and carries the on-screen note.
+- Tests: 16 rule and wiring tests (`InsBrokAdviserStatementTest`), 12 web tests; mutations 16/16 Java and 13/13 web. The new policy-details query ran on a scratch database (its columns resolve; it returned no rows because the seed insert was rejected, so it was not run against real rows). Not run: Maven or Spring, the screen in a browser, a real download.
+
 ## 0924 — Adviser splits on a policy (V1473)
 
 Owner decisions (2026-12-23): set per policy; changes the by-adviser income report only; whole percents adding up to 100.

@@ -105,6 +105,9 @@ public class InsBrokIncomeService {
         return out;
     }
 
+    /** The recorded facts over a range, each with its policy, for the adviser statement. The caller checks who may see them. */
+    List<InsBrokRules.PolicyFact> factsInRange(TenantId tenantId, LocalDate from, LocalDate to) { return facts(tenantId, from, to); }
+
     /** Fees by client; the insurer is the one on the linked policy, or none. */
     private static String feeSelect(String kind, String where, String extra) {
         return "SELECT fe.client_id, p.insurer_id, c.adviser_user_id, fe.policy_id, '" + kind + "', SUM(fe.amount) FROM insbrok_client_fees fe "
