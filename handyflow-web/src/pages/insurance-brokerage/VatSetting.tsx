@@ -10,15 +10,16 @@ import { Input } from "../insurance/parts"
 import { BASE } from "./lookups"
 import { vatRateProblem } from "./commission.logic"
 import { adviserScopeNote } from "./adviser.logic"
+import { CREDIT_ON_CANCEL_NOTE } from "./commission.logic"
 
 export default function VatSetting() {
   const qc = useQueryClient()
   const isAdmin = usePermissions(["INSURANCEBROKERAGE_ADMIN"])
-  const { data } = useQuery({ queryKey: ["ib-settings"], enabled: isAdmin, queryFn: async () => (await apiClient.get(`${BASE}/settings`)).data as { vatRatePct: number; clientInvoiceOnActivation: boolean; adviserScopeOn: boolean; unassignedClients: number } })
-  const [rate, setRate] = useState(""), [err, setErr] = useState(""), [invoiceOn, setInvoiceOn] = useState(true), [scopeOn, setScopeOn] = useState(false)
-  useEffect(() => { if (data) { setRate(String(data.vatRatePct)); setInvoiceOn(data.clientInvoiceOnActivation); setScopeOn(data.adviserScopeOn) } }, [data])
+  const { data } = useQuery({ queryKey: ["ib-settings"], enabled: isAdmin, queryFn: async () => (await apiClient.get(`${BASE}/settings`)).data as { vatRatePct: number; clientInvoiceOnActivation: boolean; adviserScopeOn: boolean; creditOnCancel: boolean; unassignedClients: number } })
+  const [rate, setRate] = useState(""), [err, setErr] = useState(""), [invoiceOn, setInvoiceOn] = useState(true), [scopeOn, setScopeOn] = useState(false), [creditOn, setCreditOn] = useState(false)
+  useEffect(() => { if (data) { setRate(String(data.vatRatePct)); setInvoiceOn(data.clientInvoiceOnActivation); setScopeOn(data.adviserScopeOn); setCreditOn(!!data.creditOnCancel) } }, [data])
   const save = useMutation({
-    mutationFn: () => apiClient.put(`${BASE}/settings`, { vatRatePct: Number(rate), clientInvoiceOnActivation: invoiceOn, adviserScopeOn: scopeOn }),
+    mutationFn: () => apiClient.put(`${BASE}/settings`, { vatRatePct: Number(rate), clientInvoiceOnActivation: invoiceOn, adviserScopeOn: scopeOn, creditOnCancel: creditOn }),
     onSuccess: () => { toast.success("Settings saved"); qc.invalidateQueries({ queryKey: ["ib-settings"] }) },
     onError: async e => setErr(await errorText(e, "Could not save the settings")),
   })
@@ -39,6 +40,10 @@ export default function VatSetting() {
       <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 12, fontSize: 13 }}>
         <input type="checkbox" checked={scopeOn} onChange={e => setScopeOn(e.target.checked)} style={{ marginTop: 3 }} />
         <span>Limit advisers to the clients they look after. {adviserScopeNote(scopeOn, data?.unassignedClients ?? 0)} Set each client's adviser on the Clients tab first.</span>
+      </label>
+      <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 12, fontSize: 13 }}>
+        <input type="checkbox" checked={creditOn} onChange={e => setCreditOn(e.target.checked)} style={{ marginTop: 3 }} aria-label="Credit on cancel" />
+        <span>{CREDIT_ON_CANCEL_NOTE}</span>
       </label>
       {problem && rate !== "" && <div style={muted}>{problem}</div>}
       {err && <ErrorLine text={err} />}

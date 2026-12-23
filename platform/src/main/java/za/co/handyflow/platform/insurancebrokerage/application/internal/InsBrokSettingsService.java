@@ -35,6 +35,13 @@ public class InsBrokSettingsService {
         return rows.isEmpty() || rows.get(0);
     }
 
+    /** Whether cancelling a policy also credits what is still owing on its sent commission invoices. Off unless an admin turns it on. */
+    @Transactional(readOnly = true)
+    public boolean creditOnCancel(TenantId tenantId) {
+        List<Boolean> rows = jdbc.queryForList("SELECT credit_on_cancel FROM insbrok_settings WHERE tenant_id = ?", Boolean.class, tenantId.getValue());
+        return !rows.isEmpty() && Boolean.TRUE.equals(rows.get(0));
+    }
+
     /** Whether non-admins are limited to the clients they look after. Off unless an admin turns it on. */
     @Transactional(readOnly = true)
     public boolean adviserScopeOn(TenantId tenantId) {
@@ -51,21 +58,24 @@ public class InsBrokSettingsService {
 
     /** Saves the VAT rate and, when given, whether activating a policy raises a client commission invoice and whether adviser access is on. */
     @Transactional
-    public void update(TenantId tenantId, BigDecimal vatRatePct, Boolean clientInvoiceOnActivation, Boolean adviserScopeOn, UUID userId) {
+    public void update(TenantId tenantId, BigDecimal vatRatePct, Boolean clientInvoiceOnActivation, Boolean adviserScopeOn, Boolean creditOnCancel, UUID userId) {
         InsBrokRules.requireVatRate(vatRatePct);
         boolean invoice = clientInvoiceOnActivation != null ? clientInvoiceOnActivation : clientInvoiceOnActivation(tenantId);
         boolean scope = adviserScopeOn != null ? adviserScopeOn : adviserScopeOn(tenantId);
+        boolean credit = creditOnCancel != null ? creditOnCancel : creditOnCancel(tenantId);
         java.util.Map<String, Object> before = new java.util.LinkedHashMap<>(), after = new java.util.LinkedHashMap<>();
         before.put("VAT rate", vatRatePct(tenantId));
         before.put("client invoice on activation", clientInvoiceOnActivation(tenantId));
         before.put("adviser access", adviserScopeOn(tenantId));
+        before.put("credit on cancel", creditOnCancel(tenantId));
         after.put("VAT rate", vatRatePct);
         after.put("adviser access", scope);
+        after.put("credit on cancel", credit);
         after.put("client invoice on activation", invoice);
         history.record(tenantId, "SETTINGS", tenantId.getValue(), "UPDATED", InsBrokRules.changeSummary(before, after, true));
-        jdbc.update("INSERT INTO insbrok_settings (tenant_id, vat_rate_pct, client_invoice_on_activation, adviser_scope_on, updated_by, updated_at) "
-                + "VALUES (?, ?, ?, ?, ?, now()) ON CONFLICT (tenant_id) DO UPDATE SET vat_rate_pct = EXCLUDED.vat_rate_pct, "
-                + "client_invoice_on_activation = EXCLUDED.client_invoice_on_activation, adviser_scope_on = EXCLUDED.adviser_scope_on, "
-                + "updated_by = EXCLUDED.updated_by, updated_at = now()", tenantId.getValue(), vatRatePct, invoice, scope, userId);
+        jdbc.update("INSERT INTO insbrok_settings (tenant_id, vat_rate_pct, client_invoice_on_activation, adviser_scope_on, credit_on_cancel, updated_by, updated_at) "
+                + "VALUES (?, ?, ?, ?, ?, ?, now()) ON CONFLICT (tenant_id) DO UPDATE SET vat_rate_pct = EXCLUDED.vat_rate_pct, "
+                + "client_invoice_on_activation = EXCLUDED.client_invoice_on_activation, adviser_scope_on = EXCLUDED.adviser_scope_on, credit_on_cancel = EXCLUDED.credit_on_cancel, "
+                + "updated_by = EXCLUDED.updated_by, updated_at = now()", tenantId.getValue(), vatRatePct, invoice, scope, credit, userId);
     }
 }

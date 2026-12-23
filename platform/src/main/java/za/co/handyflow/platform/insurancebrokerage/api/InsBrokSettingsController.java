@@ -40,7 +40,7 @@ public class InsBrokSettingsController {
     @Operation(summary = "Sets the VAT rate and whether activation raises a client invoice")
     public ResponseEntity<ApiResponse<InsBrokSettingsResponse>> update(@Valid @RequestBody InsBrokSettingsRequest req) {
         featureGuard.requireModule("insurancebrokerage");
-        settingsService.update(TenantContext.getTenantIdAsObject(), req.vatRatePct(), req.clientInvoiceOnActivation(), req.adviserScopeOn(),
+        settingsService.update(TenantContext.getTenantIdAsObject(), req.vatRatePct(), req.clientInvoiceOnActivation(), req.adviserScopeOn(), req.creditOnCancel(),
                 TenantContext.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success("Settings saved", current()));
     }
@@ -48,6 +48,6 @@ public class InsBrokSettingsController {
     private InsBrokSettingsResponse current() {
         var tenant = TenantContext.getTenantIdAsObject();
         return new InsBrokSettingsResponse(settingsService.vatRatePct(tenant), settingsService.clientInvoiceOnActivation(tenant),
-                settingsService.adviserScopeOn(tenant), settingsService.unassignedClients(tenant));
+                settingsService.adviserScopeOn(tenant), settingsService.unassignedClients(tenant), settingsService.creditOnCancel(tenant));
     }
 }

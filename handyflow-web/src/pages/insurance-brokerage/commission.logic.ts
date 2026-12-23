@@ -52,3 +52,12 @@ export function creditPrefill(policyStatus: string | undefined, balance: number)
   const reason = policyStatus === "CANCELLED" ? "Policy cancelled" : policyStatus === "LAPSED" ? "Policy lapsed" : ""
   return { amount: reason && balance > 0 ? balance.toFixed(2) : "", reason }
 }
+
+export const CREDIT_ON_CANCEL_NOTE = "When a policy is cancelled, also raise a credit note for what is still owing on each of its sent commission invoices (the same credit note as one raised by hand, with its ledger entry). Money already paid is not touched. Off unless you turn it on, and it does not undo itself if the policy is reinstated."
+export const cancelCreditNote = (on: boolean) => (on ? "Cancelling a policy will credit what is still owing on its sent commission invoices." : "")
+
+const CANCEL_BASE = "A cancelled policy cannot be edited or renewed."
+/** The words on the cancel dialog: what happens to the policy's commission invoices. */
+export const cancelIntro = (creditOn: boolean) => creditOn
+  ? `${CANCEL_BASE} Your company has switched on crediting at cancellation: a credit note is raised for what is still owing on each sent commission invoice of this policy. Money already paid is not touched.`
+  : `${CANCEL_BASE} Its commission invoice is not changed: review it afterwards on the Commission screen.`

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { COMMISSION_TONE } from "./commission.logic"
 
@@ -69,7 +70,7 @@ describe("creditProblem", () => {
   })
 })
 
-import { readFileSync } from "node:fs"
+//
 describe("credit note screen wiring", () => {
   const tab = readFileSync(`${process.cwd()}/src/pages/insurance-brokerage/CommissionTab.tsx`, "utf8")
   it("offers the credit only to writers on an invoice with a balance, and asks the server", () => {
@@ -99,5 +100,37 @@ describe("creditPrefill", () => {
     expect(tab).toContain("setPrefill(creditPrefill(flagged.get(i.id), i.balance))")
     expect(tab).toContain("useState(initial.amount)")
     expect(tab.match(/\/credit-notes`, \{/g)?.length).toBe(1)
+  })
+})
+
+import { CREDIT_ON_CANCEL_NOTE, cancelCreditNote } from "./commission.logic"
+describe("credit on cancel", () => {
+  const vat = readFileSync(`${process.cwd()}/src/pages/insurance-brokerage/VatSetting.tsx`, "utf8")
+  it("says what it does and what it does not do", () => {
+    expect(CREDIT_ON_CANCEL_NOTE).toMatch(/still owing/)
+    expect(CREDIT_ON_CANCEL_NOTE).toMatch(/already paid is not touched/)
+    expect(CREDIT_ON_CANCEL_NOTE).toMatch(/Off unless you turn it on/)
+    expect(cancelCreditNote(false)).toBe("")
+    expect(cancelCreditNote(true)).toMatch(/credit/)
+  })
+  it("the settings screen sends the choice, off by default", () => {
+    expect(vat).toMatch(/\[creditOn, setCreditOn\] = useState\(false\)/)
+    expect(vat).toMatch(/creditOnCancel: creditOn/)
+    expect(vat).toMatch(/setCreditOn\(!!data\.creditOnCancel\)/)
+  })
+})
+
+import { cancelIntro } from "./commission.logic"
+describe("cancel dialog wording", () => {
+  it("keeps the old words when the switch is off and says what will happen when on", () => {
+    expect(cancelIntro(false)).toMatch(/commission invoice is not changed/)
+    expect(cancelIntro(true)).toMatch(/credit note is raised for what is still owing/)
+    expect(cancelIntro(true)).not.toMatch(/not changed/)
+  })
+  it("the policy screen asks the server and reads only a strict true", () => {
+    const t = readFileSync(`${process.cwd()}/src/pages/insurance-brokerage/PoliciesTab.tsx`, "utf8")
+    expect(t).toMatch(/creditOnCancel\?: boolean/)
+    expect(t).toMatch(/\.creditOnCancel === true/)
+    expect(t).toMatch(/intro=\{cancelIntro\(creditOn\.data === true\)\}/)
   })
 })

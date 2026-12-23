@@ -162,7 +162,10 @@ public class InsBrokPolicyService {
         policy.cancel(reason);
         InsBrokPolicy saved = repository.save(policy);
         expectedCommissionService.voidForPolicy(tenantId, saved.getId());
-        history.record(tenantId, "POLICY", saved.getId(), "CANCELLED", "Cancelled" + (reason == null || reason.isBlank() ? "" : ": " + reason.trim()));
+        // Only when the company has switched it on: credit what is still owing on the policy's sent invoices (the same credit note as a manual one).
+        int credited = settingsService.creditOnCancel(tenantId) ? commissionInvoiceService.creditOpenBalancesForPolicy(tenantId, saved.getId(), InsBrokAccessService.currentUser()) : 0;
+        history.record(tenantId, "POLICY", saved.getId(), "CANCELLED", "Cancelled" + (reason == null || reason.isBlank() ? "" : ": " + reason.trim())
+                + (credited > 0 ? " (" + credited + " credit " + (credited == 1 ? "note" : "notes") + " raised)" : ""));
         return saved;
     }
 

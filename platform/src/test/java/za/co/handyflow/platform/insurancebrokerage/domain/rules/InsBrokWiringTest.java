@@ -250,7 +250,10 @@ class InsBrokWiringTest {
     @Test
     void cancellingOrLapsingDoesNotChangeInvoicesOrVoidOnLapse() throws IOException {
         String ps = src("application/internal/InsBrokPolicyService.java");
-        assertThat(method("application/internal/InsBrokPolicyService.java", "public InsBrokPolicy cancel(")).doesNotContain("commissionInvoiceService");
+        String cancel = method("application/internal/InsBrokPolicyService.java", "public InsBrokPolicy cancel(");
+        // since 0934 a cancel credits open balances only when the company switched it on, and only through the one dedicated method
+        assertThat(cancel).contains("settingsService.creditOnCancel(tenantId) ? commissionInvoiceService.creditOpenBalancesForPolicy(").doesNotContain("repository.save(invoice");
+        assertThat(cancel.split("commissionInvoiceService", -1).length - 1).isEqualTo(1);
         assertThat(method("application/internal/InsBrokPolicyService.java", "public InsBrokPolicy markLapsed(")).doesNotContain("voidForPolicy").doesNotContain("commissionInvoiceService");
         assertThat(ps.split("voidForPolicy\\(", -1).length - 1).isEqualTo(1);
     }

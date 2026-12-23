@@ -1,5 +1,17 @@
 # Insurance Brokerage changelog
 
+## 0934 — Cancelling a policy can raise credit notes (V1478)
+
+A company setting, **off by default**, makes cancelling a policy credit what is still owing on its commission invoices.
+
+- **Owner choices.** A company setting (admin only, on the Settings screen); when on, cancel credits the whole open balance of each sent or part-paid commission invoice of that policy. Same rights as cancelling (manage or admin), which are the rights of a manual credit note.
+- **How.** Each credit goes through the same `issueCreditNote` as a hand-raised one (reason "Policy cancelled", reversing ledger entry as 0912). Draft and fully paid invoices are skipped; money already paid is never touched. If any credit fails the whole cancel is rolled back.
+- **History.** The cancel entry gets "(N credit note(s) raised)", a count only. The setting change is recorded as a before/after.
+- **Screens.** A checkbox on the settings screen; the cancel dialog says which of the two behaviours applies.
+- **Not undone.** Reinstating a policy does not cancel a credit note.
+- **Data.** V1478 adds `insbrok_settings.credit_on_cancel` (default false); safe to run twice.
+- **Not run here.** Maven, a browser, a live cancel with a real ledger posting.
+
 ## 0932 — Adviser splits start on a date (V1477)
 
 A policy's adviser split (0924) now starts on a date. Each income line uses the split in force on that line's own date, so changing a split from today no longer restates earlier months.

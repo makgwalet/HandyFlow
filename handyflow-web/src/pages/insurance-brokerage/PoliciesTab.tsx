@@ -12,6 +12,7 @@ import {
 } from "../insurance/insurance.logic"
 import { ExpiryNote, Input, Pager, Pick, RenewDialog, RenewalHistory, Row, StatusPill, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups } from "./lookups"
+import { cancelIntro } from "./commission.logic"
 import { activationMessage } from "./commission.logic"
 import HistoryDialog from "./HistoryDialog"
 import SplitPanel from "./SplitPanel"
@@ -85,6 +86,7 @@ function Detail({ policy: p, canWrite, lookups, onClose, onEdit, onOpen }:
   { policy: Policy; canWrite: boolean; lookups: ReturnType<typeof useLookups>; onClose: () => void; onEdit: () => void; onOpen: (id: string) => void }) {
   const refresh = useRefresh()
   const [dialog, setDialog] = useState<"bind" | "cancel" | "renew" | "activate" | null>(null)
+  const creditOn = useQuery({ queryKey: ["ib-credit-on-cancel"], retry: false, staleTime: 60_000, queryFn: async () => ((await apiClient.get(`${BASE}/settings`)).data as { creditOnCancel?: boolean }).creditOnCancel === true })
   const [showHistory, setShowHistory] = useState(false)
   const isManager = usePermissions(["INSURANCEBROKERAGE_MANAGE", "INSURANCEBROKERAGE_ADMIN"])
   const actions = canWrite ? actionsFor(p.status, true) : []
@@ -137,7 +139,7 @@ function Detail({ policy: p, canWrite, lookups, onClose, onEdit, onOpen }:
         </Dialog>)}
       {showHistory && <HistoryDialog entityType="POLICY" entityId={p.id} onClose={() => setShowHistory(false)} />}
       {dialog === "cancel" && (
-        <ReasonDialog title={`Cancel ${label(p)}`} confirm="Cancel policy" danger label="Reason" intro="A cancelled policy cannot be edited or renewed. Its commission invoice is not changed: review it afterwards on the Commission screen."
+        <ReasonDialog title={`Cancel ${label(p)}`} confirm="Cancel policy" danger label="Reason" intro={cancelIntro(creditOn.data === true)}
           onSubmit={async reason => { await apiClient.post(`${P}/${p.id}/cancel`, { reason }); toast.success("Policy cancelled"); refresh() }} onClose={() => setDialog(null)} />)}
       {dialog === "renew" && (
         <RenewDialog policy={p} onClose={() => setDialog(null)}

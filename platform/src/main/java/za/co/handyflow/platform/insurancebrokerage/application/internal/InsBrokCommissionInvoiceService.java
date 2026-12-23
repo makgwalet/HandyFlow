@@ -219,6 +219,25 @@ public class InsBrokCommissionInvoiceService {
         return invoice;
     }
 
+    /**
+     * Cancelling a policy (when the company has switched this on): credits the whole amount still owing on each of the policy's sent invoices, with the same
+     * credit note and ledger reverse as a manual one. Money already paid is never touched. Returns how many credit notes were raised. Any failure stops the
+     * cancel as a whole, so a policy is never cancelled with only some of its invoices credited.
+     */
+    @Transactional
+    public int creditOpenBalancesForPolicy(TenantId tenantId, UUID policyId, UUID issuedBy) {
+        List<UUID> ids = jdbc.queryForList("SELECT id FROM insbrok_commission_invoices WHERE tenant_id = ? AND policy_id = ? AND status IN ('SENT', 'PARTIAL') ORDER BY invoice_date, created_at",
+                UUID.class, tenantId.getValue(), policyId);
+        int raised = 0;
+        for (UUID id : ids) {
+            BigDecimal owing = findActive(tenantId, id).balance().setScale(2, java.math.RoundingMode.HALF_UP);
+            if (owing.signum() <= 0) continue;
+            issueCreditNote(tenantId, id, owing, "Policy cancelled", issuedBy);
+            raised++;
+        }
+        return raised;
+    }
+
     @Transactional(readOnly = true)
     public List<java.util.Map<String, Object>> creditNotes(TenantId tenantId, UUID id) {
         findActive(tenantId, id);
