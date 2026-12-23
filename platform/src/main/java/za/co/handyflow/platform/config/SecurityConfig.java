@@ -243,7 +243,14 @@ public class SecurityConfig {
                                 // The page address names the business, the link key names the booking; both are rate limited per IP in
                                 // RateLimitFilter, per email and per business in BookingOnlineService.
                                 "/api/v1/public/online-booking/**",
-                                "/api/v1/public/booking-manage/**"
+                                "/api/v1/public/booking-manage/**",
+                                // Audit practice confirmation link (ConfirmationLinkController): the other party answers with no login; the one-time
+                                // link token is the credential and every failure says the same thing. Added in 0622, dropped by mistake in 27cc1b8b9,
+                                // restored in 0922. Rate limited per client in RateLimitFilter.
+                                "/api/v1/audit-practice/public/confirmations/**",
+                                // Debt collection provider callbacks (WebhookReceiverController): the URL token picks the endpoint and the HMAC
+                                // signature proves the sender. Rate limited per client in RateLimitFilter.
+                                "/api/v1/debtcollection/webhooks/**"
                         ).permitAll()
                         // Everything else requires authentication
                         .anyRequest().authenticated()

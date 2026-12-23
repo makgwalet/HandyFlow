@@ -1,6 +1,6 @@
 # Review of endpoints that any signed-in person can reach (all modules)
 
-Written 23 Dec 2026, after patch 0920. Report only: no code was changed. Method: a script read every `*Controller.java` under `platform/src/main/java`, listed each request mapping, and noted whether it carries a `@PreAuthorize` (on the method or the class) and whether the path is on the public list in `SecurityConfig`. It is a text scan, not a compiled check, so a guard added some other way (a manual check inside the method, for example) would show as unguarded.
+Written 23 Dec 2026, after patch 0920. The scan itself changed no code; see "Follow-up (0922)" at the end for what was done afterwards. Method: a script read every `*Controller.java` under `platform/src/main/java`, listed each request mapping, and noted whether it carries a `@PreAuthorize` (on the method or the class) and whether the path is on the public list in `SecurityConfig`. It is a text scan, not a compiled check, so a guard added some other way (a manual check inside the method, for example) would show as unguarded.
 
 ## Numbers
 
@@ -33,3 +33,14 @@ These fall through to "any signed-in person".
 - The explicit signed-in-only endpoints outside HR (legal compliance, training, internal audit, notifications, usage). Their names (`mine`, `respond`, `report`, `declare`) say they act on the caller's own record, but I did not read the services to check that each one filters by the caller. HR got that check one by one; these have not.
 - Endpoints guarded by a permission that is too wide (for example a read permission on a write) are out of scope of this scan.
 - Nothing here was run: no Maven, no security test, no request against a server.
+
+## Follow-up (0922)
+
+You chose to restore the public paths and add a guard test.
+
+- `SecurityConfig` again lists `/api/v1/audit-practice/public/confirmations/**` and now lists `/api/v1/debtcollection/webhooks/**` as public.
+- `RateLimitFilter` limits the confirmation link to 60 per 10 minutes per client (the figure the 0622 changelog gave) and the debt collection webhook to 600 per 10 minutes per client. The webhook figure is mine, chosen generous because a provider sends from few addresses and the signature is the real gate; change it if your providers send more.
+- The events payment webhook is still not public, on purpose: only the MANUAL provider exists. `PublicPathsPinnedTest` records it as deferred and fails once the path is added to `SecurityConfig`, as a reminder to take it off the deferred list.
+- New `PublicPathsPinnedTest` pins five public paths (the two restored ones, the recruitment agency interview reply, and online booking and booking manage) in `SecurityConfig` and `RateLimitFilter`, and checks that every controller whose own comment asks for a public entry has one.
+- Not done: the optional `@PreAuthorize("hasRole('SUPERADMIN')")` on `impersonate`, and the in-depth review of the signed-in-only endpoints outside HR.
+- Not run: Maven, the Spring security chain, a real request. The new test was run in the workspace harness only.
