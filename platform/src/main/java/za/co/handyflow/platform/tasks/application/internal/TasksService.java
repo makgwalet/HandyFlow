@@ -62,6 +62,8 @@ public class TasksService {
     /** Optional: refuses giving a task to a new person once the company's Tasks plan limit is reached under ENFORCE (0959). */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private TasksPlanLimitService planLimits;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TasksApprovalService approvals;
     private final NotificationService   notificationService;
     private final TasksBoardPdfGenerator boardPdfGenerator;
     private final FileStorageService    fileStorageService;
@@ -473,6 +475,7 @@ public class TasksService {
         Task task = findTask(tenantId, taskId);
         validateAssignee(tenantId, req.assigneeId());
         if (planLimits != null && req.assigneeId() != null && !req.assigneeId().equals(task.getAssigneeId())) planLimits.checkAssign(tenantId, req.assigneeId());
+        if (approvals != null && req.assigneeId() != null && !req.assigneeId().equals(task.getAssigneeId())) approvals.requireAssigneeAllowed(tenantId, taskId, req.assigneeId());
         validateLinkType(req.linkedEntityType());
         if (!req.clearLink()) requireLinkedRecord(tenantId, req.linkedEntityType(), req.linkedEntityId());
         List<String> tags = req.tags() == null ? null : cleanTags(req.tags());
@@ -518,6 +521,8 @@ public class TasksService {
         // The target column must belong to the task's own board (and so to this tenant).
         TaskColumn col = findColumn(tenantId, task.getBoardId(), req.columnId());
         boolean wasDone = task.getCompletedAt() != null;
+        // A task with an approver can only be finished by that person or a Tasks administrator.
+        if (approvals != null && !wasDone && col.getCategory() == TaskCategory.DONE) approvals.requireMayComplete(tenantId, taskId, actorId);
         task.moveToColumn(col.getId(), col.getCategory());   // status follows the column, in the entity
         if (!col.getId().equals(fromColumnId)) {
             recordActivityBy(tenantId, taskId, actorId, TasksActivityRules.TASK_MOVED,
@@ -546,6 +551,7 @@ public class TasksService {
     public TaskResponse completeTask(TenantId tenantId, UUID taskId, boolean canManage, UUID userId) {
         Task task = findTask(tenantId, taskId);
         requireMayChangeProgress(task, canManage, userId);
+        if (approvals != null && task.getCompletedAt() == null) approvals.requireMayComplete(tenantId, taskId, userId);
         columnRepo.findByBoardIdOrderBySortOrderAsc(task.getBoardId()).stream()
                 .filter(TaskColumn::isDoneColumn).findFirst()
                 .ifPresent(done -> task.moveToColumn(done.getId(), TaskCategory.DONE));

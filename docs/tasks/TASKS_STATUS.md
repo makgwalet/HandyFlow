@@ -29,4 +29,6 @@ Not built from the larger plan: projects and portfolios, full subtasks and depen
 
 Members-only boards: set under board settings, Access tab (needs `TASKS_ADMIN`). Existing boards were not changed.
 
+Department and approver (0970, server only): an optional HR department and an optional approver per task. A task with an approver can only be finished by that person or a Tasks administrator. Screens are not built yet.
+
 Permissions now: `TASKS_READ`, `TASKS_CONTRIBUTE` (new), `TASKS_MANAGE`, `TASKS_ADMIN`.

@@ -41,6 +41,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0967: the receive form can take the pallet count while receiving (screen only; same rules as 0965).
 - 0968: Customers (CRM) convert: a won lead that looks like an existing customer (same VAT number, phone or name) needs a written reason to convert; otherwise unchanged. 
 - 0969: a Leads screen first under Customers in the CRM sidebar (the same list fixed to leads; screen only). The Customers screen still shows both.
+- 0970: Tasks department (the HR department a task is for) and optional approver. A task with an approver can only be finished by that person or a Tasks administrator; no task has one at upgrade. Server only; screens next.
 
 ## Still open
 - Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.
