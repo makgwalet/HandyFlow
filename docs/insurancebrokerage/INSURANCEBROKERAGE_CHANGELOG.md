@@ -1,5 +1,11 @@
 # Insurance Brokerage changelog
 
+## 0936 — Documentation set (docs only, no code, no migration)
+
+- New `IB_00_INDEX.md` to `IB_14_GLOSSARY.md` and generated `reference/` (160 endpoints in 28 controllers, 41 tables, class map): overview, architecture, data and privacy, access model, lifecycle, commission and money, client link and documents, configuration, admin and user guides, runbook, testing, decisions and limits, glossary.
+- Every `insbrok_*` table and `InsBrok*` class named in the new documents was checked to exist in the migrations or source.
+- Not run: anything. Nothing executable changed. The documents describe the code and changelog as read; they have not been checked against a running system. `BROKERAGE_STATUS.md` remains a historical audit (see `IB_13`).
+
 ## 0934 — Cancelling a policy can raise credit notes (V1478)
 
 A company setting, **off by default**, makes cancelling a policy credit what is still owing on its commission invoices.
