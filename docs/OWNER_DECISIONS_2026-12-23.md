@@ -46,6 +46,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0972: warehouse transfer orders in transit (migration V1490): stock moves between two warehouses, in transit in between; good unallocated stock only, lots kept, no serial items; a shortfall goes back to a source location; nothing written off automatically; server only, no screens yet.
 - 0973: the Transfers screen in Warehousing: list, new transfer, dispatch, cancel draft, receive and send back, and an "on its way now" panel (web only).
 - 0974: warehouse kitting (migration V1491): a recipe per kit item, builds that take exactly the recipe's components from good unallocated stock in one warehouse and add the kits; builds never edited; server only, no screens yet.
+- 0975: the Kitting screen in Warehousing: recipes, build kits (picks must match the recipe exactly), build history (web only).
 
 ## Still open
 - Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.

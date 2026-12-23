@@ -42,3 +42,9 @@ export const WHSE_TRANSFER_SEND = ["WAREHOUSING_DISPATCH", ...WHSE_WORK]
 
 /** Receive a transfer or send the remainder back (0972). The server accepts RECEIVE, MANAGE and ADMIN. */
 export const WHSE_TRANSFER_ARRIVE = ["WAREHOUSING_RECEIVE", ...WHSE_WORK]
+
+/** Make or change kit recipes (0974). The server accepts MANAGE and ADMIN. */
+export const WHSE_KIT_RECIPE = [...WHSE_WORK]
+
+/** Build kits from components (0974). The server accepts PICK_PACK, MANAGE and ADMIN. */
+export const WHSE_KIT_BUILD = ["WAREHOUSING_PICK_PACK", ...WHSE_WORK]

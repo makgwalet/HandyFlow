@@ -22,7 +22,7 @@
 
 ## What it is not (yet)
 
-Not built: activity rate cards for per-event billing, kitting screens, label printing (ZPL), marketplace and courier connectors, wave or cluster picking, labour management, bonded storage, cold-chain readings. Kitting recipes and builds are built on the server (0974). Transfer orders in transit are built (server 0972, screens 0973). See `WAREHOUSING_AUDIT_2026-12-23.md` and `W_10_DECISIONS_AND_LIMITS.md`.
+Not built: activity rate cards for per-event billing, label printing (ZPL), marketplace and courier connectors, wave or cluster picking, labour management, bonded storage, cold-chain readings. Kitting recipes and builds are built (server 0974, screens 0975). Transfer orders in transit are built (server 0972, screens 0973). See `WAREHOUSING_AUDIT_2026-12-23.md` and `W_10_DECISIONS_AND_LIMITS.md`.
 
 ## Principles
 - A correction to stock is a new movement, never an edit.
