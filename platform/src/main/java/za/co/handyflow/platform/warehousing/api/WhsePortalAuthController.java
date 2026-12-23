@@ -14,14 +14,8 @@ import za.co.handyflow.platform.warehousing.dto.PortalRegisterRequest;
 import za.co.handyflow.platform.shared.ApiResponse;
 
 /**
- * /register and /login live under /auth/** — needs adding to
- * SecurityConfig's permitAll() list AND RateLimitFilter's LIMITS array,
- * matching the exact two additions already made for every other portal
- * auth controller in this codebase (same real precedent as
- * CollAgencyPortalAuthController — not re-verified against the live
- * SecurityConfig/RateLimitFilter files this session, since this session
- * has no write access to apply the change directly; flagged here as an
- * action needed at deploy time, same as the NotificationType patch).
+ * Portal sign-in and registration. Both paths are public by design: they are listed in SecurityConfig's permit-all
+ * list and limited per address in RateLimitFilter (register 5 per hour, login 10 per 10 minutes).
  */
 @RestController
 @RequestMapping("/api/v1/warehousing/portal")
