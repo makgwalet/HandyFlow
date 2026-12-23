@@ -48,6 +48,14 @@ public class WhseWaveController {
         return ResponseEntity.ok(ApiResponse.success(service.get(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/{id}/cluster")
+    @PreAuthorize(READ)
+    @Operation(summary = "A released wave laid out for cluster picking: one walk, one tote per order, the quantity for each tote at each stop. A guide only; picks are still confirmed per order")
+    public ResponseEntity<ApiResponse<WhseWaveService.Cluster>> cluster(@PathVariable UUID id) {
+        featureGuard.requireModule("warehousing");
+        return ResponseEntity.ok(ApiResponse.success(service.cluster(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping
     @PreAuthorize(WORK)
     @Operation(summary = "Make a draft wave from 1 to 50 pending orders of one client. Nothing is allocated yet")

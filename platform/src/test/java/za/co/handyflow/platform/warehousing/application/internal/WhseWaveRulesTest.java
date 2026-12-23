@@ -188,12 +188,12 @@ class WhseWaveRulesTest {
         String c = strip(read("api/WhseWaveController.java"));
         assertThat(c.contains("READ = \"hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')\"")).isTrue();
         assertThat(c.contains("WORK = \"hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')\"")).isTrue();
-        String[][] map = {{" list(", "READ"}, {" get(", "READ"}, {" create(", "WORK"}, {" addOrders(", "WORK"}, {" removeOrder(", "WORK"}, {" release(", "WORK"}, {" cancel(", "WORK"}};
+        String[][] map = {{" list(", "READ"}, {" get(", "READ"}, {" create(", "WORK"}, {" addOrders(", "WORK"}, {" removeOrder(", "WORK"}, {" release(", "WORK"}, {" cancel(", "WORK"}, {" cluster(", "READ"}};
         for (String[] p : map) {
             int at = c.indexOf(p[0]);
             assertThat(at > 0 && c.substring(Math.max(0, at - 450), at).contains("@PreAuthorize(" + p[1] + ")")).isTrue();
         }
-        assertThat(count(c, "featureGuard.requireModule(\"warehousing\")")).isEqualTo(7);
+        assertThat(count(c, "featureGuard.requireModule(\"warehousing\")")).isEqualTo(8);
         assertThat(c.contains("Boolean.TRUE.equals(req.allowPartial())")).isTrue();
         assertThat(c.contains("@DeleteMapping(\"/{id}/orders/{orderId}\")")).isTrue();
     }

@@ -56,6 +56,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0982: the Pick waves page (MANAGE and ADMIN to change; web only).
 - 0983: add pending orders to a draft wave; web only.
 - 0984: cold-chain on the server (optional limits per location, typed readings, excursions to acknowledge; nothing blocked automatically).
+- 0988: cluster pick list on the server (a released wave laid out by tote, one tote per order; picks still per order).
 - 0987: plate contents screens (a Stock button on each issued plate: see, record and take off stock; a record only).
 - 0985: cold-chain screens (Cold chain menu: readings list with open-excursion filter, type in a reading, acknowledge with a note, set and remove limits).
 - 0986: plate contents on the server (what stock is on a pallet plate; a record only, nothing moves).

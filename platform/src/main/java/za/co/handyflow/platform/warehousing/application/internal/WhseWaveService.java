@@ -36,6 +36,7 @@ public class WhseWaveService {
                           int tasksOpen, int tasksDone, int tasksShort, Instant createdAt, Instant releasedAt) {}
     public record OrderView(UUID orderId, String orderReference, String status, String shipToName, int lines, BigDecimal unitsOrdered) {}
     public record DemandView(UUID itemId, String sku, String description, BigDecimal qtyOrdered) {}
+    public record Cluster(Summary summary, List<WhseClusterRules.Tote> totes, List<WhseClusterRules.ToteTotal> toteTotals, List<WhseClusterRules.Stop> stops) {}
     public record Detail(Summary summary, List<OrderView> orders, List<DemandView> demand, List<WhseWaveRules.PickLine> pickList) {}
 
     private void needActor(UUID actor) {
@@ -219,5 +220,15 @@ public class WhseWaveService {
             pick = WhseWaveRules.combine(tasks);
         }
         return new Detail(s.get(0), os, demand, pick);
+    }
+
+    /** The released wave's pick list laid out for cluster picking: one walk, one tote per order. A guide only; picks are still confirmed per order. */
+    @Transactional(readOnly = true)
+    public Cluster cluster(TenantId tenantId, UUID waveId) {
+        Detail d = get(tenantId, waveId);
+        WhseClusterRules.requireReleased(d.summary().status());
+        List<WhseClusterRules.Tote> totes = WhseClusterRules.assignTotes(d.orders().stream().map(o -> new WhseClusterRules.OrderRef(o.orderId(), o.orderReference())).toList());
+        List<WhseClusterRules.Stop> stops = WhseClusterRules.stops(d.pickList(), totes);
+        return new Cluster(d.summary(), totes, WhseClusterRules.totals(totes, stops), stops);
     }
 }
