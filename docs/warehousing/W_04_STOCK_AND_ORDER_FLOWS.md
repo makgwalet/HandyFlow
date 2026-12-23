@@ -12,6 +12,8 @@ Lot and serial items: a receipt creates or finds the lot (number, expiry), and s
 ## 2. Stock positions and statuses
 A position is item × location × lot × status. Statuses `AVAILABLE`, `QUARANTINE`, `DAMAGED`, `BLOCKED`. Only AVAILABLE stock can be allocated; all four statuses accrue storage, because held and damaged goods still occupy space. Thresholds (minimum and maximum, per item with warehouse overrides) raise stock alerts `OPEN → ACKNOWLEDGED → RESOLVED` (resolved by the system when stock recovers, or by a person with a note).
 
+**Recall trace (0944).** `GET /lots/{id}/trace` (READ) lists, for one lot, where it sits now, every order and customer that held it, and every movement, with a flag when the movements do not add up to what is on hand. Read only; the All lots screen has a Trace button.
+
 ## 3. Outbound
 `PENDING → PICKING → PACKED → SHIPPED`, or `CANCELLED` (releases any allocation first).
 - **Start picking** allocates stock. For lot items allocation is **first-expiry-first-out**; blocked, expired and short-dated lots are skipped (never allocated automatically). Without enough, a partial allocation and a backorder can be planned (`WhseSplitPlan`, V621).

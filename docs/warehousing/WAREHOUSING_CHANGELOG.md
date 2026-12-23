@@ -2,6 +2,12 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0944 — Lot trace for recalls (no migration)
+New read-only `GET /api/v1/warehousing/lots/{id}/trace` (READ right, tenant-filtered, 404 for a lot of another tenant). For one lot it returns the lot header, a summary (received, returned in, shipped, other changes, on hand now, allocated now), where the stock sits now, every order that held it (customer name, order status, shipped date, carrier, tracking, allocation status, quantity) and every stock movement, oldest first. Lists are cut at 2000 rows and `truncated` says so. `ledgerBalances` is false when the movements do not add up to what is on hand, and the screen warns.
+Web: a Trace button on each row of All lots opens the trace.
+Limits, plainly: it shows what the ledger and allocation records hold. Stock received before a lot was recorded, and orders shipped before lots were allocated, are not in it. It does not message customers or block anything.
+Checks: `WhseLotTraceRulesTest` (7 tests, run on the workspace harness; 6/6 mutations caught after one test was added for SHIP). The four queries were run on a scratch Postgres with one lot, two movements, one position and one order and returned the expected rows. `WhseLotTrace.test.tsx` (5 tests) passes; warehousing and navigation web tests 32 files, 278 tests. Not run: Maven, a request through the real security chain.
+
 ## 0943 — Ledger safety tests (no behaviour change)
 `WhseLedgerSafetyTest` (8 tests): the last unit can be promised only once; a released unit can be promised again but no more than was released; the database check `qty_allocated <= qty_on_hand` and the entity version are present; every allocation writes its allocation event; a Monday run covers Friday, Saturday and Sunday oldest first; the catch-up window is three nights; accrual quantity comes from the movement ledger. The scheduler's day list moved into a small static method `daysToCheck` (same days, same order) so it can be tested. 5 of 5 mutations caught. Shown by hand on a scratch PostgreSQL: with two writers holding the same version only one updates the row, and an update that ignores the version and over-allocates is refused by `chk_whse_inventory_nonneg`. Findings: (1) there is no recall trace (batch to every receipt, location, order and customer): blocking a lot lists only open orders; (2) the nightly accrual re-checks three nights only. Not run: Maven or Spring tests, two real transactions racing through Hibernate.
 

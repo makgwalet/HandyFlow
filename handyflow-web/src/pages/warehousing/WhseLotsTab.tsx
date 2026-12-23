@@ -10,6 +10,7 @@ import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { btnDanger, btnGhost, card, Chip, fmtQty, inputStyle, ReasonModal } from "./whseUi"
 import { daysLabel, EXPIRY_STYLE } from "./receiving"
+import WhseLotTrace from "./WhseLotTrace"
 
 interface LotRow {
   id: string; clientId: string; itemId: string; sku: string; lotNumber: string; expiryDate: string | null; manufacturedDate: string | null
@@ -70,6 +71,7 @@ function LotsView() {
   const canBlock = usePermissions(["WAREHOUSING_MANAGE", "WAREHOUSING_ADMIN"])
   const [action, setAction] = useState<{ lot: LotRow; kind: "block" | "unblock" } | null>(null)
   const [affected, setAffected] = useState<{ lot: string; orders: AffectedOrder[] } | null>(null)
+  const [tracing, setTracing] = useState<LotRow | null>(null)
 
   const { data: lots = [], isLoading } = useQuery<LotRow[]>({ queryKey: ["whse-lots"], queryFn: async () => (await apiClient.get("/api/v1/warehousing/lots")).data })
   const run = useMutation({
@@ -113,6 +115,7 @@ function LotsView() {
                 </div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <ExpiryChip status={l.expiryStatus} />
+                  <button onClick={() => setTracing(l)} style={btnGhost}>Trace</button>
                   {canBlock && (l.blocked
                     ? <button onClick={() => setAction({ lot: l, kind: "unblock" })} style={btnGhost}><ShieldCheck size={13} /> Release</button>
                     : <button onClick={() => setAction({ lot: l, kind: "block" })} style={btnDanger}><Ban size={13} /> Block</button>)}
@@ -121,6 +124,7 @@ function LotsView() {
             ))}
           </div>
         )}
+      {tracing && <WhseLotTrace lotId={tracing.id} lotNumber={tracing.lotNumber} onClose={() => setTracing(null)} />}
       {action && (
         <ReasonModal
           title={action.kind === "block" ? `Block lot ${action.lot.lotNumber}` : `Release lot ${action.lot.lotNumber}`}

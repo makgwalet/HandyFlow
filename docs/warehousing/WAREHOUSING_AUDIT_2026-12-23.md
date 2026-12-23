@@ -6,7 +6,7 @@
 
 | Item | Count |
 | --- | --- |
-| Controllers | 32 (220 endpoints; 2 public, portal login and register) |
+| Controllers | 32 (221 endpoints; 2 public, portal login and register) |
 | Application classes | 67; models 17; repositories 15; DTOs 43 |
 | Migrations | 40 (V258, V599 to V637) |
 | Java tests | 67 files under `platform/src/test/.../warehousing` |
@@ -53,7 +53,7 @@ Note: V629 first allowed `REPORT`; V631 renames it to `MONITOR`, so the database
 
 | ID | Severity | Finding | Suggested fix |
 | --- | --- | --- | --- |
-| W-01 | Medium (slices 1 and 2 done in 0940 and 0941; ADJUST, REPORTS, EXPORT and the web still to do) | **Rights are coarse.** Of 220 endpoints, 92 need MANAGE or ADMIN and 29 need ADMIN only. Anyone with MANAGE can receive, pick, adjust (propose), prepare billing and change configuration. Only the five approval-type rights separate duties | Add the finer rights from plan section 8 with a migration that grants each new right to every role that holds MANAGE today, so nobody loses access; then tighten endpoints one controller at a time |
+| W-01 | Medium (slices 1 and 2 done in 0940 and 0941; ADJUST, REPORTS, EXPORT and the web still to do) | **Rights are coarse.** Of 220 endpoints (at the time of the audit), 92 need MANAGE or ADMIN and 29 need ADMIN only. Anyone with MANAGE can receive, pick, adjust (propose), prepare billing and change configuration. Only the five approval-type rights separate duties | Add the finer rights from plan section 8 with a migration that grants each new right to every role that holds MANAGE today, so nobody loses access; then tighten endpoints one controller at a time |
 | W-02 | Medium | **No cross-client isolation test for the portal.** `WhsePortalDataService.requireAccess` checks the grant for (portal user, client), which looks right by reading, but only `WhsePortalInvoiceVisibilityTest` exists; no test proves one client cannot read another's stock, shipments, orders or invoices | Add a rules or service test for every portal data method |
 | W-03 | Low | **Stale class comment** on `WhsePortalAuthController` says the permitAll and rate-limit entries still need adding. Both are present (`SecurityConfig` line 148; `RateLimitFilter` register 5 per hour, login 10 per 10 minutes) | Replace the comment |
 | W-04 | Low | **The only module documentation in the repo** is the 6 Nov parity matrix. There is no overview, access model, billing guide, configuration, runbook or reference | Write the documentation set (as for HR and brokerage) |
@@ -62,7 +62,7 @@ Note: V629 first allowed `REPORT`; V631 renames it to `MONITOR`, so the database
 | W-07 | Info | **Fourth package limit.** Code and the owner-approved migration V631 call it "webhooks" (`WhsePackageRules.Limit.WEBHOOKS`, Enterprise unlimited); the 10 Dec plan reads it as "integrations". The plan's reading is the one to correct | Plan text only |
 | W-08 | Info | The accrual job runs 00:15 in a configurable zone. `WhseBillableDayAccrualTest` exists; a weekend back-fill case was not confirmed by reading | Confirm the test covers a Saturday and Sunday gap |
 | W-09 | Info | Plan G1 (verify patches 0693 to 0727 and V631 to V638 on the real database) is **not something this workspace can do**. The repo ends at V637, so V638 is not in this branch | Owner runs `mvn test -Dtest="Whse*Test"` and applies migrations to a copy of the database |
-| W-10 | Medium | **No recall trace.** The plan asks for "given a batch, list every receipt, location, order and customer in under 5 seconds". `WhseLotService.block` returns only the open orders holding the lot. Receipts, locations and shipped orders are not listed in one place, although `whse_stock_movements`, `whse_order_lot_allocations` and the lot id make it possible | Build a lot trace report (read-only) if you want it |
+| W-10 | Medium (done in 0944: lot trace endpoint and screen) | **No recall trace.** The plan asks for "given a batch, list every receipt, location, order and customer in under 5 seconds". `WhseLotService.block` returns only the open orders holding the lot. Receipts, locations and shipped orders are not listed in one place, although `whse_stock_movements`, `whse_order_lot_allocations` and the lot id make it possible | Build a lot trace report (read-only) if you want it |
 | W-11 | Low | **Nightly accrual re-checks only the last 3 nights** (`CATCH_UP_DAYS`). A weekend is covered; an outage of four nights or more leaves days unbilled until someone runs them | Make the window longer, or add a "back-fill from date" admin action; owner choice |
 
 ## 5. Proposed fix order (behaviour-preserving first)

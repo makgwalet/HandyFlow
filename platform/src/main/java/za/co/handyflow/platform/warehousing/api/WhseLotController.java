@@ -12,6 +12,7 @@ import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.warehousing.application.internal.WhseLotService;
+import za.co.handyflow.platform.warehousing.application.internal.WhseLotTraceService;
 
 import java.util.List;
 import java.util.UUID;
@@ -25,6 +26,7 @@ public class WhseLotController {
     private static final String READ = "hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
 
     private final WhseLotService service;
+    private final WhseLotTraceService traceService;
     private final FeatureGuard featureGuard;
 
     public record ReasonRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Size(min = 5, max = 300) String reason) {}
@@ -44,6 +46,14 @@ public class WhseLotController {
     public ResponseEntity<ApiResponse<List<WhseLotService.ExpiryRow>>> expiry(@RequestParam(required = false) UUID clientId, @RequestParam(defaultValue = "30") int days) {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success(service.expiryReport(TenantContext.getTenantIdAsObject(), clientId, days)));
+    }
+
+    @GetMapping("/lots/{id}/trace")
+    @PreAuthorize(READ)
+    @Operation(summary = "Recall trace for one lot: every receipt and movement, where it sits now, and every order and customer it went to. Read only")
+    public ResponseEntity<ApiResponse<WhseLotTraceService.Trace>> trace(@PathVariable UUID id) {
+        featureGuard.requireModule("warehousing");
+        return ResponseEntity.ok(ApiResponse.success(traceService.trace(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @PostMapping("/lots/{id}/block")
