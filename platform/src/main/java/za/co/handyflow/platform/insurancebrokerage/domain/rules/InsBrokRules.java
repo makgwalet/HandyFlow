@@ -223,6 +223,26 @@ public final class InsBrokRules {
         }
     }
 
+    /** A suggested clawback and how it was worked out. {@code amount} is null when no suggestion can be made, and {@code note} says why or how. */
+    public record ClawbackProposal(BigDecimal amount, long daysLeft, long termDays, String note) {}
+
+    /**
+     * Suggests a clawback as the unexpired share of the term, by days: the commission expected times the days left after {@code asOf}, over the days in the term,
+     * to the cent, never more than what is still expected after earlier clawbacks. It is a suggestion for staff to accept or change, from a rule the owner chose
+     * (not from any insurer's terms): nothing is recorded or posted by it.
+     */
+    public static ClawbackProposal clawbackProposal(BigDecimal expected, LocalDate termStart, LocalDate termEnd, LocalDate asOf, BigDecimal alreadyClawedBack) {
+        if (expected == null || termStart == null || termEnd == null || asOf == null) return new ClawbackProposal(null, 0, 0, "The policy term or the date is not known, so nothing can be suggested. Enter the amount from the insurer's terms.");
+        long term = java.time.temporal.ChronoUnit.DAYS.between(termStart, termEnd);
+        if (term <= 0) return new ClawbackProposal(null, 0, 0, "The policy term has no length, so nothing can be suggested. Enter the amount from the insurer's terms.");
+        long left = Math.max(0, Math.min(term, java.time.temporal.ChronoUnit.DAYS.between(asOf, termEnd)));
+        BigDecimal remaining = expected.subtract(alreadyClawedBack == null ? BigDecimal.ZERO : alreadyClawedBack).max(BigDecimal.ZERO);
+        BigDecimal share = expected.multiply(BigDecimal.valueOf(left)).divide(BigDecimal.valueOf(term), 2, java.math.RoundingMode.HALF_UP).min(remaining);
+        String note = left + " of " + term + " days of the term are left after " + asOf + ", so " + share.toPlainString() + " of " + expected.toPlainString()
+                + " expected (less anything already taken back). This is a suggestion only: check it against the insurer's terms.";
+        return new ClawbackProposal(share.signum() > 0 ? share : null, left, term, share.signum() > 0 ? note : "Nothing is left to take back on this rule: " + note);
+    }
+
     /** What is still expected after clawbacks. */
     public static BigDecimal netExpected(BigDecimal expected, BigDecimal clawedBack) {
         BigDecimal e = expected == null ? BigDecimal.ZERO : expected, c = clawedBack == null ? BigDecimal.ZERO : clawedBack;

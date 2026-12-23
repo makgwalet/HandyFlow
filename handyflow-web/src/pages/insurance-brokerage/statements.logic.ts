@@ -37,3 +37,14 @@ export function riskLabel(policyStatus: string | null | undefined): string | nul
   if (policyStatus === "LAPSED") return "Policy lapsed: at risk"
   return null
 }
+
+export interface ClawbackProposal { amount: number | null; daysLeft: number; termDays: number; note: string }
+export const clawbackProposalUrl = (expectedId: string) => `/api/v1/insurance-brokerage/expected-commissions/${encodeURIComponent(expectedId)}/clawback-proposal`
+
+/** What to put in the clawback form from a suggestion: the amount and a reason that says how it was worked out. Nothing is recorded by this. A bad answer fills nothing. */
+export function proposalFill(p: unknown): { amount: string; reason: string } | null {
+  const q = p as Partial<ClawbackProposal> | null
+  if (!q || typeof q.amount !== "number" || !Number.isFinite(q.amount) || q.amount <= 0) return null
+  const days = typeof q.daysLeft === "number" && typeof q.termDays === "number" ? `${q.daysLeft} of ${q.termDays} days of the term left` : "days left in the term"
+  return { amount: q.amount.toFixed(2), reason: `Pro rata: ${days}`.slice(0, 200) }
+}

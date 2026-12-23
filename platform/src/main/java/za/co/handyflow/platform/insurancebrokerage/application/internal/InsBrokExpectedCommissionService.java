@@ -99,6 +99,23 @@ public class InsBrokExpectedCommissionService {
         return id;
     }
 
+    /** Suggests a clawback for an open expected commission from the days left in the term. It only reads; staff accept or change the amount. */
+    @Transactional(readOnly = true)
+    public InsBrokRules.ClawbackProposal clawbackProposal(TenantId tenantId, UUID expectedId, LocalDate asOf) {
+        requireVisible(tenantId, expectedId);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT amount, status, term_start, term_end FROM insbrok_expected_commissions WHERE tenant_id = ? AND id = ?", tenantId.getValue(), expectedId);
+        if (rows.isEmpty()) throw new za.co.handyflow.platform.shared.ResourceNotFoundException("InsBrokExpectedCommission", expectedId.toString());
+        Map<String, Object> r = rows.get(0);
+        if (!"EXPECTED".equals(r.get("status"))) throw new IllegalStateException("This expected commission is void");
+        java.math.BigDecimal already = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount), 0) FROM insbrok_clawbacks WHERE tenant_id = ? AND expected_id = ? AND status = 'ACTIVE'",
+                java.math.BigDecimal.class, tenantId.getValue(), expectedId);
+        java.sql.Date ts = (java.sql.Date) r.get("term_start"), te = (java.sql.Date) r.get("term_end");
+        return InsBrokRules.clawbackProposal((java.math.BigDecimal) r.get("amount"), ts == null ? null : ts.toLocalDate(), te == null ? null : te.toLocalDate(),
+                asOf != null ? asOf : za.co.handyflow.platform.shared.BusinessTime.sastToday(), already);
+    }
+
     /** A clawback entered by mistake is withdrawn, not deleted, so the record shows it. */
     @Transactional
     public void withdrawClawback(TenantId tenantId, UUID clawbackId, UUID userId) {

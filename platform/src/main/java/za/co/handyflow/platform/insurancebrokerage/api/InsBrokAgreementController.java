@@ -80,6 +80,16 @@ public class InsBrokAgreementController {
         return ResponseEntity.ok(ApiResponse.success(expectedService.clawbacks(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/expected-commissions/{id}/clawback-proposal")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Suggests a clawback: the unexpired share of the term by days, from a date. A suggestion only; nothing is recorded or posted")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokRules.ClawbackProposal>> clawbackProposal(
+            @PathVariable UUID id, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate asOf) {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.success(
+                expectedService.clawbackProposal(TenantContext.getTenantIdAsObject(), id, asOf)));
+    }
+
     @PostMapping("/expected-commissions/{id}/clawbacks")
     @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
     @Operation(summary = "Records commission an insurer takes back")

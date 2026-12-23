@@ -10,7 +10,7 @@ import { LINES } from "./quotes.logic"
 import { Input, Pick, money } from "../insurance/parts"
 import { BASE, useLookups } from "./lookups"
 import { agreementProblem } from "./commission.logic"
-import { clawbackProblem, differenceLabel, riskLabel } from "./statements.logic"
+import { clawbackProblem, clawbackProposalUrl, differenceLabel, proposalFill, riskLabel, type ClawbackProposal } from "./statements.logic"
 
 interface Agreement { id: string; insurerName: string; lineOfBusiness: string | null; ratePct: number; effectiveFrom: string; effectiveTo: string | null; active: boolean }
 interface Expected { id: string; policyNumber: string | null; insurerName: string; amount: number; received: number; clawedBack: number; policyStatus: string; ratePct: number; rateSource: string; status: string }
@@ -87,6 +87,12 @@ function ClawbackDialog({ exp, onClose, onChanged }: { exp: Expected; onClose: (
   const qc = useQueryClient()
   const list = useQuery({ queryKey: ["ib-clawbacks", exp.id], queryFn: async () => (await apiClient.get(`${BASE}/expected-commissions/${exp.id}/clawbacks`)).data as Claw[] })
   const [c, setC] = useState({ amount: "", reason: "" }), [err, setErr] = useState("")
+  const [asOf, setAsOf] = useState(new Date().toISOString().slice(0, 10)), [hint, setHint] = useState("")
+  const suggest = useMutation({
+    mutationFn: async () => (await apiClient.get(clawbackProposalUrl(exp.id), { params: { asOf } })).data as ClawbackProposal,
+    onSuccess: p => { const f = proposalFill(p); setHint(p?.note ?? ""); if (f) setC(f) },
+    onError: async e => setErr(await errorText(e, "Could not work out a suggestion")),
+  })
   const active = (list.data ?? []).filter(x => x.status === "ACTIVE").reduce((s, x) => s + x.amount, 0)
   const problem = clawbackProblem(c, exp.amount - active)
   const done = () => { qc.invalidateQueries({ queryKey: ["ib-clawbacks", exp.id] }); onChanged() }
@@ -101,6 +107,11 @@ function ClawbackDialog({ exp, onClose, onChanged }: { exp: Expected; onClose: (
           <tbody>{(list.data ?? []).map(x => (
             <tr key={x.id}><td style={td}>{money(x.amount)}</td><td style={td}>{x.reason}</td><td style={td}>{x.status === "WITHDRAWN" ? "Withdrawn" : <Btn onClick={() => withdraw.mutate(x.id)}>Withdraw</Btn>}</td></tr>))}</tbody>
         </table>)}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 8 }}>
+        <Input label="Cancelled or lapsed on" type="date" value={asOf} onChange={setAsOf} />
+        <Btn disabled={!asOf || suggest.isPending} onClick={() => { setErr(""); suggest.mutate() }}>Suggest from days left</Btn>
+      </div>
+      {hint && <div style={{ ...muted, marginBottom: 8, lineHeight: 1.5 }}>{hint}</div>}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
         <Input label="Amount" type="number" step="0.01" value={c.amount} onChange={v => setC({ ...c, amount: v })} />
         <Input label="Reason" value={c.reason} onChange={v => setC({ ...c, reason: v })} />

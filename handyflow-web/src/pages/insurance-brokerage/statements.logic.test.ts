@@ -50,3 +50,23 @@ describe("policy risk wording", () => {
     expect(riskLabel(null)).toBeNull()
   })
 })
+
+import { proposalFill, clawbackProposalUrl } from "./statements.logic"
+import { readFileSync } from "node:fs"
+describe("clawback suggestion", () => {
+  it("fills the amount and says how it was worked out", () => {
+    expect(proposalFill({ amount: 33.333, daysLeft: 100, termDays: 365, note: "x" })).toEqual({ amount: "33.33", reason: "Pro rata: 100 of 365 days of the term left" })
+  })
+  it("fills nothing for no suggestion or a bad answer", () => {
+    expect(proposalFill({ amount: null, daysLeft: 0, termDays: 0, note: "n" })).toBeNull()
+    expect(proposalFill({ amount: 0, daysLeft: 0, termDays: 10, note: "n" })).toBeNull()
+    expect(proposalFill("oops")).toBeNull()
+    expect(proposalFill(null)).toBeNull()
+  })
+  it("asks the server, and records nothing by itself", () => {
+    expect(clawbackProposalUrl("e 1")).toBe("/api/v1/insurance-brokerage/expected-commissions/e%201/clawback-proposal")
+    const src = readFileSync(`${process.cwd()}/src/pages/insurance-brokerage/AgreementsPanel.tsx`, "utf8")
+    expect(src).toContain("onSuccess: p => { const f = proposalFill(p); setHint(p?.note ?? \"\"); if (f) setC(f) }")
+    expect(src.match(/apiClient\.post\(`\$\{BASE\}\/expected-commissions/g)?.length).toBe(1)
+  })
+})

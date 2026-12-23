@@ -1,5 +1,13 @@
 # Insurance Brokerage changelog
 
+## 0918 — Suggested clawback from the days left in the term (no migration)
+
+Owner decision (2026-12-23): the unexpired share of the term, by days. The rule is yours, not any insurer's: check each suggestion against the insurer's own terms.
+- `GET /expected-commissions/{id}/clawback-proposal?asOf=` (manage or admin; reads only, no-store). Suggested amount = commission expected x days left after the date / days in the term, to the cent (half up), never more than what is still expected after earlier clawbacks. Before the term starts the whole term is left; on or after the end, nothing. No term dates, or a term with no length, gives no suggestion and says why.
+- The "Taken back" dialog has a date ("Cancelled or lapsed on", today by default) and a "Suggest from days left" button. It fills the amount and a reason like "Pro rata: 100 of 365 days of the term left" and shows how it was worked out. Staff change it or record it as before; nothing is recorded, posted or sent by the suggestion, and the existing clawback checks still apply.
+- Worth knowing: cancelling a policy marks its expected commission void, and a void row takes no clawback (0839). So the suggestion is available for lapsed or still-expected rows, not for cancelled ones. If you want clawbacks on cancelled policies too, say so and I will ask what should change.
+- Tests: 9 rule and wiring tests; 3 web tests; mutations 11 of 13 caught, the other two being a harmless clean-up of a negative remainder and a length cut that cannot happen. Not run: Maven or Spring tests, a browser.
+
 ## 0916 — Income report by branch (no migration)
 
 The Income report gets a "By branch" grouping beside insurer, client and adviser. Each recorded amount goes under the branch of its client; a client with no branch, and statement lines not yet matched to a policy, go under "No branch set". It only groups what is already recorded, so the branch rows add up to the same totals; no profit figure, nothing posted. Same limit as the rest of the report: admins and people who can see every client only (the service checks first). Branch names are the company's own, read for this company only. Adviser-scope or branch-scope users still cannot open the report.
