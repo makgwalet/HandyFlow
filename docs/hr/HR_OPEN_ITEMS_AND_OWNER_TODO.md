@@ -1,14 +1,16 @@
 # HR and Payroll: what is left, and what is yours to do
 
-Written 23 Dec 2026, after patch 0910. Source: the audit of 7 Dec 2026 and `HR_AUDIT_FIX_LOG.md` (rows and notes for 0881 to 0910). Nothing here is legal, tax or standards advice: anything marked "adviser" needs a payroll or labour adviser before it is switched on or relied on.
+Written 23 Dec 2026, refreshed after patch 0919. Source: the audit of 7 Dec 2026 and `HR_AUDIT_FIX_LOG.md` (rows and notes for 0881 to 0914; 0912, 0915 to 0916 and 0918 to 0919 are Insurance Brokerage and are in its own changelog). Nothing here is legal, tax or standards advice: anything marked "adviser" needs a payroll or labour adviser before it is switched on or relied on.
 
 ## 1. Apply and run (in this order)
 
-1. Apply patches 0866 to 0910 in numeric order from the repository root with `git am -3` (0903 to 0910 are new since the last list).
+1. Apply patches 0866 to 0919 in numeric order from the repository root with `git am -3` (0911 to 0919 are new since the last list). New migrations since then: V1471 (0912, credit notes) and V1472 (0914, payslip notes); Flyway runs them on the next start. Use the corrected 0915 patch (one commit) if you did not apply the first copy.
 2. Run `mvn test "-Dtest=za.co.handyflow.platform.hr.**"`, then `PayrollServiceTest`, `PayrollEngineTest`, `PayrollEngineAveragingTest`, `PayslipPdfGeneratorTest`, `ArchitectureVerificationTest`, `HrEndpointGuardTest`, `AuthServiceTest`, `UserManagementServiceTest`, `LeaveServiceTest`.
 3. With Docker running: `mvn test "-Dtest=HrSchemaIntegrationTest"` (0904; written but never run).
 4. Open one of each of the 4 new-layout PDFs, and one payslip PDF with overtime and one without.
 5. Try one line-manager cancellation of leave (0910, and as a manager with no leave right, 0913) and one calculation of a pay run, then open the payslip list (0909 keeps the points per person; a run calculated before 0909 shows none until recalculated).
+6. Write one note to an employee on a pay run (0914), finalise the run, and check the employee sees it on My pay and nobody else does.
+7. Brokerage: issue a credit note on a test commission invoice (0912) and check the ledger entry; open the income report by branch (0916); try the clawback suggestion on a lapsed and on a cancelled policy (0918, 0919).
 
 ## 2. Dates
 
@@ -40,7 +42,7 @@ SDL base, leave pay rules, entitlements, retention periods, equity (EE) counting
 | 3.13 groups with their own frequency or pay date; EMP501 | EMP501 not built |
 | 3.14 WSP/plan side, promotions in EEA2, EEA4 lists, real EEA2/EEA4 layouts | Layouts need confirming |
 | 3.16 service-level integration tests (pay run, EMP201, UIF, training report) | Need the full Spring context and Docker; only you can run them |
-| Per-payslip view on the employee's own payslip screen | Needs a decision on what the employee sees |
+| ~~Per-payslip view on the employee's own payslip screen~~ | Done in 0914 as notes payroll staff write; internal points are never shown. Notes are not in the payslip PDF or e-mail |
 | Employer fringe proration; ETI carried forward; non-cash benefits in the journal | Need an adviser's rule |
 | Payroll Bureau differences | Not started |
 | ~~Deleting `SarsPayrollCalculator` and its test~~ | Done in 0917 (your yes, 2026-12-23) |
@@ -49,8 +51,11 @@ SDL base, leave pay rules, entitlements, retention periods, equity (EE) counting
 
 ## 6. Questions still waiting for you
 
-0800 Security API keys; HandyFarm offline questions; sire/dam from another farm; farm access reaching production units; open POS questions; the `created_at` timezone query; Tasks EMPLOYEE link and plan limits; whether Leads sits after Clients in the navigation; module catalogue price and activation for Insurance and Insurance Brokerage; HR decision H2 (payslip delivery default: the safe default is off) and H5 (price model). Remaining Insurance Brokerage items: credit notes, pro-rata clawback, branch reporting, client portal, splits, integrations, and a purchasable module price.
+0800 Security API keys; HandyFarm offline questions; sire/dam from another farm; farm access reaching production units; open POS questions; the `created_at` timezone query; Tasks EMPLOYEE link and plan limits; whether Leads sits after Clients in the navigation; module catalogue price and activation for Insurance and Insurance Brokerage; HR decision H2 (payslip delivery default: the safe default is off) and H5 (price model). Insurance Brokerage items built since: credit notes (0912, with a ready-filled one on the review flag, 0915), branch reporting (0916), a days-left clawback suggestion (0918) and clawbacks on cancelled policies (0919). Still not built: client portal, splits, integrations, and a purchasable module price. Open decisions there: whether cancelling a policy should raise a credit note by itself (today staff issue it), and a refund process for money already received (stays with your accountant).
 
 ## 7. Things that were never run here
+
+Also for 0912 to 0919: the credit note, payslip note and clawback services against a real database through the application, the real ledger posting, and a browser.
+
 
 Maven, Spring, Mockito and Hibernate tests, real mail, real PDF and ZIP output, timings, Docker tests, and the screens in a browser. Every patch's notes in `HR_AUDIT_FIX_LOG.md` say what was and was not run.
