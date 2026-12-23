@@ -1643,8 +1643,8 @@ export const INSURANCE_BROKERAGE_SECTIONS: ModuleSections = {
   groups: [
     { label: 'Business', sections: [
       { id: 'leads', label: 'Leads', icon: Target, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
-      { id: 'policies', label: 'Policies', icon: FileText, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
       { id: 'clients', label: 'Clients', icon: Users, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
+      { id: 'policies', label: 'Policies', icon: FileText, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
       { id: 'insurers', label: 'Insurers', icon: Landmark, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
       { id: 'renewals', label: 'Renewals', icon: RefreshCw, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },
       { id: 'endorsements', label: 'Endorsements', icon: FileText, anyPermission: ['INSURANCEBROKERAGE_READ', 'INSURANCEBROKERAGE_MANAGE', 'INSURANCEBROKERAGE_ADMIN'] },

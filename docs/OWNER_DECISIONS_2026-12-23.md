@@ -25,6 +25,10 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 
 **Events payment webhook**: build it as a reusable, provider-independent payment integration, not an Events-only callback. Verify signatures; store the raw or safely redacted event before processing; idempotent on provider event ID and payment reference; handle duplicate, delayed and out-of-order events; match tenant, event, booking and payment; update state only after server-side verification; refunds and reversals are distinct events; reconciliation queue for unmatched, failed or contradictory events; never trust the browser return URL. Events owns ticket/booking status; the shared payment capability owns execution and allocation; Accounting gets the posting through its controlled integration.
 
+## Done so far
+- 0955: sign-in pause always on, inside platform limits (3 to 10 wrong passwords, 5 to 1440 minutes; platform numbers 5 and 15 are my proposal).
+- 0956: Leads nav. You chose the order Leads, Clients, Contacts, Opportunities/Deals, Activities, Reports. Only Insurance Brokerage has a Leads screen, so only its sidebar changed (Leads, Clients, Policies, ...). The Customers (CRM) module has no separate Leads workflow yet (leads are pipeline stages), so it was left alone. A distinct Leads workflow with explicit conversion (duplicate detection, history kept, no second client) is still to build.
+
 ## Still open
 - Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.
 - HR: H2 payslip delivery default (safe default off); H5 price model.
