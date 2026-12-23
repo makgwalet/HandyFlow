@@ -335,3 +335,55 @@ export function useDeleteSavedFilter(boardId: string) {
     onError: e => toast.error(errorMessage(e, "Couldn't delete this view.")),
   })
 }
+
+// -- Employee link and plan limit (0959) ----------------------------------------
+
+export interface EmployeeLink { taskId: string; employeeId: string | null; employeeName: string | null }
+export interface EmployeeOption { id: string; name: string; jobTitle: string | null }
+export interface LeaverTask {
+  taskId: string; boardId: string | null; boardName: string | null; title: string; status: string; dueDate: string | null
+  assigneeId: string | null; employeeId: string; employeeName: string; employeeStatus: string
+}
+export interface PlanLimit { enforcement: 'OFF' | 'MONITOR' | 'ENFORCE'; userLimit: number | null; used: number; status: 'NO_LIMIT' | 'OK' | 'NEAR' | 'AT_LIMIT' | 'OVER' }
+
+export function useTaskEmployee(taskId: string) {
+  return useQuery<EmployeeLink>({
+    queryKey: ['tasks', 'employee', taskId],
+    queryFn: async () => (await apiClient.get(`/api/v1/tasks/${taskId}/employee`)).data as EmployeeLink,
+  })
+}
+
+export function useEmployeeOptions(enabled: boolean) {
+  return useQuery<EmployeeOption[]>({
+    queryKey: ['tasks', 'employee-options'],
+    enabled,
+    queryFn: async () => ((await apiClient.get('/api/v1/tasks/employee-options')).data ?? []) as EmployeeOption[],
+  })
+}
+
+export function useSetTaskEmployee(taskId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (employeeId: string | null) => apiClient.put(`/api/v1/tasks/${taskId}/employee`, { employeeId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tasks', 'employee', taskId] })
+      qc.invalidateQueries({ queryKey: ['tasks', 'leaver-tasks'] })
+    },
+    onError: e => toast.error(errorMessage(e, "Couldn't link that employee.")),
+  })
+}
+
+export function useLeaverTasks(enabled: boolean) {
+  return useQuery<LeaverTask[]>({
+    queryKey: ['tasks', 'leaver-tasks'],
+    enabled,
+    queryFn: async () => ((await apiClient.get('/api/v1/tasks/leaver-tasks')).data ?? []) as LeaverTask[],
+  })
+}
+
+export function usePlanLimit() {
+  return useQuery<PlanLimit>({
+    queryKey: ['tasks', 'plan-limit'],
+    queryFn: async () => (await apiClient.get('/api/v1/tasks/plan-limit')).data as PlanLimit,
+  })
+}

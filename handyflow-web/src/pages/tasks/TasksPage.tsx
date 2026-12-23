@@ -30,6 +30,8 @@ import { CreateTaskModal } from './CreateTaskModal'
 import { CreateBoardModal } from './CreateBoardModal'
 import { BoardSettingsModal } from './BoardSettingsModal'
 import { DigestSetting } from './DigestSetting'
+import { PlanLimitBanner } from './PlanLimitBanner'
+import { LeaverTasksPanel } from './LeaverTasksPanel'
 import { BulkBar } from './BulkBar'
 
 const VIEWS: TasksView[] = ['board', 'calendar', 'timeline']
@@ -115,6 +117,8 @@ export function TasksPage() {
         switch (id) {
           case 'boards': return (
             !board ? (<>
+              <PlanLimitBanner />
+              {(canManage || canAdmin) && <LeaverTasksPanel onOpenTask={t => setUrl({ board: t.boardId, task: t.id }, true)} />}
               {canAdmin && <DigestSetting />}
               <BoardList boards={boardsQ.data} loading={boardsQ.isLoading} error={boardsQ.isError} onRetry={() => boardsQ.refetch()}
                 summary={summaryQ.data} myTasks={myQ.data ?? []} canAdmin={canAdmin}

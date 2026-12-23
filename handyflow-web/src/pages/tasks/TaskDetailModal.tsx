@@ -22,6 +22,7 @@ import { canChangeTimeLog, canTickItem, insertMention, mentionIdsIn, repeatProbl
 import { TaskWatchButton } from './TaskWatchButton'
 import { TimeLogRow, type TimeLogEdit } from './TimeLogRow'
 import { TaskHistory } from './TaskHistory'
+import { TaskEmployeeLink } from './TaskEmployeeLink'
 
 const metaLabel: React.CSSProperties = {
   fontSize: 10, color: 'var(--hf-text-faint)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3,
@@ -47,6 +48,7 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
   const qc = useQueryClient()
   const tagOptions = useTagOptions()
   const canManage = usePermission('TASKS_MANAGE')
+  const canAdmin = usePermission('TASKS_ADMIN')
   const myId = useAuthStore(s => s.user?.userId)
   const [tab, setTab] = useState<'details' | 'comments' | 'time' | 'files' | 'history'>('details')
   const [editTitle, setEditTitle] = useState(false)
@@ -413,6 +415,7 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
                       </select>
                     </div>
                   </div>
+                  <TaskEmployeeLink taskId={task.id} canEdit={(canManage || canAdmin) && !readOnly} />
                   {/* Editable fields. Clearing a value sends an explicit clear flag, because null would mean "no change". */}
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                     <div style={{ color: 'var(--hf-text-faint)', marginTop: 4, flexShrink: 0 }}><Calendar size={13} /></div>

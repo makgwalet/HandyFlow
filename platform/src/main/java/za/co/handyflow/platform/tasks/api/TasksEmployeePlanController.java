@@ -34,6 +34,27 @@ public class TasksEmployeePlanController {
         return ResponseEntity.ok(ApiResponse.success("Saved", employees.set(TenantContext.getTenantIdAsObject(), taskId, b.employeeId(), TenantContext.getCurrentUserId())));
     }
 
+    @GetMapping("/api/v1/tasks/{taskId}/employee")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "The employee a task is linked to, if any")
+    public ResponseEntity<ApiResponse<TasksEmployeeService.Link>> employeeOf(@PathVariable UUID taskId) {
+        return ResponseEntity.ok(ApiResponse.success(employees.linkOf(TenantContext.getTenantIdAsObject(), taskId)));
+    }
+
+    @GetMapping("/api/v1/tasks/employee-options")
+    @PreAuthorize("hasAnyAuthority('TASKS_MANAGE','TASKS_ADMIN')")
+    @Operation(summary = "Employees who can be linked to a task (names and job titles only, still employed), with an optional name filter")
+    public ResponseEntity<ApiResponse<List<TasksEmployeeService.EmployeeOption>>> employeeOptions(@RequestParam(required = false) String q) {
+        return ResponseEntity.ok(ApiResponse.success(employees.options(TenantContext.getTenantIdAsObject(), q)));
+    }
+
+    @GetMapping("/api/v1/tasks/leaver-tasks")
+    @PreAuthorize("hasAnyAuthority('TASKS_MANAGE','TASKS_ADMIN')")
+    @Operation(summary = "Open tasks linked to an employee who is no longer employed, to reassign, unlink or close. Changes nothing")
+    public ResponseEntity<ApiResponse<List<TasksEmployeeService.LeaverTask>>> leaverTasks() {
+        return ResponseEntity.ok(ApiResponse.success(employees.leaverTasks(TenantContext.getTenantIdAsObject())));
+    }
+
     @GetMapping("/api/v1/tasks/by-employee/{employeeId}")
     @PreAuthorize("hasAnyAuthority('TASKS_MANAGE','TASKS_ADMIN')")
     @Operation(summary = "Open tasks linked to an employee, to reassign or close when they leave. Changes nothing")

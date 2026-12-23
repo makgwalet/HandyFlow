@@ -4,6 +4,14 @@ Owner decisions for round one (2026-12-17): safe fixes first, plus one new permi
 New boards stay company-wide by default; existing boards are never hidden from anyone. Everything else in the review
 (private boards, projects, recurrence, rules, workload, timesheet approval) comes in later rounds, one decision at a time.
 
+## 0961 — Tasks screens for the employee link and plan limit
+
+Screens and read endpoints for the 0959 backend. Nothing changes unless someone uses it; a company with no plan limit sees no banner.
+- **Task detail:** an "Employee (optional)" line. People with TASKS_MANAGE or TASKS_ADMIN can link, change or remove it from a list of employees who are still employed (names and job titles only). Everyone else sees the linked name, or nothing if there is none.
+- **Tasks home:** a plan-limit banner, silent unless a limit is set, switched on (MONITOR or ENFORCE) and the company is near (80 percent), at or over it. A panel for managers lists open tasks linked to someone suspended, terminated or removed, each opening the task. It changes nothing by itself.
+- **New read endpoints:** `GET /api/v1/tasks/{taskId}/employee` (TASKS_READ), `GET /api/v1/tasks/employee-options?q=` (TASKS_MANAGE or ADMIN, at most 50, names and job titles only), `GET /api/v1/tasks/leaver-tasks` (TASKS_MANAGE or ADMIN, at most 500).
+- Checks: queries run on scratch Postgres; web tests 14 files and 79 tests pass; 5 of 7 logic mutations caught outright, the other 2 are equivalent. Not run: Spring/Maven tests, a real browser.
+
 ## 0959 — Employee link and plan limit (migration V1485)
 
 Owner decisions of 23 Dec 2026: an explicit link between a task and an employee, but an employee is not the only kind of assignee; plan limits count active users in Tasks, with enforcement OFF, MONITOR or ENFORCE, no number built in and no per-task charges.
