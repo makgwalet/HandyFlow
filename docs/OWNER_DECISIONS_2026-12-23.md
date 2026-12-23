@@ -48,6 +48,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0974: warehouse kitting (migration V1491): a recipe per kit item, builds that take exactly the recipe's components from good unallocated stock in one warehouse and add the kits; builds never edited; server only, no screens yet.
 - 0975: the Kitting screen in Warehousing: recipes, build kits (picks must match the recipe exactly), build history (web only).
 - 0976: warehouse un-kit step (migration V1492): part or all of one finished build is taken apart, components return in their own lots in proportion, MANAGE or ADMIN only; server only, no screens yet.
+- 0977: the take-apart screen on the Kitting page (MANAGE and ADMIN only; web only).
 
 ## Still open
 - Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.

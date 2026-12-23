@@ -5,16 +5,18 @@ import { Fragment, useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
-import { WHSE_KIT_BUILD, WHSE_KIT_RECIPE } from "./whsePermissions"
+import { WHSE_KIT_BUILD, WHSE_KIT_RECIPE, WHSE_KIT_UNBUILD } from "./whsePermissions"
 import { btnGhost, btnPrimary, card, Chip, ErrorLine, fmtQty, inputStyle, labelStyle, Modal } from "./whseUi"
-import { buildPicks, kitsProblem, matchProblem, needed, picked, recipeProblem, type StockPosition } from "./kitting.logic"
+import { buildPicks, kitsProblem, matchProblem, needed, picked, recipeProblem, shareOf, unbuildProblem, unkitsProblem, usedGroups, type StockPosition } from "./kitting.logic"
 import { parseQty } from "./receiving"
 
 export interface RecipeLine { componentItemId: string; sku: string; description: string; qtyPerKit: number }
 export interface Recipe { id: string; clientId: string; clientName: string; kitItemId: string; kitSku: string; kitDescription: string; active: boolean; lines: RecipeLine[] }
 export interface BuildLine { componentItemId: string; sku: string; lotId: string | null; lotNumber: string | null; locationId: string; locationCode: string; qtyUsed: number }
 export interface Build { id: string; number: string; recipeId: string; clientId: string; clientName: string; kitItemId: string; kitSku: string; qtyKits: number; kitLocationId: string
-  kitLocationCode: string; notes: string | null; builtAt: string; lines: BuildLine[] }
+  kitLocationCode: string; notes: string | null; builtAt: string; lines: BuildLine[]; qtyUnbuilt?: number }
+export interface Unbuild { id: string; number: string; buildNumber: string; kitSku: string; qtyKits: number; fromLocationCode: string; notes: string | null; doneAt: string
+  lines: { componentItemId: string; sku: string; lotNumber: string | null; locationCode: string; qtyReturned: number }[] }
 interface Client { id: string; tradingName: string }
 interface Item { id: string; sku: string; description: string; serialTracked?: boolean; lotTracked?: boolean }
 interface Warehouse { id: string; code: string; name: string; active: boolean }
@@ -143,16 +145,74 @@ function BuildForm({ recipe, onDone, onClose }: { recipe: Recipe; onDone: () => 
   )
 }
 
+function UnbuildForm({ build, onDone, onClose }: { build: Build; onDone: () => void; onClose: () => void }) {
+  const built = build.qtyKits, already = build.qtyUnbuilt ?? 0
+  const [kitsText, setKitsText] = useState(String(Math.max(built - already, 0)))
+  const [warehouseId, setWarehouseId] = useState("")
+  const [fromLoc, setFromLoc] = useState("")
+  const [where, setWhere] = useState<Record<string, string>>({})
+  const [notes, setNotes] = useState("")
+  const { data: warehouses = [] } = useQuery<Warehouse[]>({ queryKey: ["whse-warehouses"], queryFn: async () => (await apiClient.get(`${BASE}/warehouses`)).data })
+  const { data: locations = [] } = useQuery<Location[]>({ queryKey: ["whse-locations", warehouseId], enabled: !!warehouseId, queryFn: async () => (await apiClient.get(`${BASE}/locations?warehouseId=${warehouseId}`)).data })
+  const groups = usedGroups(build.lines)
+  const kitsErr = unkitsProblem(kitsText, built, already)
+  const kits = kitsErr ? 0 : Number(kitsText.replace(",", "."))
+  const problem = kitsErr ?? (!warehouseId ? "Choose the warehouse." : !fromLoc ? "Choose where the kits are taken from." : unbuildProblem(groups, where, built, kits))
+  const save = useMutation({
+    mutationFn: async () => apiClient.post(`${BASE}/kitting/builds/${build.id}/unbuild`, { kits, fromLocationId: fromLoc, notes: notes.trim() || null,
+      returns: groups.map(g => ({ componentItemId: g.componentItemId, lotId: g.lotId, locationId: where[g.key] })) }),
+    onSuccess: () => { onDone(); onClose() },
+  })
+  const active = locations.filter(l => l.active)
+  return (
+    <Modal title={`Take apart ${build.number}`} onClose={onClose} width={700}>
+      <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: "0 0 10px" }}>{build.kitSku}: {fmtQty(built)} built, {fmtQty(already)} already taken apart.</p>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+        <div><label style={labelStyle} htmlFor="ub-kits">Kits to take apart</label><input id="ub-kits" inputMode="numeric" style={{ ...inputStyle, width: 90 }} value={kitsText} onChange={e => setKitsText(e.target.value)} /></div>
+        <div><label style={labelStyle} htmlFor="ub-wh">Warehouse</label>
+          <select id="ub-wh" style={inputStyle} value={warehouseId} onChange={e => { setWarehouseId(e.target.value); setFromLoc(""); setWhere({}) }}>
+            <option value="">Choose…</option>{warehouses.filter(w => w.active).map(w => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></div>
+        <div><label style={labelStyle} htmlFor="ub-from">Kits are taken from</label>
+          <select id="ub-from" style={inputStyle} value={fromLoc} disabled={!warehouseId} onChange={e => setFromLoc(e.target.value)}>
+            <option value="">Choose…</option>{active.map(l => <option key={l.id} value={l.id}>{l.code}</option>)}</select></div>
+      </div>
+      <div style={{ ...card, marginBottom: 12, overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+          <thead><tr style={{ textAlign: "left", color: "var(--hf-text-faint)" }}>{["Component", "Lot", "Comes back", "Goes to"].map(h => <th key={h} style={{ padding: "8px 12px", fontWeight: 600 }}>{h}</th>)}</tr></thead>
+          <tbody>{groups.map(g => { const back = kitsErr ? null : shareOf(g.used, built, kits); return (
+            <tr key={g.key} style={{ borderTop: "1px solid var(--hf-border-subtle)" }}>
+              <td style={{ padding: "6px 12px" }}>{g.sku}</td><td style={{ padding: "6px 12px" }}>{g.lotNumber ?? "–"}</td>
+              <td style={{ padding: "6px 12px" }}>{back == null ? "–" : fmtQty(back)}</td>
+              <td style={{ padding: "6px 12px" }}><select aria-label={`Return ${g.sku}${g.lotNumber ? ` lot ${g.lotNumber}` : ""} to`} style={inputStyle} value={where[g.key] ?? ""} disabled={!warehouseId}
+                onChange={e => setWhere({ ...where, [g.key]: e.target.value })}><option value="">Choose…</option>{active.map(l => <option key={l.id} value={l.id}>{l.code}</option>)}</select></td>
+            </tr>) })}</tbody>
+        </table>
+      </div>
+      <label style={labelStyle} htmlFor="ub-notes">Notes (optional)</label>
+      <textarea id="ub-notes" style={{ ...inputStyle, width: "100%", minHeight: 44 }} maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} />
+      <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: "8px 0" }}>The kits leave now and the components come back as good stock, each in its own lot. The original build is not changed.</p>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+        <button style={btnGhost} onClick={onClose}>Close</button>
+        <button style={btnPrimary} disabled={problem != null || save.isPending} title={problem ?? undefined} onClick={() => save.mutate()}>{save.isPending ? "Working…" : "Take apart"}</button>
+      </div>
+      <ErrorLine error={save.error} fallback="Could not take the kits apart" />
+    </Modal>
+  )
+}
+
 export default function WhseKittingTab() {
   const qc = useQueryClient()
   const canRecipe = usePermissions(WHSE_KIT_RECIPE)
   const canBuild = usePermissions(WHSE_KIT_BUILD)
+  const canUnbuild = usePermissions(WHSE_KIT_UNBUILD)
+  const [unbuilding, setUnbuilding] = useState<Build | null>(null)
   const [editing, setEditing] = useState(false)
   const [building, setBuilding] = useState<Recipe | null>(null)
   const [openBuild, setOpenBuild] = useState<string | null>(null)
   const { data: recipes = [], isLoading } = useQuery<Recipe[]>({ queryKey: ["whse-kit-recipes"], queryFn: async () => (await apiClient.get(`${BASE}/kitting/recipes`)).data })
   const { data: builds = [] } = useQuery<Build[]>({ queryKey: ["whse-kit-builds"], queryFn: async () => (await apiClient.get(`${BASE}/kitting/builds`)).data })
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["whse-kit-recipes"] }); qc.invalidateQueries({ queryKey: ["whse-kit-builds"] }); qc.invalidateQueries({ queryKey: ["whse-client-inventory"] }) }
+  const { data: unbuilds = [] } = useQuery<Unbuild[]>({ queryKey: ["whse-kit-unbuilds"], queryFn: async () => (await apiClient.get(`${BASE}/kitting/unbuilds`)).data })
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["whse-kit-unbuilds"] }); qc.invalidateQueries({ queryKey: ["whse-kit-recipes"] }); qc.invalidateQueries({ queryKey: ["whse-kit-builds"] }); qc.invalidateQueries({ queryKey: ["whse-client-inventory"] }) }
   const toggle = useMutation({ mutationFn: async (r: Recipe) => apiClient.post(`${BASE}/kitting/recipes/${r.id}/active`, { active: !r.active }), onSuccess: refresh })
   return (
     <div>
@@ -184,19 +244,36 @@ export default function WhseKittingTab() {
       {builds.length === 0 ? <p style={{ fontSize: 13, color: "var(--hf-text-faint)" }}>No kits built yet.</p> : (
         <div style={{ ...card, overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
-            <thead><tr style={{ textAlign: "left", color: "var(--hf-text-faint)" }}>{["Number", "Kit", "Client", "Kits", "Put at", "Built", ""].map(h => <th key={h} style={{ padding: "8px 12px", fontWeight: 600 }}>{h}</th>)}</tr></thead>
+            <thead><tr style={{ textAlign: "left", color: "var(--hf-text-faint)" }}>{["Number", "Kit", "Client", "Kits", "Taken apart", "Put at", "Built", ""].map(h => <th key={h} style={{ padding: "8px 12px", fontWeight: 600 }}>{h}</th>)}</tr></thead>
             <tbody>{builds.map(b => (
               <Fragment key={b.id}>
                 <tr style={{ borderTop: "1px solid var(--hf-border-subtle)" }}>
                   <td style={{ padding: "8px 12px", fontWeight: 600 }}>{b.number}</td><td style={{ padding: "8px 12px" }}>{b.kitSku}</td><td style={{ padding: "8px 12px" }}>{b.clientName}</td>
-                  <td style={{ padding: "8px 12px" }}>{fmtQty(b.qtyKits)}</td><td style={{ padding: "8px 12px" }}>{b.kitLocationCode}</td><td style={{ padding: "8px 12px" }}>{day(b.builtAt)}</td>
-                  <td style={{ padding: "8px 12px" }}><button style={{ ...btnGhost, padding: "4px 10px" }} onClick={() => setOpenBuild(openBuild === b.id ? null : b.id)}>{openBuild === b.id ? "Hide" : "Used"}</button></td>
+                  <td style={{ padding: "8px 12px" }}>{fmtQty(b.qtyKits)}</td><td style={{ padding: "8px 12px" }}>{(b.qtyUnbuilt ?? 0) > 0 ? fmtQty(b.qtyUnbuilt) : "–"}</td><td style={{ padding: "8px 12px" }}>{b.kitLocationCode}</td><td style={{ padding: "8px 12px" }}>{day(b.builtAt)}</td>
+                  <td style={{ padding: "8px 12px" }}><button style={{ ...btnGhost, padding: "4px 10px" }} onClick={() => setOpenBuild(openBuild === b.id ? null : b.id)}>{openBuild === b.id ? "Hide" : "Used"}</button>
+                    {canUnbuild && (b.qtyUnbuilt ?? 0) < b.qtyKits && <button style={{ ...btnGhost, padding: "4px 10px", marginLeft: 6 }} onClick={() => setUnbuilding(b)}>Take apart</button>}</td>
                 </tr>
-                {openBuild === b.id && <tr><td colSpan={7} style={{ padding: "6px 12px 10px", color: "var(--hf-text-muted)" }}>
+                {openBuild === b.id && <tr><td colSpan={8} style={{ padding: "6px 12px 10px", color: "var(--hf-text-muted)" }}>
                   {b.lines.map((l, i) => <div key={i}>{fmtQty(l.qtyUsed)} × {l.sku}{l.lotNumber ? ` (lot ${l.lotNumber})` : ""} from {l.locationCode}</div>)}{b.notes && <div style={{ marginTop: 4 }}>{b.notes}</div>}</td></tr>}
               </Fragment>))}</tbody>
           </table>
         </div>)}
+      {unbuilds.length > 0 && (
+        <div style={{ marginTop: 18 }}>
+          <p style={{ fontSize: 13, fontWeight: 700, margin: "0 0 8px" }}>Taken apart</p>
+          <div style={{ ...card, overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+              <thead><tr style={{ textAlign: "left", color: "var(--hf-text-faint)" }}>{["Number", "Build", "Kit", "Kits", "Taken from", "Done", "Returned"].map(h => <th key={h} style={{ padding: "8px 12px", fontWeight: 600 }}>{h}</th>)}</tr></thead>
+              <tbody>{unbuilds.map(u => (
+                <tr key={u.id} style={{ borderTop: "1px solid var(--hf-border-subtle)" }}>
+                  <td style={{ padding: "8px 12px", fontWeight: 600 }}>{u.number}</td><td style={{ padding: "8px 12px" }}>{u.buildNumber}</td><td style={{ padding: "8px 12px" }}>{u.kitSku}</td>
+                  <td style={{ padding: "8px 12px" }}>{fmtQty(u.qtyKits)}</td><td style={{ padding: "8px 12px" }}>{u.fromLocationCode}</td><td style={{ padding: "8px 12px" }}>{day(u.doneAt)}</td>
+                  <td style={{ padding: "8px 12px", color: "var(--hf-text-muted)" }}>{u.lines.map(l => `${fmtQty(l.qtyReturned)} × ${l.sku}${l.lotNumber ? ` (lot ${l.lotNumber})` : ""} to ${l.locationCode}`).join("; ")}</td>
+                </tr>))}</tbody>
+            </table>
+          </div>
+        </div>)}
+      {unbuilding && <UnbuildForm build={unbuilding} onDone={refresh} onClose={() => setUnbuilding(null)} />}
       {editing && <RecipeForm onDone={refresh} onClose={() => setEditing(false)} />}
       {building && <BuildForm recipe={building} onDone={refresh} onClose={() => setBuilding(null)} />}
     </div>

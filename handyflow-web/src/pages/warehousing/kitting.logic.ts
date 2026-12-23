@@ -77,3 +77,46 @@ export function recipeProblem(kitItemId: string, lines: RecipeFormLine[]): strin
   }
   return null
 }
+
+// ── Taking a build apart (server patch 0976) ───────────────────────────────
+
+export interface UsedLine { componentItemId: string; sku: string; lotId: string | null; lotNumber: string | null; qtyUsed: number }
+export interface UsedGroup { key: string; componentItemId: string; sku: string; lotId: string | null; lotNumber: string | null; used: number }
+
+/** What a build used, one row per component and lot (the server returns each component to its own lot). */
+export function usedGroups(lines: UsedLine[]): UsedGroup[] {
+  const m = new Map<string, UsedGroup>()
+  for (const l of lines) {
+    const key = `${l.componentItemId}|${l.lotId ?? ""}`
+    const g = m.get(key)
+    if (g) g.used = round3(g.used + l.qtyUsed)
+    else m.set(key, { key, componentItemId: l.componentItemId, sku: l.sku, lotId: l.lotId, lotNumber: l.lotNumber, used: l.qtyUsed })
+  }
+  return [...m.values()].sort((a, b) => a.sku.localeCompare(b.sku) || (a.lotNumber ?? "").localeCompare(b.lotNumber ?? ""))
+}
+
+/** What comes back of a component and lot for `kits` kits taken apart, or null when it does not divide evenly at three decimals. */
+export function shareOf(used: number, built: number, kits: number): number | null {
+  if (built <= 0 || kits <= 0) return null
+  const r = round3((used * kits) / built)
+  return Math.abs(r * built - used * kits) < 1e-6 && r > 0 ? r : null
+}
+
+/** Null when `text` is a number of kits that can be taken apart (whole, at least one, no more than are left). */
+export function unkitsProblem(text: string, built: number, alreadyUnbuilt: number): string | null {
+  const left = round3(built - alreadyUnbuilt)
+  if (left <= 0) return "All the kits from this build have already been taken apart."
+  const bad = kitsProblem(text)
+  if (bad) return bad
+  if (Number(text.replace(",", ".")) > left) return `Only ${left} kit${left === 1 ? "" : "s"} from this build can still be taken apart.`
+  return null
+}
+
+/** Null when every group has a return location and every share divides evenly. */
+export function unbuildProblem(groups: UsedGroup[], where: Record<string, string>, built: number, kits: number): string | null {
+  for (const g of groups) {
+    if (shareOf(g.used, built, kits) == null) return "These kits cannot be taken apart in this number: the components would not divide evenly. Take apart all that is left, or another number."
+  }
+  for (const g of groups) if (!where[g.key]) return `Choose where ${g.sku}${g.lotNumber ? ` (lot ${g.lotNumber})` : ""} goes back.`
+  return null
+}

@@ -48,3 +48,6 @@ export const WHSE_KIT_RECIPE = [...WHSE_WORK]
 
 /** Build kits from components (0974). The server accepts PICK_PACK, MANAGE and ADMIN. */
 export const WHSE_KIT_BUILD = ["WAREHOUSING_PICK_PACK", ...WHSE_WORK]
+
+/** Take a finished kit build apart again (0976). The server accepts MANAGE and ADMIN only. */
+export const WHSE_KIT_UNBUILD = [...WHSE_WORK]
