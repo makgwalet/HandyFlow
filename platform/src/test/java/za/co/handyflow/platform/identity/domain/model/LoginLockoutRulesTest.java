@@ -12,23 +12,43 @@ class LoginLockoutRulesTest {
     private static Instant at(long seconds) { return T0.plusSeconds(seconds); }
 
     @Test
-    void offUnlessThreeToFiftyAttemptsAreSet() {
-        assertThat(LoginLockoutRules.attempts(null) == 0).isTrue();
-        assertThat(LoginLockoutRules.attempts(0) == 0).isTrue();
-        assertThat(LoginLockoutRules.attempts(2) == 0).isTrue();
+    void neverOffAndAlwaysInsideThePlatformLimits() {
+        assertThat(LoginLockoutRules.attempts(null) == 5).isTrue();
+        assertThat(LoginLockoutRules.attempts(0) == 5).isTrue();
+        assertThat(LoginLockoutRules.attempts(2) == 5).isTrue();
+        assertThat(LoginLockoutRules.attempts(-5) == 5).isTrue();
         assertThat(LoginLockoutRules.attempts(3) == 3).isTrue();
-        assertThat(LoginLockoutRules.attempts(50) == 50).isTrue();
-        assertThat(LoginLockoutRules.attempts(51) == 0).isTrue();
-        assertThat(LoginLockoutRules.attempts(-5) == 0).isTrue();
+        assertThat(LoginLockoutRules.attempts(10) == 10).isTrue();
+        assertThat(LoginLockoutRules.attempts(11) == 10).isTrue();
+        assertThat(LoginLockoutRules.attempts(50) == 10).isTrue();
     }
 
     @Test
-    void minutesDefaultToFifteenAndAreHeldToADay() {
+    void minutesDefaultToFifteenAreRaisedToFiveAndHeldToADay() {
         assertThat(LoginLockoutRules.minutes(null) == 15).isTrue();
-        assertThat(LoginLockoutRules.minutes(0) == 15).isTrue();
-        assertThat(LoginLockoutRules.minutes(1) == 1).isTrue();
+        assertThat(LoginLockoutRules.minutes(0) == 5).isTrue();
+        assertThat(LoginLockoutRules.minutes(4) == 5).isTrue();
+        assertThat(LoginLockoutRules.minutes(5) == 5).isTrue();
         assertThat(LoginLockoutRules.minutes(1440) == 1440).isTrue();
         assertThat(LoginLockoutRules.minutes(99999) == 1440).isTrue();
+    }
+
+    @Test
+    void aCompanyCannotSetZeroOrStepOutsideTheLimits() {
+        String why = "because we decided";
+        assertThat(LoginLockoutRules.settingProblem(5, 15, why)).isNull();
+        assertThat(LoginLockoutRules.settingProblem(3, 5, why)).isNull();
+        assertThat(LoginLockoutRules.settingProblem(10, 1440, why)).isNull();
+        assertThat(LoginLockoutRules.settingProblem(0, 15, why)).isNotNull();
+        assertThat(LoginLockoutRules.settingProblem(2, 15, why)).isNotNull();
+        assertThat(LoginLockoutRules.settingProblem(11, 15, why)).isNotNull();
+        assertThat(LoginLockoutRules.settingProblem(null, 15, why)).isNotNull();
+        assertThat(LoginLockoutRules.settingProblem(5, 4, why)).isNotNull();
+        assertThat(LoginLockoutRules.settingProblem(5, 0, why)).isNotNull();
+        assertThat(LoginLockoutRules.settingProblem(5, 1441, why)).isNotNull();
+        assertThat(LoginLockoutRules.settingProblem(5, null, why)).isNotNull();
+        assertThat(LoginLockoutRules.settingProblem(5, 15, "no")).isNotNull();
+        assertThat(LoginLockoutRules.settingProblem(0, 15, why).contains("cannot be switched off")).isTrue();
     }
 
     @Test
@@ -96,9 +116,11 @@ class LoginLockoutRulesTest {
     void aCompanysOwnNumbersAreCheckedAndNeedAReason() {
         String why = "Agreed with the owner";
         assertThat(LoginLockoutRules.settingProblem(5, 15, why) == null).isTrue();
-        assertThat(LoginLockoutRules.settingProblem(0, 15, why) == null).as("0 switches the company off").isTrue();
-        assertThat(LoginLockoutRules.settingProblem(3, 1, why) == null).isTrue();
-        assertThat(LoginLockoutRules.settingProblem(50, 1440, why) == null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(0, 15, why) != null).as("0 can no longer switch the company off").isTrue();
+        assertThat(LoginLockoutRules.settingProblem(3, 5, why) == null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(10, 1440, why) == null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(50, 1440, why) != null).isTrue();
+        assertThat(LoginLockoutRules.settingProblem(5, 4, why) != null).isTrue();
         assertThat(LoginLockoutRules.settingProblem(2, 15, why) != null).isTrue();
         assertThat(LoginLockoutRules.settingProblem(1, 15, why) != null).isTrue();
         assertThat(LoginLockoutRules.settingProblem(51, 15, why) != null).isTrue();

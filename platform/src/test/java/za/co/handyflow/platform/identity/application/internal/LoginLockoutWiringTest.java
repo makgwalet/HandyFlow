@@ -13,13 +13,13 @@ class LoginLockoutWiringTest {
     private static int count(String s, String what) { int n = 0, i = 0; while ((i = s.indexOf(what, i)) >= 0) { n++; i += what.length(); } return n; }
 
     @Test
-    void offByDefaultInCodeAndYaml() throws Exception {
+    void onByDefaultInCodeAndYaml() throws Exception {
         String s = id("application/internal/LoginLockoutService.java");
-        assertThat(s.contains("${handyflow.auth.lockout.max-attempts:0}")).isTrue();
+        assertThat(s.contains("${handyflow.auth.lockout.max-attempts:5}")).isTrue();
         assertThat(count(s, "if (!enabled(tenantId)) return 0;") == 1 && count(s, "if (cfg.attempts() <= 0) return 0;") == 1 && count(s, "if (!enabled(tenantId)) return;") == 1).isTrue();
         assertThat(s.contains("ts(now.minusSeconds(86400))")).isTrue();
         String y = Files.readString(Path.of("src/main/resources/application.yaml"));
-        assertThat(y.contains("max-attempts: ${AUTH_LOCKOUT_MAX_ATTEMPTS:0}")).isTrue();
+        assertThat(y.contains("max-attempts: ${AUTH_LOCKOUT_MAX_ATTEMPTS:5}")).isTrue();
     }
 
     @Test

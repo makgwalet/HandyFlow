@@ -15,7 +15,7 @@ import java.util.UUID;
 /**
  * Remembers wrong passwords per company and e-mail address and says when a sign-in must wait. Every call runs in its own transaction, so a wrong password
  * is remembered even though the sign-in then fails. The address is kept for any e-mail typed, known or not, so the answer never shows whether an account
- * exists. Nothing here is logged with the address or the password. Off unless {@code handyflow.auth.lockout.max-attempts} is 3 to 50.
+ * exists. Nothing here is logged with the address or the password. Always on (0955): the platform limits are in {@link LoginLockoutRules}; a stored or configured number outside them is brought inside.
  */
 @Service
 @Slf4j
@@ -26,7 +26,7 @@ public class LoginLockoutService {
     private final int minutes;
 
     public LoginLockoutService(JdbcTemplate jdbc,
-                               @Value("${handyflow.auth.lockout.max-attempts:0}") int attempts,
+                               @Value("${handyflow.auth.lockout.max-attempts:5}") int attempts,
                                @Value("${handyflow.auth.lockout.minutes:15}") int minutes) {
         this.jdbc = jdbc;
         this.attempts = LoginLockoutRules.attempts(attempts);

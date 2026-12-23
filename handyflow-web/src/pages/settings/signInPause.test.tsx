@@ -7,8 +7,8 @@ import { apiClient } from "../../api/client"
 
 vi.mock("../../api/client", () => ({ apiClient: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 
-const off: PauseView = { own: null, effectiveAttempts: 0, effectiveMinutes: 15, defaultAttempts: 0, defaultMinutes: 15, on: false, history: [] }
-const own: PauseView = { own: { attempts: 5, minutes: 20 }, effectiveAttempts: 5, effectiveMinutes: 20, defaultAttempts: 0, defaultMinutes: 15, on: true,
+const off: PauseView = { own: null, effectiveAttempts: 5, effectiveMinutes: 15, defaultAttempts: 5, defaultMinutes: 15, on: true, history: [] }
+const own: PauseView = { own: { attempts: 5, minutes: 20 }, effectiveAttempts: 5, effectiveMinutes: 20, defaultAttempts: 5, defaultMinutes: 15, on: true,
   history: [{ action: "SET", oldAttempts: null, oldMinutes: null, newAttempts: 5, newMinutes: 20, reason: "Agreed with owner", at: "2026-12-22T10:00:00Z" }] }
 
 function wrap() {
@@ -20,18 +20,18 @@ beforeEach(() => { vi.mocked(apiClient.get).mockReset(); vi.mocked(apiClient.put
   vi.mocked(apiClient.put).mockResolvedValue({ data: {} }); vi.mocked(apiClient.post).mockResolvedValue({ data: {} }) })
 
 describe("sign-in pause logic", () => {
-  it("accepts 0 or 3 to 50 attempts and 1 to 1440 minutes and wants a reason", () => {
-    for (const ok of [["0", "15"], ["3", "1"], ["50", "1440"]]) expect(numbersProblem(ok[0], ok[1], "Agreed here")).toBeNull()
-    for (const bad of [["", "15"], ["1", "15"], ["2", "15"], ["51", "15"], ["x", "15"], ["3.5", "15"], ["5", ""], ["5", "0"], ["5", "1441"], ["5", "1.5"]]) expect(numbersProblem(bad[0], bad[1], "Agreed here")).not.toBeNull()
+  it("accepts 3 to 10 attempts and 5 to 1440 minutes, never 0 and wants a reason", () => {
+    for (const ok of [["3", "5"], ["5", "15"], ["10", "1440"]]) expect(numbersProblem(ok[0], ok[1], "Agreed here")).toBeNull()
+    for (const bad of [["", "15"], ["0", "15"], ["2", "15"], ["11", "15"], ["50", "15"], ["5", "4"], ["x", "15"], ["3.5", "15"], ["5", ""], ["5", "0"], ["5", "1441"], ["5", "1.5"]]) expect(numbersProblem(bad[0], bad[1], "Agreed here")).not.toBeNull()
     expect(numbersProblem("5", "15", "four")).toMatch(/reason/)
     expect(numbersProblem("5", "15", " fives ")).toBeNull()
   })
   it("says whose numbers apply and what changed", () => {
-    expect(summaryLine(off)).toBe("The server's setting applies: the sign-in pause is off.")
+    expect(summaryLine(off)).toBe("The platform's numbers apply: 5 wrong passwords pause sign-in for 15 minutes.")
     expect(summaryLine(own)).toBe("This company's own numbers apply: 5 wrong passwords pause sign-in for 20 minutes.")
-    expect(eventLine(own.history[0])).toBe("Set to 5 wrong passwords, 20 minutes (was the server's setting): Agreed with owner")
+    expect(eventLine(own.history[0])).toBe("Set to 5 wrong passwords, 20 minutes (was the platform's numbers): Agreed with owner")
     expect(eventLine({ action: "SET", oldAttempts: 5, oldMinutes: 20, newAttempts: 0, newMinutes: 20, reason: "Switched off for now", at: "" })).toContain("Set to off (was 5 wrong passwords, 20 minutes)")
-    expect(eventLine({ action: "DEFAULTS", oldAttempts: 5, oldMinutes: 20, newAttempts: null, newMinutes: null, reason: "Back to normal", at: "" })).toBe("Back to the server's setting (was 5 wrong passwords, 20 minutes): Back to normal")
+    expect(eventLine({ action: "DEFAULTS", oldAttempts: 5, oldMinutes: 20, newAttempts: null, newMinutes: null, reason: "Back to normal", at: "" })).toBe("Back to the platform's numbers (was 5 wrong passwords, 20 minutes): Back to normal")
   })
 })
 
@@ -45,7 +45,7 @@ describe("SignInPauseSection", () => {
   it("saves the company's own numbers with a reason", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ data: { data: off } })
     wrap()
-    await screen.findByText("The server's setting applies: the sign-in pause is off.")
+    await screen.findByText("The platform's numbers apply: 5 wrong passwords pause sign-in for 15 minutes.")
     const save = screen.getByText("Save for this company") as HTMLButtonElement
     expect(save.disabled).toBe(true)
     expect(screen.queryByText("Use the server's setting")).toBeNull()
@@ -70,12 +70,12 @@ describe("SignInPauseSection", () => {
   })
   it("shows the server's refusal", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ data: { data: off } })
-    vi.mocked(apiClient.put).mockRejectedValue({ response: { data: { message: "Wrong passwords allowed: 0 (off) or between 3 and 50." } } })
+    vi.mocked(apiClient.put).mockRejectedValue({ response: { data: { message: "Wrong passwords allowed: between 3 and 10." } } })
     wrap()
-    await screen.findByText(/server's setting applies/)
+    await screen.findByText(/platform's numbers apply/)
     fireEvent.change(screen.getByLabelText("Wrong passwords allowed"), { target: { value: "5" } })
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Agreed with owner" } })
     fireEvent.click(screen.getByText("Save for this company"))
-    expect((await screen.findByRole("alert")).textContent).toContain("between 3 and 50")
+    expect((await screen.findByRole("alert")).textContent).toContain("between 3 and 10")
   })
 })

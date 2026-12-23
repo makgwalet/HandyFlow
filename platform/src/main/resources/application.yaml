@@ -224,10 +224,10 @@ contracting:
 
 handyflow:
   auth:
-    # Temporary sign-in lockout after repeated wrong passwords, per company and e-mail address. 0 or unset = off, as always.
-    # max-attempts: 3 to 50 wrong passwords within `minutes` lock the sign-in for `minutes` (1 to 1440). It ends by itself.
+    # Temporary sign-in lockout after repeated wrong passwords, per company and e-mail address. Always on since 0955; it cannot be switched off.
+    # max-attempts: 3 to 10 wrong passwords within `minutes` lock the sign-in for `minutes` (5 to 1440). It ends by itself. Out of range or 0 = the platform's 5 and 15.
     lockout:
-      max-attempts: ${AUTH_LOCKOUT_MAX_ATTEMPTS:0}
+      max-attempts: ${AUTH_LOCKOUT_MAX_ATTEMPTS:5}
       minutes: ${AUTH_LOCKOUT_MINUTES:15}
   hr:
     # Pay run calculation only: how many payslip writes the database may group (2 to 200). 0 or unset = one row at a time, as always.

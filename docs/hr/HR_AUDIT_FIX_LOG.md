@@ -503,3 +503,10 @@ Owner decision (2026-12-23): only points the payroll team marks to share. Built 
 ## Notes for 0917
 
 Deleted `shared/SarsPayrollCalculator.java` and `SarsPayrollCalculatorTest.java`; nothing in main code used them (checked by search and by the guard test). Not run: Maven compile of the whole project. Old documents (the Payroll Bureau audit and phase 1 spec) still name it as history and were not rewritten.
+
+## Notes for 0955
+- **Owner decision (23 Dec 2026):** the sign-in pause cannot be switched off. Companies may set thresholds inside platform limits; self-service recovery (password reset ends the pause) and audited administrator unlock already exist (0906).
+- **What changed.** The pause is always on. Limits (my proposed numbers, change them in `LoginLockoutRules` if you want others): 3 to 10 wrong passwords, 5 to 1440 minutes, platform numbers 5 and 15. 0, nothing, or too little becomes the platform number; too much is held at the limit. A company's own numbers are checked against the limits and refused outside them; stored numbers outside them are brought inside when used.
+- **Behaviour change.** Companies that had the pause off now have it on (5 wrong passwords, 15 minutes). V1484 brings stored rows inside the limits and writes a `FLOOR` history line per row it changes (no user); the database then refuses numbers outside the limits.
+- **Checked:** rules and wiring tests, 8 of 8 mutations caught, V1484 run twice on scratch Postgres with 0, 30 and 1-minute rows, web tests. **Not run:** Maven/Spring, a real sign-in.
+

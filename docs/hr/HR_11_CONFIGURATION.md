@@ -9,8 +9,8 @@ Everything below is **off, empty or behaviour-preserving until someone with the 
 | `ENCRYPTION_KEY` (`app.security.encryption.key`) | Environment / secrets store | **none, required** | 32 bytes, base64. Encrypts sensitive HR columns. Never in the repository; changing it without a migration makes data unreadable |
 | `handyflow.pos.card-code-secret` | secrets store | none | Not HR |
 | `HR_PAYRUN_BATCH_SIZE` (`handyflow.hr.payrun-batch-size`) | Environment | `0` (off) | Group payslip writes while calculating a pay run, 2 to 200. Switch on only after timing a large run on a test company |
-| `AUTH_LOCKOUT_MAX_ATTEMPTS` (`handyflow.auth.lockout.max-attempts`) | Environment | `0` (off) | 3 to 50 wrong passwords per e-mail and company pause the sign-in |
-| `AUTH_LOCKOUT_MINUTES` | Environment | `15` | 1 to 1440 minutes the pause lasts |
+| `AUTH_LOCKOUT_MAX_ATTEMPTS` (`handyflow.auth.lockout.max-attempts`) | Environment | `5` | 3 to 10 wrong passwords per e-mail and company pause the sign-in. Always on since 0955; 0 or out of range becomes 5 (or 10 if too high) |
+| `AUTH_LOCKOUT_MINUTES` | Environment | `15` | 5 to 1440 minutes the pause lasts |
 | `app.notifications.enabled` | Environment | `true` | Turns the scheduled reminder jobs' sending on/off |
 | `handyflow.frontend-url` | Environment | `https://app.handyflow.co.za` | Link in employee-portal invitations |
 

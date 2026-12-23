@@ -1,4 +1,4 @@
-// "Sign-in protection": the company's own number of wrong passwords before a short pause, and the minutes to wait. Off unless set here or by the server.
+// "Sign-in protection": the company's own number of wrong passwords before a short pause, and the minutes to wait. Always on; the numbers must stay inside the platform limits.
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"

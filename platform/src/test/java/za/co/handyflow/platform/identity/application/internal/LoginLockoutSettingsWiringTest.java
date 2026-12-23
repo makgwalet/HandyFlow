@@ -49,4 +49,24 @@ class LoginLockoutSettingsWiringTest {
         assertThat(m.contains("BEFORE UPDATE OR DELETE ON login_lockout_settings_history")).isTrue();
         assertThat(m.toLowerCase().contains("password_hash") || m.toLowerCase().contains("token ") || m.toLowerCase().contains("email_key")).isFalse();
     }
+
+    @Test void theDatabaseRefusesOffAndNumbersOutsideThePlatformLimits() throws Exception {
+        String m = Files.readString(Path.of("src/main/resources/db/migration/V1484__signin_pause_platform_limits.sql"));
+        assertThat(m.contains("CHECK (max_attempts >= 3 AND max_attempts <= 10)")).isTrue();
+        assertThat(m.contains("CHECK (minutes >= 5 AND minutes <= 1440)")).isTrue();
+        assertThat(m.contains("max_attempts = 0")).isFalse();
+        assertThat(m.contains("'FLOOR'")).isTrue();
+        assertThat(m.indexOf("INSERT INTO login_lockout_settings_history") < m.indexOf("UPDATE login_lockout_settings")).isTrue();
+        assertThat(m.indexOf("UPDATE login_lockout_settings") < m.indexOf("ADD CONSTRAINT chk_login_lockout_attempts")).isTrue();
+        assertThat(m.toLowerCase().contains("delete from")).isFalse();
+    }
+
+    @Test void theServerBringsAStoredNumberInsideTheLimitsAndHasNoOffSwitch() throws Exception {
+        String r = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/identity/domain/model/LoginLockoutRules.java"));
+        assertThat(r.contains("MIN_ATTEMPTS = 3, MAX_ATTEMPTS = 10, DEFAULT_ATTEMPTS = 5")).isTrue();
+        assertThat(r.contains("MIN_MINUTES = 5")).isTrue();
+        assertThat(r.contains("(0 (off)") || r.contains("0 (off)")).isFalse();
+        String l = id("application/internal/LoginLockoutService.java");
+        assertThat(l.contains("LoginLockoutRules.attempts(rs.getInt(1))")).isTrue();
+    }
 }

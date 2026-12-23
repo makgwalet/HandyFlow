@@ -58,7 +58,7 @@ Source: the HR and Payroll audit of 7 Dec 2026 and `HR_AUDIT_FIX_LOG.md` (per-pa
 
 ## 4. Questions waiting for the owner
 
-HR H2 (payslip delivery default; safe default off) and H5 (price model); whether a company may switch the sign-in pause off when the server has it on (0908); whether line managers should reach finished leave (0910; today it needs `LEAVE_ADJUST`); module catalogue price and activation; plus the cross-module questions in the open-items doc.
+HR H2 (payslip delivery default; safe default off) and H5 (price model); whether line managers should reach finished leave (0910; decided 23 Dec 2026: yes within their reporting line, not yet built; today it needs `LEAVE_ADJUST`); module catalogue price and activation; plus the cross-module questions in the open-items doc.
 
 ## 5. Items that need a payroll or labour adviser
 

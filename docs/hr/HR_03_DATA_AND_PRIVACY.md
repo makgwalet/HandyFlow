@@ -57,7 +57,7 @@ Internal pay-run points are never shown to employees. An employee sees a note on
 
 ## 9. Sign-in protection (loose end after 0902)
 
-Optional temporary pause after repeated wrong passwords for one e-mail at one company. **Off** unless the server sets `AUTH_LOCKOUT_MAX_ATTEMPTS` (3-50), with `AUTH_LOCKOUT_MINUTES` defaulting to 15 (1-1440). A company may set its own numbers under Settings > Sign-in protection (0 = off; each change needs a reason; can return to the server setting). An administrator with the edit-user right can press **Unlock sign-in**; the action goes to the access audit.
+Optional temporary pause after repeated wrong passwords for one e-mail at one company. **Always on** (0955; owner decision 23 Dec 2026): the platform's numbers are 5 wrong passwords and 15 minutes (`AUTH_LOCKOUT_MAX_ATTEMPTS`, `AUTH_LOCKOUT_MINUTES`), and nothing can switch it off. A company may set its own numbers under Settings > Sign-in protection, only inside the platform limits (3 to 10 wrong passwords, 5 to 1440 minutes); each change needs a reason; it can return to the platform's numbers. An administrator with the edit-user right can press **Unlock sign-in**; the action goes to the access audit.
 
 ## 10. Foreign nationals
 
