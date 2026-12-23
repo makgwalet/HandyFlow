@@ -26,7 +26,7 @@ public class WhseStockAlertController {
     private final FeatureGuard featureGuard;
 
     private static final String READ = "hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
-    private static final String WRITE = "hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
+    private static final String WRITE = "hasAnyAuthority('WAREHOUSING_ALERTS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
 
     public record ResolveRequest(String note) {}
     public record ThresholdRequest(UUID warehouseId, UUID itemId, BigDecimal minQty, BigDecimal maxQty) {}

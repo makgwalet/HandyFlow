@@ -24,3 +24,15 @@ export const WHSE_ADJUST = ["WAREHOUSING_ADJUST", ...WHSE_WORK]
 
 /** Webhook setup and delivery. */
 export const WHSE_INTEGRATIONS = ["WAREHOUSING_ADMIN", "WAREHOUSING_INTEGRATIONS"]
+
+/** Create, change, deactivate and reactivate storage locations (slice 4). Deleting a location stays ADMIN only. */
+export const WHSE_LOCATIONS = ["WAREHOUSING_LOCATIONS", ...WHSE_WORK]
+
+/** Generate and edit the floor map layout (slice 4). */
+export const WHSE_FLOOR_MAP = ["WAREHOUSING_FLOOR_MAP", ...WHSE_WORK]
+
+/** Change or delete replenishment rules and run the replenishment sync (slice 4). */
+export const WHSE_REPLENISHMENT = ["WAREHOUSING_REPLENISHMENT", ...WHSE_WORK]
+
+/** Acknowledge and resolve stock alerts and set alert levels (slice 4). */
+export const WHSE_ALERTS = ["WAREHOUSING_ALERTS", ...WHSE_WORK]

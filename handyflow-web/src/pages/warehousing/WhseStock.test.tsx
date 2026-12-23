@@ -7,8 +7,9 @@ import { alertKindText, hasNext, levelsText, listParams, movementText, rangeText
 
 const get = vi.fn(), post = vi.fn(), put = vi.fn()
 vi.mock("../../api/client", () => ({ apiClient: { get: (u: string, cfg?: unknown) => get(u, cfg), post: (...a: unknown[]) => post(...a), put: (...a: unknown[]) => put(...a) } }))
-vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => p === "WAREHOUSING_MANAGE",
-  usePermissions: (ps: string[], mode: 'any' | 'all' = 'any') => { const f = ((p: string) => p === "WAREHOUSING_MANAGE") as (p: string) => boolean; return mode === 'all' ? ps.every(f) : ps.some(f) } }))
+let perms: string[] = ["WAREHOUSING_MANAGE"]
+vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => perms.includes(p),
+  usePermissions: (ps: string[], mode: 'any' | 'all' = 'any') => { const f = ((p: string) => perms.includes(p)) as (p: string) => boolean; return mode === 'all' ? ps.every(f) : ps.some(f) } }))
 const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><WhseStockTab /></QueryClientProvider>)
 
 const two = [{ id: "w1", code: "CPT", name: "Cape Town", active: true, isDefault: true }, { id: "w2", code: "JHB", name: "Johannesburg", active: true, isDefault: false }]
@@ -28,7 +29,7 @@ const lastParams = (suffix: string) => {
   return (calls[calls.length - 1]?.[1] as { params?: Record<string, unknown> } | undefined)?.params
 }
 
-beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); post.mockResolvedValue({ data: null }); put.mockResolvedValue({ data: null }) })
+beforeEach(() => { perms = ["WAREHOUSING_MANAGE"]; get.mockReset(); post.mockReset(); put.mockReset(); post.mockResolvedValue({ data: null }); put.mockResolvedValue({ data: null }) })
 afterEach(cleanup)
 
 describe("stock helpers", () => {
@@ -154,6 +155,17 @@ describe("Stock tab", () => {
     expect(screen.getByLabelText("Maximum")).toHaveProperty("value", "")
     fireEvent.click(screen.getByText("Save levels"))
     await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/warehousing/stock-alerts/thresholds", { warehouseId: "w1", itemId: "it1", minQty: 30, maxQty: null }))
+  })
+
+  it("alert buttons follow the alerts right: managers, admins and the alerts right act; read-only and other rights do not", async () => {
+    for (const [p, canAct] of [["WAREHOUSING_ALERTS", true], ["WAREHOUSING_MANAGE", true], ["WAREHOUSING_ADMIN", true], ["WAREHOUSING_READ", false], ["WAREHOUSING_LOCATIONS", false], ["WAREHOUSING_REPLENISHMENT", false]] as const) {
+      cleanup(); perms = [p]; serve([]); wrap()
+      fireEvent.click(screen.getByRole("tab", { name: "Alerts" }))
+      await screen.findByText(/FILTER · Diesel Filter/)
+      expect(screen.queryByText("Acknowledge") != null).toBe(canAct)
+      expect(screen.queryByText("Resolve") != null).toBe(canAct)
+      expect(screen.queryByText("Set levels") != null).toBe(canAct)
+    }
   })
 
   it("the alert list follows the chosen warehouse and can show resolved alerts", async () => {

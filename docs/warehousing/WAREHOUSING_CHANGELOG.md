@@ -2,6 +2,12 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0966 — Finer rights, slice 4 (migration V1488)
+Four more warehouse rights, each accepted next to MANAGE and ADMIN: `WAREHOUSING_LOCATIONS` (create, change, deactivate, reactivate locations), `WAREHOUSING_FLOOR_MAP` (floor map layout and racking), `WAREHOUSING_REPLENISHMENT` (replenishment rules and sync) and `WAREHOUSING_ALERTS` (acknowledge, resolve, set levels). Read endpoints are unchanged. Deleting a location stays ADMIN only. V1488 grants the new rights only to roles that already hold MANAGE or ADMIN; read roles get nothing. Nobody loses anything they could do before. The web buttons follow the same lists in `whsePermissions.ts`.
+**EXPORT was deliberately not built:** the warehouse has no data export to guard. If you want one, it needs a design first.
+Checks: `WhseFinerRightsSlice4WiringTest` 6 pass; server mutations caught (two misses fixed by tightening the test); V1488 run twice on scratch Postgres; web 33 files; gating mutations all caught.
+Not run: Maven/Spring tests, a request through the real security chain.
+
 ## 0965 — Pallets received (migration V1487)
 Closes the gap noted in 0950: receiving did not record pallets, so a per-pallet price had nothing to count.
 - **Count:** new optional `whse_inbound_shipments.pallets_received` (whole number 0 to 9999; database check), with who and when. `GET /inbound-shipments/{id}/pallets` (READ) and `PUT` (RECEIVE, MANAGE or ADMIN; body `{pallets}`). Audited as `WHSE_PALLETS_RECORDED` with the before and after counts. Refused on a cancelled shipment, and once a pallet charge has been written for the shipment (the count is part of what was charged, and charges never change).

@@ -10,6 +10,8 @@ import { Plus, X } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { scopeQuery } from "./warehouses"
 import { WHSE_ACCENT, WHSE_ACCENT_TEXT } from "./constants"
+import { usePermissions } from "../../hooks/usePermission"
+import { WHSE_FLOOR_MAP } from "./whsePermissions"
 import { type Band, band, bounds, buildGeneratePayload, type Cell, expiresSoon, type FloorLocation, type GenerateForm, groupCells, validateGenerate } from "./floorMap"
 
 interface FloorMapData { locations: FloorLocation[]; placed: number; unplaced: number }
@@ -209,6 +211,7 @@ export default function WhseFloorMap({ warehouseId }: { warehouseId?: string } =
   const [mode, setMode] = useState<Mode>("fill")
   const [zone, setZone] = useState("")
   const [selected, setSelected] = useState<string | null>(null)
+  const canLayout = usePermissions(WHSE_FLOOR_MAP)
   const [showGenerate, setShowGenerate] = useState(false)
   const [editing, setEditing] = useState(false)
   const qc = useQueryClient()
@@ -248,14 +251,14 @@ export default function WhseFloorMap({ warehouseId }: { warehouseId?: string } =
           <option value="fill">Colour: how full</option><option value="held">Colour: held or damaged stock</option><option value="expiry">Colour: expiring within 30 days</option>
         </select>
         <span style={{ flex: 1 }} />
-        <button aria-pressed={editing} onClick={() => { setEditing(!editing); move.reset() }}
+        {canLayout && <button aria-pressed={editing} onClick={() => { setEditing(!editing); move.reset() }}
           style={{ background: editing ? WHSE_ACCENT_TEXT : "var(--hf-surface)", color: editing ? "var(--hf-text-on-solid)" : "var(--hf-text)", border: "1px solid var(--hf-border)", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
           {editing ? "Done editing" : "Edit layout"}
-        </button>
-        <button onClick={() => setShowGenerate(true)}
+        </button>}
+        {canLayout && <button onClick={() => setShowGenerate(true)}
           style={{ display: "flex", alignItems: "center", gap: 6, background: WHSE_ACCENT, color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={15} /> Generate racking
-        </button>
+        </button>}
       </div>
 
       {isLoading ? <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</p>

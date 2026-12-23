@@ -25,7 +25,7 @@ import java.util.UUID;
 public class WhseReplenController {
 
     private static final String READ = "hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
-    private static final String WRITE = "hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
+    private static final String WRITE = "hasAnyAuthority('WAREHOUSING_REPLENISHMENT','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
 
     private final WhseReplenService service;
     private final FeatureGuard featureGuard;

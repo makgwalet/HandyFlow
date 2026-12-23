@@ -9,6 +9,12 @@ const post = vi.fn()
 const put = vi.fn()
 vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: (...a: unknown[]) => put(...a) } }))
 
+let perms: string[] = ["WAREHOUSING_MANAGE"]
+vi.mock("../../hooks/usePermission", () => ({
+  usePermission: (p: string) => perms.includes(p),
+  usePermissions: (ps: string[]) => ps.some(p => perms.includes(p)),
+}))
+
 const wrap = (ui: React.ReactElement) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
 
@@ -19,7 +25,7 @@ function serve(locations: object[]) {
   get.mockResolvedValue({ data: { locations, placed: locations.filter((l: any) => l.posX != null).length, unplaced: locations.filter((l: any) => l.posX == null).length } })
 }
 
-beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); put.mockResolvedValue({ data: null }) })
+beforeEach(() => { perms = ["WAREHOUSING_MANAGE"]; get.mockReset(); post.mockReset(); put.mockReset(); put.mockResolvedValue({ data: null }) })
 afterEach(cleanup)
 
 describe("floor map", () => {
@@ -162,5 +168,21 @@ describe("floor map", () => {
       fireEvent.click(screen.getByText("Switch bay off"))
       await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/still holds stock/))
     })
+  })
+})
+
+describe("floor map rights", () => {
+  const show = async () => { serve([loc({ id: "1", code: "A-01-01", level: 1, posX: 0, posY: 0, onHand: 8, utilisationPct: 80 })]); wrap(<WhseFloorMap />); await waitFor(() => expect(screen.getAllByRole("gridcell")).toHaveLength(1)) }
+  it("shows Edit layout and Generate racking to the floor map right, and to managers and admins", async () => {
+    for (const p of ["WAREHOUSING_FLOOR_MAP", "WAREHOUSING_MANAGE", "WAREHOUSING_ADMIN"]) {
+      cleanup(); perms = [p]; await show()
+      expect(screen.queryByText("Edit layout")).not.toBeNull(); expect(screen.queryByText("Generate racking")).not.toBeNull()
+    }
+  })
+  it("hides both from people who can only read, and from other warehouse rights", async () => {
+    for (const p of ["WAREHOUSING_READ", "WAREHOUSING_LOCATIONS", "WAREHOUSING_REPLENISHMENT", "WAREHOUSING_ALERTS"]) {
+      cleanup(); perms = [p]; await show()
+      expect(screen.queryByText("Edit layout")).toBeNull(); expect(screen.queryByText("Generate racking")).toBeNull()
+    }
   })
 })

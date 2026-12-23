@@ -32,7 +32,7 @@ import java.util.UUID;
 public class WhseFloorMapController {
 
     private static final String READ = "hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
-    private static final String MANAGE = "hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
+    private static final String MANAGE = "hasAnyAuthority('WAREHOUSING_FLOOR_MAP','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
 
     private final WhseFloorMapService service;
     private final FeatureGuard featureGuard;

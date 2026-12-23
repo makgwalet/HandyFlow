@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
-import { WHSE_ADJUST, WHSE_BILLING_PREPARE, WHSE_INTEGRATIONS, WHSE_SETUP_SECTION, WHSE_TARIFF_EDIT, WHSE_TASK_DO, WHSE_WORK } from "./whsePermissions"
+import { WHSE_ADJUST, WHSE_ALERTS, WHSE_BILLING_PREPARE, WHSE_FLOOR_MAP, WHSE_LOCATIONS, WHSE_REPLENISHMENT, WHSE_INTEGRATIONS, WHSE_SETUP_SECTION, WHSE_TARIFF_EDIT, WHSE_TASK_DO, WHSE_WORK } from "./whsePermissions"
 
 const src = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8")
 
@@ -65,5 +65,15 @@ describe("warehouse screen rights", () => {
     expect(line).toBeTruthy()
     for (const r of WHSE_INTEGRATIONS) expect(line).toContain(r)
     expect(line).not.toContain("WAREHOUSING_MANAGE")
+  })
+
+  it("slice 4: each new right opens only its own area and the old rights stay", () => {
+    const lists: [string[], string][] = [[WHSE_LOCATIONS, "WAREHOUSING_LOCATIONS"], [WHSE_FLOOR_MAP, "WAREHOUSING_FLOOR_MAP"], [WHSE_REPLENISHMENT, "WAREHOUSING_REPLENISHMENT"], [WHSE_ALERTS, "WAREHOUSING_ALERTS"]]
+    for (const [list, own] of lists) {
+      expect(list).toContain(own)
+      expect(list).toContain("WAREHOUSING_MANAGE"); expect(list).toContain("WAREHOUSING_ADMIN")
+      expect(list).not.toContain("WAREHOUSING_READ")
+      for (const [, other] of lists) if (other !== own) expect(list).not.toContain(other)
+    }
   })
 })

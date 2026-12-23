@@ -11,6 +11,7 @@ import { btnGhost, btnPrimary, card, Chip, ErrorLine, fmtQty, inputStyle, labelS
 import WhseWarehouseSelect, { useWarehouses } from "./WhseWarehouseSelect"
 import { pickWarehouse, showSelector } from "./warehouses"
 import { usePermissions } from "../../hooks/usePermission"
+import { WHSE_ALERTS } from "./whsePermissions"
 import { alertKindText, alertTone, ALERT_KINDS, hasNext, levelsText, listParams, movementText, MOVEMENT_TYPES, rangeText, recommendationText, signedQty, statusText, STOCK_STATUSES, stockBreakdown, thresholdProblem, type AlertRow } from "./stockView"
 
 interface Paged<T> { content: T[]; total: number; page: number; size: number }
@@ -190,7 +191,7 @@ function LevelsModal({ alert, onClose }: { alert: AlertRow; onClose: () => void 
 
 function AlertsView({ warehouseId, clients }: { warehouseId: string | undefined; clients: ClientLite[] }) {
   const qc = useQueryClient()
-  const canAct = usePermissions(["WAREHOUSING_MANAGE", "WAREHOUSING_ADMIN"])
+  const canAct = usePermissions(WHSE_ALERTS)
   const [clientId, setClientId] = useState("")
   const [kind, setKind] = useState("")
   const [showResolved, setShowResolved] = useState(false)

@@ -11,6 +11,8 @@ import { WHSE_ACCENT, WHSE_ACCENT_TEXT } from "./constants"
 import WhseFloorMap from "./WhseFloorMap"
 import WhseWarehouseSelect, { useWarehouses } from "./WhseWarehouseSelect"
 import { pickWarehouse, scope } from "./warehouses"
+import { usePermission, usePermissions } from "../../hooks/usePermission"
+import { WHSE_LOCATIONS } from "./whsePermissions"
 
 interface LocationResponse {
   id: string; code: string; zone: string | null; description: string | null
@@ -65,6 +67,8 @@ function LocationFormModal({ initial, warehouseId, onClose }: { initial?: Locati
 }
 
 export default function WhseLocationsTab() {
+  const canEdit = usePermissions(WHSE_LOCATIONS)
+  const canDelete = usePermission("WAREHOUSING_ADMIN")
   const qc = useQueryClient()
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<LocationResponse | null>(null)
@@ -109,10 +113,10 @@ export default function WhseLocationsTab() {
       {viewToggle}{picker}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <p style={{ fontSize: 13, color: "var(--hf-text-faint)", margin: 0 }}>{locations.length} location{locations.length === 1 ? "" : "s"}</p>
-        <button onClick={() => setShowForm(true)}
+        {canEdit && <button onClick={() => setShowForm(true)}
           style={{ display: "flex", alignItems: "center", gap: 6, background: WHSE_ACCENT, color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={15} /> Add location
-        </button>
+        </button>}
       </div>
 
       {isLoading ? (
@@ -131,13 +135,13 @@ export default function WhseLocationsTab() {
               {l.description && <p style={{ fontSize: 11, color: "var(--hf-text-faint)", margin: "0 0 8px" }}>{l.description}</p>}
               {l.capacityUnits != null && <p style={{ fontSize: 11, color: "var(--hf-text-faint)", margin: "0 0 8px" }}>Capacity: {l.capacityUnits} units</p>}
               <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                <button onClick={() => setEditing(l)} style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 6, padding: 5, cursor: "pointer" }}><Pencil size={12} style={{ color: 'var(--hf-text-muted)' }} /></button>
-                {l.active ? (
+                {canEdit && <button onClick={() => setEditing(l)} style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 6, padding: 5, cursor: "pointer" }}><Pencil size={12} style={{ color: 'var(--hf-text-muted)' }} /></button>}
+                {canEdit && (l.active ? (
                   <button onClick={() => deactivate.mutate(l.id)} style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 6, padding: 5, cursor: "pointer" }}><PowerOff size={12} style={{ color: 'var(--hf-text-faint)' }} /></button>
                 ) : (
                   <button onClick={() => reactivate.mutate(l.id)} style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 6, padding: 5, cursor: "pointer" }}><Power size={12} style={{ color: 'var(--hf-success-text)' }} /></button>
-                )}
-                <button onClick={() => { if (confirm(`Delete location ${l.code}?`)) remove.mutate(l.id) }} style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 6, padding: 5, cursor: "pointer" }}><Trash2 size={12} style={{ color: 'var(--hf-danger-text)' }} /></button>
+                ))}
+                {canDelete && <button onClick={() => { if (confirm(`Delete location ${l.code}?`)) remove.mutate(l.id) }} style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 6, padding: 5, cursor: "pointer" }}><Trash2 size={12} style={{ color: 'var(--hf-danger-text)' }} /></button>}
               </div>
             </div>
           ))}

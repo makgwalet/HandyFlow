@@ -46,7 +46,7 @@ public class WhseLocationController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_LOCATIONS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Create a new warehouse location/bin")
     public ResponseEntity<ApiResponse<LocationResponse>> create(@Valid @RequestBody UpsertLocationRequest req) {
         featureGuard.requireModule("warehousing");
@@ -56,7 +56,7 @@ public class WhseLocationController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_LOCATIONS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     public ResponseEntity<ApiResponse<LocationResponse>> update(@PathVariable UUID id,
                                                                   @Valid @RequestBody UpsertLocationRequest req) {
         featureGuard.requireModule("warehousing");
@@ -66,7 +66,7 @@ public class WhseLocationController {
     }
 
     @PostMapping("/{id}/deactivate")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_LOCATIONS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     public ResponseEntity<ApiResponse<LocationResponse>> deactivate(@PathVariable UUID id) {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success("Location deactivated",
@@ -74,7 +74,7 @@ public class WhseLocationController {
     }
 
     @PostMapping("/{id}/reactivate")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_LOCATIONS','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     public ResponseEntity<ApiResponse<LocationResponse>> reactivate(@PathVariable UUID id) {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success("Location reactivated",
