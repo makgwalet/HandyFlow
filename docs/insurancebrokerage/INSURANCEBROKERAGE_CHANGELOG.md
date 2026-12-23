@@ -1,5 +1,15 @@
 # Insurance Brokerage changelog
 
+## 0927 — Policy documents, shareable with the client (V1475)
+
+Files can be kept against a policy, and shared with the client's private link (0926).
+
+- **Staff.** A "Files" panel on a bound policy: add (types Schedule, Certificate, Invoice, Endorsement, Valuation, Other; 15 MB; the same file-signature check as the insurance module; the file goes to the shared file storage), download, remove, and share or stop sharing. Reading needs read, manage or admin; changing needs manage or admin. Everything checks the caller may see the policy's client.
+- **Private by default.** A new file is never shared; sharing is a separate, undoable step. Added, shared, un-shared and removed are in the client's change history by document type only, never the file name.
+- **File names.** A name holding 13 digits in a row is refused (it is shown to the client and kept in storage). Paths and control characters are stripped.
+- **Client.** The link page lists shared files of the client's own non-quote policies and downloads them through `/api/public/brokerage-client/{token}/documents/{id}`: re-checks the link each time, attachment only, `nosniff`, `no-store`, rate limited with the page. Storage keys and uploader names are never sent.
+- **Not run here.** Maven, real file storage, a real upload or download, a browser. The table was checked on a scratch database (applied twice, type check refuses a bad value).
+
 ## 0926 — Client link (read-only)
 
 A client can be given a private link to a read-only page of their own policies and their own commission invoices. No client accounts or passwords.
@@ -9,7 +19,7 @@ A client can be given a private link to a read-only page of their own policies a
 - **What the client sees.** Policies (not quotes): number, insurer, cover, asset type and reference, term, status, premium, sum insured, excess. Invoices (not drafts): number, dates, total, paid, credited, balance. Nothing else: no commission rate, adviser, notes, cancellation reason, contact details, identity numbers, fees, ledger detail or splits.
 - **Look only.** The page has no write endpoint, no upload and no payment.
 - **History.** Making and switching off a link is recorded against the client (no secret, no address). The staff list shows state, expiry and how often it was opened.
-- **Not built.** Policy documents: the brokerage module has no document store, so there is nothing to share yet. Client fees were not chosen.
+- **Not built.** Policy documents came in 0927. Client fees were not chosen.
 - **Not run here.** Maven, the real security chain, a browser, a live request, a real policy/invoice read (queries were checked on a scratch database for syntax and columns only).
 
 ## 0925 — Adviser statement for a month (no migration)

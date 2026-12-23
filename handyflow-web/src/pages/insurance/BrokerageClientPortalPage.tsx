@@ -4,9 +4,10 @@ import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Empty, card, day, muted, th, td } from "../projects/tabs/pmKit"
 import { money } from "./parts"
-import { owedNote, totalOwed, type PortalInvoice, type PortalPolicy } from "../insurance-brokerage/clientlink.logic"
+import { downloadPdf } from "./pdfDownload"
+import { docTypeLabel, fileSize, owedNote, totalOwed, type PortalDoc, type PortalInvoice, type PortalPolicy } from "../insurance-brokerage/clientlink.logic"
 
-interface Overview { clientName: string; expiresAt: string; policies: PortalPolicy[]; invoices: PortalInvoice[] }
+interface Overview { clientName: string; expiresAt: string; policies: PortalPolicy[]; invoices: PortalInvoice[]; documents: PortalDoc[] }
 const shell: React.CSSProperties = { minHeight: "100vh", background: "var(--hf-surface-2, #f6f7f9)", fontFamily: "'Inter', sans-serif", padding: 16 }
 const label = (s: string | null) => (s ?? "").replaceAll("_", " ").toLowerCase()
 
@@ -53,6 +54,16 @@ export function BrokerageClientPortalPage() {
                 </tr>))}</tbody>
             </table>
           </div>)}
+        {data.documents.length > 0 && (<>
+          <div style={{ fontSize: 14, fontWeight: 700, margin: "16px 0 8px" }}>Documents</div>
+          <div style={{ ...card }}>
+            {data.documents.map(d => (
+              <div key={d.id} style={{ padding: "4px 0", fontSize: 13 }}>
+                <a href="#" onClick={e => { e.preventDefault(); downloadPdf(`/api/public/brokerage-client/${token}/documents/${d.id}`, d.fileName) }}>{d.fileName}</a>
+                <span style={muted}> · {docTypeLabel(d.docType)} · {fileSize(d.sizeBytes)}</span>
+              </div>))}
+          </div>
+        </>)}
       </div>
     </div>
   )

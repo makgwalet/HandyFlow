@@ -28,4 +28,9 @@ public class InsBrokClientPortalController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Content-Type-Options", "nosniff")
                 .body(ApiResponse.success(portal.overview(portal.resolve(token, req.getRemoteAddr()))));
     }
+
+    @GetMapping("/documents/{docId}")
+    public ResponseEntity<byte[]> document(@PathVariable String token, @PathVariable java.util.UUID docId, HttpServletRequest req) {
+        return InsBrokPolicyDocumentController.file(portal.download(portal.resolve(token, req.getRemoteAddr()), docId));
+    }
 }

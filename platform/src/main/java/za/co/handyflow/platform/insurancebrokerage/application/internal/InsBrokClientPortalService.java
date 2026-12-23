@@ -34,6 +34,7 @@ public class InsBrokClientPortalService {
     private final JdbcTemplate jdbc;
     private final RateLimiter rateLimiter;
     private final FeatureGuard featureGuard;
+    private final InsBrokPolicyDocumentService documents;
 
     private static HandyFlowException notFound() { return new HandyFlowException("This link is not available", HttpStatus.NOT_FOUND, "NOT_FOUND"); }
 
@@ -51,13 +52,17 @@ public class InsBrokClientPortalService {
         return new Link(r.id(), r.tenant(), r.client(), r.expires());
     }
 
-    public Map<String, Object> overview(Link l) {
+    private void requireModule(Link l) {
         TenantContext.setTenantId(l.tenantId().toString());
         try {
             featureGuard.requireModule("insurancebrokerage");
         } finally {
             TenantContext.clear();
         }
+    }
+
+    public Map<String, Object> overview(Link l) {
+        requireModule(l);
         Object tenant = l.tenantId();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("clientName", jdbc.queryForObject("SELECT client_name FROM insbrok_clients WHERE tenant_id = ? AND id = ?", String.class, tenant, l.clientId()));
@@ -112,6 +117,27 @@ public class InsBrokClientPortalService {
                     invoices.add(m);
                 }, tenant, l.clientId());
         out.put("invoices", invoices);
+
+        List<Map<String, Object>> docs = new ArrayList<>();
+        jdbc.query("SELECT d.id, d.policy_id, d.doc_type, d.file_name, d.size_bytes, d.uploaded_at FROM insbrok_policy_documents d "
+                        + "JOIN insbrok_policies p ON p.id = d.policy_id AND p.tenant_id = d.tenant_id "
+                        + "WHERE d.tenant_id = ? AND p.client_id = ? AND d.shared_with_client = true AND p.status <> 'QUOTE' ORDER BY d.uploaded_at DESC LIMIT 200",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getObject("id", UUID.class));
+                    m.put("policyId", rs.getObject("policy_id", UUID.class));
+                    m.put("docType", rs.getString("doc_type"));
+                    m.put("fileName", rs.getString("file_name"));
+                    m.put("sizeBytes", rs.getLong("size_bytes"));
+                    docs.add(m);
+                }, tenant, l.clientId());
+        out.put("documents", docs);
         return out;
+    }
+
+    /** A file the client may download: only one staff shared, of this client's own policy. A file of a quote is not reachable. */
+    public InsBrokPolicyDocumentService.Download download(Link l, UUID docId) {
+        requireModule(l);
+        return documents.downloadShared(l.tenantId(), l.clientId(), docId);
     }
 }

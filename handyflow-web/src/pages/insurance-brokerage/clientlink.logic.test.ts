@@ -56,3 +56,35 @@ describe("screens", () => {
     expect(src("pages/insurance-brokerage/ClientsTab.tsx")).toMatch(/<ClientLinkPanel clientId=\{c\.id\} \/>/)
   })
 })
+
+import { DOC_TYPES, fileProblem, fileSize, shareLabel, MAX_FILE_MB, SHARE_NOTE } from "./clientlink.logic"
+
+describe("policy files", () => {
+  it("offers the six types and 15 MB", () => {
+    expect([...DOC_TYPES]).toEqual(["SCHEDULE", "CERTIFICATE", "INVOICE", "ENDORSEMENT", "VALUATION", "OTHER"])
+    expect(MAX_FILE_MB).toBe(15)
+  })
+  it("checks size and the name", () => {
+    expect(fileProblem("a.pdf", 10)).toBe("")
+    expect(fileProblem("a.pdf", 0)).not.toBe("")
+    expect(fileProblem("a.pdf", 15 * 1024 * 1024)).toBe("")
+    expect(fileProblem("a.pdf", 15 * 1024 * 1024 + 1)).not.toBe("")
+    expect(fileProblem("8001015009087.pdf", 10)).not.toBe("")
+  })
+  it("words sizes and sharing", () => {
+    expect(fileSize(10)).toBe("1 KB")
+    expect(fileSize(2 * 1024 * 1024)).toBe("2.0 MB")
+    expect(shareLabel({ id: "1", docType: "OTHER", fileName: "a", sizeBytes: 1, sharedWithClient: true, uploadedName: null })).toBe("Shared with client")
+    expect(shareLabel({ id: "1", docType: "OTHER", fileName: "a", sizeBytes: 1, sharedWithClient: false, uploadedName: null })).toBe("Private")
+    expect(SHARE_NOTE).toMatch(/private until you share/)
+  })
+  it("screens: share is a separate step, client page only downloads", () => {
+    const p = src("pages/insurance-brokerage/PolicyDocsPanel.tsx")
+    expect(p).toMatch(/\/shared`, \{ shared: v\.shared \}/)
+    expect(p).not.toMatch(/localStorage|sessionStorage/)
+    expect(src("pages/insurance-brokerage/PoliciesTab.tsx")).toMatch(/<PolicyDocsPanel policyId=\{p\.id\} \/>/)
+    const c = src("pages/insurance/BrokerageClientPortalPage.tsx")
+    expect(c).toMatch(/brokerage-client\/\$\{token\}\/documents\/\$\{d\.id\}/)
+    expect(c).not.toMatch(/apiClient\.(post|put|delete|patch)|FormData/)
+  })
+})

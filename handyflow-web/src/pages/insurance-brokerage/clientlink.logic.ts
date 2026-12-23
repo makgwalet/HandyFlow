@@ -24,3 +24,22 @@ export interface PortalInvoice { id: string; invoiceNumber: string; policyNumber
 
 export const totalOwed = (invoices: PortalInvoice[]) => invoices.reduce((s, i) => s + (i.balance > 0 ? i.balance : 0), 0)
 export const owedNote = (invoices: PortalInvoice[]) => totalOwed(invoices) > 0 ? "Open balance" : "Nothing is owing"
+
+// ── policy documents ──
+export const DOC_TYPES = ["SCHEDULE", "CERTIFICATE", "INVOICE", "ENDORSEMENT", "VALUATION", "OTHER"] as const
+export const MAX_FILE_MB = 15
+export const SHARE_NOTE = "A file is private until you share it. Shared files can be downloaded by the client from their link, so check the file first. Do not share anything that is not theirs."
+
+export interface PolicyDoc { id: string; docType: string; fileName: string; sizeBytes: number; sharedWithClient: boolean; uploadedName: string | null }
+export interface PortalDoc { id: string; policyId: string; docType: string; fileName: string; sizeBytes: number }
+
+export const docTypeLabel = (t: string) => t.replaceAll("_", " ").toLowerCase()
+export const fileSize = (b: number) => (b >= 1024 * 1024 ? `${(b / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`)
+/** The first problem with a file chosen to upload, or "". */
+export function fileProblem(name: string, size: number): string {
+  if (size <= 0) return "Choose a file to upload."
+  if (size > MAX_FILE_MB * 1024 * 1024) return `The file is larger than ${MAX_FILE_MB} MB.`
+  if (/\d{13}/.test(name.replace(/[\s-]/g, ""))) return "Rename the file first: its name must not contain an identity number."
+  return ""
+}
+export const shareLabel = (d: PolicyDoc) => (d.sharedWithClient ? "Shared with client" : "Private")

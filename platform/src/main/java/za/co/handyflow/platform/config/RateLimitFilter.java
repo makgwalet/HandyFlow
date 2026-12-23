@@ -212,7 +212,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // Debt collection webhooks: a provider sends from a few addresses, so this is generous; the HMAC signature is the real gate.
             new PatternLimit("debtcollection:webhook", java.util.regex.Pattern.compile("^/api/v1/debtcollection/webhooks/[^/]+$"), 600, 10 * 60 * 1_000L),
             // Brokerage client link: the secret in the address is the credential; per client address, on top of the service's own limit.
-            new PatternLimit("brokerage:clientlink", java.util.regex.Pattern.compile("^/api/public/brokerage-client/[^/]+$"), 120, 10 * 60 * 1_000L),
+            new PatternLimit("brokerage:clientlink", java.util.regex.Pattern.compile("^/api/public/brokerage-client/[^/]+(/documents/[^/]+)?$"), 120, 10 * 60 * 1_000L),
             new PatternLimit("recruiter:portal", java.util.regex.Pattern.compile("^/api/v1/recruiter/portal/[^/]+(/.*)?$"), 60, 10 * 60 * 1_000L),
     };
 
