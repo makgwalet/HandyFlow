@@ -1,7 +1,7 @@
 # Warehousing: testing
 
 ## What exists
-- **Java:** 75 test files under `platform/src/test/java/za/co/handyflow/platform/warehousing/` (rules, services with mocks, accrual, billing, FEFO, tariff book, billable days, webhooks, outbox, packages, portal invoice visibility, `WhsePortalIsolationTest` from 0938 and `WhseFinerRightsWiringTest` from 0940 and `WhseFinerRightsSlice2WiringTest` from 0941 and `WhseLedgerSafetyTest` from 0943).
+- **Java:** 76 test files under `platform/src/test/java/za/co/handyflow/platform/warehousing/` (rules, services with mocks, accrual, billing, FEFO, tariff book, billable days, webhooks, outbox, packages, portal invoice visibility, `WhsePortalIsolationTest` from 0938 and `WhseFinerRightsWiringTest` from 0940 and `WhseFinerRightsSlice2WiringTest` from 0941 and `WhseLedgerSafetyTest` from 0943 and `WhseManualAllocationRulesTest` from 0953).
 - **Web:** 28 test files (`whsePermissions.test.ts` from 0942, `WhseLotTrace.test.tsx` from 0944) under `handyflow-web/src/pages/warehousing` and `warehousing-portal`.
 
 ## Running

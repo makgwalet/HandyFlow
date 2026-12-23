@@ -16,6 +16,7 @@
 | `WAREHOUSING_CONFIG` (0941) | Settings, warehouses, billable-day rules and holidays |
 | `WAREHOUSING_ADJUST` (0948) | Adjust stock, change stock status, raise or cancel an adjustment request. Not approve or reject, not the threshold |
 | `WAREHOUSING_INTEGRATIONS` (0948) | Webhook setup and delivery (all webhook endpoints) |
+| `WAREHOUSING_ALLOCATE_MANUAL` (0953) | Choose which stock fills an order line by hand (order PICKING, picking not started). Also MANAGE and ADMIN |
 | `WAREHOUSING_REPORTS` (0948) | The operations reports (summary, trend, inventory, movements, stock alerts, reservations), read only |
 | `WAREHOUSING_ADJUST_APPROVE` | Decide a stock adjustment asked for by someone else |
 | `WAREHOUSING_COUNT_APPROVE` | Approve cycle-count differences |

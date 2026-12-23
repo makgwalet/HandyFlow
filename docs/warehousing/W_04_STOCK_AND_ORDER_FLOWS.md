@@ -29,6 +29,8 @@ A position is item × location × lot × status. Statuses `AVAILABLE`, `QUARANTI
 `COUNTING → IN_REVIEW → CLOSED` (or `CANCELLED`). A session freezes the system quantity of chosen positions. Line states `OPEN → COUNTED → MATCHED` or `PENDING_APPROVAL → APPLIED`; a rejected variance goes to `RECOUNT`; a position that moved after freezing is `STALE` and must be counted again, so a count never overwrites a legitimate movement. Accuracy is the share of lines whose first count matched.
 
 ## 6. Adjustments
+Allocation is first-expiry-first-out by default; while an order is PICKING and before picking starts, a person with `WAREHOUSING_ALLOCATE_MANUAL` (or MANAGE or ADMIN) can choose the positions for one line instead (0953; the pick tasks are rebuilt and the choice is audited).
+
 Manual adjustments apply at once unless the warehouse sets a threshold; above it a second person decides (`PENDING → APPLIED / REJECTED / CANCELLED`).
 
 ## 7. Replenishment and slotting

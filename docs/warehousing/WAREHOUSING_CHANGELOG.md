@@ -2,6 +2,14 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0953 — Manual allocation: choose which stock fills an order line (migration V1483)
+- New right `WAREHOUSING_ALLOCATE_MANUAL`, accepted next to MANAGE and ADMIN. V1483 grants it to every role that holds MANAGE or ADMIN (they can already re-allocate an order's lots). Nothing is taken away; orders still allocate first-expiry-first-out when picking starts.
+- `GET /api/v1/warehousing/outbound-orders/{id}/lines/{lineId}/allocation-options` (READ, MANAGE or ADMIN): every position of the line's item for its client in first-expiry-first-out order, with the quantity free to this line (what the line holds counts as free), the lot's expiry and blocked flag, and for each position the plain reason it cannot be chosen (`blockedBecause`). It also says whether the line can be changed now, and if not, why.
+- `POST .../lines/{lineId}/manual-allocation` (ALLOCATE_MANUAL, MANAGE or ADMIN): body `{pieces:[{inventoryId, qty}], reason}`. Allowed only while the order is PICKING, the item is not serial tracked, nothing on the line is picked and no pick task of the order is in progress, done or short. The pieces must add up to exactly what the line ships; each position may appear once; stock automatic allocation would refuse is refused (not AVAILABLE, blocked lot, expired lot, less shelf life than the item requires, more than is free). A reason of 5 to 300 characters is required.
+- What it does, in one transaction: gives back the line's old allocation and makes the new one through the inventory service (the one place allocation changes), writes the allocation rows, cancels the order's open pick tasks and builds them again from the allocations, and writes an audit entry `WHSE_MANUAL_ALLOCATION` with the reason and the before and after pieces.
+- Tests: `WhseManualAllocationRulesTest` (11, incl. source wiring); 13 of 13 mutations caught. SQL of the new queries run on scratch Postgres against the real schema (empty data); V1483 applied twice.
+- Not run: Maven/Spring tests, a request through the real security chain, a real order allocated by hand, a browser. There is no web screen yet.
+
 ## 0952 — Activity rate cards, part 3: charges reach the invoice (no migration)
 Owner decisions: replace the old estimate, take every unbilled charge up to the period end, and show a charge list per invoice.
 - For a client whose switch is **on**, preparing an invoice takes every unbilled activity charge dated on or before the invoice's period end, sets the invoice's handling fee to their sum (two decimals), and links the charges to the invoice. The old header-time estimate is **not** used for that client (no double charging). For every other client nothing changes.

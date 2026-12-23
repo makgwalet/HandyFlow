@@ -11,7 +11,7 @@
 | Standing | AI is paused |
 
 ## Not built (against the 10 Dec plan)
-Activity rate cards (B5: parts 1 to 3 in 0950 to 0952; the web screens, the PDF charge list and a pallets-received event still to come), kitting (B10), label printing and pallet licence plates (B2), Shopify, WooCommerce and Takealot connectors (B7), courier rates and labels (B8), wave or cluster picking (B9), labour (B13), bonded storage (B16), cold-chain readings (B17), inter-warehouse transfer orders (B15), the plan's finer rights (section 8), the KPI set, the client "why is this on my invoice" drill-down, a mobile scanning app (scan lookup exists on the web).
+Activity rate cards (B5: parts 1 to 3 in 0950 to 0952; the web screens, the PDF charge list and a pallets-received event still to come), manual allocation has no web screen yet (0953 built the endpoints), kitting (B10), label printing and pallet licence plates (B2), Shopify, WooCommerce and Takealot connectors (B7), courier rates and labels (B8), wave or cluster picking (B9), labour (B13), bonded storage (B16), cold-chain readings (B17), inter-warehouse transfer orders (B15), the plan's finer rights (section 8), the KPI set, the client "why is this on my invoice" drill-down, a mobile scanning app (scan lookup exists on the web).
 
 ## Known limits in current code (from code comments)
 - Handling fees are an approximation based on header update time.
