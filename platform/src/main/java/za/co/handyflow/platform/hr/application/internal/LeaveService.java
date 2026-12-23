@@ -86,11 +86,15 @@ public class LeaveService {
     /** The requests this person may see: all of them, their team's, or those of the people who report directly to them. */
     @Transactional(readOnly = true)
     public Page<LeaveRequestResponse> requestsFor(TenantId tenantId, String status, Pageable pageable, Set<String> held, UUID actor) {
-        return switch (HrAccess.leaveScope(held)) {
+        Page<LeaveRequestResponse> page = switch (HrAccess.leaveScope(held)) {
             case ALL -> requests(tenantId, status, pageable, null);
             case TEAM -> requests(tenantId, status, pageable, viewService.teamOf(tenantId, actor));
             case DIRECT_REPORTS -> requests(tenantId, status, pageable, viewService.directReportsOf(tenantId, actor));
         };
+        // Only HR sees the employee's own reason and the certificate flags of sick, family, maternity or finished leave (0957).
+        boolean fullDetail = held != null && (held.contains("HR_READ") || held.contains("HR_MANAGE") || held.contains("HR_SENSITIVE_READ"));
+        LocalDate today = BusinessTime.sastToday();
+        return page.map(r -> LeaveVisibilityRules.forViewer(r, fullDetail, today));
     }
 
     /** @param onlyEmployees the people whose requests may be listed; null means everyone. An empty set lists nothing. */

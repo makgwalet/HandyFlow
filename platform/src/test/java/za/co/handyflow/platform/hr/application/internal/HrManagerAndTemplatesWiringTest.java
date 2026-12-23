@@ -23,15 +23,15 @@ class HrManagerAndTemplatesWiringTest {
     }
 
     @Test
-    void theFiveManagerEndpointsAllowALineManagerThroughTheBean() throws IOException {
+    void theSixManagerEndpointsAllowALineManagerThroughTheBean() throws IOException {
         String c = read("api/HrController.java");
         String g = "or @hrManagerAccess.isManager(authentication)\")";
         for (String start : new String[] {"@GetMapping(\"/employees\")", "@GetMapping(\"/employees/{id}\")", "@GetMapping(\"/leave-requests\")",
-                "@PostMapping(\"/leave-requests/{id}/approve\")", "@PostMapping(\"/leave-requests/{id}/reject\")"}) {
+                "@PostMapping(\"/leave-requests/{id}/approve\")", "@PostMapping(\"/leave-requests/{id}/reject\")", "@PostMapping(\"/leave-requests/{id}/cancel\")"}) {
             String m = between(c, start, "public ");
             assertThat(m.contains(g)).as(start).isTrue();
         }
-        assertThat(c.split(java.util.regex.Pattern.quote("@hrManagerAccess.isManager(authentication)"), -1).length - 1).isEqualTo(5);
+        assertThat(c.split(java.util.regex.Pattern.quote("@hrManagerAccess.isManager(authentication)"), -1).length - 1).isEqualTo(6);
     }
 
     @Test

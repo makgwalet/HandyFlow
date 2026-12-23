@@ -48,7 +48,7 @@ Until 31 Dec 2026 (South African date) the old `PAYROLL_RUN` and `USER_UPDATE` s
 | Person | Gets |
 | --- | --- |
 | Any signed-in person linked to an employee | My pay (issued payslips), My leave, My profile, My letters, My tax certificates, My training, own relatives, own clock in/out and timesheet |
-| A person with people reporting to them (`@hrManagerAccess.isManager`) | Those people's working details; list, approve or reject their leave; cancel their waiting, upcoming or running leave (a reason once started; finished leave needs `LEAVE_ADJUST`); no pay or personal data |
+| A person with people reporting to them (`@hrManagerAccess.isManager`) | Those people's working details; list (finished leave too), approve or reject their leave, seeing dates, type, days and outcome but not the employee's own reason for sick, family responsibility or maternity leave or for any finished leave (0957); cancel their waiting, upcoming or running leave (a reason once started; finished leave needs `LEAVE_ADJUST`); no pay or personal data |
 
 Line-manager rights follow the reporting lines (`manager_id`), not a permission.
 
