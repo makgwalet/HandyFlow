@@ -80,4 +80,12 @@ public class WhseActivityBillingController {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success(service.charges(TenantContext.getTenantIdAsObject(), clientId, billed)));
     }
+
+    @GetMapping("/billing-invoices/{invoiceId}/activity-charges")
+    @PreAuthorize(READ)
+    @Operation(summary = "The activity charges that make up this invoice's handling fee, oldest first")
+    public ResponseEntity<ApiResponse<List<WhseActivityBillingService.ChargeRow>>> invoiceCharges(@PathVariable UUID invoiceId) {
+        featureGuard.requireModule("warehousing");
+        return ResponseEntity.ok(ApiResponse.success(service.invoiceCharges(TenantContext.getTenantIdAsObject(), invoiceId)));
+    }
 }

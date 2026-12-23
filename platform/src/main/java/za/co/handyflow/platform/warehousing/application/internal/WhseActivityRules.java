@@ -41,6 +41,13 @@ final class WhseActivityRules {
         return best;
     }
 
+    /** What a list of charge amounts comes to on an invoice: the sum, to two decimals. */
+    static BigDecimal total(List<BigDecimal> amounts) {
+        BigDecimal sum = BigDecimal.ZERO;
+        for (BigDecimal a : amounts) sum = sum.add(a);
+        return sum.setScale(2, RoundingMode.HALF_UP);
+    }
+
     /** Quantity times price, to four decimals, the way the database checks it. */
     static BigDecimal amount(BigDecimal quantity, BigDecimal unitPrice) {
         return quantity.multiply(unitPrice).setScale(4, RoundingMode.HALF_UP);

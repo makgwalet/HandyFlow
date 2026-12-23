@@ -118,6 +118,18 @@ public class WhseActivityBillingService {
                 tenantId.getValue(), clientId);
     }
 
+    /** The charges that are on one invoice, oldest first. Empty for an invoice of another tenant or one with none. */
+    @Transactional(readOnly = true)
+    public List<ChargeRow> invoiceCharges(TenantId tenantId, UUID invoiceId) {
+        return jdbc.query("""
+                SELECT id, event_type, event_date, source_type, source_id, quantity, unit_price, amount, description, billing_invoice_id
+                  FROM whse_activity_accruals WHERE tenant_id = ? AND billing_invoice_id = ? ORDER BY event_date, created_at""",
+                (rs, i) -> new ChargeRow(rs.getObject("id", UUID.class), rs.getString("event_type"), rs.getDate("event_date").toLocalDate(),
+                        rs.getString("source_type"), rs.getObject("source_id", UUID.class), rs.getBigDecimal("quantity"), rs.getBigDecimal("unit_price"),
+                        rs.getBigDecimal("amount"), rs.getString("description"), rs.getObject("billing_invoice_id", UUID.class)),
+                tenantId.getValue(), invoiceId);
+    }
+
     /** @return whether activity billing is on for the client; throws when the client is not this tenant's. */
     private boolean requireClient(TenantId tenantId, UUID clientId) {
         List<Boolean> on = jdbc.query("SELECT activity_billing FROM whse_clients WHERE id = ? AND tenant_id = ?",

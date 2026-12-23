@@ -119,6 +119,9 @@ public class WhseBillingService {
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.billing.Seams seams;
+    /** Optional so the service can be built without it; Spring injects it. Without it every client keeps the handling estimate. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WhseActivityInvoiceService activityInvoicing;
     private final SeparationOfDutiesChecker duties;
     private final WhseTariffService tariffService;
     private final za.co.handyflow.platform.warehousing.domain.repository.WhseLocationAccrualRepository locationAccrualRepository;
@@ -178,7 +181,16 @@ public class WhseBillingService {
             minimumTopUp = floor.subtract(storageFee);
             storageFee = floor;
         }
-        BigDecimal handlingFee = computeHandlingFee(tenantId, clientId, client, profile, periodStart);
+        // A client with activity billing switched on is charged for the work done (its own price list); every other client keeps the estimate.
+        BigDecimal handlingFee;
+        List<java.util.UUID> activityChargeIds = List.of();
+        if (activityInvoicing != null && activityInvoicing.enabled(tenantId, clientId)) {
+            WhseActivityInvoiceService.Pick pick = activityInvoicing.pick(tenantId, clientId, periodEnd);
+            handlingFee = pick.total();
+            activityChargeIds = pick.ids();
+        } else {
+            handlingFee = computeHandlingFee(tenantId, clientId, client, profile, periodStart);
+        }
         BigDecimal vatAmount = BigDecimal.ZERO; // VAT-on-invoice treatment is a real question this session should not guess at — see module status doc
 
         String invoiceNumber = numberGenerator.nextInvoiceNumber(tenantId, clientId);
@@ -197,6 +209,10 @@ public class WhseBillingService {
             accrual.markBilled(invoice.getId());
         }
         locationAccrualRepository.saveAll(locationAccruals);
+        if (!activityChargeIds.isEmpty()) {
+            invoiceRepository.flush(); // the invoice row must exist before the charges point at it
+            activityInvoicing.attach(tenantId, activityChargeIds, invoice.getId());
+        }
 
         log.info("[Warehousing] Billing invoice prepared (awaiting approval) tenant={} client={} invoice={} storageFee={} handlingFee={} period={}..{}",
                 tenantId.getValue(), clientId, invoiceNumber, storageFee, handlingFee, periodStart, periodEnd);
@@ -233,7 +249,8 @@ public class WhseBillingService {
         }
         invoice.reject(actor, note.trim());
         invoice = invoiceRepository.saveAndFlush(invoice);
-        int released = accrualRepository.release(invoice.getId()) + locationAccrualRepository.release(invoice.getId());
+        int released = accrualRepository.release(invoice.getId()) + locationAccrualRepository.release(invoice.getId())
+                + (activityInvoicing == null ? 0 : activityInvoicing.release(tenantId, invoice.getId()));
         log.info("[Warehousing] Billing invoice rejected tenant={} invoice={} by={} accrualDaysReleased={}", tenantId.getValue(), invoice.getInvoiceNumber(), actor, released);
         return invoice;
     }

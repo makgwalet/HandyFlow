@@ -89,7 +89,7 @@ class WhseActivityRulesTest {
     @Test
     void theControllerGuardsEveryEndpointAndKeepsPricesAndChargesApart() throws Exception {
         String c = read("api/WhseActivityBillingController.java");
-        assertThat(c.split("@PreAuthorize\\(").length - 1).isEqualTo(5);
+        assertThat(c.split("@PreAuthorize\\(").length - 1).isEqualTo(6);
         assertThat(c.contains("PRICES = \"hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_TARIFF_MANAGE')\"")).isTrue();
         assertThat(c.contains("CHARGES = \"hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_BILLING_PREPARE')\"")).isTrue();
         assertThat(c.contains("READ = \"hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')\"")).isTrue();
@@ -115,7 +115,7 @@ class WhseActivityRulesTest {
             assertThat(s.substring(at, end).contains("tenant_id = ?")).as(s.substring(at, Math.min(end, at + 60))).isTrue();
             reads++; at++;
         }
-        assertThat(reads).isEqualTo(3);
+        assertThat(reads).isEqualTo(4);
         assertThat(s.contains("ACTIVITY_BILLING_OFF")).isTrue();
     }
 
@@ -201,5 +201,64 @@ class WhseActivityRulesTest {
         assertThat(j.substring(storage, activity).contains("catch (Exception e)")).isTrue();
         String b = read("application/internal/WhseAccrualBackfillService.java");
         assertThat(b.contains("activityAccrualService.accrueForTenant(tenantId, day)")).isTrue();
+    }
+
+    // ---- 0952: charges reach the invoice ----
+
+    @Test
+    void anInvoiceTotalIsTheSumToTwoDecimals() {
+        assertThat(WhseActivityRules.total(List.of(n("6.5000"), n("6.5000"), n("0.0049"))).toPlainString().equals("13.00")).isTrue();
+        assertThat(WhseActivityRules.total(List.of(n("0.0050"))).toPlainString().equals("0.01")).isTrue();
+        assertThat(WhseActivityRules.total(List.of()).toPlainString().equals("0.00")).isTrue();
+    }
+
+    @Test
+    void aSwitchedOnClientIsBilledFromItsChargesAndEveryoneElseKeepsTheEstimate() throws Exception {
+        String b = read("application/internal/WhseBillingService.java");
+        int on = b.indexOf("if (activityInvoicing != null && activityInvoicing.enabled(tenantId, clientId)) {");
+        assertThat(on > 0).isTrue();
+        int elseAt = b.indexOf("} else {", on);
+        int legacy = b.indexOf("computeHandlingFee(tenantId, clientId, client, profile, periodStart)", on);
+        assertThat(elseAt > on && legacy > elseAt).as("the estimate is only in the else branch").isTrue();
+        assertThat(b.substring(on, elseAt).contains("computeHandlingFee")).isFalse();
+        assertThat(b.substring(on, elseAt).contains("pick(tenantId, clientId, periodEnd)")).isTrue();
+        assertThat(b.contains("private WhseActivityInvoiceService activityInvoicing;")).isTrue();
+        assertThat(b.contains("@org.springframework.beans.factory.annotation.Autowired(required = false)\n    private WhseActivityInvoiceService")).isTrue();
+    }
+
+    @Test
+    void chargesAreLinkedAfterTheInvoiceRowExistsAndReleasedOnRejection() throws Exception {
+        String b = read("application/internal/WhseBillingService.java");
+        int flush = b.indexOf("invoiceRepository.flush();");
+        int attach = b.indexOf("activityInvoicing.attach(tenantId, activityChargeIds, invoice.getId())");
+        assertThat(flush > 0 && attach > flush).isTrue();
+        int reject = b.indexOf("public WhseBillingInvoice rejectInvoice");
+        assertThat(b.indexOf("activityInvoicing.release(tenantId, invoice.getId())", reject) > reject).isTrue();
+        // approving never touches the charges
+        int approve = b.indexOf("public WhseBillingInvoice approveInvoice");
+        assertThat(b.substring(approve, reject).contains("activityInvoicing")).isFalse();
+    }
+
+    @Test
+    void theInvoiceLinkOnlyMovesTheLinkAndOnlyForTheCallersTenant() throws Exception {
+        String s = read("application/internal/WhseActivityInvoiceService.java").replaceAll("(?s)/\\*.*?\\*/", "");
+        assertThat(s.contains("DELETE")).isFalse();
+        assertThat(s.contains("INSERT")).isFalse();
+        for (String stmt : s.split("jdbc\\.(query|update)\\(")) {
+            if (stmt.contains("whse_activity_accruals") || stmt.contains("FROM whse_clients")) assertThat(stmt.substring(0, Math.min(stmt.length(), 400)).contains("tenant_id = ?")).as(stmt.substring(0, Math.min(60, stmt.length()))).isTrue();
+        }
+        assertThat(s.contains("billing_invoice_id IS NULL AND event_date <= ?")).isTrue();
+        assertThat(s.contains("AND billing_invoice_id IS NULL\"")).isTrue();
+        assertThat(s.contains("if (n != 1) throw new IllegalStateException")).isTrue();
+        assertThat(s.contains("SET billing_invoice_id = NULL WHERE tenant_id = ? AND billing_invoice_id = ?")).isTrue();
+    }
+
+    @Test
+    void theInvoiceChargeListIsGuardedAndTenantFiltered() throws Exception {
+        String c = read("api/WhseActivityBillingController.java");
+        int at = c.indexOf("@GetMapping(\"/billing-invoices/{invoiceId}/activity-charges\")");
+        assertThat(at > 0 && c.substring(at, c.indexOf("public", at)).contains("@PreAuthorize(READ)")).isTrue();
+        String s = read("application/internal/WhseActivityBillingService.java");
+        assertThat(s.contains("WHERE tenant_id = ? AND billing_invoice_id = ?")).isTrue();
     }
 }
