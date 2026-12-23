@@ -47,7 +47,7 @@ describe("activity billing rules", () => {
     const s = splitPrices(r, "2026-12-23")
     expect(s.inForce.map(x => x.id)).toEqual(["d", "b"]); expect(s.coming.map(x => x.id)).toEqual(["c"]); expect(s.history.map(x => x.id)).toEqual(["a"])
   })
-  it("lists events with no price", () => { expect(ratedEventsWithoutPrice(["ORDER", "RECEIPT"])).toEqual(["ORDER_LINE", "UNIT_PICKED", "CARTON_PACKED"]) })
+  it("lists events with no price", () => { expect(ratedEventsWithoutPrice(["ORDER", "RECEIPT"])).toEqual(["PALLET_RECEIVED", "ORDER_LINE", "UNIT_PICKED", "CARTON_PACKED"]) })
   it("totals billed and unbilled", () => {
     expect(chargeTotals([{ amount: 0.1, invoiceId: null }, { amount: 0.2, invoiceId: null }, { amount: 5, invoiceId: "i" }])).toEqual({ billed: 5, unbilled: 0.3 })
   })

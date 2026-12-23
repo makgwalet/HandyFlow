@@ -11,6 +11,7 @@ import { WHSE_ACCENT } from "./constants"
 import { btnDanger, btnGhost, btnPrimary, Chip, ErrorLine, fmtQty, inputStyle, labelStyle, today } from "./whseUi"
 import { SerialEntry } from "./WhseSerialPanel"
 import WhseReceiptDocuments from "./WhseReceiptDocuments"
+import WhsePalletsField from "./WhsePalletsField"
 import { buildReceiptPayload, emptyReceipt, type ReceiptForm, shelfLifeWarning, type Tracking, validateClose, validateReceipt } from "./receiving"
 
 interface InboundShipmentResponse { id: string; referenceNumber: string | null; expectedDate: string | null; receivedDate: string | null; status: string; notes: string | null }
@@ -120,6 +121,7 @@ export default function WhseInboundShipmentDetail({ shipmentId, clientId, items,
         )}
       </div>
       <ErrorLine error={cancelShipment.error} />
+      <WhsePalletsField shipmentId={shipmentId} cancelled={shipment?.status === "CANCELLED"} />
 
       {isLoading ? <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</p> : (
         <div style={{ border: "1px solid var(--hf-border)", borderRadius: 12, overflow: "hidden" }}>

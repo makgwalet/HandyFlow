@@ -27,6 +27,7 @@ final class WhseInvoiceChargeRules {
         if (eventType == null) return "Service";
         return switch (eventType) {
             case "RECEIPT" -> "Receipt of goods";
+            case "PALLET_RECEIVED" -> "Pallets received";
             case "ORDER" -> "Order shipped";
             case "ORDER_LINE" -> "Order lines picked";
             case "UNIT_PICKED" -> "Units picked";

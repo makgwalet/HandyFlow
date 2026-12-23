@@ -36,6 +36,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0962: warehouse manual allocation screen ("Choose stock" on an order line while picking), using the 0953 endpoints.
 - 0963: warehouse activity billing screens (switch, price list, manual charge, charge list, charges behind an invoice), using the 0950 to 0952 endpoints.
 - 0964: activity charges listed on the invoice PDF under the handling fee.
+- 0965: pallets received (a count on the inbound shipment and a new priced event, off unless the client's activity billing is on and a pallet price is set).
 
 ## Still open
 - Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.

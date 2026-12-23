@@ -2,6 +2,16 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0965 — Pallets received (migration V1487)
+Closes the gap noted in 0950: receiving did not record pallets, so a per-pallet price had nothing to count.
+- **Count:** new optional `whse_inbound_shipments.pallets_received` (whole number 0 to 9999; database check), with who and when. `GET /inbound-shipments/{id}/pallets` (READ) and `PUT` (RECEIVE, MANAGE or ADMIN; body `{pallets}`). Audited as `WHSE_PALLETS_RECORDED` with the before and after counts. Refused on a cancelled shipment, and once a pallet charge has been written for the shipment (the count is part of what was charged, and charges never change).
+- **New priced event `PALLET_RECEIVED`:** a price can be set for it like the other events (the web price dialog now offers "Per pallet received"). The nightly job writes one charge for a fully received shipment with received date D when the count is more than zero: quantity = pallets, at the price in force on D, once per shipment. The client still needs the activity billing switch on and a price; with either missing nothing is charged. A count recorded after the received day's accrual has run is not charged retroactively unless a back-fill is run for that day.
+- V1487 replaces the two event checks (rates and charges) with named ones that include the new event; existing rows are untouched. Safe to run twice.
+- **Web:** a "Pallets received" field on the inbound shipment screen (editable for people who can receive, read-only otherwise, after a charge, or when cancelled), and the new event in the price list and charge list. The invoice PDF charge list (0964) words it as "Pallets received".
+- Nothing changes for any client unless its switch is on and a pallet price is set.
+- Tests: `WhsePalletRulesTest` (6, incl. source and migration wiring) with 21 of 21 server mutations caught after four assertions were tightened; web `WhsePalletsField.test.tsx` (7) with 8 of 10 mutations caught and the other 2 equivalent; warehousing web tests 32 files, 281 tests. V1487 ran twice on scratch Postgres: the event checks accept `PALLET_RECEIVED` and refuse an unknown event on both tables, 0 and 9999 pallets are accepted, 10000 and minus 1 refused, and a charge row cannot be edited.
+- Not run: Maven/Spring tests, the service against a real database, the nightly job itself, a real browser. Pallets are recorded by hand on the shipment; there is no pallet count on the receipt form or the ASN yet.
+
 ## 0964 — Activity charges on the invoice PDF (no migration)
 - The invoice PDF now has a **Handling charges** table under the amounts when the invoice's handling fee is made of activity charges: date, work done, quantity, price and amount for each, then "Total of the charges above". Manual charges show their own description; the others use plain wording (Receipt of goods, Order shipped, Order lines picked, Units picked, Cartons packed).
 - Amounts and prices print at the precision they were stored with (at least two decimals), so the rows add up exactly to the total. Nothing is recalculated.

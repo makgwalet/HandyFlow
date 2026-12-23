@@ -3,11 +3,11 @@
 // Checks and wording for the activity billing screens (0950 to 0952 endpoints). They only save a round trip: the server decides.
 // Money is compared in whole units of 1/10000 (prices allow 4 decimals) and quantities in thousandths, to avoid rounding drift.
 
-export const RATED_EVENTS = ["RECEIPT", "ORDER", "ORDER_LINE", "UNIT_PICKED", "CARTON_PACKED"] as const
+export const RATED_EVENTS = ["RECEIPT", "PALLET_RECEIVED", "ORDER", "ORDER_LINE", "UNIT_PICKED", "CARTON_PACKED"] as const
 export type RatedEvent = (typeof RATED_EVENTS)[number]
 
 const EVENT_LABEL: Record<string, string> = {
-  RECEIPT: "Per receipt (a fully received inbound shipment)", ORDER: "Per order shipped", ORDER_LINE: "Per order line picked",
+  RECEIPT: "Per receipt (a fully received inbound shipment)", PALLET_RECEIVED: "Per pallet received (pallets recorded on a fully received shipment)", ORDER: "Per order shipped", ORDER_LINE: "Per order line picked",
   UNIT_PICKED: "Per unit picked", CARTON_PACKED: "Per carton packed", MANUAL: "Manual charge",
 }
 export const eventLabel = (e: string) => EVENT_LABEL[e] ?? e

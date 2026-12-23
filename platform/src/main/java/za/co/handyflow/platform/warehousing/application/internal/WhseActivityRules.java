@@ -19,8 +19,8 @@ import java.util.UUID;
  */
 final class WhseActivityRules {
 
-    /** Events a price can be set for. Pallets received are not here: receiving does not record pallets yet. */
-    static final Set<String> RATED_EVENTS = Set.of("RECEIPT", "ORDER", "ORDER_LINE", "UNIT_PICKED", "CARTON_PACKED");
+    /** Events a price can be set for. PALLET_RECEIVED counts the pallets recorded on a fully received shipment (0965). */
+    static final Set<String> RATED_EVENTS = Set.of("RECEIPT", "PALLET_RECEIVED", "ORDER", "ORDER_LINE", "UNIT_PICKED", "CARTON_PACKED");
 
     static final int MIN_TEXT = 5;
     static final int MAX_DESCRIPTION = 200;

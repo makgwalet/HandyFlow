@@ -24,6 +24,7 @@ import java.util.UUID;
  * What counts as an event on a day D:
  * <ul>
  *   <li>RECEIPT: an inbound shipment that is fully received, with received date D. One per shipment.</li>
+ *   <li>PALLET_RECEIVED: the pallets recorded on that shipment, when more than none. Charged once; recording pallets later does not add a charge for a day already done.</li>
  *   <li>ORDER: an outbound order that is shipped, with shipped date D. One per order.</li>
  *   <li>ORDER_LINE: the lines of that order with something picked. UNIT_PICKED: the units picked on it. CARTON_PACKED: its packages.</li>
  * </ul>
@@ -50,9 +51,13 @@ public class WhseActivityAccrualService {
         }, tenantId);
 
         List<WhseActivityRules.Event> events = new ArrayList<>();
-        jdbc.query("SELECT id, client_id FROM whse_inbound_shipments WHERE tenant_id = ? AND status = 'RECEIVED' AND received_date = ?", rs -> {
+        jdbc.query("SELECT id, client_id, pallets_received FROM whse_inbound_shipments WHERE tenant_id = ? AND status = 'RECEIVED' AND received_date = ?", rs -> {
             UUID client = rs.getObject("client_id", UUID.class);
-            if (enabled.contains(client)) events.add(new WhseActivityRules.Event("RECEIPT", "INBOUND_SHIPMENT", rs.getObject("id", UUID.class), client, date, BigDecimal.ONE));
+            if (!enabled.contains(client)) return;
+            UUID shipment = rs.getObject("id", UUID.class);
+            events.add(new WhseActivityRules.Event("RECEIPT", "INBOUND_SHIPMENT", shipment, client, date, BigDecimal.ONE));
+            int pallets = rs.getInt("pallets_received");
+            if (!rs.wasNull() && pallets > 0) events.add(new WhseActivityRules.Event("PALLET_RECEIVED", "INBOUND_SHIPMENT", shipment, client, date, BigDecimal.valueOf(pallets)));
         }, tenantId, java.sql.Date.valueOf(date));
         jdbc.query("""
                 SELECT o.id, o.client_id,
