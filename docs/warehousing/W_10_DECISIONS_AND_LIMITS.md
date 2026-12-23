@@ -9,8 +9,10 @@
 | Standing | Everything new is off by default; second-person controls are opt-in except count, inspection and invoice approval |
 | Standing | No tax, legal, customs or standards claims; VAT is left at zero |
 | Standing | AI is paused |
+| 23 Dec | Transfer orders (0972): good unallocated stock only, lot kept, no serial items yet; a shortfall is sent back to a source location, never written off automatically; only a draft can be cancelled; not billed |
 
 ## Not built (against the 10 Dec plan)
+Transfer orders are built on the server (0972); their screens, serial-tracked items, a transfer charge and a receiving discrepancy report are not.
 Activity rate cards (B5: parts 1 to 3 in 0950 to 0952 and the screens in 0963; the PDF charge list in 0964; pallets received in 0965), kitting (B10), label printing and pallet licence plates (B2), Shopify, WooCommerce and Takealot connectors (B7), courier rates and labels (B8), wave or cluster picking (B9), labour (B13), bonded storage (B16), cold-chain readings (B17), inter-warehouse transfer orders (B15), the plan's finer rights (section 8), the KPI set, the client "why is this on my invoice" drill-down, a mobile scanning app (scan lookup exists on the web).
 
 ## Known limits in current code (from code comments)

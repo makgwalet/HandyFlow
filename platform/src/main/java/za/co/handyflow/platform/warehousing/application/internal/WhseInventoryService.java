@@ -342,6 +342,35 @@ public class WhseInventoryService {
         return dest;
     }
 
+    /**
+     * Takes unallocated AVAILABLE stock out of a position because it is leaving on a transfer order: one TRANSFER row out. The stock is then
+     * in transit, counted in no warehouse, until it is received or sent back with {@link #addFromTransfer}.
+     */
+    @Transactional
+    public WhseInventory removeForTransfer(TenantId tenantId, UUID clientId, UUID itemId, UUID locationId, UUID lotId, BigDecimal qty,
+                                            String referenceType, UUID referenceId, String referenceNumber, String note, UUID recordedBy, String idempotencyKey) {
+        WhseInventory source = find(tenantId, clientId, itemId, locationId, WhseInventory.STATUS_AVAILABLE, lotId)
+                .orElseThrow(() -> new IllegalStateException("No available stock of this item" + (lotId == null ? "" : " and lot") + " at the location to send"));
+        BigDecimal before = source.getQtyOnHand();
+        source.decreaseOnHandUnallocated(qty);
+        source = repository.save(source);
+        recordMovement(tenantId, source, "TRANSFER", qty.negate(), before, referenceType, referenceId, referenceNumber, note, recordedBy, idempotencyKey);
+        return source;
+    }
+
+    /** Puts stock that was in transit into AVAILABLE stock at a location: one TRANSFER row in. */
+    @Transactional
+    public WhseInventory addFromTransfer(TenantId tenantId, UUID clientId, UUID itemId, UUID locationId, UUID lotId, BigDecimal qty,
+                                          String referenceType, UUID referenceId, String referenceNumber, String note, UUID recordedBy, String idempotencyKey) {
+        WhseInventory dest = find(tenantId, clientId, itemId, locationId, WhseInventory.STATUS_AVAILABLE, lotId)
+                .orElseGet(() -> repository.save(WhseInventory.create(tenantId.getValue(), clientId, itemId, locationId, WhseInventory.STATUS_AVAILABLE, lotId)));
+        BigDecimal before = dest.getQtyOnHand();
+        dest.increaseOnHand(qty);
+        dest = repository.save(dest);
+        recordMovement(tenantId, dest, "TRANSFER", qty, before, referenceType, referenceId, referenceNumber, note, recordedBy, idempotencyKey);
+        return dest;
+    }
+
     static String statusChangeType(String from, String to) {
         if (WhseInventory.STATUS_AVAILABLE.equals(from) && WhseInventory.STATUS_QUARANTINE.equals(to)) return "QUARANTINE";
         if (WhseInventory.STATUS_QUARANTINE.equals(from) && WhseInventory.STATUS_AVAILABLE.equals(to)) return "RELEASE";

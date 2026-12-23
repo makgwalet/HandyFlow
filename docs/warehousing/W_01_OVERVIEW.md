@@ -22,7 +22,7 @@
 
 ## What it is not (yet)
 
-Not built: activity rate cards for per-event billing, kitting, label printing (ZPL), marketplace and courier connectors, wave or cluster picking, labour management, bonded storage, cold-chain readings, inter-warehouse transfer orders in transit. See `WAREHOUSING_AUDIT_2026-12-23.md` and `W_10_DECISIONS_AND_LIMITS.md`.
+Not built: activity rate cards for per-event billing, kitting, label printing (ZPL), marketplace and courier connectors, wave or cluster picking, labour management, bonded storage, cold-chain readings. Transfer orders in transit are built on the server only (0972, no screens). See `WAREHOUSING_AUDIT_2026-12-23.md` and `W_10_DECISIONS_AND_LIMITS.md`.
 
 ## Principles
 - A correction to stock is a new movement, never an edit.
