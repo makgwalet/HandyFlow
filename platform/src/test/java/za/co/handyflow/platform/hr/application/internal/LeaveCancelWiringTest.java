@@ -37,10 +37,15 @@ class LeaveCancelWiringTest {
         assertThat(t.contains("LEAVE_REQUEST_CANCELLED(INFO, Set.of(IN_APP, EMAIL))")).isFalse();
     }
 
-    @Test void theEndpointStillNeedsOneOfTheThreeLeaveRights() throws Exception {
+    @Test void aLineManagerReachesTheCancelEndpointButTheServiceStillChecksThisRequestsEmployee() throws Exception {
         String c = src("hr/api/HrController.java");
         int at = c.indexOf("@PostMapping(\"/leave-requests/{id}/cancel\")");
-        assertThat(at > 0).isTrue();
-        assertThat(c.substring(at, at + 160).contains("@PreAuthorize(\"hasAnyAuthority('LEAVE_APPROVE','HR_MANAGE','LEAVE_ADJUST')\")")).isTrue();
+        assertThat(at).isGreaterThan(-1);
+        String block = c.substring(at, c.indexOf("public ResponseEntity", at));
+        assertThat(block.contains("hasAnyAuthority('LEAVE_APPROVE','HR_MANAGE','LEAVE_ADJUST') or @hrManagerAccess.isManager(authentication)")).isTrue();
+        assertThat(block.contains("isAuthenticated()")).isFalse();
+        String m = src("hr/application/internal/LeaveService.java");
+        m = m.substring(m.indexOf("public LeaveRequestResponse cancel("), m.indexOf("private void tellEmployeeTheirManagerCancelled"));
+        assertThat(m.indexOf("LeaveCancelRules.problem(") < m.indexOf("req.cancel(actor, reason)")).isTrue();
     }
 }

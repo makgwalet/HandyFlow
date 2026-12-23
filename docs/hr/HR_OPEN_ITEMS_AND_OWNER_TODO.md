@@ -8,7 +8,7 @@ Written 23 Dec 2026, after patch 0910. Source: the audit of 7 Dec 2026 and `HR_A
 2. Run `mvn test "-Dtest=za.co.handyflow.platform.hr.**"`, then `PayrollServiceTest`, `PayrollEngineTest`, `PayrollEngineAveragingTest`, `PayslipPdfGeneratorTest`, `ArchitectureVerificationTest`, `HrEndpointGuardTest`, `AuthServiceTest`, `UserManagementServiceTest`, `LeaveServiceTest`.
 3. With Docker running: `mvn test "-Dtest=HrSchemaIntegrationTest"` (0904; written but never run).
 4. Open one of each of the 4 new-layout PDFs, and one payslip PDF with overtime and one without.
-5. Try one line-manager cancellation of leave (0910) and one calculation of a pay run, then open the payslip list (0909 keeps the points per person; a run calculated before 0909 shows none until recalculated).
+5. Try one line-manager cancellation of leave (0910, and as a manager with no leave right, 0913) and one calculation of a pay run, then open the payslip list (0909 keeps the points per person; a run calculated before 0909 shows none until recalculated).
 
 ## 2. Dates
 
@@ -45,7 +45,7 @@ SDL base, leave pay rules, entitlements, retention periods, equity (EE) counting
 | Payroll Bureau differences | Not started |
 | Deleting `SarsPayrollCalculator` and its test | You to confirm |
 | Other modules' signed-in-only endpoint reviews | Same exercise as 0899; name the module |
-| Line manager without a leave right reaching the cancel button | Rights change; needs your yes or no |
+| ~~Line manager without a leave right reaching the cancel button~~ | Done in 0913 (your yes, 2026-12-23) |
 
 ## 6. Questions still waiting for you
 

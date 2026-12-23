@@ -6,11 +6,13 @@ export interface LeaveRights {
   decide: boolean
   /** Add or take off days with a reason; also cancel leave that has started. */
   adjust: boolean
+  /** None of the rights that list other people's leave: the list holds only the people who report to this person, so they may cancel not-yet-finished leave. */
+  reportsOnly: boolean
 }
 
 export function leaveRights(permissions: string[]): LeaveRights {
   const has = (...p: string[]) => p.some(x => permissions.includes(x))
-  return { decide: has("LEAVE_APPROVE", "HR_MANAGE"), adjust: has("LEAVE_ADJUST") }
+  return { decide: has("LEAVE_APPROVE", "HR_MANAGE"), adjust: has("LEAVE_ADJUST"), reportsOnly: !has("HR_READ", "HR_MANAGE", "LEAVE_APPROVE", "HR_TEAM_READ") }
 }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
@@ -66,8 +68,9 @@ export interface LeaveRow { status: string; startDate: string; endDate?: string 
  * leave is still running: the screen cannot tell who the manager is, so it offers Cancel on running leave to approvers and the server refuses anyone else.
  */
 export function canCancel(row: LeaveRow, rights: LeaveRights, today: string): boolean {
-  if (row.status === "PENDING") return rights.decide
-  if (row.status === "APPROVED") return row.startDate > today ? rights.decide || rights.adjust : rights.adjust || (rights.decide && !!row.endDate && row.endDate >= today)
+  const notFinished = row.startDate > today || (!!row.endDate && row.endDate >= today)
+  if (row.status === "PENDING") return rights.decide || rights.reportsOnly
+  if (row.status === "APPROVED") return row.startDate > today ? rights.decide || rights.adjust || rights.reportsOnly : rights.adjust || ((rights.decide || rights.reportsOnly) && notFinished)
   return false
 }
 
