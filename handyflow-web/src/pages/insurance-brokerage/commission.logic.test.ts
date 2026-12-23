@@ -50,3 +50,33 @@ describe("activation and bank wording", () => {
     expect(bankAccountLabel({ name: "FNB", linked: false })).toBe("FNB (not linked to the ledger)")
   })
 })
+
+import { creditProblem } from "./commission.logic"
+describe("creditProblem", () => {
+  it("accepts a credit within the balance with a reason", () => expect(creditProblem(100, "100.00", "Policy cancelled")).toBeNull())
+  it("refuses zero, blank and negative amounts", () => {
+    for (const a of ["", "0", "-5", "abc"]) expect(creditProblem(100, a, "Policy cancelled")).not.toBeNull()
+  })
+  it("refuses more than the balance and more than cents", () => {
+    expect(creditProblem(100, "100.01", "Policy cancelled")).toMatch(/more than the balance/)
+    expect(creditProblem(100, "10.005", "Policy cancelled")).toMatch(/cents/)
+  })
+  it("needs a reason of 5 characters, at most 300, with no identity number", () => {
+    expect(creditProblem(100, "10", "abcd")).not.toBeNull()
+    expect(creditProblem(100, "10", "x".repeat(300))).toBeNull()
+    expect(creditProblem(100, "10", "x".repeat(301))).not.toBeNull()
+    expect(creditProblem(100, "10", "client 8001015009087 refund")).toMatch(/identity/)
+  })
+})
+
+import { readFileSync } from "node:fs"
+describe("credit note screen wiring", () => {
+  const tab = readFileSync(`${process.cwd()}/src/pages/insurance-brokerage/CommissionTab.tsx`, "utf8")
+  it("offers the credit only to writers on an invoice with a balance, and asks the server", () => {
+    expect(tab).toContain("canWrite && i.balance > 0 && <>")
+    expect(tab).toContain("setCrediting(i)")
+    expect(tab).toContain("/credit-notes")
+    expect(tab).toContain("creditProblem(i.balance, amount, reason)")
+  })
+  it("colours a credited invoice", () => expect(COMMISSION_TONE.CREDITED).toBe("neutral"))
+})

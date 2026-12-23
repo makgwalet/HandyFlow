@@ -15,6 +15,7 @@ import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokClient;
 import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokCommissionInvoice;
 import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokPolicy;
 import za.co.handyflow.platform.insurancebrokerage.domain.repository.InsBrokCommissionInvoiceRepository;
+import za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokCreditNoteRules;
 import za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokRules;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
@@ -192,6 +193,65 @@ public class InsBrokCommissionInvoiceService {
     }
 
     /** The company's active bank accounts for the payment picker. */
+    /**
+     * Credits part or all of what is still owing on a sent invoice. The amount includes VAT; the VAT part follows the invoice's own recorded VAT. The credit note
+     * is kept for good and the reverse of the invoice's entry (Dr revenue, Dr VAT output, Cr receivable) is posted once through the accounting facade.
+     */
+    @Transactional
+    public InsBrokCommissionInvoice issueCreditNote(TenantId tenantId, UUID id, BigDecimal amount, String reason, UUID issuedBy) {
+        InsBrokCommissionInvoice invoice = findActive(tenantId, id);
+        String bad = InsBrokCreditNoteRules.problem(invoice.getStatus(), invoice.balance(), amount, reason);
+        if (bad != null) throw new IllegalArgumentException(bad);
+        BigDecimal vatSoFar = jdbc.queryForObject("SELECT COALESCE(SUM(vat_amount), 0) FROM insbrok_commission_credit_notes WHERE tenant_id = ? AND invoice_id = ?",
+                BigDecimal.class, tenantId.getValue(), invoice.getId());
+        BigDecimal vat = InsBrokCreditNoteRules.vatPart(amount, invoice.getTotal(), invoice.getVatAmount(), invoice.getCreditedAmount(), vatSoFar);
+        BigDecimal subtotal = amount.subtract(vat);
+        UUID noteId = UUID.randomUUID();
+        String number = numberGenerator.nextCreditNoteNumber(tenantId);
+        invoice.applyCredit(amount);
+        invoice = repository.save(invoice);
+        repository.flush();
+        jdbc.update("INSERT INTO insbrok_commission_credit_notes (id, tenant_id, invoice_id, credit_note_number, subtotal, vat_amount, total, reason, issued_on, issued_by) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", noteId, tenantId.getValue(), invoice.getId(), number, subtotal, vat, amount, reason.trim(),
+                za.co.handyflow.platform.shared.BusinessTime.sastToday(), issuedBy);
+        history.record(tenantId, "COMMISSION_INVOICE", invoice.getId(), "CREDIT_NOTE_ISSUED", "Credit note " + number + " for R" + amount + " issued against " + invoice.getInvoiceNumber());
+        postCreditNoteJournal(tenantId, invoice, noteId, number, subtotal, vat, amount);
+        return invoice;
+    }
+
+    @Transactional(readOnly = true)
+    public List<java.util.Map<String, Object>> creditNotes(TenantId tenantId, UUID id) {
+        findActive(tenantId, id);
+        return jdbc.queryForList("SELECT id, credit_note_number AS \"creditNoteNumber\", subtotal, vat_amount AS \"vatAmount\", total, reason, issued_on AS \"issuedOn\" "
+                + "FROM insbrok_commission_credit_notes WHERE tenant_id = ? AND invoice_id = ? ORDER BY created_at, id", tenantId.getValue(), id);
+    }
+
+    private void postCreditNoteJournal(TenantId tenantId, InsBrokCommissionInvoice invoice, UUID noteId, String number, BigDecimal subtotal, BigDecimal vat, BigDecimal total) {
+        if (seams != null && seams.skip(tenantId, "accounting", "insurancebrokerage:credit-note")) return;
+        String key = PostingKeys.of("insurancebrokerage", "commission-credit-note", noteId);
+        String summary = "Credit note " + number + " on " + invoice.getInvoiceNumber() + " R" + total;
+        try {
+            List<AccountResponse> accounts = accountingFacade.getAccounts(tenantId);
+            UUID arAccountId = findAccountId(accounts, AR_ACCOUNT_CODE), revenueAccountId = findAccountId(accounts, REVENUE_ACCOUNT_CODE);
+            UUID vatAccountId = vat.signum() > 0 ? findAccountId(accounts, VAT_ACCOUNT_CODE) : null;
+            if (arAccountId == null || revenueAccountId == null || (vat.signum() > 0 && vatAccountId == null)) {
+                accountingFacade.recordPostingFailure(tenantId, key, summary,
+                        "The chart of accounts is missing Accounts Receivable (" + AR_ACCOUNT_CODE + "), Revenue (" + REVENUE_ACCOUNT_CODE + ") or VAT Output (" + VAT_ACCOUNT_CODE
+                                + "). Post the credit by hand, then dismiss this.");
+                return;
+            }
+            String memo = "Credit note " + number + " — " + invoice.getInvoiceNumber();
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
+            if (subtotal.signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, memo, subtotal, null));
+            if (vat.signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, memo, vat, null));
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(arAccountId, memo, null, total));
+            accountingFacade.postOnceOrRecord(tenantId, key, new CreateJournalEntryRequest(za.co.handyflow.platform.shared.BusinessTime.sastToday(), summary, number, "MANUAL", lines));
+        } catch (Exception e) {
+            accountingFacade.recordUnexpectedPostingFailure(tenantId, key, summary, e);
+            log.error("[InsuranceBrokerage] Failed to post credit note journal invoice={} tenant={}: {}", invoice.getInvoiceNumber(), tenantId.getValue(), e.getMessage(), e);
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<java.util.Map<String, Object>> bankAccounts(TenantId tenantId) {
         List<java.util.Map<String, Object>> out = new ArrayList<>();

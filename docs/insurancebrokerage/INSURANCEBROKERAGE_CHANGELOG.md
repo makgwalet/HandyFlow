@@ -1,5 +1,19 @@
 # Insurance Brokerage changelog
 
+## 0912 — Credit notes on commission invoices (V1471)
+
+Owner decisions (2026-12-23): partial or full credit with a reversing ledger entry; only what is still owing can be credited.
+
+- New table `insbrok_commission_credit_notes` and a column `credited_amount` on the invoice. A credit note can never be changed or deleted (database lock, error 23514); a reason of at least 5 characters is required. Numbers run per company: IB-CN-00001, IB-CN-00002 and so on.
+- `POST /commission-invoices/{id}/credit-notes` (manage or admin) and `GET` the same path (read). The amount includes VAT, is in rands and cents, and cannot exceed what is still owing (total less payments less earlier credits). A draft invoice cannot be credited. Reasons refuse 13 digits in a row.
+- The VAT part is the invoice's own VAT share of the credit, to the cent; the last credit takes whatever VAT is left, so credits together never leave a cent over or short. No tax rate is held in code or set here.
+- The ledger entry is the reverse of the invoice's entry: debit revenue (4000) and VAT output (2100), credit receivable (1100). It is posted once through the accounting facade with its own key. If an account is missing, or posting fails, the failure is recorded for the accountant and the credit note still stands, as for payments. A company with the accounting seam switched off posts nothing.
+- Status: an invoice with nothing left owing is PAID if anything was paid, otherwise CREDITED. A payment after a credit closes it the same way. Money already received is never refunded here: refunds stay with your accountant.
+- Commission screen: a "Credit note" button next to "Record payment", a dialog with the amount, a reason and earlier credit notes, and a "Credited" line under the paid figure.
+- Not changed: the invoice itself, its original entry, expected commission, clawbacks and the income report. Cancelling a policy still does not raise a credit note by itself; staff issue it, after the "review this invoice" flag. Pro rata formulas are not built.
+- Tests: 19 rule, entity and wiring tests (run here with the entity's annotations stripped, because Hibernate jars are missing); 4 web logic tests and a wiring test. Mutations 20/20. V1471 applied twice on a scratch database and its constraints and lock exercised.
+- Not run: Maven or Spring tests, the service against a real database, posting to a real ledger, a real browser.
+
 ## 0865 — Statement lines from a CSV file
 
 No migration. Records only: nothing is posted, and no line is matched automatically.

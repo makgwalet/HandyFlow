@@ -2,6 +2,7 @@ package za.co.handyflow.platform.insurancebrokerage.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokCreditNoteRules;
 import za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokRules;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.TenantSequenceService;
@@ -26,6 +27,11 @@ public class InsBrokNumberGenerator {
     public String nextPolicyReference(TenantId tenantId) {
         long next = sequenceService.nextValue(tenantId, POLICY_SEQUENCE);
         return "IB-POL-%05d".formatted(next);
+    }
+
+    /** One running number per company for credit notes: IB-CN-00001, IB-CN-00002, and so on. */
+    public String nextCreditNoteNumber(TenantId tenantId) {
+        return InsBrokCreditNoteRules.number(sequenceService.nextValue(tenantId, "IB_CN"));
     }
 
     public String nextCommissionInvoiceNumber(TenantId tenantId) {

@@ -1,7 +1,7 @@
 // Colours for a commission invoice's status. The server says PARTIAL (not PARTIALLY_PAID); both are kept so older values still show.
 export type Tone = "neutral" | "info" | "success" | "warning" | "danger"
 export const COMMISSION_TONE: Record<string, Tone> = {
-  PAID: "success", PARTIAL: "warning", PARTIALLY_PAID: "warning", OVERDUE: "danger", SENT: "info", DRAFT: "neutral", ISSUED: "info",
+  PAID: "success", CREDITED: "neutral", PARTIAL: "warning", PARTIALLY_PAID: "warning", OVERDUE: "danger", SENT: "info", DRAFT: "neutral", ISSUED: "info",
 }
 
 /** What is wrong with the VAT rate an admin typed, or null when it is fine. Empty is not allowed: type 0 for no VAT. */
@@ -32,4 +32,17 @@ export function activationMessage(verb: "activated" | "renewed", premium: number
 /** The picker label for a bank account, flagging one that is not linked to the ledger yet. */
 export function bankAccountLabel(a: { name: string; linked: boolean }): string {
   return a.linked ? a.name : `${a.name} (not linked to the ledger)`
+}
+
+/** What is wrong with a credit note as typed, or null when it is fine. The amount includes VAT. The server checks the same things. */
+export function creditProblem(balance: number, amount: string, reason: string): string | null {
+  const t = amount.trim(), n = Number(t)
+  if (t === "" || !Number.isFinite(n) || n <= 0) return "Enter an amount above 0"
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return "Enter the credit in rands and cents"
+  if (n > balance + 0.005) return "That is more than the balance still owing"
+  const r = reason.trim()
+  if (r.length < 5) return "Give a reason, so it can be explained later"
+  if (r.length > 300) return "The reason is too long"
+  if (/\d(?:[ -]?\d){12}/.test(r)) return "Do not put identity numbers in a note"
+  return null
 }

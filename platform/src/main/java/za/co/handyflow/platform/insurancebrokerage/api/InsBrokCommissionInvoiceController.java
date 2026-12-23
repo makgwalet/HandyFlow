@@ -88,9 +88,28 @@ public class InsBrokCommissionInvoiceController {
         return ResponseEntity.ok(ApiResponse.success(invoiceService.payments(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    public record CreditNoteRequest(@jakarta.validation.constraints.NotNull java.math.BigDecimal amount, String reason) {}
+
+    @PostMapping("/commission-invoices/{id}/credit-notes")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Credits part or all of what is still owing on a sent invoice (amount includes VAT) and posts the reverse entry to the ledger once")
+    public ResponseEntity<ApiResponse<InsBrokCommissionInvoiceResponse>> credit(@PathVariable UUID id, @Valid @RequestBody CreditNoteRequest req) {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.success("Credit note issued", toResponse(
+                invoiceService.issueCreditNote(TenantContext.getTenantIdAsObject(), id, req.amount(), req.reason(), TenantContext.getCurrentUserId()))));
+    }
+
+    @GetMapping("/commission-invoices/{id}/credit-notes")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Lists the credit notes issued against a commission invoice")
+    public ResponseEntity<ApiResponse<java.util.List<java.util.Map<String, Object>>>> creditNotes(@PathVariable UUID id) {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.success(invoiceService.creditNotes(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     private InsBrokCommissionInvoiceResponse toResponse(InsBrokCommissionInvoice i) {
         return new InsBrokCommissionInvoiceResponse(i.getId(), i.getClientId(), i.getPolicyId(), i.getInvoiceNumber(),
                 i.getDescription(), i.getInvoiceDate(), i.getDueDate(), i.getSubtotal(), i.getVatAmount(), i.getTotal(),
-                i.getAmountPaid(), i.balance(), i.getStatus(), i.getSentAt(), i.getPaidAt());
+                i.getAmountPaid(), i.balance(), i.getCreditedAmount(), i.getStatus(), i.getSentAt(), i.getPaidAt());
     }
 }

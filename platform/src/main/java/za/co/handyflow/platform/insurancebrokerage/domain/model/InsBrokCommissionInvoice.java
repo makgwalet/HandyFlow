@@ -85,8 +85,11 @@ public class InsBrokCommissionInvoice {
     @Column(name = "amount_paid", nullable = false, precision = 15, scale = 2)
     private BigDecimal amountPaid = BigDecimal.ZERO;
 
+    @Column(name = "credited_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal creditedAmount = BigDecimal.ZERO;
+
     @Column(name = "status", nullable = false)
-    private String status = "DRAFT"; // DRAFT | SENT | PARTIAL | PAID
+    private String status = "DRAFT"; // DRAFT | SENT | PARTIAL | PAID | CREDITED (nothing paid, all credited)
 
     @Column(name = "sent_at")
     private Instant sentAt;
@@ -129,7 +132,7 @@ public class InsBrokCommissionInvoice {
             throw new IllegalArgumentException("Payment amount must be positive");
         }
         this.amountPaid = this.amountPaid.add(amount);
-        if (this.amountPaid.compareTo(this.total) >= 0) {
+        if (this.amountPaid.add(creditedAmount).compareTo(this.total) >= 0) {
             this.status = "PAID";
             this.paidAt = Instant.now();
         } else {
@@ -137,7 +140,18 @@ public class InsBrokCommissionInvoice {
         }
     }
 
+    /** A credit note lowers what is still owed. When nothing is left owing the invoice is PAID if anything was paid, otherwise CREDITED. */
+    public void applyCredit(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) throw new IllegalArgumentException("The credit must be more than zero");
+        if (amount.compareTo(balance()) > 0) throw new IllegalArgumentException("The credit is more than the balance still owing");
+        this.creditedAmount = this.creditedAmount.add(amount);
+        if (balance().signum() == 0) {
+            if (amountPaid.signum() > 0) { this.status = "PAID"; this.paidAt = Instant.now(); }
+            else this.status = "CREDITED";
+        }
+    }
+
     public BigDecimal balance() {
-        return total.subtract(amountPaid);
+        return total.subtract(amountPaid).subtract(creditedAmount);
     }
 }

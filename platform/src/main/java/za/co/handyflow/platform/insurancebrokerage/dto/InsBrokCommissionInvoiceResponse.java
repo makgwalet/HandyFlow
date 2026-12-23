@@ -18,6 +18,7 @@ public record InsBrokCommissionInvoiceResponse(
         BigDecimal total,
         BigDecimal amountPaid,
         BigDecimal balance,
+        BigDecimal creditedAmount,
         String status,
         Instant sentAt,
         Instant paidAt

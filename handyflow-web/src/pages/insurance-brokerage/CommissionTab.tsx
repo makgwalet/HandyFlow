@@ -10,12 +10,12 @@ import { Btn, Dialog, Empty, ErrorLine, Pill, SectionTitle, Stat, card, day, mut
 import { paymentProblem } from "../insurance/insurance.logic"
 import { Input, Pager, Pick, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups } from "./lookups"
-import { COMMISSION_TONE as TONE, bankAccountLabel } from "./commission.logic"
+import { COMMISSION_TONE as TONE, bankAccountLabel, creditProblem } from "./commission.logic"
 import VatSetting from "./VatSetting"
 import AgreementsPanel from "./AgreementsPanel"
 import StatementsPanel from "./StatementsPanel"
 
-interface Inv { id: string; clientId: string; policyId: string; invoiceNumber: string; description: string | null; invoiceDate: string; dueDate: string | null; subtotal: number; vatAmount: number; total: number; amountPaid: number; balance: number; status: string; paidAt: string | null }
+interface Inv { creditedAmount?: number; id: string; clientId: string; policyId: string; invoiceNumber: string; description: string | null; invoiceDate: string; dueDate: string | null; subtotal: number; vatAmount: number; total: number; amountPaid: number; balance: number; status: string; paidAt: string | null }
 const WORDS = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase())
 const overdue = (i: Inv) => i.balance > 0 && !!i.dueDate && i.dueDate < new Date().toISOString().slice(0, 10)
 
@@ -23,7 +23,7 @@ export default function CommissionTab() {
   const qc = useQueryClient()
   const canWrite = usePermissions(["INSURANCEBROKERAGE_MANAGE", "INSURANCEBROKERAGE_ADMIN"])
   const { clientName } = useLookups()
-  const [page, setPage] = useState(0), [paying, setPaying] = useState<Inv | null>(null)
+  const [page, setPage] = useState(0), [paying, setPaying] = useState<Inv | null>(null), [crediting, setCrediting] = useState<Inv | null>(null)
   const { data, isLoading, isError } = useQuery({ queryKey: ["ib-commission", page], queryFn: async () => pageOf<Inv>(await apiClient.get(`${BASE}/commission-invoices`, { params: { page, size: 24 } })) })
   const review = useQuery({ queryKey: ["ib-invoices-review"], queryFn: async () => (await apiClient.get(`${BASE}/commission-invoices-to-review`)).data as { invoiceId: string; policyStatus: string }[] })
   const flagged = new Map((review.data ?? []).map(r => [r.invoiceId, r.policyStatus]))
@@ -49,15 +49,16 @@ export default function CommissionTab() {
                 <td style={td}>{clientName(i.clientId)}</td>
                 <td style={td}>{day(i.dueDate)}{overdue(i) && <div style={{ marginTop: 3 }}><Pill tone="danger">Overdue</Pill></div>}</td>
                 <td style={{ ...td, textAlign: "right" }}>{money(i.total)}<div style={muted}>VAT {money(i.vatAmount)}</div></td>
-                <td style={{ ...td, textAlign: "right" }}>{money(i.amountPaid)}</td>
+                <td style={{ ...td, textAlign: "right" }}>{money(i.amountPaid)}{!!i.creditedAmount && <div style={muted}>Credited {money(i.creditedAmount)}</div>}</td>
                 <td style={{ ...td, textAlign: "right", fontWeight: 700 }}>{money(i.balance)}</td>
                 <td style={td}><Pill tone={TONE[i.status] ?? "neutral"}>{WORDS(i.status)}</Pill></td>
-                <td style={{ ...td, textAlign: "right" }}>{canWrite && i.balance > 0 && <Btn small onClick={() => setPaying(i)}>Record payment</Btn>}</td>
+                <td style={{ ...td, textAlign: "right" }}>{canWrite && i.balance > 0 && <><Btn small onClick={() => setPaying(i)}>Record payment</Btn>{" "}<Btn small onClick={() => setCrediting(i)}>Credit note</Btn></>}</td>
               </tr>))}</tbody>
           </table>)}
       </div>
       <Pager page={page} pages={data?.totalPages ?? 0} onPage={setPage} />
       {paying && <PayDialog invoice={paying} onClose={() => setPaying(null)} onDone={() => { qc.invalidateQueries({ queryKey: ["ib-commission"] }); qc.invalidateQueries({ queryKey: ["ib-client-invoices"] }) }} />}
+      {crediting && <CreditDialog invoice={crediting} onClose={() => setCrediting(null)} onDone={() => { qc.invalidateQueries({ queryKey: ["ib-commission"] }); qc.invalidateQueries({ queryKey: ["ib-client-invoices"] }) }} />}
       <AgreementsPanel />
       <StatementsPanel />
     </div>
@@ -81,6 +82,28 @@ function PayDialog({ invoice: i, onClose, onDone }: { invoice: Inv; onClose: () 
       {banks.isError ? <div style={muted}>Could not load the bank accounts. You can still record the payment without one.</div>
         : <Pick label="Paid into (optional)" value={bank} onChange={setBank} blank="No bank account (do not post)" options={(banks.data ?? []).map(b => [b.id, bankAccountLabel(b)] as const)} />}
       {problem && <div style={muted}>{problem}</div>}
+      {err && <ErrorLine text={err} />}
+    </Dialog>
+  )
+}
+
+function CreditDialog({ invoice: i, onClose, onDone }: { invoice: Inv; onClose: () => void; onDone: () => void }) {
+  const [amount, setAmount] = useState(""), [reason, setReason] = useState(""), [err, setErr] = useState("")
+  const problem = creditProblem(i.balance, amount, reason)
+  const notes = useQuery({ queryKey: ["ib-credit-notes", i.id], queryFn: async () => (await apiClient.get(`${BASE}/commission-invoices/${i.id}/credit-notes`)).data as { id: string; creditNoteNumber: string; total: number; reason: string; issuedOn: string }[] })
+  const credit = useMutation({
+    mutationFn: () => apiClient.post(`${BASE}/commission-invoices/${i.id}/credit-notes`, { amount: Number(amount), reason: reason.trim() }),
+    onSuccess: () => { toast.success("Credit note issued"); onDone(); onClose() },
+    onError: async e => setErr(await errorText(e, "Could not issue the credit note")),
+  })
+  return (
+    <Dialog title={`Credit note on ${i.invoiceNumber}`} onClose={onClose}
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || credit.isPending} onClick={() => { setErr(""); credit.mutate() }}>{credit.isPending ? "Saving…" : "Issue credit note"}</Btn></>}>
+      <div style={{ ...muted, marginBottom: 12, lineHeight: 1.5 }}>Balance still owing: <b>{money(i.balance)}</b>. The amount includes VAT, and the VAT part follows this invoice's own VAT. A credit note cannot be changed or deleted once issued, and it posts the reverse of this invoice's entry to the ledger. Money already received is not refunded here.</div>
+      <Input label="Credit amount incl. VAT (R)" type="number" min="0" step="0.01" value={amount} onChange={setAmount} autoFocus />
+      <Input label="Reason" value={reason} onChange={setReason} />
+      {problem && (amount !== "" || reason !== "") && <div style={muted}>{problem}</div>}
+      {(notes.data ?? []).length > 0 && <div style={{ ...muted, marginTop: 10 }}>Earlier credit notes: {(notes.data ?? []).map(n => `${n.creditNoteNumber} ${money(n.total)}`).join(", ")}</div>}
       {err && <ErrorLine text={err} />}
     </Dialog>
   )
