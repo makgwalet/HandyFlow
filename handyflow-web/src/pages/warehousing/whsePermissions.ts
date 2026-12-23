@@ -57,3 +57,6 @@ export const WHSE_PLATE_ISSUE = ["WAREHOUSING_RECEIVE", ...WHSE_WORK]
 
 /** Void a pallet licence plate that was printed by mistake (0978). The server accepts MANAGE and ADMIN only. */
 export const WHSE_PLATE_VOID = [...WHSE_WORK]
+
+/** Make, change, release and cancel pick waves (0981). The server accepts MANAGE and ADMIN, the same as starting picking by hand. */
+export const WHSE_WAVE_WORK = [...WHSE_WORK]
