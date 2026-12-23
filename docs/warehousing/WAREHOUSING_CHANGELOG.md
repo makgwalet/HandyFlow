@@ -2,10 +2,14 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0949 — Web follows the slice 3 rights (no migration, no server change)
+`whsePermissions.ts` gains `WHSE_ADJUST` (ADJUST, MANAGE, ADMIN) and `WHSE_INTEGRATIONS` (ADMIN, INTEGRATIONS). The Webhooks section now opens for ADMIN or INTEGRATIONS. The Adjust button on the stock list shows only to people the server lets adjust; before this it showed to everyone, including read-only users, and the server refused them. Approvals needed no change (the approve right is its own and was already followed). The reports need no change: the dashboard is open to everyone in the module and the server decides what each report returns.
+Checks: 3 new rights tests; warehousing and navigation web tests 34 files, 293 tests; 3/3 mutations caught. tsc held at 38 errors (the same ones as before). Not run: a browser.
+
 ## 0948 — Finer rights, slice 3 (V1481)
 New rights `WAREHOUSING_ADJUST` (direct stock adjust, stock status change, raise or cancel an adjustment request; approving or rejecting stays `ADJUST_APPROVE`, the threshold stays ADMIN), `WAREHOUSING_INTEGRATIONS` (all 10 webhook endpoints) and `WAREHOUSING_REPORTS` (the 6 operations reports, read only). Each is accepted next to the old rights, which keep working on the same endpoints.
 The migration grants ADJUST to every role holding MANAGE or ADMIN, INTEGRATIONS to every role holding ADMIN, and REPORTS to every role holding READ, MANAGE or ADMIN, so nobody gains or loses anything today. It can be run twice.
-Not done: the web screens do not yet follow these rights (someone holding only the new right would reach the data but not see the button); EXPORT, ALLOCATE_MANUAL and the split for locations, floor map, replenishment and alerts.
+The web followed in 0949. Not done: EXPORT, ALLOCATE_MANUAL and the split for locations, floor map, replenishment and alerts.
 Checks: `WhseFinerRightsSlice3WiringTest` (6 tests, workspace harness; 11/11 mutations caught). V1481 run twice on scratch Postgres with read-only, manager and admin roles: read-only got REPORTS; manager got ADJUST and REPORTS; admin got all three. Not run: Maven, a request through the real security chain.
 
 ## 0947 — Lot trace CSV (web only, no server change)

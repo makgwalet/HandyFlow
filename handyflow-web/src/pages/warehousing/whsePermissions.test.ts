@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
-import { WHSE_BILLING_PREPARE, WHSE_SETUP_SECTION, WHSE_TARIFF_EDIT, WHSE_TASK_DO, WHSE_WORK } from "./whsePermissions"
+import { WHSE_ADJUST, WHSE_BILLING_PREPARE, WHSE_INTEGRATIONS, WHSE_SETUP_SECTION, WHSE_TARIFF_EDIT, WHSE_TASK_DO, WHSE_WORK } from "./whsePermissions"
 
 const src = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8")
 
@@ -45,5 +45,25 @@ describe("warehouse screen rights", () => {
     const line = n.split("\n").find(l => l.includes("id: 'setup'") && l.includes("WAREHOUSING_"))
     expect(line).toBeTruthy()
     for (const r of WHSE_SETUP_SECTION) expect(line).toContain(r)
+  })
+
+  it("adjusting follows the server: ADJUST next to MANAGE and ADMIN, never the approval right", () => {
+    expect(WHSE_ADJUST).toEqual(["WAREHOUSING_ADJUST", "WAREHOUSING_MANAGE", "WAREHOUSING_ADMIN"])
+    for (const r of WHSE_ADJUST) expect(r.endsWith("_APPROVE")).toBe(false)
+  })
+
+  it("the adjust button shows only to people the server lets adjust", () => {
+    const t = src("./WhseInventoryTab.tsx")
+    expect(t).toContain("usePermissions(WHSE_ADJUST)")
+    expect(t).toContain("{canAdjust ? <button onClick={() => setAdjusting(inv)}")
+  })
+
+  it("the Webhooks section opens for ADMIN and for INTEGRATIONS", () => {
+    expect(WHSE_INTEGRATIONS).toEqual(["WAREHOUSING_ADMIN", "WAREHOUSING_INTEGRATIONS"])
+    const n = src("../../navigation/moduleSections.ts")
+    const line = n.split("\n").find(l => l.includes("id: 'webhooks'") && l.includes("WAREHOUSING_"))
+    expect(line).toBeTruthy()
+    for (const r of WHSE_INTEGRATIONS) expect(line).toContain(r)
+    expect(line).not.toContain("WAREHOUSING_MANAGE")
   })
 })

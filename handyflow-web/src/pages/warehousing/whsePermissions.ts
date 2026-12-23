@@ -18,3 +18,9 @@ export const WHSE_SETUP_SECTION = ["WAREHOUSING_ADMIN", "WAREHOUSING_CONFIG", "W
 
 /** Prepare invoices and make up missed storage accrual days (the server allows ADMIN and BILLING_PREPARE). */
 export const WHSE_BILLING_PREPARE = ["WAREHOUSING_ADMIN", "WAREHOUSING_BILLING_PREPARE"]
+
+/** Adjust stock, change stock status, raise an adjustment request. Approving a request is a separate right (WAREHOUSING_ADJUST_APPROVE). */
+export const WHSE_ADJUST = ["WAREHOUSING_ADJUST", ...WHSE_WORK]
+
+/** Webhook setup and delivery. */
+export const WHSE_INTEGRATIONS = ["WAREHOUSING_ADMIN", "WAREHOUSING_INTEGRATIONS"]
