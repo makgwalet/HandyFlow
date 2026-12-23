@@ -8,7 +8,7 @@ import { usePermission } from "../../hooks/usePermission"
 import { useAuthStore } from "../../store/auth.store"
 import { useIsNarrow } from "../../hooks/useIsNarrow"
 import { BAND_LABEL, BAND_TONE, scoreMap, type LeadScore } from "./rules.logic"
-import { UNDO_REASON_MAX, undoBody, undoReasonProblem, LOST_REASONS, NO_FILTER, CLOSED_DAYS, CLOSED_LIMIT, OPEN_LIMIT, STAGE_LABEL, isCut, allowedMoves, canConvert, isConverted, dropResult, visibleColumns, lostProblem, reasonLabel, stageBody, closeState, closeText, columns, dealBody, dealProblem, filterLeads, localToday, money, ownerText, pipelineTotals, type LeadFilter, type LostReason, type OwnerFilter, type PipelineLead, type Stage } from "./pipeline.logic"
+import { OVERRIDE_REASON_MAX, overrideBody, overrideProblem, isConvertMatchRefusal, type ConvertMatch, UNDO_REASON_MAX, undoBody, undoReasonProblem, LOST_REASONS, NO_FILTER, CLOSED_DAYS, CLOSED_LIMIT, OPEN_LIMIT, STAGE_LABEL, isCut, allowedMoves, canConvert, isConverted, dropResult, visibleColumns, lostProblem, reasonLabel, stageBody, closeState, closeText, columns, dealBody, dealProblem, filterLeads, localToday, money, ownerText, pipelineTotals, type LeadFilter, type LostReason, type OwnerFilter, type PipelineLead, type Stage } from "./pipeline.logic"
 import { Loading, ErrorNote } from "./CrmKit"
 
 const unwrapList = (r: { data: unknown }): PipelineLead[] => { const o = r.data as { data?: unknown } | null; const p = o && !Array.isArray(o) && typeof o === "object" && "data" in o ? o.data : r.data; return Array.isArray(p) ? (p as PipelineLead[]) : [] }
@@ -20,6 +20,7 @@ const TONE = { overdue: "var(--hf-danger-text)", soon: "var(--hf-warning-text)",
 export default function PipelineBoard() {
   const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE"), me = useAuthStore(s => s.user?.userId ?? null)
   const [filter, setFilter] = useState<LeadFilter>(NO_FILTER), [error, setError] = useState<string | null>(null), [editing, setEditing] = useState<string | null>(null), [losing, setLosing] = useState<string | null>(null), [converting, setConverting] = useState<string | null>(null)
+  const [matches, setMatches] = useState<{ id: string; list: ConvertMatch[] } | null>(null), [override, setOverride] = useState("")
   const today = localToday()
   const [undoing, setUndoing] = useState<string | null>(null), [undoReason, setUndoReason] = useState("")
   const narrow = useIsNarrow(), [mobileStage, setMobileStage] = useState<Stage>("NEW")
@@ -29,7 +30,16 @@ export default function PipelineBoard() {
   const scoreOf = scoreMap(scores.data ?? [])
   const done = () => { setError(null); qc.invalidateQueries({ queryKey: ["crm", "pipeline"] }); qc.invalidateQueries({ queryKey: ["crm", "funnel"] }) }
   const move = useMutation({ mutationFn: (v: { id: string; stage: Stage; reason?: LostReason | ""; note?: string }) => apiClient.patch(`/api/v1/crm/customers/${v.id}/stage`, stageBody(v.stage, v.reason, v.note)), onSuccess: () => { setLosing(null); done() }, onError: e => setError(errorText(e)) })
-  const convert = useMutation({ mutationFn: (id: string) => apiClient.post(`/api/v1/crm/customers/${id}/convert`), onSuccess: () => { setConverting(null); done(); qc.invalidateQueries({ queryKey: ["customers"] }) }, onError: e => setError(errorText(e)) })
+  const convert = useMutation({
+    mutationFn: (v: { id: string; reason?: string }) => v.reason == null ? apiClient.post(`/api/v1/crm/customers/${v.id}/convert`) : apiClient.post(`/api/v1/crm/customers/${v.id}/convert`, overrideBody(v.reason)),
+    onSuccess: () => { setConverting(null); setMatches(null); setOverride(""); done(); qc.invalidateQueries({ queryKey: ["customers"] }) },
+    onError: async (e, v) => {
+      if (!isConvertMatchRefusal((e as { response?: { data?: { message?: string } } })?.response?.data?.message)) { setError(errorText(e)); return }
+      // The lead looks like a customer we already have: list who, and ask for a reason to go ahead.
+      try { const r = await apiClient.get(`/api/v1/crm/customers/${v.id}/convert-check`); setMatches({ id: v.id, list: ((r.data as { data?: { matches?: ConvertMatch[] } })?.data?.matches ?? []) }); setError(null) }
+      catch { setError(errorText(e)) }
+    },
+  })
   const undo = useMutation({ mutationFn: (id: string) => apiClient.post(`/api/v1/crm/customers/${id}/undo-convert`, undoBody(undoReason)), onSuccess: () => { setUndoing(null); setUndoReason(""); done(); qc.invalidateQueries({ queryKey: ["customers"] }) }, onError: e => setError(errorText(e)) })
   const owner = useMutation({ mutationFn: (v: { id: string; ownerId: string | null }) => apiClient.patch(`/api/v1/crm/customers/${v.id}/owner`, { ownerId: v.ownerId }), onSuccess: done, onError: e => setError(errorText(e)) })
   const deal = useMutation({ mutationFn: (v: { id: string; value: string; date: string }) => apiClient.patch(`/api/v1/crm/customers/${v.id}/deal`, dealBody(v.value, v.date)), onSuccess: () => { setEditing(null); done() }, onError: e => setError(errorText(e)) })
@@ -102,8 +112,18 @@ export default function PipelineBoard() {
                       </div>)}
                     {canEdit && canConvert(l) && !isEditing && losing !== l.id && (converting === l.id
                       ? <div style={{ marginTop: 6 }}><div>Make {l.name} a customer? You can undo this later, unless it has active bookings or unpaid invoices.</div>
-                          <div style={{ display: "flex", gap: 6, marginTop: 4 }}><button type="button" style={{ ...ghost, fontWeight: 700 }} disabled={busy} aria-label={`Confirm convert ${l.name}`} onClick={() => convert.mutate(l.id)}>Confirm</button><button type="button" style={ghost} onClick={() => setConverting(null)}>Cancel</button></div></div>
-                      : <button type="button" style={{ ...ghost, padding: "3px 8px", fontSize: 12, marginTop: 6 }} aria-label={`Convert ${l.name} to customer`} onClick={() => { setConverting(l.id); setError(null) }}>Convert to customer</button>)}
+                          <div style={{ display: "flex", gap: 6, marginTop: 4 }}><button type="button" style={{ ...ghost, fontWeight: 700 }} disabled={busy} aria-label={`Confirm convert ${l.name}`} onClick={() => convert.mutate({ id: l.id })}>Confirm</button><button type="button" style={ghost} onClick={() => { setConverting(null); setMatches(null); setOverride("") }}>Cancel</button></div>
+                          {matches?.id === l.id && (
+                            <div role="group" aria-label={`${l.name} looks like an existing customer`} style={{ marginTop: 8 }}>
+                              <div style={{ fontWeight: 700 }}>{l.name} looks like a customer you already have:</div>
+                              <ul style={{ margin: "4px 0", paddingLeft: 18 }}>{matches.list.map(m => <li key={m.id}><a href={`/customers/customers/${m.id}`} target="_blank" rel="noreferrer">{m.name}</a> · {m.reasons.join(", ")}</li>)}</ul>
+                              <div>Open the customer, or combine the two on the Duplicates screen. If this really is a different customer, say why and convert it anyway. The reason is kept in the history.</div>
+                              <input aria-label="Why this is a different customer" value={override} maxLength={OVERRIDE_REASON_MAX} onChange={e => setOverride(e.target.value)} style={{ width: "100%", marginTop: 4 }} />
+                              {override !== "" && overrideProblem(override) && <div role="alert" style={{ color: "var(--hf-danger-text)" }}>{overrideProblem(override)}</div>}
+                              <button type="button" style={{ ...ghost, fontWeight: 700, marginTop: 4 }} disabled={busy || !!overrideProblem(override)} aria-label={`Convert ${l.name} anyway`} onClick={() => convert.mutate({ id: l.id, reason: override })}>Convert anyway</button>
+                            </div>
+                          )}</div>
+                      : <button type="button" style={{ ...ghost, padding: "3px 8px", fontSize: 12, marginTop: 6 }} aria-label={`Convert ${l.name} to customer`} onClick={() => { setConverting(l.id); setMatches(null); setOverride(""); setError(null) }}>Convert to customer</button>)}
                     {canEdit && isConverted(l) && !isEditing && (undoing === l.id
                       ? <form aria-label={`Undo conversion of ${l.name}`} onSubmit={e => { e.preventDefault(); if (!undoReasonProblem(undoReason)) undo.mutate(l.id) }} style={{ display: "grid", gap: 4, marginTop: 6 }}>
                           <div>Turn {l.name} back into a lead?</div>

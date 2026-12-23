@@ -67,7 +67,8 @@ Controller: `CustomerController`
 | PATCH | `/api/v1/crm/customers/{id}/owner` | `CUSTOMER_UPDATE` | Reassign (or unassign, with a null ownerId) a customer's owner |
 | PATCH | `/api/v1/crm/customers/{id}/deal` | `CUSTOMER_UPDATE` | Update a customer's deal value and/or expected close date |
 | GET | `/api/v1/crm/customers/{id}/stage` | `CUSTOMER_READ` | Get a lead's current pipeline stage |
-| POST | `/api/v1/crm/customers/{id}/convert` | `CUSTOMER_UPDATE` | Convert a won lead into a customer (same record) |
+| GET | `/api/v1/crm/customers/{id}/convert-check` | `CUSTOMER_UPDATE` | The existing customers this lead looks like (same VAT number, phone or name). Read only |
+| POST | `/api/v1/crm/customers/{id}/convert` | `CUSTOMER_UPDATE` | Convert a won lead into a customer (same record). Optional body `{ "overrideReason": "..." }`, required (409 otherwise) when the lead looks like an existing customer |
 | POST | `/api/v1/crm/customers/{id}/undo-convert` | `CUSTOMER_UPDATE` | Undo a conversion: the customer becomes a lead again (refused while it has active bookings or unpaid invoices) |
 | PATCH | `/api/v1/crm/customers/{id}/stage` | `CUSTOMER_UPDATE` | Change a lead's pipeline stage — only valid for LEAD-type customers |
 

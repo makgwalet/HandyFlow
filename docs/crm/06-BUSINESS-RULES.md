@@ -82,6 +82,8 @@ A bulk "set stage" to LOST also needs a reason ("Say why they were lost").
 
 **Convert.** "Only a won lead can be converted to a customer." The same record becomes a `CUSTOMER`; the timeline, deal and tags carry over. The webhook `LEAD_CONVERTED` is sent and the audit log records it.
 
+**Convert and an existing customer (0968).** Before a lead becomes a customer the server compares it with the other active customers (not other leads): the same VAT number, the same phone number (last nine digits), the same name (ignoring Pty, Ltd, CC and the like) or a very similar name. A pair a person dismissed on the Duplicates screen is not a match. If there is a match the conversion is refused with "This lead looks like an existing customer: 'X'" until a written reason (at most 500 characters) is sent; the reason goes to the audit log with the name it matched. With no match nothing changes and any reason sent is ignored. Up to five matches are listed, strongest first. Nothing is merged for the person: they can open the customer or combine the two on the Duplicates screen. The email needs no check because it is already unique across active records. `GET /customers/{id}/convert-check` lists the matches without changing anything.
+
 **Undo a conversion.** The record becomes a lead again, still at WON, with its timeline and deal. An optional reason (at most 500 characters) is stored. It is **refused** if the customer has active bookings or unpaid invoices ("Cannot undo the conversion of 'X': 2 active bookings exist. Cancel or complete them first."), because a customer who has started to trade is no longer a lead.
 
 A stage change that really changed the stage fires the `STAGE_CHANGED` workflows and webhook.

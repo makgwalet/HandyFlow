@@ -72,6 +72,8 @@ Regenerate with `python3 docs/crm/tools/generate-reference.py`.
 
 | Test class | Tests | Runs in |
 |---|---|---|
+| `ConvertMatchRulesTest` | 13 | plain (0968) |
+| `ConvertMatchWiringTest` | 4 | plain (0968) |
 | `CrmDeletedListWiringTest` | 1 | plain |
 | `CrmErasureWiringTest` | 3 | plain |
 | `CrmIntegrityWiringTest` | 2 | plain |

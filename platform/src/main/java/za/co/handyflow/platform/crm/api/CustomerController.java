@@ -381,12 +381,20 @@ public class CustomerController {
         return ResponseEntity.ok(ApiResponse.success(customerService.getStage(tenantId, id)));
     }
 
+    @GetMapping("/{id}/convert-check")
+    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @Operation(summary = "Which existing customers a lead looks like (same phone, VAT number or name), before it is converted")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.crm.dto.ConvertCheckResponse>> convertCheck(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(customerService.convertCheck(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping("/{id}/convert")
     @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
-    @Operation(summary = "Convert a won lead into a customer (same record)")
-    public ResponseEntity<ApiResponse<CustomerResponse>> convertToCustomer(@PathVariable UUID id) {
+    @Operation(summary = "Convert a won lead into a customer (same record). If it looks like an existing customer, a written reason is needed.")
+    public ResponseEntity<ApiResponse<CustomerResponse>> convertToCustomer(@PathVariable UUID id,
+            @RequestBody(required = false) za.co.handyflow.platform.crm.dto.ConvertRequest request) {
         return ResponseEntity.ok(ApiResponse.success(
-                customerService.convertToCustomer(TenantContext.getTenantIdAsObject(), id)));
+                customerService.convertToCustomer(TenantContext.getTenantIdAsObject(), id, request == null ? null : request.overrideReason())));
     }
 
     @PostMapping("/{id}/undo-convert")

@@ -349,6 +349,17 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID>, org.s
             """)
     List<Object[]> findDuplicateCandidates(@Param("tenantId") TenantId tenantId, Pageable pageable);
 
+    /** Active customers (not leads) a won lead is compared with before it is converted: id, name, phone, VAT number. */
+    @Query("""
+            SELECT c.id, c.name, c.phone, c.taxNumber FROM Customer c
+            WHERE c.tenantId = :tenantId
+              AND c.deletedAt IS NULL
+              AND c.customerType = za.co.handyflow.platform.crm.domain.model.CustomerType.CUSTOMER
+              AND c.id <> :excludeId
+            ORDER BY c.createdAt ASC, c.id ASC
+            """)
+    List<Object[]> findConvertCandidates(@Param("tenantId") TenantId tenantId, @Param("excludeId") UUID excludeId, Pageable pageable);
+
     // ── Deleted record queries (for restore feature) ──────────────────────────
 
     @Query("""

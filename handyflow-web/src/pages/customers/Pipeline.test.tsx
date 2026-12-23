@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-li
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import PipelineBoard from "./PipelineBoard"
 import FunnelReport from "./FunnelReport"
-import { undoBody, undoReasonProblem, canConvert, LEAD_SOURCES, sourceLabel, isConverted, allowedMoves, lostProblem, reasonLabel, stageBody, barShare, biggestDropOff, closeState, closeText, columns, dealBody, dealProblem, daysText, filterLeads, localToday, NO_FILTER, ownerText, percent, pipelineTotals, stageOf, type Funnel, type PipelineLead } from "./pipeline.logic"
+import { isConvertMatchRefusal, overrideBody, overrideProblem, undoBody, undoReasonProblem, canConvert, LEAD_SOURCES, sourceLabel, isConverted, allowedMoves, lostProblem, reasonLabel, stageBody, barShare, biggestDropOff, closeState, closeText, columns, dealBody, dealProblem, daysText, filterLeads, localToday, NO_FILTER, ownerText, percent, pipelineTotals, stageOf, type Funnel, type PipelineLead } from "./pipeline.logic"
 
 const get = vi.fn(), patch = vi.fn(), post = vi.fn()
 type Args = unknown[]
@@ -178,6 +178,38 @@ describe("converting a won lead", () => {
   it("shows the server's refusal", async () => {
     post.mockRejectedValue({ response: { data: { message: "Only a won lead can be converted to a customer" } } }); get.mockImplementation(() => ok([won])); wrap(<PipelineBoard />)
     fireEvent.click(await screen.findByLabelText("Convert Cape Wines to customer")); fireEvent.click(screen.getByLabelText("Confirm convert Cape Wines")); expect((await screen.findByRole("alert")).textContent).toMatch(/won lead/)
+  })
+  const refusal = { response: { data: { message: "This lead looks like an existing customer: 'Cape Wines Ltd'. Open the existing customer or merge the two. If this is a different customer, convert it with a reason." } } }
+  const serve = () => get.mockImplementation((u: string) => String(u).endsWith("/convert-check") ? ok({ matches: [{ id: "x1", name: "Cape Wines Ltd", reasons: ["Same phone number"] }] }) : ok([won]))
+  it("when the lead looks like a customer it lists them and asks for a reason before converting anyway", async () => {
+    serve(); post.mockRejectedValueOnce(refusal); wrap(<PipelineBoard />)
+    fireEvent.click(await screen.findByLabelText("Convert Cape Wines to customer")); fireEvent.click(screen.getByLabelText("Confirm convert Cape Wines"))
+    const group = await screen.findByLabelText("Cape Wines looks like an existing customer")
+    expect(group.textContent).toContain("Cape Wines Ltd"); expect(group.textContent).toContain("Same phone number")
+    expect(within(group).getByText("Cape Wines Ltd").getAttribute("href")).toBe("/customers/customers/x1")
+    expect(get).toHaveBeenCalledWith("/api/v1/crm/customers/c/convert-check")
+    expect(screen.queryByText(/looks like an existing customer: /)).toBeNull()
+    const go = screen.getByLabelText("Convert Cape Wines anyway") as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Why this is a different customer"), { target: { value: "   " } }); expect(go.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Why this is a different customer"), { target: { value: " Different branch " } }); expect(go.disabled).toBe(false)
+    fireEvent.click(go)
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/v1/crm/customers/c/convert", { overrideReason: "Different branch" }))
+  })
+  it("a different refusal is shown as before and no match box appears", async () => {
+    post.mockRejectedValue({ response: { data: { message: "Only a won lead can be converted to a customer" } } }); get.mockImplementation(() => ok([won])); wrap(<PipelineBoard />)
+    fireEvent.click(await screen.findByLabelText("Convert Cape Wines to customer")); fireEvent.click(screen.getByLabelText("Confirm convert Cape Wines")); await screen.findByRole("alert")
+    expect(screen.queryByLabelText("Cape Wines looks like an existing customer")).toBeNull(); expect(get).not.toHaveBeenCalledWith("/api/v1/crm/customers/c/convert-check")
+  })
+  it("cancelling clears the match box", async () => {
+    serve(); post.mockRejectedValueOnce(refusal); wrap(<PipelineBoard />)
+    fireEvent.click(await screen.findByLabelText("Convert Cape Wines to customer")); fireEvent.click(screen.getByLabelText("Confirm convert Cape Wines")); await screen.findByLabelText("Cape Wines looks like an existing customer")
+    fireEvent.click(screen.getByText("Cancel")); expect(screen.queryByLabelText("Cape Wines looks like an existing customer")).toBeNull()
+  })
+  it("the reason rules", () => {
+    expect(isConvertMatchRefusal("This lead looks like an existing customer: 'X'.")).toBe(true); expect(isConvertMatchRefusal("Only a won lead")).toBe(false); expect(isConvertMatchRefusal(undefined)).toBe(false)
+    expect(overrideProblem("")).toContain("Say why"); expect(overrideProblem("  ")).toContain("Say why"); expect(overrideProblem("x".repeat(501))).toContain("500"); expect(overrideProblem("x".repeat(500))).toBeNull()
+    expect(overrideBody("  hi ")).toEqual({ overrideReason: "hi" })
   })
 })
 

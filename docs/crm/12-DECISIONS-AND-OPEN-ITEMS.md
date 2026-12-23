@@ -17,6 +17,7 @@ Two lists. **Decisions** are behaviours the code has chosen, written down so nob
 | D9 | Routing is first matching rule, then round-robin among up to 20 people, under a row lock | Two simultaneous leads cannot get the same turn |
 | D10 | Search with the extension missing still works | `pg_trgm` indexes are an optimisation, skipped if not allowed |
 | D11 | Lead-capture answers `ATTACHED` when the email already belongs to a customer | The enquiry is kept on the existing record rather than creating a second one |
+| D15 | A lead that looks like an existing customer converts only with a written reason (0968) | Never a second client by accident; the reason is audited. Matching is by VAT number, phone and name; no database constraint |
 | D12 | Default consent retention is 7 years | Per-record override possible |
 | D13 | The module guard refuses CRM calls for an account without the CRM, except the public capture endpoint, which checks inside | One place to look, one exception |
 | D14 | Permissions are not tied to ownership | See open item O1 |

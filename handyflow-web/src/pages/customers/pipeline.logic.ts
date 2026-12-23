@@ -149,6 +149,19 @@ export const undoReasonProblem = (reason: string): string | null => (reason.trim
 /** The reason is optional; an empty box sends nothing. */
 export const undoBody = (reason: string) => ({ reason: reason.trim() || null })
 
+/** The server refuses to convert a lead that looks like an existing customer unless a reason is sent (0968). Its message starts like this. */
+export const CONVERT_MATCH_START = "This lead looks like an existing customer"
+export const isConvertMatchRefusal = (message: string | null | undefined): boolean => !!message && message.startsWith(CONVERT_MATCH_START)
+export interface ConvertMatch { id: string; name: string; reasons: string[] }
+export const OVERRIDE_REASON_MAX = 500
+/** The written reason is needed to convert anyway. */
+export const overrideProblem = (reason: string): string | null => {
+  const t = reason.trim()
+  if (t === "") return "Say why this is a different customer."
+  return t.length > OVERRIDE_REASON_MAX ? `The reason can be at most ${OVERRIDE_REASON_MAX} characters.` : null
+}
+export const overrideBody = (reason: string) => ({ overrideReason: reason.trim() })
+
 /** A converted customer is no longer a lead: its stage is fixed at Won and it cannot be moved. */
 export const isConverted = (l: PipelineLead) => l.customerType === "CUSTOMER"
 /** Only a won lead that is still a lead can be converted. */

@@ -80,6 +80,7 @@ public class CustomerService {
     private final LeadRoutingService            routingService;
     private final WorkflowService               workflowService;
     private final CrmAuditService               audit;
+    private final za.co.handyflow.platform.crm.domain.repository.CustomerDuplicateDismissalRepository dismissalRepository;
     private final WebhookService                webhookService;
 
     // ══════════════════════════════════════════════════════════════════════
@@ -546,13 +547,33 @@ public class CustomerService {
         return toResponse(customer);
     }
 
+    /** The existing customers this lead looks like. Read only. */
+    @Transactional(readOnly = true)
+    public za.co.handyflow.platform.crm.dto.ConvertCheckResponse convertCheck(TenantId tenantId, UUID id) {
+        var lead = requireActive(tenantId, id);
+        return new za.co.handyflow.platform.crm.dto.ConvertCheckResponse(matchesFor(tenantId, lead).stream()
+                .map(m -> new za.co.handyflow.platform.crm.dto.ConvertCheckResponse.Match(m.id(), m.name(), m.reasons())).toList());
+    }
+
+    private java.util.List<ConvertMatchRules.Match> matchesFor(TenantId tenantId, Customer lead) {
+        var rows = customerRepository.findConvertCandidates(tenantId, lead.getId(),
+                org.springframework.data.domain.PageRequest.of(0, CustomerDuplicateService.SCAN_LIMIT));
+        var candidates = rows.stream().map(r -> new ConvertMatchRules.Candidate((UUID) r[0], (String) r[1], (String) r[2], (String) r[3])).toList();
+        var dismissed = new java.util.HashSet<>(dismissalRepository.findPairKeys(tenantId));
+        return ConvertMatchRules.find(new ConvertMatchRules.Candidate(lead.getId(), lead.getName(), lead.getPhone(), lead.getTaxNumber()),
+                candidates, dismissed, (a, b) -> CustomerNameSimilarityChecker.jaroWinkler(a, b) >= CustomerNameSimilarityChecker.THRESHOLD);
+    }
+
     @Transactional
-    public CustomerResponse convertToCustomer(TenantId tenantId, UUID id) {
+    public CustomerResponse convertToCustomer(TenantId tenantId, UUID id, String overrideReason) {
         var customer = requireActive(tenantId, id);
         customer.convertToCustomer(currentUserId());
+        // Looks like an existing customer: a written reason is needed. A refusal here rolls the whole conversion back.
+        var matches = matchesFor(tenantId, customer);
+        String reason = ConvertMatchRules.checkOverride(matches, overrideReason);
         customerRepository.save(customer);
-        log.info("[CRM] Lead converted to customer id={} tenant={} by={}", id, tenantId, currentUserId());
-        audit.record(tenantId, AuditEntity.CUSTOMER, id, customer.getName(), AuditAction.CONVERTED, "Lead became a customer");
+        log.info("[CRM] Lead converted to customer id={} tenant={} by={} matched={}", id, tenantId, currentUserId(), reason != null);
+        audit.record(tenantId, AuditEntity.CUSTOMER, id, customer.getName(), AuditAction.CONVERTED, ConvertMatchRules.auditText(matches, reason));
         webhookService.publish(tenantId, za.co.handyflow.platform.crm.domain.model.WebhookEvent.LEAD_CONVERTED, customer);
         return toResponse(customer);
     }
