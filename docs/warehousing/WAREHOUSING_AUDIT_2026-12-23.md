@@ -63,7 +63,7 @@ Note: V629 first allowed `REPORT`; V631 renames it to `MONITOR`, so the database
 | W-08 | Info | The accrual job runs 00:15 in a configurable zone. `WhseBillableDayAccrualTest` exists; a weekend back-fill case was not confirmed by reading | Confirm the test covers a Saturday and Sunday gap |
 | W-09 | Info | Plan G1 (verify patches 0693 to 0727 and V631 to V638 on the real database) is **not something this workspace can do**. The repo ends at V637, so V638 is not in this branch | Owner runs `mvn test -Dtest="Whse*Test"` and applies migrations to a copy of the database |
 | W-10 | Medium (done in 0944: lot trace endpoint and screen) | **No recall trace.** The plan asks for "given a batch, list every receipt, location, order and customer in under 5 seconds". `WhseLotService.block` returns only the open orders holding the lot. Receipts, locations and shipped orders are not listed in one place, although `whse_stock_movements`, `whse_order_lot_allocations` and the lot id make it possible | Build a lot trace report (read-only) if you want it |
-| W-11 | Low | **Nightly accrual re-checks only the last 3 nights** (`CATCH_UP_DAYS`). A weekend is covered; an outage of four nights or more leaves days unbilled until someone runs them | Make the window longer, or add a "back-fill from date" admin action; owner choice |
+| W-11 | Low (endpoint added in 0945; no web button yet) | **Nightly accrual re-checks only the last 3 nights** (`CATCH_UP_DAYS`). A weekend is covered; an outage of four nights or more leaves days unbilled until someone runs them | Make the window longer, or add a "back-fill from date" admin action; owner choice |
 
 ## 5. Proposed fix order (behaviour-preserving first)
 

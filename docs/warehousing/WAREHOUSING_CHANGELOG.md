@@ -2,6 +2,11 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0945 — Accrual back-fill (no migration)
+New `POST /api/v1/warehousing/billing/accrual/backfill` with `{from, to}`. Rights: ADMIN or BILLING_PREPARE only. It runs the same per-day storage accrual the nightly job runs, for each finished day in the range (to = yesterday at the latest, at most 62 days, oldest first), and returns rows written per day and any day that failed. Days already accrued are left alone, so repeating a request writes nothing new. It never edits or deletes an accrual and never touches an invoice; late days show up as unbilled storage and go onto the client's next invoice. Closes finding W-11 (the nightly job re-checks only 3 nights).
+Not built: a button on the web billing screen (call the endpoint for now).
+Checks: `WhseAccrualBackfillTest` (8 tests, workspace harness; 5/5 mutations caught). Not run: Maven, the real accrual against a database, a request through the security chain.
+
 ## 0944 — Lot trace for recalls (no migration)
 New read-only `GET /api/v1/warehousing/lots/{id}/trace` (READ right, tenant-filtered, 404 for a lot of another tenant). For one lot it returns the lot header, a summary (received, returned in, shipped, other changes, on hand now, allocated now), where the stock sits now, every order that held it (customer name, order status, shipped date, carrier, tracking, allocation status, quantity) and every stock movement, oldest first. Lists are cut at 2000 rows and `truncated` says so. `ledgerBalances` is false when the movements do not add up to what is on hand, and the screen warns.
 Web: a Trace button on each row of All lots opens the trace.

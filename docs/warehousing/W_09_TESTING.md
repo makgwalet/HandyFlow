@@ -1,7 +1,7 @@
 # Warehousing: testing
 
 ## What exists
-- **Java:** 72 test files under `platform/src/test/java/za/co/handyflow/platform/warehousing/` (rules, services with mocks, accrual, billing, FEFO, tariff book, billable days, webhooks, outbox, packages, portal invoice visibility, `WhsePortalIsolationTest` from 0938 and `WhseFinerRightsWiringTest` from 0940 and `WhseFinerRightsSlice2WiringTest` from 0941 and `WhseLedgerSafetyTest` from 0943).
+- **Java:** 73 test files under `platform/src/test/java/za/co/handyflow/platform/warehousing/` (rules, services with mocks, accrual, billing, FEFO, tariff book, billable days, webhooks, outbox, packages, portal invoice visibility, `WhsePortalIsolationTest` from 0938 and `WhseFinerRightsWiringTest` from 0940 and `WhseFinerRightsSlice2WiringTest` from 0941 and `WhseLedgerSafetyTest` from 0943).
 - **Web:** 26 test files (`whsePermissions.test.ts` from 0942, `WhseLotTrace.test.tsx` from 0944) under `handyflow-web/src/pages/warehousing` and `warehousing-portal`.
 
 ## Running
@@ -20,7 +20,7 @@ The workspace used for these patches cannot reach Maven Central, so no warehousi
 | --- | --- |
 | Two real transactions racing for the last unit | Needs a database (Docker). 0943 adds the checks that need none (`WhseLedgerSafetyTest`) and the database behaviour was shown by hand: a stale-version update changes no row, and an over-allocating update is refused by `chk_whse_inventory_nonneg` |
 | Recall drill (batch to every receipt, location, order and customer) | **The feature does not exist.** Blocking a lot returns only the open orders holding it. A trace report would be a new feature, not a test |
-| Accrual after a long outage | The nightly job re-checks the last 3 nights only (`CATCH_UP_DAYS`); a longer outage leaves days to back-fill by hand. A weekend is covered |
+| Accrual after a long outage | The nightly job re-checks the last 3 nights only (`CATCH_UP_DAYS`); a longer outage is made up with the 0945 back-fill endpoint by hand. A weekend is covered |
 | Controller security tests per right | Rights are checked by reading |
 | Migration integration test on PostgreSQL | Applied by hand only |
 | Load: 100 scanners, 10,000 order lines a day | Not measured |

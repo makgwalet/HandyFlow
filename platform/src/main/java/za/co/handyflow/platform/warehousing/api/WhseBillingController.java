@@ -16,6 +16,7 @@ import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.warehousing.application.internal.WhseAccrualBackfillService;
 import za.co.handyflow.platform.warehousing.application.internal.WhseBillingService;
 import za.co.handyflow.platform.warehousing.application.internal.WhseInventoryService;
 import za.co.handyflow.platform.warehousing.application.internal.WhseItemService;
@@ -50,6 +51,7 @@ import java.util.stream.Collectors;
 public class WhseBillingController {
 
     private final WhseBillingService billingService;
+    private final WhseAccrualBackfillService backfillService;
     private final WhseClientService clientService;
     private final WhseProfileService profileService;
     private final WhseInventoryService inventoryService;
@@ -82,6 +84,14 @@ public class WhseBillingController {
         featureGuard.requireModule("warehousing");
         WhseBillingInvoice invoice = billingService.generateInvoice(TenantContext.getTenantIdAsObject(), clientId, req.periodEnd(), TenantContext.getCurrentUserId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Invoice prepared and waiting for approval", toResponse(invoice)));
+    }
+
+    @PostMapping("/billing/accrual/backfill")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_BILLING_PREPARE')")
+    @Operation(summary = "Make up storage accrual for finished days the nightly job missed (at most 62 days). Safe to repeat: days already accrued are left alone. Nothing is edited, deleted or invoiced.")
+    public ResponseEntity<ApiResponse<WhseAccrualBackfillService.Result>> backfillAccrual(@Valid @RequestBody AccrualBackfillRequest req) {
+        featureGuard.requireModule("warehousing");
+        return ResponseEntity.ok(ApiResponse.success(backfillService.run(TenantContext.getTenantIdAsObject().getValue(), req.from(), req.to())));
     }
 
     @PostMapping("/billing-invoices/{id}/approve")
