@@ -2,6 +2,9 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0941 — Finer rights, slice 2 (V1480)
+New rights `WAREHOUSING_PICK_PACK` (task claim, release, complete; line pick and order pack; packing), `WAREHOUSING_COUNT` (start, enter counts, submit), `WAREHOUSING_TARIFF_MANAGE` (draft tariffs and billing terms), `WAREHOUSING_CONFIG` (settings, warehouses, billable-day rules and holidays), each accepted next to the old rights. V1480 grants PICK_PACK and COUNT to every role holding MANAGE or ADMIN, and TARIFF_MANAGE and CONFIG to every role holding ADMIN. Ship, cancel, resolve-short, count approve, close and cancel, tariff approve and the approval switch are unchanged. Web not changed. Tests: `WhseFinerRightsSlice2WiringTest` (6 tests; 6 of 6 mutations caught after the test learned to read rights held in constants). V1480 applied twice on a scratch PostgreSQL with read-only, manage and admin roles. Not run: Maven or Spring tests, a request through the real security chain, the web.
+
 ## 0940 — Finer rights, slice 1 (V1479)
 New rights `WAREHOUSING_RECEIVE`, `WAREHOUSING_DISPATCH`, `WAREHOUSING_BILLING_PREPARE`, accepted next to the old ones on receiving (receive, unexpected lines, close), dispatch (manifests, proof of delivery) and invoice generate. V1479 grants RECEIVE and DISPATCH to every role holding MANAGE or ADMIN and BILLING_PREPARE to every role holding ADMIN, so no one gains or loses access. Inspection release and invoice approval are unchanged. Web screens not changed (they still key on MANAGE and ADMIN). Tests: `WhseFinerRightsWiringTest` (7 tests, 4 of 4 mutations caught). V1479 applied twice on a scratch PostgreSQL with a read-only, a manage and an admin role: grants as described. Not run: Maven or Spring tests, a request through the real security chain, the web.
 

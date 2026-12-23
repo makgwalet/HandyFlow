@@ -61,7 +61,7 @@ public class WhseCycleCountController {
     }
 
     @PostMapping
-    @PreAuthorize(WRITE)
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_COUNT','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Start a count: freezes the system quantity of every position with stock in the chosen client/location")
     public ResponseEntity<ApiResponse<Map<String, UUID>>> create(@Valid @RequestBody CreateRequest req) {
         featureGuard.requireModule("warehousing");
@@ -71,7 +71,7 @@ public class WhseCycleCountController {
     }
 
     @PutMapping("/{id}/lines/{lineId}")
-    @PreAuthorize(WRITE)
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_COUNT','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     public ResponseEntity<ApiResponse<Void>> count(@PathVariable UUID id, @PathVariable UUID lineId, @Valid @RequestBody CountRequest req) {
         featureGuard.requireModule("warehousing");
         service.recordCount(TenantContext.getTenantIdAsObject(), id, lineId, req.qty(), TenantContext.getCurrentUserId());
@@ -79,7 +79,7 @@ public class WhseCycleCountController {
     }
 
     @PostMapping("/{id}/submit")
-    @PreAuthorize(WRITE)
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_COUNT','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     public ResponseEntity<ApiResponse<WhseCycleCountService.SubmitResult>> submit(@PathVariable UUID id) {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success(service.submit(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));

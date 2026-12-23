@@ -41,7 +41,7 @@ public class WhseTariffController {
     }
 
     @PostMapping("/storage-tariffs")
-    @PreAuthorize("hasAuthority('WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_TARIFF_MANAGE')")
     @Operation(summary = "Add a tariff version starting today or later. Past days keep the rate they were charged.")
     public ResponseEntity<ApiResponse<Map<String, UUID>>> addTariff(@Valid @RequestBody AddStorageTariffRequest req) {
         featureGuard.requireModule("warehousing");
@@ -63,7 +63,7 @@ public class WhseTariffController {
     }
 
     @PostMapping("/billing-terms")
-    @PreAuthorize("hasAuthority('WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_TARIFF_MANAGE')")
     @Operation(summary = "Add billing terms starting today or later: minimum storage charge (per 30 days), free storage days, fixed pallet/bin fee. Values left out carry forward.")
     public ResponseEntity<ApiResponse<Map<String, UUID>>> addTerms(@Valid @RequestBody AddBillingTermsRequest req) {
         featureGuard.requireModule("warehousing");

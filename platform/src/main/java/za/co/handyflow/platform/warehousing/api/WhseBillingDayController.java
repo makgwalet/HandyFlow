@@ -46,7 +46,7 @@ public class WhseBillingDayController {
 
     /** clientId omitted sets the warehouse default. */
     @PostMapping
-    @PreAuthorize("hasAuthority('WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_CONFIG')")
     public ResponseEntity<ApiResponse<UUID>> add(@RequestBody AddRule r) {
         featureGuard.requireModule("warehousing");
         LocalDate today = LocalDate.now(ZoneId.of("Africa/Johannesburg"));
@@ -54,7 +54,7 @@ public class WhseBillingDayController {
     }
 
     @PostMapping("/holidays")
-    @PreAuthorize("hasAuthority('WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_CONFIG')")
     public ResponseEntity<ApiResponse<Void>> addHoliday(@RequestBody AddHoliday r) {
         featureGuard.requireModule("warehousing");
         service.addHoliday(TenantContext.getTenantIdAsObject(), r.date(), r.name(), TenantContext.getCurrentUserId());
@@ -63,7 +63,7 @@ public class WhseBillingDayController {
 
     /** Adds the South African public holidays for a year (default: this year) that are not already listed. */
     @PostMapping("/holidays/south-africa")
-    @PreAuthorize("hasAuthority('WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_CONFIG')")
     public ResponseEntity<ApiResponse<Integer>> addSouthAfricanHolidays(@RequestParam(required = false) Integer year) {
         featureGuard.requireModule("warehousing");
         int y = year != null ? year : LocalDate.now(ZoneId.of("Africa/Johannesburg")).getYear();
@@ -71,7 +71,7 @@ public class WhseBillingDayController {
     }
 
     @DeleteMapping("/holidays/{date}")
-    @PreAuthorize("hasAuthority('WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_CONFIG')")
     public ResponseEntity<ApiResponse<Void>> removeHoliday(@PathVariable LocalDate date) {
         featureGuard.requireModule("warehousing");
         service.removeHoliday(TenantContext.getTenantIdAsObject(), date, TenantContext.getCurrentUserId());

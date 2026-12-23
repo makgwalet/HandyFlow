@@ -45,7 +45,7 @@ public class WhseSettingsController {
     }
 
     @PutMapping
-    @PreAuthorize("hasAuthority('WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_CONFIG')")
     @Operation(summary = "Change the operating model and industry profile")
     public ResponseEntity<ApiResponse<SettingsView>> update(@Valid @RequestBody UpdateRequest r) {
         featureGuard.requireModule("warehousing");

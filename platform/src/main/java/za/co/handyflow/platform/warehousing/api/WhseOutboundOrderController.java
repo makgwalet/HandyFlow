@@ -102,7 +102,7 @@ public class WhseOutboundOrderController {
     }
 
     @PostMapping("/outbound-orders/{id}/lines/{lineId}/pick")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_PICK_PACK','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Record picking progress on one line — informational only, see markShipped()'s Javadoc")
     public ResponseEntity<ApiResponse<OutboundOrderLineResponse>> markLinePicked(@PathVariable UUID id,
             @PathVariable UUID lineId, @Valid @RequestBody MarkLinePickedRequest req) {
@@ -112,7 +112,7 @@ public class WhseOutboundOrderController {
     }
 
     @PostMapping("/outbound-orders/{id}/pack")
-    @PreAuthorize("hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_PICK_PACK','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     public ResponseEntity<ApiResponse<OutboundOrderResponse>> markPacked(@PathVariable UUID id) {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success("Order packed",

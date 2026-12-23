@@ -71,14 +71,14 @@ public class WhseTaskController {
     }
 
     @PostMapping("/{id}/claim")
-    @PreAuthorize(MANAGE)
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_PICK_PACK','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     public ResponseEntity<ApiResponse<WhseTaskService.TaskRow>> claim(@PathVariable UUID id) {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success("Task claimed", service.claim(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/{id}/release")
-    @PreAuthorize(MANAGE)
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_PICK_PACK','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     public ResponseEntity<ApiResponse<WhseTaskService.TaskRow>> release(@PathVariable UUID id) {
         featureGuard.requireModule("warehousing");
         boolean manager = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream().anyMatch(a -> "WAREHOUSING_ADMIN".equals(a.getAuthority()));
@@ -86,7 +86,7 @@ public class WhseTaskController {
     }
 
     @PostMapping("/{id}/complete")
-    @PreAuthorize(MANAGE)
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_PICK_PACK','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
     @Operation(summary = "Completes a pick (quantity found; less than asked needs a reason) or a put-away (quantity and destination; the suggestion by default)")
     public ResponseEntity<ApiResponse<WhseTaskService.TaskRow>> complete(@PathVariable UUID id, @Valid @RequestBody CompleteRequest req) {
         featureGuard.requireModule("warehousing");

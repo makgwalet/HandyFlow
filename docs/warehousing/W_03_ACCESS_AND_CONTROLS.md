@@ -10,6 +10,10 @@
 | `WAREHOUSING_RECEIVE` (0940) | Receive goods against an inbound shipment, record unexpected lines, close a shipment. Also needs READ to see the screens |
 | `WAREHOUSING_DISPATCH` (0940) | Build, load and dispatch manifests, record proof of delivery. Also needs READ |
 | `WAREHOUSING_BILLING_PREPARE` (0940) | Prepare (generate) a client invoice; approval stays with BILLING_APPROVE |
+| `WAREHOUSING_PICK_PACK` (0941) | Claim, release and complete tasks; record picked lines and packed orders; build packages. Not ship, cancel, resolve-short or put-away sync |
+| `WAREHOUSING_COUNT` (0941) | Start a cycle count, enter counts, submit. Not approve, close or cancel |
+| `WAREHOUSING_TARIFF_MANAGE` (0941) | Draft storage tariffs and billing terms. Not approve, not the approval switch. Where the approval rule is off a draft applies at once, as it does for ADMIN today |
+| `WAREHOUSING_CONFIG` (0941) | Settings, warehouses, billable-day rules and holidays |
 | `WAREHOUSING_ADJUST_APPROVE` | Decide a stock adjustment asked for by someone else |
 | `WAREHOUSING_COUNT_APPROVE` | Approve cycle-count differences |
 | `WAREHOUSING_QC_RELEASE` | Clear held stock after inspection |
@@ -18,7 +22,7 @@
 | `PORTAL_USER` | A client portal user (separate identity; scoped by grant) |
 | platform `SUPERADMIN` | Package, tier and override endpoints under `/api/v1/admin/warehousing` |
 
-Of 220 endpoints, 92 accept MANAGE or ADMIN, 74 also READ, 29 ADMIN only, the rest use a specialist right, PORTAL_USER, SUPERADMIN, or are public (portal register and login). From 0940 the new rights are accepted **next to** the old ones on the same endpoints, and V1479 grants RECEIVE and DISPATCH to every role holding MANAGE or ADMIN, and BILLING_PREPARE to every role holding ADMIN, so nobody gains or loses anything today. The web screens still key on MANAGE and ADMIN, so a person given only a new right (plus READ) can use the API but the matching screen will not yet show for them. The rest of the target set of finer rights (receive, pick and pack, dispatch, count, billing prepare, configuration, export, and others) is in the plan and the audit; see `W_10`.
+Of 220 endpoints, 92 accept MANAGE or ADMIN, 74 also READ, 29 ADMIN only, the rest use a specialist right, PORTAL_USER, SUPERADMIN, or are public (portal register and login). From 0940 and 0941 the new rights are accepted **next to** the old ones on the same endpoints, and V1479 and V1480 grant RECEIVE, DISPATCH, PICK_PACK and COUNT to every role holding MANAGE or ADMIN, and BILLING_PREPARE, TARIFF_MANAGE and CONFIG to every role holding ADMIN, so nobody gains or loses anything today. The web screens still key on MANAGE and ADMIN, so a person given only a new right (plus READ) can use the API but the matching screen will not yet show for them. The rest of the target set of finer rights (receive, pick and pack, dispatch, count, billing prepare, configuration, export, and others) is in the plan and the audit; see `W_10`.
 
 ## Separation of duties
 

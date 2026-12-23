@@ -25,7 +25,7 @@ import java.util.UUID;
 public class WhseWarehouseController {
 
     private static final String READ = "hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
-    private static final String ADMIN = "hasAuthority('WAREHOUSING_ADMIN')";
+    private static final String ADMIN = "hasAnyAuthority('WAREHOUSING_ADMIN','WAREHOUSING_CONFIG')";
 
     private final WhseWarehouseService service;
     private final FeatureGuard featureGuard;
