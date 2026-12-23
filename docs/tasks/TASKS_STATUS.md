@@ -14,7 +14,7 @@ State after patch 0833. "Built" means written and checked as described in `TASKS
 | TSK-08 | N+1 lookups | Built for the lists and board view. The single-task view still uses a few queries per task, on purpose. | 0819 |
 | TSK-09 | Overdue mailed once then silence | Built, off by default: a company can switch on one 08:00 summary per person of overdue and soon-due tasks, replacing the per-task alerts for that company. | 0828 |
 | TSK-10 | Assignee list reads users directly | Built as "active users only". Not built: limit to people who can open Tasks. | 0819 |
-| TSK-11 | Plan limits not enforced (`ENTITLEMENT_ENFORCE=false`) | **Not built**, no limits invented. | - |
+| TSK-11 | Plan limits not enforced (`ENTITLEMENT_ENFORCE=false`) | Built in 0959 as OFF / MONITOR / ENFORCE per company, off by default; the number is set by a platform administrator and none is shipped. Counts people with open tasks; ENFORCE only refuses giving a task to a new person. | 0959 |
 | TSK-12 | `tags` column unused | Built: tags on tasks (up to 10, 30 characters each), shown on cards, filterable on the board. | 0829 |
 
 Repeating tasks (0833): every N days, weeks or months; the next copy is made when the task is finished.

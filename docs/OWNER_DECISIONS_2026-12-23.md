@@ -30,6 +30,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0956: Leads nav. You chose the order Leads, Clients, Contacts, Opportunities/Deals, Activities, Reports. Only Insurance Brokerage has a Leads screen, so only its sidebar changed (Leads, Clients, Policies, ...). The Customers (CRM) module has no separate Leads workflow yet (leads are pipeline stages), so it was left alone. A distinct Leads workflow with explicit conversion (duplicate detection, history kept, no second client) is still to build.
 - 0957: completed leave for line managers (0910). Managers already saw finished leave; the employee's private reasons and certificate flags are now hidden from non-HR viewers.
 - 0958: timestamp audit written (`docs/TIMESTAMP_AUDIT_2026-12-23.md`), read-only. No timestamp behaviour changed.
+- 0959: Tasks employee link (optional employee reference on a task) and the Tasks plan limit (OFF/MONITOR/ENFORCE, number set by a platform administrator). Team, external collaborator and approver assignment are still to build.
 
 ## Still open
 - Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.

@@ -58,6 +58,10 @@ public class TasksService {
     private final TaskAttachmentRepository attachmentRepo;
     private final TaskChecklistItemRepository checklistRepo;
     private final JdbcTemplate          jdbc;
+
+    /** Optional: refuses giving a task to a new person once the company's Tasks plan limit is reached under ENFORCE (0959). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TasksPlanLimitService planLimits;
     private final NotificationService   notificationService;
     private final TasksBoardPdfGenerator boardPdfGenerator;
     private final FileStorageService    fileStorageService;
@@ -422,6 +426,7 @@ public class TasksService {
     public TaskResponse createTask(TenantId tenantId, UUID boardId, UUID createdBy, CreateTaskRequest req) {
         findBoard(tenantId, boardId);
         validateAssignee(tenantId, req.assigneeId());
+        if (planLimits != null) planLimits.checkAssign(tenantId, req.assigneeId());
         validateLinkType(req.linkedEntityType());
         if ((req.linkedEntityType() == null) != (req.linkedEntityId() == null)) {
             throw new HandyFlowException("A linked record needs both a type and an id",
@@ -467,6 +472,7 @@ public class TasksService {
     public TaskResponse updateTask(TenantId tenantId, UUID taskId, UpdateTaskRequest req, UUID updatedBy) {
         Task task = findTask(tenantId, taskId);
         validateAssignee(tenantId, req.assigneeId());
+        if (planLimits != null && req.assigneeId() != null && !req.assigneeId().equals(task.getAssigneeId())) planLimits.checkAssign(tenantId, req.assigneeId());
         validateLinkType(req.linkedEntityType());
         if (!req.clearLink()) requireLinkedRecord(tenantId, req.linkedEntityType(), req.linkedEntityId());
         List<String> tags = req.tags() == null ? null : cleanTags(req.tags());

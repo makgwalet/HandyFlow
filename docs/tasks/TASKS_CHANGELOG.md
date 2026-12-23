@@ -4,6 +4,16 @@ Owner decisions for round one (2026-12-17): safe fixes first, plus one new permi
 New boards stay company-wide by default; existing boards are never hidden from anyone. Everything else in the review
 (private boards, projects, recurrence, rules, workload, timesheet approval) comes in later rounds, one decision at a time.
 
+## 0959 — Employee link and plan limit (migration V1485)
+
+Owner decisions of 23 Dec 2026: an explicit link between a task and an employee, but an employee is not the only kind of assignee; plan limits count active users in Tasks, with enforcement OFF, MONITOR or ENFORCE, no number built in and no per-task charges.
+- **Employee link.** New optional `tasks.employee_id` (no foreign key, so Tasks does not depend on HR tables). `PUT /api/v1/tasks/{taskId}/employee` (TASKS_MANAGE or TASKS_ADMIN) sets or clears it. The employee must be in the same company and still employed (ACTIVE or ON_LEAVE; suspended, terminated or removed are refused). Every change is audited (`TASK_EMPLOYEE_LINK_SET`, before and after). The assignee stays a platform user; the employee is a second reference. `GET /api/v1/tasks/by-employee/{employeeId}` lists the open tasks that refer to an employee so they can be reassigned or closed when they leave; nothing is changed or deleted automatically.
+- **Plan limit.** New table `tasks_plan_limits` (one row per company; none = OFF). `GET /api/v1/tasks/plan-limit` (TASKS_READ) shows enforcement, number, how many are counted and the band (NO_LIMIT, OK, NEAR from 80 percent, AT_LIMIT, OVER). A platform administrator sets it with `PUT /api/v1/admin/tasks/tenants/{tenantId}/plan-limit` (SUPERADMIN, audited as `TASKS_PLAN_LIMIT_SET`); the number comes from the commercial catalogue and none is shipped.
+- **What is counted (my reading of "active users assigned to the Tasks module"; tell me if you want a different count):** the distinct ACTIVE users who are the assignee of at least one open (not done, not cancelled) task of the company.
+- **What ENFORCE refuses:** creating a task for, or changing a task's assignee to, a user who is not already counted once the number is reached (HTTP 409, code `TASKS_PLAN_LIMIT`). Never refused: reading, working, editing, existing tasks, or giving a task to someone already counted. MONITOR and OFF never refuse.
+- **Not built:** team or department assignment, external collaborators, a separate approver field, a web screen for either, a screen for the limit, automatic reassignment when an employee leaves. Checklist-item owners are not limited.
+- **Checked:** `TasksEmployeePlanLimitTest` (8); 16 of 16 breakages caught (one was missed and the test was tightened); the new queries and V1485 (run twice, bad modes and a zero limit refused) on scratch Postgres. **Not run:** Maven/Spring, `TasksServiceTest` (its constructor is unchanged: the hook is an optional field), a real request.
+
 ## 0817 — Timesheet export guards against spreadsheet formulas (TSK-02)
 
 - New `tasks/domain/rules/TasksCsv`: `text()` adds a leading apostrophe to anything a spreadsheet would run as a formula
