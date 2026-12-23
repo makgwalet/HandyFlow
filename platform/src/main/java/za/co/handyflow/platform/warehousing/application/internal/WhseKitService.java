@@ -28,6 +28,8 @@ public class WhseKitService {
 
     private static final String SEQUENCE = "WAREHOUSING_KIT";
     private static final String REFERENCE_TYPE = "KIT_BUILD";
+    private static final String UNKIT_SEQUENCE = "WAREHOUSING_UNKIT";
+    private static final String UNKIT_REFERENCE_TYPE = "KIT_UNBUILD";
 
     private final JdbcTemplate jdbc;
     private final WhseInventoryService inventory;
@@ -39,7 +41,11 @@ public class WhseKitService {
     public record Recipe(UUID id, UUID clientId, String clientName, UUID kitItemId, String kitSku, String kitDescription, boolean active, List<RecipeLineView> lines) {}
     public record BuildLineView(UUID componentItemId, String sku, UUID lotId, String lotNumber, UUID locationId, String locationCode, BigDecimal qtyUsed) {}
     public record Build(UUID id, String number, UUID recipeId, UUID clientId, String clientName, UUID kitItemId, String kitSku, BigDecimal qtyKits,
-                        UUID kitLocationId, String kitLocationCode, String notes, Instant builtAt, List<BuildLineView> lines) {}
+                        UUID kitLocationId, String kitLocationCode, String notes, Instant builtAt, List<BuildLineView> lines, BigDecimal qtyUnbuilt) {}
+    public record NewReturn(UUID componentItemId, UUID lotId, UUID locationId) {}
+    public record UnbuildLineView(UUID componentItemId, String sku, UUID lotId, String lotNumber, UUID locationId, String locationCode, BigDecimal qtyReturned) {}
+    public record Unbuild(UUID id, String number, UUID buildId, String buildNumber, String kitSku, BigDecimal qtyKits, UUID fromLocationId, String fromLocationCode,
+                          String notes, Instant doneAt, List<UnbuildLineView> lines) {}
 
     private void needActor(UUID actor) {
         if (actor == null) throw new AccessDeniedException("Your user could not be identified, so this change cannot be recorded.");
@@ -209,7 +215,8 @@ public class WhseKitService {
         String filter = id == null ? "" : " AND b.id = ?";
         Object[] args = id == null ? new Object[]{t} : new Object[]{t, id};
         return jdbc.query("""
-                SELECT b.id, b.number, b.recipe_id, b.client_id, c.trading_name, b.kit_item_id, i.sku, b.qty_kits, b.kit_location_id, loc.code, b.notes, b.built_at
+                SELECT b.id, b.number, b.recipe_id, b.client_id, c.trading_name, b.kit_item_id, i.sku, b.qty_kits, b.kit_location_id, loc.code, b.notes, b.built_at,
+                       (SELECT coalesce(sum(u.qty_kits), 0) FROM whse_kit_unbuilds u WHERE u.build_id = b.id AND u.tenant_id = b.tenant_id)
                   FROM whse_kit_builds b JOIN whse_clients c ON c.id = b.client_id JOIN whse_items i ON i.id = b.kit_item_id JOIN whse_locations loc ON loc.id = b.kit_location_id
                  WHERE b.tenant_id = ?""" + filter + " ORDER BY b.built_at DESC LIMIT 200", (rs, n) -> {
             UUID bid = rs.getObject(1, UUID.class);
@@ -219,7 +226,77 @@ public class WhseKitService {
                      WHERE l.build_id = ? AND l.tenant_id = ? ORDER BY i.sku, l.id""",
                     (r2, k) -> new BuildLineView(r2.getObject(1, UUID.class), r2.getString(2), r2.getObject(3, UUID.class), r2.getString(4), r2.getObject(5, UUID.class), r2.getString(6), r2.getBigDecimal(7)), bid, t);
             return new Build(bid, rs.getString(2), rs.getObject(3, UUID.class), rs.getObject(4, UUID.class), rs.getString(5), rs.getObject(6, UUID.class), rs.getString(7),
-                    rs.getBigDecimal(8), rs.getObject(9, UUID.class), rs.getString(10), rs.getString(11), rs.getTimestamp(12).toInstant(), lines);
+                    rs.getBigDecimal(8), rs.getObject(9, UUID.class), rs.getString(10), rs.getString(11), rs.getTimestamp(12).toInstant(), lines, rs.getBigDecimal(13));
+        }, args);
+    }
+
+    // ── Taking kits apart ─────────────────────────────────────────────────
+
+    /** Takes part or all of a finished build apart: the kits leave a location, each component comes back in its own lot. All or nothing. */
+    @Transactional
+    public Unbuild unbuild(TenantId tenantId, UUID buildId, BigDecimal kits, UUID fromLocationId, String notes, List<NewReturn> newReturns, UUID actor) {
+        needActor(actor);
+        UUID t = tenantId.getValue();
+        if (notes != null && notes.length() > 1000) throw new IllegalArgumentException("The notes can be at most 1000 characters.");
+        WhseKitRules.checkKits(kits);
+        List<Object[]> head = jdbc.query("SELECT number, client_id, kit_item_id, qty_kits FROM whse_kit_builds WHERE id = ? AND tenant_id = ? FOR UPDATE",
+                (rs, i) -> new Object[]{rs.getString(1), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getBigDecimal(4)}, buildId, t);
+        if (head.isEmpty()) throw new ResourceNotFoundException("Kit build", buildId.toString());
+        String buildNumber = (String) head.get(0)[0];
+        UUID clientId = (UUID) head.get(0)[1], kitItemId = (UUID) head.get(0)[2];
+        BigDecimal built = (BigDecimal) head.get(0)[3];
+        BigDecimal already = jdbc.queryForObject("SELECT coalesce(sum(qty_kits), 0) FROM whse_kit_unbuilds WHERE build_id = ? AND tenant_id = ?", BigDecimal.class, buildId, t);
+        WhseKitRules.checkUnkits(kits, built, already);
+        List<Object[]> used = jdbc.query("SELECT component_item_id, lot_id, sum(qty_used) FROM whse_kit_build_lines WHERE build_id = ? AND tenant_id = ? GROUP BY component_item_id, lot_id",
+                (rs, i) -> new Object[]{rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getBigDecimal(3)}, buildId, t);
+        Set<String> groups = new HashSet<>();
+        for (Object[] u : used) groups.add(WhseKitRules.groupKey((UUID) u[0], (UUID) u[1]));
+        List<WhseKitRules.Return> returns = newReturns == null ? List.of() : newReturns.stream().map(r -> new WhseKitRules.Return(r.componentItemId(), r.lotId(), r.locationId())).toList();
+        WhseKitRules.checkReturns(groups, returns);
+        Set<UUID> warehouses = new HashSet<>();
+        warehouses.add(warehouseOf(t, fromLocationId));
+        for (NewReturn r : newReturns) warehouses.add(warehouseOf(t, r.locationId()));
+        WhseKitRules.checkOneWarehouse(warehouses);
+
+        UUID id = UUID.randomUUID();
+        String number = WhseKitRules.unNumberFor(sequences.nextValue(tenantId, UNKIT_SEQUENCE));
+        jdbc.update("INSERT INTO whse_kit_unbuilds (id, tenant_id, number, build_id, qty_kits, from_location_id, notes, done_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                id, t, number, buildId, kits, fromLocationId, notes == null || notes.isBlank() ? null : notes.strip(), actor);
+        inventory.removeForUnkit(tenantId, clientId, kitItemId, fromLocationId, kits, UNKIT_REFERENCE_TYPE, id, number, "Taken apart in " + number, actor, "UKT:" + id + ":KITS");
+        int n = 0;
+        for (Object[] u : used) {
+            n++;
+            UUID item = (UUID) u[0], lot = (UUID) u[1];
+            UUID where = newReturns.stream().filter(r -> r.componentItemId().equals(item) && java.util.Objects.equals(r.lotId(), lot)).findFirst().orElseThrow().locationId();
+            BigDecimal back = WhseKitRules.share((BigDecimal) u[2], built, kits);
+            inventory.addFromUnkit(tenantId, clientId, item, where, lot, back, UNKIT_REFERENCE_TYPE, id, number, "Returned from " + number, actor, "UKT:" + id + ":RET:" + n);
+            jdbc.update("INSERT INTO whse_kit_unbuild_lines (id, tenant_id, unbuild_id, component_item_id, lot_id, location_id, qty_returned) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    UUID.randomUUID(), t, id, item, lot, where, back);
+        }
+        audit(t, actor, "WHSE_KIT_UNBUILT", "WHSE_KIT_UNBUILD", id, "{\"number\":\"" + number + "\",\"build\":\"" + buildNumber + "\",\"kits\":" + kits.stripTrailingZeros().toPlainString() + "}");
+        log.info("[Warehousing] WHSE_KIT_UNBUILT tenant={} by={} unbuild={} build={} kits={}", t, actor, number, buildNumber, kits);
+        return unbuilds(tenantId, id).get(0);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Unbuild> unbuilds(TenantId tenantId) { return unbuilds(tenantId, null); }
+
+    private List<Unbuild> unbuilds(TenantId tenantId, UUID id) {
+        UUID t = tenantId.getValue();
+        String filter = id == null ? "" : " AND u.id = ?";
+        Object[] args = id == null ? new Object[]{t} : new Object[]{t, id};
+        return jdbc.query("""
+                SELECT u.id, u.number, u.build_id, b.number, i.sku, u.qty_kits, u.from_location_id, loc.code, u.notes, u.done_at
+                  FROM whse_kit_unbuilds u JOIN whse_kit_builds b ON b.id = u.build_id JOIN whse_items i ON i.id = b.kit_item_id JOIN whse_locations loc ON loc.id = u.from_location_id
+                 WHERE u.tenant_id = ?""" + filter + " ORDER BY u.done_at DESC LIMIT 200", (rs, n) -> {
+            UUID uid = rs.getObject(1, UUID.class);
+            List<UnbuildLineView> lines = jdbc.query("""
+                    SELECT l.component_item_id, i.sku, l.lot_id, lt.lot_number, l.location_id, loc.code, l.qty_returned
+                      FROM whse_kit_unbuild_lines l JOIN whse_items i ON i.id = l.component_item_id LEFT JOIN whse_lots lt ON lt.id = l.lot_id JOIN whse_locations loc ON loc.id = l.location_id
+                     WHERE l.unbuild_id = ? AND l.tenant_id = ? ORDER BY i.sku, l.id""",
+                    (r2, k) -> new UnbuildLineView(r2.getObject(1, UUID.class), r2.getString(2), r2.getObject(3, UUID.class), r2.getString(4), r2.getObject(5, UUID.class), r2.getString(6), r2.getBigDecimal(7)), uid, t);
+            return new Unbuild(uid, rs.getString(2), rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5), rs.getBigDecimal(6), rs.getObject(7, UUID.class), rs.getString(8),
+                    rs.getString(9), rs.getTimestamp(10).toInstant(), lines);
         }, args);
     }
 }

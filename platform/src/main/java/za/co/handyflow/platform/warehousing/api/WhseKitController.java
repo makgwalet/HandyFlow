@@ -26,6 +26,7 @@ public class WhseKitController {
 
     private static final String READ = "hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
     private static final String RECIPE = "hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
+    private static final String UNBUILD = "hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
     private static final String BUILD = "hasAnyAuthority('WAREHOUSING_PICK_PACK','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
 
     private final WhseKitService service;
@@ -35,6 +36,8 @@ public class WhseKitController {
     public record RecipeRequest(@NotNull UUID clientId, @NotNull UUID kitItemId, @NotNull List<@Valid RecipeLineRequest> lines) {}
     public record ActiveRequest(boolean active) {}
     public record PickRequest(@NotNull UUID componentItemId, UUID lotId, @NotNull UUID locationId, @NotNull BigDecimal qty) {}
+    public record ReturnRequest(@NotNull UUID componentItemId, UUID lotId, @NotNull UUID locationId) {}
+    public record UnbuildRequest(@NotNull BigDecimal kits, @NotNull UUID fromLocationId, String notes, @NotNull List<@Valid ReturnRequest> returns) {}
     public record BuildRequest(@NotNull UUID recipeId, @NotNull BigDecimal kits, @NotNull UUID kitLocationId, String notes, @NotNull List<@Valid PickRequest> picks) {}
 
     @GetMapping("/recipes")
@@ -85,5 +88,22 @@ public class WhseKitController {
         featureGuard.requireModule("warehousing");
         List<WhseKitService.NewPick> picks = req.picks().stream().map(p -> new WhseKitService.NewPick(p.componentItemId(), p.lotId(), p.locationId(), p.qty())).toList();
         return ResponseEntity.ok(ApiResponse.success("Kits built", service.build(TenantContext.getTenantIdAsObject(), req.recipeId(), req.kits(), req.kitLocationId(), req.notes(), picks, TenantContext.getCurrentUserId())));
+    }
+
+    @GetMapping("/unbuilds")
+    @PreAuthorize(READ)
+    @Operation(summary = "Kit un-builds (kits taken apart), newest first (at most 200), with the components returned")
+    public ResponseEntity<ApiResponse<List<WhseKitService.Unbuild>>> unbuilds() {
+        featureGuard.requireModule("warehousing");
+        return ResponseEntity.ok(ApiResponse.success(service.unbuilds(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping("/builds/{id}/unbuild")
+    @PreAuthorize(UNBUILD)
+    @Operation(summary = "Take part or all of a finished build apart: the kits leave a location and each component returns, in its own lot, to a chosen location, in the proportion the build used it. One warehouse, all or nothing. The build is never changed")
+    public ResponseEntity<ApiResponse<WhseKitService.Unbuild>> unbuild(@PathVariable UUID id, @Valid @RequestBody UnbuildRequest req) {
+        featureGuard.requireModule("warehousing");
+        List<WhseKitService.NewReturn> returns = req.returns().stream().map(r -> new WhseKitService.NewReturn(r.componentItemId(), r.lotId(), r.locationId())).toList();
+        return ResponseEntity.ok(ApiResponse.success("Kits taken apart", service.unbuild(TenantContext.getTenantIdAsObject(), id, req.kits(), req.fromLocationId(), req.notes(), returns, TenantContext.getCurrentUserId())));
     }
 }

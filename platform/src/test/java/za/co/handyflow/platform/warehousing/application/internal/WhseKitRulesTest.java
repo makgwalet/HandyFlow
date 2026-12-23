@@ -179,6 +179,6 @@ class WhseKitRulesTest {
             String before = c.substring(Math.max(0, at - 450), at);
             assertThat(before.contains("@PreAuthorize(" + p[1] + ")")).isTrue();
         }
-        assertThat(c.split("featureGuard.requireModule\\(\"warehousing\"\\)", -1).length - 1).isEqualTo(6);
+        assertThat(c.split("featureGuard.requireModule\\(\"warehousing\"\\)", -1).length - 1).isEqualTo(8);
     }
 }

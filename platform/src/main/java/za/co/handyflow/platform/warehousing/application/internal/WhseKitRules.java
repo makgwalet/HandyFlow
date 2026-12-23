@@ -88,4 +88,42 @@ public final class WhseKitRules {
     public static void checkOneWarehouse(Set<UUID> warehouseIds) {
         if (warehouseIds.size() != 1) throw new IllegalArgumentException("The components and the finished kits must all be in the same warehouse.");
     }
+
+    // ── un-kitting ────────────────────────────────────────────────────────
+
+    public record Return(UUID componentItemId, UUID lotId, UUID locationId) {}
+
+    /** Whole kits, at least one, and not more than are still built (built less what was already taken apart). */
+    public static void checkUnkits(BigDecimal kits, BigDecimal built, BigDecimal alreadyUnbuilt) {
+        checkKits(kits);
+        BigDecimal left = built.subtract(alreadyUnbuilt);
+        if (kits.compareTo(left) > 0) throw new IllegalArgumentException("Only " + left.stripTrailingZeros().toPlainString() + " kit(s) from this build can still be taken apart.");
+    }
+
+    /** What comes back of one component and lot: what the build used, in proportion to the kits taken apart. It must divide exactly (three decimals). */
+    public static BigDecimal share(BigDecimal used, BigDecimal built, BigDecimal kits) {
+        BigDecimal r = used.multiply(kits).divide(built, 3, java.math.RoundingMode.HALF_UP);
+        if (r.multiply(built).compareTo(used.multiply(kits)) != 0) {
+            throw new IllegalArgumentException("These kits cannot be taken apart in this number: the components would not divide evenly. Take apart all that is left, or another number.");
+        }
+        if (r.signum() <= 0) throw new IllegalArgumentException("Nothing would come back for a component. Choose a larger number of kits.");
+        return r;
+    }
+
+    /** Every component-and-lot group the build used has exactly one place to return to, and nothing else is named. */
+    public static void checkReturns(Set<String> groups, List<Return> returns) {
+        if (returns == null || returns.isEmpty()) throw new IllegalArgumentException("Choose where each component goes back.");
+        Set<String> seen = new HashSet<>();
+        for (Return r : returns) {
+            if (r.componentItemId() == null || r.locationId() == null) throw new IllegalArgumentException("Every return needs an item and a location.");
+            String key = groupKey(r.componentItemId(), r.lotId());
+            if (!groups.contains(key)) throw new IllegalArgumentException("A return names a component or lot that this build did not use.");
+            if (!seen.add(key)) throw new IllegalArgumentException("The same component and lot has two places to go back to. Choose one.");
+        }
+        if (seen.size() != groups.size()) throw new IllegalArgumentException("Choose where every component goes back.");
+    }
+
+    public static String groupKey(UUID componentItemId, UUID lotId) { return componentItemId + "|" + lotId; }
+
+    public static String unNumberFor(long next) { return "UKT" + String.format("%05d", next); }
 }
