@@ -67,3 +67,6 @@ These are not owned by the CRM but add tables keyed by `customer_id`. They matte
 
 ## 0968 (no migration)
 - Converting a won lead now checks for an existing customer with the same VAT number, phone or name and needs a written reason to go ahead. New endpoint `GET /customers/{id}/convert-check`; `POST /customers/{id}/convert` takes an optional `overrideReason`. A lead with no match converts exactly as before.
+
+## 0969 (no migration)
+- A Leads screen in the CRM sidebar: the Customers list fixed to leads, with Add Lead. Screen only; no server change.

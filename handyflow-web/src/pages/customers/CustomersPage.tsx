@@ -340,7 +340,8 @@ function TagPicker({
 type View  = 'active' | 'deleted'
 type Modal = 'none' | 'view' | 'add' | 'edit' | 'delete' | 'erase' | 'timeline'
 
-export function CustomersPage() {
+/** `only="LEAD"` is the Leads screen (0969): the same list, fixed to leads, with the type filter hidden and new records starting as leads. */
+export function CustomersPage({ only }: { only?: 'LEAD' } = {}) {
   const qc = useQueryClient()
 
   const [activeView, setActiveView]     = useState<View>('active')
@@ -348,7 +349,11 @@ export function CustomersPage() {
   const [selectedCustomer, setSelected] = useState<Customer | null>(null)
   const [searchInput, setSearchInput]   = useState('')
   const [page, setPage]                 = useState(0)
-  const [filters, setFilters]         = useState<ListFilters>(NO_FILTERS)
+  const [rawFilters, setFilters]      = useState<ListFilters>(NO_FILTERS)
+  const filters: ListFilters = only ? { ...rawFilters, type: only } : rawFilters
+  /** What the person chose, without the type the Leads screen fixes. */
+  const userFilters: ListFilters = only ? { ...filters, type: '' } : filters
+  const noun = only ? 'lead' : 'customer'
   const [sort, setSort]               = useState(DEFAULT_SORT)
   const [picked, setPicked]           = useState<Set<string>>(new Set())
   const [bulkNote, setBulkNote]         = useState('')
@@ -546,7 +551,7 @@ export function CustomersPage() {
   // ── Form helpers ───────────────────────────────────────────────────────────
 
   const openAdd = () => {
-    setForm(EMPTY_FORM); setCustomValues({}); setFieldErrors({}); setGeneralError(''); setModal('add')
+    setForm(only ? { ...EMPTY_FORM, customerType: 'LEAD' as CustomerType } : EMPTY_FORM); setCustomValues({}); setFieldErrors({}); setGeneralError(''); setModal('add')
   }
 
   const openEdit = (c: Customer) => {
@@ -640,9 +645,9 @@ export function CustomersPage() {
       {/* Header */}
       <div className={styles.header}>
         <div>
-          <h1 className={styles.title}>Customers</h1>
+          <h1 className={styles.title}>{only ? 'Leads' : 'Customers'}</h1>
           <p className={styles.subtitle}>
-            Manage your client relationships
+            {only ? 'People and companies who have not bought yet' : 'Manage your client relationships'}
             {activeView === 'active' && totalElements > 0 && (
               <span className={styles.count}> · {totalElements} total</span>
             )}
@@ -654,7 +659,7 @@ export function CustomersPage() {
             <Upload size={14} /> Import CSV
           </button>
           <button className={styles.btnPrimary} onClick={openAdd}>
-            <Plus size={15} /> Add Customer
+            <Plus size={15} /> {only ? 'Add Lead' : 'Add Customer'}
           </button>
         </div>
       </div>
@@ -700,10 +705,10 @@ export function CustomersPage() {
           <SavedViews views={views} current={{ search: searchInput, filters, sort }}
             onChange={next => { setViews(next); storeViews(userId, next) }}
             onApply={st => { setSearchInput(st.search); setFilters(st.filters); setSort(st.sort) }} />
-          <select aria-label="Filter by type" className={styles.filterSelect} value={filters.type} onChange={e => setFilters(f => ({ ...f, type: e.target.value }))}>
+          {!only && <select aria-label="Filter by type" className={styles.filterSelect} value={filters.type} onChange={e => setFilters(f => ({ ...f, type: e.target.value }))}>
             <option value="">All types</option>
             {TYPE_CHOICES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-          </select>
+          </select>}
           <select aria-label="Filter by status" className={styles.filterSelect} value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value }))}>
             <option value="">Any status</option>
             {STATUS_CHOICES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -723,11 +728,11 @@ export function CustomersPage() {
           <label className={styles.filterCheck}>
             <input type="checkbox" checked={filters.unowned} onChange={e => setFilters(f => ({ ...f, unowned: e.target.checked }))} /> Nobody owns it
           </label>
-          <select aria-label="Sort customers" className={styles.filterSelect} value={sort} onChange={e => setSort(e.target.value)} disabled={!!debouncedSearch.trim() && !isFiltered(filters)} title={debouncedSearch.trim() && !isFiltered(filters) ? 'Search results are ordered by best match' : undefined}>
+          <select aria-label="Sort customers" className={styles.filterSelect} value={sort} onChange={e => setSort(e.target.value)} disabled={!!debouncedSearch.trim() && !isFiltered(userFilters)} title={debouncedSearch.trim() && !isFiltered(filters) ? 'Search results are ordered by best match' : undefined}>
             {SORT_CHOICES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
-          {isFiltered(filters) && (
-            <button className={styles.filterClear} onClick={() => setFilters(NO_FILTERS)}>Clear {filterCount(filters)} filter{filterCount(filters) === 1 ? '' : 's'}</button>
+          {isFiltered(userFilters) && (
+            <button className={styles.filterClear} onClick={() => setFilters(NO_FILTERS)}>Clear {filterCount(userFilters)} filter{filterCount(userFilters) === 1 ? '' : 's'}</button>
           )}
         </div>
       )}
@@ -772,16 +777,16 @@ export function CustomersPage() {
           <div className={styles.stateCenter}>
             <Users size={40} className={styles.emptyIcon} />
             <p className={styles.stateHeading}>
-              {debouncedSearch ? 'No customers match your search' : isFiltered(filters) ? 'No customers match these filters' : 'No customers yet'}
+              {debouncedSearch ? `No ${noun}s match your search` : isFiltered(userFilters) ? `No ${noun}s match these filters` : `No ${noun}s yet`}
             </p>
             <p className={styles.stateText}>
-              {debouncedSearch || isFiltered(filters)
-                ? (isFiltered(filters) ? 'Try a different search, or clear the filters.' : 'Try a different name, email, or VAT number.')
-                : 'Add your first customer to start creating quotes and bookings.'}
+              {debouncedSearch || isFiltered(userFilters)
+                ? (isFiltered(userFilters) ? 'Try a different search, or clear the filters.' : 'Try a different name, email, or VAT number.')
+                : only ? 'Add your first lead to start working your pipeline.' : 'Add your first customer to start creating quotes and bookings.'}
             </p>
-            {!debouncedSearch && !isFiltered(filters) && (
+            {!debouncedSearch && !isFiltered(userFilters) && (
               <button className={styles.btnPrimary} style={{ marginTop: 16 }} onClick={openAdd}>
-                <Plus size={14} /> Add Customer
+                <Plus size={14} /> {only ? 'Add Lead' : 'Add Customer'}
               </button>
             )}
           </div>

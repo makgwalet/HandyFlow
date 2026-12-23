@@ -27,7 +27,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 
 ## Done so far
 - 0955: sign-in pause always on, inside platform limits (3 to 10 wrong passwords, 5 to 1440 minutes; platform numbers 5 and 15 are my proposal).
-- 0956: Leads nav. You chose the order Leads, Clients, Contacts, Opportunities/Deals, Activities, Reports. Only Insurance Brokerage has a Leads screen, so only its sidebar changed (Leads, Clients, Policies, ...). The Customers (CRM) module has no separate Leads workflow yet (leads are pipeline stages), so it was left alone. The CRM conversion now has duplicate detection (0968); a distinct Leads screen in the CRM nav is still to build.
+- 0956: Leads nav. You chose the order Leads, Clients, Contacts, Opportunities/Deals, Activities, Reports. Only Insurance Brokerage has a Leads screen, so only its sidebar changed (Leads, Clients, Policies, ...). The Customers (CRM) module has no separate Leads workflow yet (leads are pipeline stages), so it was left alone. The CRM conversion now has duplicate detection (0968); the Leads screen followed in 0969.
 - 0957: completed leave for line managers (0910). Managers already saw finished leave; the employee's private reasons and certificate flags are now hidden from non-HR viewers.
 - 0958: timestamp audit written (`docs/TIMESTAMP_AUDIT_2026-12-23.md`), read-only. No timestamp behaviour changed.
 - 0959: Tasks employee link (optional employee reference on a task) and the Tasks plan limit (OFF/MONITOR/ENFORCE, number set by a platform administrator). Team, external collaborator and approver assignment are still to build.
@@ -39,7 +39,8 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0965: pallets received (a count on the inbound shipment and a new priced event, off unless the client's activity billing is on and a pallet price is set).
 - 0966: four more warehouse rights (locations, floor map, replenishment, alerts); nobody loses access. EXPORT not built: there is no warehouse export to guard.
 - 0967: the receive form can take the pallet count while receiving (screen only; same rules as 0965).
-- 0968: Customers (CRM) convert: a won lead that looks like an existing customer (same VAT number, phone or name) needs a written reason to convert; otherwise unchanged. A separate Leads screen in the CRM nav is still to build.
+- 0968: Customers (CRM) convert: a won lead that looks like an existing customer (same VAT number, phone or name) needs a written reason to convert; otherwise unchanged. 
+- 0969: a Leads screen first under Customers in the CRM sidebar (the same list fixed to leads; screen only). The Customers screen still shows both.
 
 ## Still open
 - Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.

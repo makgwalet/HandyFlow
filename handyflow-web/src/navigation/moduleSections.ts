@@ -1513,6 +1513,7 @@ export const CRM_SECTIONS: ModuleSections = {
       { id: 'tasks', label: 'Tasks', icon: CheckSquare },
     ] },
     { label: 'Customers', sections: [
+      { id: 'leads', label: 'Leads', icon: UserPlus },
       { id: 'customers', label: 'Customers', icon: Users },
       { id: 'groups', label: 'Company groups', icon: Building2 },
       { id: 'segments', label: 'Segments', icon: Tags },

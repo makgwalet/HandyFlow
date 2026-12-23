@@ -41,6 +41,10 @@ What the screen may tell you:
 | "Phone must start with + or 0…" | The number must start with `+` or `0` and have 7 to 20 digits, spaces or hyphens | Correct it |
 | "SA VAT number must be exactly 10 digits" | | Correct it |
 
+## The Leads screen
+
+**Leads** is the first item under Customers in the sidebar. It is the Customers list fixed to leads: the same search, filters, sorting, saved views, bulk actions and export, without the type filter, and **Add Lead** starts a new record as a lead. A lead is still the same record that becomes the customer when it is converted, so nothing is copied. Customers still shows both.
+
 ## Work a lead through the pipeline
 
 *Needs `CUSTOMER_UPDATE`.* Open **Pipeline** for the board: one column for each stage, **New, Contacted, Qualified, Won, Lost**.

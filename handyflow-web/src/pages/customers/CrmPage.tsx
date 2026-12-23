@@ -13,7 +13,7 @@ export function CrmPage() {
   return (
     <SectionedModulePage config={CRM_SECTIONS} render={(id, goTo) => (
       <div className="crm-scope"><Suspense fallback={<Loading />}>
-        {id === "dashboard" ? <DashboardPanel go={goTo} /> : id === "customers" ? <CustomersPage /> : id === "pipeline" ? <PipelineBoard /> : id === "opportunities" ? <OpportunitiesPanel /> : id === "groups" ? <GroupsPanel /> : id === "rules" ? <ScoringRoutingPanel /> : id === "automation" ? <WorkflowsPanel /> : id === "reports" ? <ReportsPanel /> : id === "audit" ? <AuditPanel /> : id === "integrations" ? <IntegrationsPanel /> : id === "campaigns" ? <CampaignsPanel /> : id === "tasks" ? <TaskQueue /> : id === "forecast" ? <ForecastPanel /> : id === "team" ? <TeamPanel /> : id === "segments" ? <SegmentsPanel /> : id === "fields" ? <CustomFieldsAdmin /> : id === "duplicates" ? <DuplicatesPanel /> : id === "funnel" ? <FunnelReport /> : null}
+        {id === "dashboard" ? <DashboardPanel go={goTo} /> : id === "leads" ? <CustomersPage only="LEAD" /> : id === "customers" ? <CustomersPage /> : id === "pipeline" ? <PipelineBoard /> : id === "opportunities" ? <OpportunitiesPanel /> : id === "groups" ? <GroupsPanel /> : id === "rules" ? <ScoringRoutingPanel /> : id === "automation" ? <WorkflowsPanel /> : id === "reports" ? <ReportsPanel /> : id === "audit" ? <AuditPanel /> : id === "integrations" ? <IntegrationsPanel /> : id === "campaigns" ? <CampaignsPanel /> : id === "tasks" ? <TaskQueue /> : id === "forecast" ? <ForecastPanel /> : id === "team" ? <TeamPanel /> : id === "segments" ? <SegmentsPanel /> : id === "fields" ? <CustomFieldsAdmin /> : id === "duplicates" ? <DuplicatesPanel /> : id === "funnel" ? <FunnelReport /> : null}
       </Suspense></div>
     )} />
   )
