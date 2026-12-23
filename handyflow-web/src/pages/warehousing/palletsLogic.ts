@@ -21,3 +21,17 @@ export function palletsNote(count: number | null, charged: boolean): string {
   if (count == null) return "Not recorded. Pallets are only charged when a count is recorded and the client has a pallet price."
   return "Charged per pallet when the shipment is fully received, if the client has a pallet price."
 }
+
+/**
+ * The count to record along with a receipt (0967): only when the person typed one, it is valid, and the shipment has no count yet
+ * and no pallet charge. An existing count is never overwritten from the receipt form.
+ */
+export function palletsToRecord(text: string, current: number | null, charged: boolean): number | null {
+  if (charged || current != null) return null
+  return parsePallets(text)
+}
+
+/** The problem with the optional box: empty is fine. */
+export function palletsBoxProblem(text: string): string | null {
+  return text.trim() === "" ? null : palletsProblem(text)
+}

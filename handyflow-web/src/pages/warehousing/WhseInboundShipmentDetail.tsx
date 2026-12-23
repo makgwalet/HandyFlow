@@ -12,6 +12,7 @@ import { btnDanger, btnGhost, btnPrimary, Chip, ErrorLine, fmtQty, inputStyle, l
 import { SerialEntry } from "./WhseSerialPanel"
 import WhseReceiptDocuments from "./WhseReceiptDocuments"
 import WhsePalletsField from "./WhsePalletsField"
+import { usePalletsOnReceipt } from "./usePalletsOnReceipt"
 import { buildReceiptPayload, emptyReceipt, type ReceiptForm, shelfLifeWarning, type Tracking, validateClose, validateReceipt } from "./receiving"
 
 interface InboundShipmentResponse { id: string; referenceNumber: string | null; expectedDate: string | null; receivedDate: string | null; status: string; notes: string | null }
@@ -32,10 +33,11 @@ function ReceiveForm({ shipmentId, lineId, item, locations, onDone }: { shipment
   const [f, setF] = useState<ReceiptForm>(emptyReceipt)
   const t = trackingOf(item)
   const set = (k: keyof ReceiptForm, v: string) => setF(s => ({ ...s, [k]: v }))
-  const problem = validateReceipt(f, t)
+  const pallets = usePalletsOnReceipt(shipmentId)
+  const problem = validateReceipt(f, t) ?? pallets.problem
   const warn = t.expiryTracked ? shelfLifeWarning(f.expiryDate, today(), t.minShelfLifeDays) : null
   const receive = useMutation({
-    mutationFn: async () => apiClient.post(`/api/v1/warehousing/inbound-shipments/${shipmentId}/lines/${lineId}/receipts`, buildReceiptPayload(f, t)),
+    mutationFn: async () => { const res = await apiClient.post(`/api/v1/warehousing/inbound-shipments/${shipmentId}/lines/${lineId}/receipts`, buildReceiptPayload(f, t)); await pallets.recordAfterReceipt(); return res },
     onSuccess: () => { setF(emptyReceipt); onDone() },
   })
   const num = (k: keyof ReceiptForm, label: string) => (
@@ -60,6 +62,7 @@ function ReceiveForm({ shipmentId, lineId, item, locations, onDone }: { shipment
         </div>
       )}
       {t.serialTracked && <SerialEntry value={f.serials ?? ""} onChange={v => set("serials", v)} units={(Number(f.qtyGood) || 0) + (Number(f.qtyDamaged) || 0) + (Number(f.qtyHeld) || 0)} />}
+      {pallets.box}
       <div><label style={labelStyle}>What is wrong (damaged or held)</label><input aria-label="Reason" style={{ ...inputStyle, width: "100%" }} value={f.reason} onChange={e => set("reason", e.target.value)} /></div>
       {warn && <p style={{ fontSize: 12, color: "var(--hf-warning-text-deep)", margin: 0 }}>{warn}</p>}
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>

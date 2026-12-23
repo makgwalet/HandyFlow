@@ -38,6 +38,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0964: activity charges listed on the invoice PDF under the handling fee.
 - 0965: pallets received (a count on the inbound shipment and a new priced event, off unless the client's activity billing is on and a pallet price is set).
 - 0966: four more warehouse rights (locations, floor map, replenishment, alerts); nobody loses access. EXPORT not built: there is no warehouse export to guard.
+- 0967: the receive form can take the pallet count while receiving (screen only; same rules as 0965).
 
 ## Still open
 - Warehouse: first marketplace and courier; mobile hardware target; whether Supply Chain inventory moves onto the warehouse engine long term; tier prices and when they bill; whether activity prices go through the second-person approval rule.

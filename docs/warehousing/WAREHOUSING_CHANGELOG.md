@@ -2,6 +2,10 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0967 — Pallet count on the receive form (web only, no migration)
+The receive form on an inbound shipment now has an optional "Pallets on this delivery" box. It appears only while the shipment has no count and no pallet charge, and only for people who may record one (RECEIVE, MANAGE, ADMIN). The receipt is saved first, then the count is sent. It never replaces an existing count. If the count call fails the receipt still stands and the Pallets field on the shipment still shows "Not recorded", where it can be entered again. No server change; the 0965 endpoint and its refusals apply as before.
+Checks: 9 new web tests; 13 of 13 mutations caught; 33 files, 297 tests; tsc 38. Not run: a real browser.
+
 ## 0966 — Finer rights, slice 4 (migration V1488)
 Four more warehouse rights, each accepted next to MANAGE and ADMIN: `WAREHOUSING_LOCATIONS` (create, change, deactivate, reactivate locations), `WAREHOUSING_FLOOR_MAP` (floor map layout and racking), `WAREHOUSING_REPLENISHMENT` (replenishment rules and sync) and `WAREHOUSING_ALERTS` (acknowledge, resolve, set levels). Read endpoints are unchanged. Deleting a location stays ADMIN only. V1488 grants the new rights only to roles that already hold MANAGE or ADMIN; read roles get nothing. Nobody loses anything they could do before. The web buttons follow the same lists in `whsePermissions.ts`.
 **EXPORT was deliberately not built:** the warehouse has no data export to guard. If you want one, it needs a design first.
