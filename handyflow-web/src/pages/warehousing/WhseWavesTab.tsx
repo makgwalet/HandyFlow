@@ -8,7 +8,7 @@ import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { WHSE_WAVE_WORK } from "./whsePermissions"
 import { btnDanger, btnGhost, btnPrimary, card, Chip, ErrorLine, fmtQty, inputStyle, labelStyle, Modal } from "./whseUi"
-import { progressText, waveProblem, WAVE_STATUS, type WaveStatus } from "./waves.logic"
+import { addProblem, progressText, waveProblem, WAVE_STATUS, type WaveStatus } from "./waves.logic"
 
 export interface WaveSummary { id: string; number: string; clientId: string; clientName: string; status: WaveStatus; allowPartial: boolean; notes: string | null; orders: number
   tasksOpen: number; tasksDone: number; tasksShort: number; createdAt: string; releasedAt: string | null }
@@ -71,6 +71,32 @@ function NewWave({ onDone, onClose }: { onDone: () => void; onClose: () => void 
   )
 }
 
+/** Pending orders of the wave's client that are not in it yet; ticked ones are added to the draft. */
+function AddOrders({ waveId, clientId, inWave, onAdded }: { waveId: string; clientId: string; inWave: string[]; onAdded: () => void }) {
+  const [picked, setPicked] = useState<string[]>([])
+  const { data: page } = useQuery<{ content: OrderRow[] } | OrderRow[]>({ queryKey: ["whse-outbound-orders", clientId],
+    queryFn: async () => (await apiClient.get(`${BASE}/clients/${clientId}/outbound-orders?size=50`)).data })
+  const all = Array.isArray(page) ? page : page?.content ?? []
+  const open = all.filter(o => o.status === "PENDING" && !inWave.includes(o.id))
+  const problem = addProblem(inWave.length, picked.length)
+  const add = useMutation({ mutationFn: async () => apiClient.post(`${BASE}/pick-waves/${waveId}/orders`, { orderIds: picked }), onSuccess: () => { setPicked([]); onAdded() } })
+  if (open.length === 0) return null
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <p style={{ fontSize: 12.5, fontWeight: 700, margin: "10px 0 4px" }}>Add pending orders</p>
+      <div style={{ ...card, maxHeight: 160, overflow: "auto", marginBottom: 6 }}>
+        {open.map(o => (
+          <label key={o.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 12px", fontSize: 12.5, borderTop: "1px solid var(--hf-border-subtle)" }}>
+            <input type="checkbox" checked={picked.includes(o.id)} onChange={() => setPicked(picked.includes(o.id) ? picked.filter(x => x !== o.id) : [...picked, o.id])} />
+            <strong>{o.orderReference ?? `Order ${o.id.slice(0, 8)}`}</strong><span style={{ color: "var(--hf-text-muted)" }}>{o.shipToName ?? ""}</span>
+          </label>))}
+      </div>
+      <button style={btnGhost} disabled={problem != null || add.isPending} title={problem ?? undefined} onClick={() => add.mutate()}>{add.isPending ? "Adding…" : "Add chosen orders"}</button>
+      <ErrorLine error={add.error} fallback="Could not add the orders" />
+    </div>
+  )
+}
+
 function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const qc = useQueryClient()
   const canWork = usePermissions(WHSE_WAVE_WORK)
@@ -96,6 +122,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
             {draft && canWork && data.orders.length > 1 && <button aria-label={`Take ${o.orderReference ?? o.orderId} out`} style={{ ...btnGhost, padding: "3px 10px" }} disabled={remove.isPending} onClick={() => remove.mutate(o.orderId)}>Take out</button>}
           </div>))}
       </div>
+      {draft && canWork && <AddOrders waveId={id} clientId={s.clientId} inWave={data.orders.map(o => o.orderId)} onAdded={refresh} />}
       {draft && (
         <>
           <p style={{ fontSize: 12.5, fontWeight: 700, margin: "10px 0 4px" }}>Units wanted</p>

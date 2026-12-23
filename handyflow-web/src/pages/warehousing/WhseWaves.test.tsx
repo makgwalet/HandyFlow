@@ -4,7 +4,7 @@ import { render, screen, waitFor, cleanup, fireEvent } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { readFileSync } from "node:fs"
 import WhseWavesTab, { type WaveDetail, type WaveSummary } from "./WhseWavesTab"
-import { progressText, waveProblem } from "./waves.logic"
+import { addProblem, progressText, waveProblem } from "./waves.logic"
 
 const get = vi.fn(), post = vi.fn(), del = vi.fn()
 vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), delete: (...a: unknown[]) => del(...a) } }))
@@ -43,6 +43,10 @@ describe("wave logic", () => {
   it("checks a new wave", () => {
     expect(waveProblem("", 1)).toMatch(/client/); expect(waveProblem("C1", 0)).toMatch(/at least one/); expect(waveProblem("C1", 1)).toBeNull()
     expect(waveProblem("C1", 50)).toBeNull(); expect(waveProblem("C1", 51)).toMatch(/at most 50/)
+  })
+  it("checks adding to a draft", () => {
+    expect(addProblem(2, 0)).toMatch(/at least one/); expect(addProblem(2, 1)).toBeNull()
+    expect(addProblem(49, 1)).toBeNull(); expect(addProblem(49, 2)).toMatch(/at most 50/); expect(addProblem(50, 1)).toMatch(/at most 50/)
   })
   it("words the progress", () => {
     expect(progressText(0, 0, 0)).toBe("No picks yet")
@@ -175,6 +179,44 @@ describe("wave detail", () => {
     await waitFor(() => expect(del).toHaveBeenCalledWith("/api/v1/warehousing/pick-waves/W1/orders/O2"))
     fireEvent.click(screen.getByText("Cancel wave"))
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/warehousing/pick-waves/W1/cancel"))
+  })
+  it("adds pending orders of the same client that are not in the wave yet", async () => {
+    const d = det({ orders: 1 }, { orders: [{ orderId: "O1", orderReference: "SO-1", status: "PENDING", shipToName: null, lines: 1, unitsOrdered: 5 }] })
+    await open(d)
+    await screen.findByText("Add pending orders")
+    expect(screen.getByLabelText(/SO-2/)).toBeTruthy()
+    expect(screen.queryByLabelText(/SO-1 /)).toBeNull()   // already in the wave: only the order list entry, no tick box
+    expect(screen.queryByLabelText(/SO-3/)).toBeNull()     // not pending
+    const add = screen.getByRole("button", { name: "Add chosen orders" }) as HTMLButtonElement
+    expect(add.disabled).toBe(true); expect(add.title).toMatch(/at least one/)
+    fireEvent.click(screen.getByLabelText(/SO-2/))
+    expect(add.disabled).toBe(false)
+    const before = get.mock.calls.filter(c => String(c[0]).includes("/pick-waves/W1")).length
+    fireEvent.click(add)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/warehousing/pick-waves/W1/orders", { orderIds: ["O2"] }))
+    await waitFor(() => expect(get.mock.calls.filter(c => String(c[0]).includes("/pick-waves/W1")).length).toBeGreaterThan(before))
+    expect((screen.getByLabelText(/SO-2/) as HTMLInputElement).checked).toBe(false)
+  })
+  it("unticks an order on a second click and shows the server's refusal when adding", async () => {
+    post.mockRejectedValue({ response: { data: { message: "Order SO-2 is already in wave WVE00004." } } })
+    await open(det({ orders: 1 }, { orders: [{ orderId: "O1", orderReference: "SO-1", status: "PENDING", shipToName: null, lines: 1, unitsOrdered: 5 }] }))
+    await screen.findByText("Add pending orders")
+    fireEvent.click(screen.getByLabelText(/SO-2/)); fireEvent.click(screen.getByLabelText(/SO-2/))
+    expect((screen.getByRole("button", { name: "Add chosen orders" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByLabelText(/SO-2/)); fireEvent.click(screen.getByRole("button", { name: "Add chosen orders" }))
+    expect(await screen.findByText(/already in wave WVE00004/)).toBeTruthy()
+  })
+  it("offers nothing to add when every pending order is already in the wave, or without the right", async () => {
+    await open(det())
+    await waitFor(() => expect(get.mock.calls.some(c => String(c[0]).includes("/clients/C1/outbound-orders"))).toBe(true))
+    expect(screen.queryByText("Add pending orders")).toBeNull()
+    cleanup()
+    allowed = p => p === "WAREHOUSING_READ"
+    get.mockClear()
+    await open(det({ orders: 1 }, { orders: [{ orderId: "O1", orderReference: "SO-1", status: "PENDING", shipToName: null, lines: 1, unitsOrdered: 5 }] }))
+    await new Promise(r => setTimeout(r, 50))
+    expect(get.mock.calls.some(c => String(c[0]).includes("/clients/C1/outbound-orders"))).toBe(false) // not even asked for
+    expect(screen.queryByText("Add pending orders")).toBeNull()
   })
   it("does not offer to take out the last order", async () => {
     await open(det({ orders: 1 }, { orders: [{ orderId: "O1", orderReference: "SO-1", status: "PENDING", shipToName: null, lines: 1, unitsOrdered: 5 }] }))

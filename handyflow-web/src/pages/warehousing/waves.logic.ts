@@ -23,3 +23,10 @@ export function progressText(open: number, done: number, short: number): string 
   if (total === 0) return "No picks yet"
   return `${done} of ${total} picks done${short > 0 ? `, ${short} short` : ""}`
 }
+
+/** Adding to a draft: at least one chosen, and the wave stays within its limit. */
+export function addProblem(existing: number, chosen: number): string | null {
+  if (chosen < 1) return "Choose at least one order."
+  if (existing + chosen > MAX_WAVE_ORDERS) return `A wave can hold at most ${MAX_WAVE_ORDERS} orders.`
+  return null
+}

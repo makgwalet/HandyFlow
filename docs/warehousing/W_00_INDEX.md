@@ -1,6 +1,6 @@
 # Warehousing documentation: index
 
-State: after patch 0982 (documentation added in 0939 and kept current to 0982; 0968 to 0971 were CRM and Tasks). Read `W_10` for what is decided and not built.
+State: after patch 0983 (documentation added in 0939 and kept current to 0983; 0968 to 0971 were CRM and Tasks). Read `W_10` for what is decided and not built.
 
 | Document | For | Contents |
 | --- | --- | --- |

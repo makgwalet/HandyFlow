@@ -2,6 +2,10 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0983 — Add orders to a draft wave (web only, no migration)
+An open draft wave now has an "Add pending orders" list (MANAGE and ADMIN only): the client's pending orders that are not already in the wave, from the newest 50. Ticking some and pressing "Add chosen orders" uses the 0981 endpoint `POST /pick-waves/{id}/orders`; the wave reloads afterwards. The list is not shown when there is nothing to add. The server still refuses an order already in another wave, and a wave over 50 orders.
+Checks: 4 new tests in `WhseWaves.test.tsx` (26 in the file); 15 of 15 mutations caught after 1 was first missed and the test made to wait for the list; tsc 38.
+
 ## 0982 — Pick wave screens (web only, no migration)
 A new "Pick waves" page under Operations. The list shows each wave with its orders, status and, once released, how many picks are done and short; it can be filtered by status. "New wave" (MANAGE and ADMIN) asks for a client, shows that client's pending orders (from the newest 50), and has a "short stock allowed" box and notes; it saves a draft. Opening a draft shows its orders (with "Take out", never the last one), the units wanted per item, "Cancel wave" and "Release: start picking every order". Opening a released wave shows the combined pick list in walking order with each order's share, marked done or short, and a note that picks are still recorded on each order. The server's refusals (for example an order already in another wave, or no stock) are shown as they come. Adding orders to an existing draft has no button yet; make a new wave or take orders out.
 Checks: 22 new tests in `WhseWaves.test.tsx`; 39 of 39 mutations caught after 5 were first missed and tests added (reload after save and cancel, the stock screens told after a release, no progress on a draft); tsc 38; warehousing and navigation 45 files pass.
