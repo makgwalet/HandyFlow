@@ -18,8 +18,8 @@ describe("client link form", () => {
     expect(linkProblem("800101 5009 087", 7)).not.toBe("")
   })
   it("sends a blank name as null", () => {
-    expect(linkRequest("  ", 7)).toEqual({ label: null, days: 7 })
-    expect(linkRequest(" Ann ", 90)).toEqual({ label: "Ann", days: 90 })
+    expect(linkRequest("  ", 7)).toEqual({ label: null, days: 7, showFees: false })
+    expect(linkRequest(" Ann ", 90)).toEqual({ label: "Ann", days: 90, showFees: false })
   })
   it("joins the site address and the path once", () => {
     expect(linkAddress("https://app.example.com/", "/brokerage-client/abc")).toBe("https://app.example.com/brokerage-client/abc")
@@ -86,5 +86,26 @@ describe("policy files", () => {
     const c = src("pages/insurance/BrokerageClientPortalPage.tsx")
     expect(c).toMatch(/brokerage-client\/\$\{token\}\/documents\/\$\{d\.id\}/)
     expect(c).not.toMatch(/apiClient\.(post|put|delete|patch)|FormData/)
+  })
+})
+
+import { feeStatus, feesOutstanding, SHOW_FEES_NOTE, type PortalFee } from "./clientlink.logic"
+const fee = (status: string, amount: number): PortalFee => ({ id: "f", feeType: "Admin", amount, chargedOn: "2026-01-01", reference: null, status, paidOn: null })
+
+describe("fees on the client link", () => {
+  it("asks for fees only when chosen", () => {
+    expect(linkRequest("a", 7)).toEqual({ label: "a", days: 7, showFees: false })
+    expect(linkRequest("a", 7, true).showFees).toBe(true)
+  })
+  it("adds up only charged fees", () => {
+    expect(feesOutstanding([fee("CHARGED", 10), fee("PAID", 5), fee("WAIVED", 7), fee("CHARGED", 2.5)])).toBe(12.5)
+    expect(feeStatus("WAIVED")).toBe("Waived")
+  })
+  it("says notes and waive reasons are never shown", () => { expect(SHOW_FEES_NOTE).toMatch(/waive reasons are never shown/) })
+  it("screens: a checkbox on the dialog, a pill in the list, a section only when the server sent fees", () => {
+    const d = src("pages/insurance-brokerage/ClientLinkPanel.tsx")
+    expect(d).toMatch(/linkRequest\(label, days, fees\)/)
+    expect(d).toMatch(/l\.showFees && <Pill/)
+    expect(src("pages/insurance/BrokerageClientPortalPage.tsx")).toMatch(/\{data\.fees && \(<>/)
   })
 })

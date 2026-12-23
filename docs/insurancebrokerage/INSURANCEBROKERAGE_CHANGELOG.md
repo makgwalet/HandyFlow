@@ -1,5 +1,14 @@
 # Insurance Brokerage changelog
 
+## 0930 — Fees on the client link (V1476)
+
+A client link can also show the client's fees, when staff choose it for that link.
+
+- **Per link, off by default.** A "Show fees" tick when making a link (column `insbrok_client_links.show_fees`, default false, V1476). Links made before this stay as they were. The staff list shows a "Fees shown" tag.
+- **What the client sees.** Fee type, amount, date, reference, and charged, paid (with date) or waived, plus the total charged and not yet paid. Never the internal note, the waive reason, who recorded it or the policy. A reference that looks like an identity number is left out.
+- **Still record only.** Fees raise no invoice and post nothing to the ledger; the page only shows what staff recorded.
+- **Not run here.** Maven, a browser, a live request. The fees query was checked on a scratch database for syntax and columns only.
+
 ## 0927 — Policy documents, shareable with the client (V1475)
 
 Files can be kept against a policy, and shared with the client's private link (0926).

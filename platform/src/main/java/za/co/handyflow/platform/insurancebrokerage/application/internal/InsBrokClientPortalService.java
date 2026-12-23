@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokClientLinkRules;
+import za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokRules;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.RateLimiter;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -29,7 +30,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InsBrokClientPortalService {
 
-    public record Link(UUID id, UUID tenantId, UUID clientId, Instant expiresAt) {}
+    public record Link(UUID id, UUID tenantId, UUID clientId, boolean showFees, Instant expiresAt) {}
 
     private final JdbcTemplate jdbc;
     private final RateLimiter rateLimiter;
@@ -42,14 +43,14 @@ public class InsBrokClientPortalService {
         String ip = clientIp == null || clientIp.isBlank() ? "unknown" : clientIp;
         if (!rateLimiter.tryConsume("brokerage:client:" + ip, 60, 60_000L)) throw new HandyFlowException("Too many requests, please try again shortly", HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED");
         if (!InsBrokClientLinkRules.tokenFormatOk(token)) throw notFound();
-        record Row(UUID id, UUID tenant, UUID client, Instant expires, Instant revoked) {}
-        Row r = jdbc.query("SELECT l.id, l.tenant_id, l.client_id, l.expires_at, l.revoked_at FROM insbrok_client_links l "
+        record Row(UUID id, UUID tenant, UUID client, boolean fees, Instant expires, Instant revoked) {}
+        Row r = jdbc.query("SELECT l.id, l.tenant_id, l.client_id, l.show_fees, l.expires_at, l.revoked_at FROM insbrok_client_links l "
                         + "JOIN insbrok_clients c ON c.id = l.client_id AND c.tenant_id = l.tenant_id AND c.active = true WHERE l.token_hash = ?",
-                rs -> rs.next() ? new Row(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getTimestamp(4).toInstant(),
-                        rs.getTimestamp(5) == null ? null : rs.getTimestamp(5).toInstant()) : null, InsBrokClientLinkRules.hash(token));
+                rs -> rs.next() ? new Row(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getBoolean(4), rs.getTimestamp(5).toInstant(),
+                        rs.getTimestamp(6) == null ? null : rs.getTimestamp(6).toInstant()) : null, InsBrokClientLinkRules.hash(token));
         if (r == null || !"ACTIVE".equals(InsBrokClientLinkRules.state(r.expires(), r.revoked(), Instant.now()))) throw notFound();
         jdbc.update("UPDATE insbrok_client_links SET last_used_at = now(), use_count = use_count + 1 WHERE tenant_id = ? AND id = ?", r.tenant(), r.id());
-        return new Link(r.id(), r.tenant(), r.client(), r.expires());
+        return new Link(r.id(), r.tenant(), r.client(), r.fees(), r.expires());
     }
 
     private void requireModule(Link l) {
@@ -117,6 +118,24 @@ public class InsBrokClientPortalService {
                     invoices.add(m);
                 }, tenant, l.clientId());
         out.put("invoices", invoices);
+
+        if (l.showFees()) {
+            List<Map<String, Object>> fees = new ArrayList<>();
+            jdbc.query("SELECT id, fee_type_name, amount, charged_on, reference, status, paid_on FROM insbrok_client_fees WHERE tenant_id = ? AND client_id = ? ORDER BY charged_on DESC, created_at DESC LIMIT 200",
+                    rs -> {
+                        String ref = rs.getString("reference");
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getObject("id", UUID.class));
+                        m.put("feeType", rs.getString("fee_type_name"));
+                        m.put("amount", rs.getBigDecimal("amount"));
+                        m.put("chargedOn", rs.getObject("charged_on", LocalDate.class));
+                        m.put("reference", ref == null || InsBrokRules.looksLikeIdNumber(ref) ? null : ref);
+                        m.put("status", rs.getString("status"));
+                        m.put("paidOn", rs.getObject("paid_on", LocalDate.class));
+                        fees.add(m);
+                    }, tenant, l.clientId());
+            out.put("fees", fees);
+        }
 
         List<Map<String, Object>> docs = new ArrayList<>();
         jdbc.query("SELECT d.id, d.policy_id, d.doc_type, d.file_name, d.size_bytes, d.uploaded_at FROM insbrok_policy_documents d "

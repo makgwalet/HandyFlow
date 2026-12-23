@@ -1,15 +1,15 @@
 // A client's private, read-only link: the options staff choose from, and how the client page is worded.
 export const LINK_DAYS = [7, 30, 90] as const
-export const LINK_NOTE = "The client can only look: their own policies and their own commission invoices. The address is shown once, so copy it now. Anyone who has the address can open the page until it expires or you switch it off."
+export const LINK_NOTE = "The client can only look: their own policies, their own commission invoices and any files you share (and fees, if you choose). The address is shown once, so copy it now. Anyone who has the address can open the page until it expires or you switch it off."
 
-export interface LinkRow { id: string; label: string | null; state: "ACTIVE" | "EXPIRED" | "REVOKED"; expiresAt: string; lastUsedAt: string | null; useCount: number; createdName: string | null }
+export interface LinkRow { id: string; label: string | null; showFees: boolean; state: "ACTIVE" | "EXPIRED" | "REVOKED"; expiresAt: string; lastUsedAt: string | null; useCount: number; createdName: string | null }
 
 export const STATE_LABEL: Record<LinkRow["state"], string> = { ACTIVE: "Active", EXPIRED: "Expired", REVOKED: "Switched off" }
 
 /** The full address to hand over: the web address of this site plus the path the server gave. Never stored. */
 export const linkAddress = (origin: string, path: string) => origin.replace(/\/+$/, "") + path
 
-export const linkRequest = (label: string, days: number) => ({ label: label.trim() === "" ? null : label.trim(), days })
+export const linkRequest = (label: string, days: number, showFees = false) => ({ label: label.trim() === "" ? null : label.trim(), days, showFees })
 
 /** The first problem with the link form, or "". */
 export function linkProblem(label: string, days: number): string {
@@ -43,3 +43,9 @@ export function fileProblem(name: string, size: number): string {
   return ""
 }
 export const shareLabel = (d: PolicyDoc) => (d.sharedWithClient ? "Shared with client" : "Private")
+
+export interface PortalFee { id: string; feeType: string; amount: number; chargedOn: string; reference: string | null; status: string; paidOn: string | null }
+export const FEE_STATUS_LABEL: Record<string, string> = { CHARGED: "Charged", PAID: "Paid", WAIVED: "Waived" }
+export const SHOW_FEES_NOTE = "Also show the client the fees you have recorded for them (type, amount, date, reference and whether paid or waived). Your notes and waive reasons are never shown."
+export const feeStatus = (s: string) => FEE_STATUS_LABEL[s] ?? s.toLowerCase()
+export const feesOutstanding = (fees: PortalFee[]) => fees.filter(f => f.status === "CHARGED").reduce((a, f) => a + f.amount, 0)

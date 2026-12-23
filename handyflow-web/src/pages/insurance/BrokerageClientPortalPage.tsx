@@ -5,9 +5,9 @@ import { apiClient } from "../../api/client"
 import { Empty, card, day, muted, th, td } from "../projects/tabs/pmKit"
 import { money } from "./parts"
 import { downloadPdf } from "./pdfDownload"
-import { docTypeLabel, fileSize, owedNote, totalOwed, type PortalDoc, type PortalInvoice, type PortalPolicy } from "../insurance-brokerage/clientlink.logic"
+import { docTypeLabel, feeStatus, feesOutstanding, fileSize, owedNote, totalOwed, type PortalDoc, type PortalFee, type PortalInvoice, type PortalPolicy } from "../insurance-brokerage/clientlink.logic"
 
-interface Overview { clientName: string; expiresAt: string; policies: PortalPolicy[]; invoices: PortalInvoice[]; documents: PortalDoc[] }
+interface Overview { clientName: string; expiresAt: string; policies: PortalPolicy[]; invoices: PortalInvoice[]; documents: PortalDoc[]; fees?: PortalFee[] }
 const shell: React.CSSProperties = { minHeight: "100vh", background: "var(--hf-surface-2, #f6f7f9)", fontFamily: "'Inter', sans-serif", padding: 16 }
 const label = (s: string | null) => (s ?? "").replaceAll("_", " ").toLowerCase()
 
@@ -54,6 +54,18 @@ export function BrokerageClientPortalPage() {
                 </tr>))}</tbody>
             </table>
           </div>)}
+        {data.fees && (<>
+          <div style={{ fontSize: 14, fontWeight: 700, margin: "16px 0 8px" }}>Fees{feesOutstanding(data.fees) > 0 && <span style={{ ...muted, fontWeight: 400 }}> · Charged and not yet paid: {money(feesOutstanding(data.fees))}</span>}</div>
+          {data.fees.length === 0 ? <Empty>No fees to show.</Empty> : (
+            <div style={{ ...card, padding: 0, overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead><tr><th style={th}>Fee</th><th style={th}>Date</th><th style={th}>Reference</th><th style={{ ...th, textAlign: "right" }}>Amount</th><th style={th}>Status</th></tr></thead>
+                <tbody>{data.fees.map(f => (
+                  <tr key={f.id}><td style={td}>{f.feeType}</td><td style={td}>{day(f.chargedOn)}</td><td style={td}>{f.reference ?? ""}</td>
+                    <td style={{ ...td, textAlign: "right" }}>{money(f.amount)}</td><td style={td}>{feeStatus(f.status)}{f.status === "PAID" && f.paidOn ? ` ${day(f.paidOn)}` : ""}</td></tr>))}</tbody>
+              </table>
+            </div>)}
+        </>)}
         {data.documents.length > 0 && (<>
           <div style={{ fontSize: 14, fontWeight: 700, margin: "16px 0 8px" }}>Documents</div>
           <div style={{ ...card }}>

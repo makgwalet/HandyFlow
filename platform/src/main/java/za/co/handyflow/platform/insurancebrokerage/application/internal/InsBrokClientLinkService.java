@@ -20,12 +20,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InsBrokClientLinkService {
 
-    public record LinkRow(UUID id, UUID clientId, String label, String state, Instant expiresAt, Instant lastUsedAt, int useCount, String createdName, Instant createdAt) {}
+    public record LinkRow(UUID id, UUID clientId, String label, boolean showFees, String state, Instant expiresAt, Instant lastUsedAt, int useCount, String createdName, Instant createdAt) {}
     /** {@code path} is the page address, to be put after the web address. Shown once. */
     public record Issued(LinkRow link, String path) {}
 
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final String SELECT = "SELECT id, client_id, label, expires_at, revoked_at, last_used_at, use_count, created_name, created_at FROM insbrok_client_links WHERE tenant_id = ?";
+    private static final String SELECT = "SELECT id, client_id, label, show_fees, expires_at, revoked_at, last_used_at, use_count, created_name, created_at FROM insbrok_client_links WHERE tenant_id = ?";
 
     private final JdbcTemplate jdbc;
     private final InsBrokAccessService access;
@@ -34,7 +34,7 @@ public class InsBrokClientLinkService {
     private static LinkRow map(java.sql.ResultSet rs) throws java.sql.SQLException {
         Instant exp = rs.getTimestamp("expires_at").toInstant();
         Timestamp rev = rs.getTimestamp("revoked_at"), used = rs.getTimestamp("last_used_at");
-        return new LinkRow(rs.getObject("id", UUID.class), rs.getObject("client_id", UUID.class), rs.getString("label"),
+        return new LinkRow(rs.getObject("id", UUID.class), rs.getObject("client_id", UUID.class), rs.getString("label"), rs.getBoolean("show_fees"),
                 InsBrokClientLinkRules.state(exp, rev == null ? null : rev.toInstant(), Instant.now()), exp, used == null ? null : used.toInstant(),
                 rs.getInt("use_count"), rs.getString("created_name"), rs.getTimestamp("created_at").toInstant());
     }
@@ -46,7 +46,7 @@ public class InsBrokClientLinkService {
     }
 
     @Transactional
-    public Issued create(TenantId tenantId, UUID clientId, String label, Integer days) {
+    public Issued create(TenantId tenantId, UUID clientId, String label, Integer days, boolean showFees) {
         access.requireClient(tenantId, clientId);
         String problem = InsBrokClientLinkRules.problem(label, days);
         if (problem != null) throw new IllegalArgumentException(problem);
@@ -58,10 +58,10 @@ public class InsBrokClientLinkService {
         StringBuilder token = new StringBuilder();
         for (byte b : raw) token.append(String.format("%02x", b));
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO insbrok_client_links (id, tenant_id, client_id, label, token_hash, expires_at, created_by, created_name) VALUES (?,?,?,?,?,?,?,?)",
+        jdbc.update("INSERT INTO insbrok_client_links (id, tenant_id, client_id, label, token_hash, expires_at, created_by, created_name, show_fees) VALUES (?,?,?,?,?,?,?,?,?)",
                 id, tenantId.getValue(), clientId, label == null || label.isBlank() ? null : label.trim(), InsBrokClientLinkRules.hash(token.toString()),
-                Timestamp.from(Instant.now().plus(Duration.ofDays(days))), InsBrokAccessService.currentUser(), currentName());
-        history.record(tenantId, "CLIENT", clientId, "PORTAL_LINK_CREATED", "Client portal link created, valid " + days + " days");
+                Timestamp.from(Instant.now().plus(Duration.ofDays(days))), InsBrokAccessService.currentUser(), currentName(), showFees);
+        history.record(tenantId, "CLIENT", clientId, "PORTAL_LINK_CREATED", "Client portal link created, valid " + days + " days" + (showFees ? ", fees shown" : ""));
         return new Issued(one(tenantId, id), "/brokerage-client/" + token);
     }
 

@@ -23,7 +23,7 @@ import java.util.UUID;
 @Tag(name = "Insurance Brokerage - Client links")
 public class InsBrokClientLinkController {
 
-    public record CreateRequest(String label, Integer days) {}
+    public record CreateRequest(String label, Integer days, Boolean showFees) {}
 
     private final InsBrokClientLinkService service;
     private final FeatureGuard featureGuard;
@@ -42,7 +42,7 @@ public class InsBrokClientLinkController {
     public ResponseEntity<ApiResponse<Issued>> create(@PathVariable UUID clientId, @RequestBody CreateRequest req) {
         featureGuard.requireModule("insurancebrokerage");
         return ResponseEntity.ok().header("Cache-Control", "no-store")
-                .body(ApiResponse.success("Link made", service.create(TenantContext.getTenantIdAsObject(), clientId, req.label(), req.days())));
+                .body(ApiResponse.success("Link made", service.create(TenantContext.getTenantIdAsObject(), clientId, req.label(), req.days(), Boolean.TRUE.equals(req.showFees()))));
     }
 
     @PostMapping("/portal-links/{id}/revoke")

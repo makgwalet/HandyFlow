@@ -7,7 +7,7 @@ import { usePermissions } from "../../hooks/usePermission"
 import { toast } from "../../store/toast.store"
 import { Btn, Dialog, ErrorLine, Pill, day, inp, muted } from "../projects/tabs/pmKit"
 import { BASE } from "./lookups"
-import { LINK_DAYS, LINK_NOTE, STATE_LABEL, linkAddress, linkProblem, linkRequest, type LinkRow } from "./clientlink.logic"
+import { LINK_DAYS, LINK_NOTE, SHOW_FEES_NOTE, STATE_LABEL, linkAddress, linkProblem, linkRequest, type LinkRow } from "./clientlink.logic"
 
 const unwrap = <T,>(r: any) => ((r.data as any)?.data ?? r.data) as T
 
@@ -35,6 +35,7 @@ export function ClientLinkPanel({ clientId }: { clientId: string }) {
           <div key={l.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "4px 0", fontSize: 13, flexWrap: "wrap" }}>
             <Pill tone={l.state === "ACTIVE" ? "success" : "neutral"}>{STATE_LABEL[l.state]}</Pill>
             <span>{l.label ?? "Link"}</span>
+            {l.showFees && <Pill tone="info">Fees shown</Pill>}
             <span style={muted}>until {day(l.expiresAt)} · opened {l.useCount} {l.useCount === 1 ? "time" : "times"}{l.lastUsedAt ? `, last ${day(l.lastUsedAt)}` : ""}</span>
             {l.state === "ACTIVE" && <Btn small disabled={revoke.isPending} onClick={() => revoke.mutate(l.id)}>Switch off</Btn>}
           </div>))}
@@ -44,10 +45,10 @@ export function ClientLinkPanel({ clientId }: { clientId: string }) {
 }
 
 function MakeDialog({ clientId, onDone, onClose }: { clientId: string; onDone: () => void; onClose: () => void }) {
-  const [label, setLabel] = useState(""), [days, setDays] = useState<number>(30), [err, setErr] = useState(""), [address, setAddress] = useState("")
+  const [label, setLabel] = useState(""), [days, setDays] = useState<number>(30), [fees, setFees] = useState(false), [err, setErr] = useState(""), [address, setAddress] = useState("")
   const problem = linkProblem(label, days)
   const make = useMutation({
-    mutationFn: async () => unwrap<{ path: string }>(await apiClient.post(`${BASE}/clients/${clientId}/portal-links`, linkRequest(label, days))),
+    mutationFn: async () => unwrap<{ path: string }>(await apiClient.post(`${BASE}/clients/${clientId}/portal-links`, linkRequest(label, days, fees))),
     onSuccess: r => { setAddress(linkAddress(window.location.origin, r.path)); onDone() },
     onError: async e => setErr(await errorText(e, "Could not make the link")),
   })
@@ -67,6 +68,10 @@ function MakeDialog({ clientId, onDone, onClose }: { clientId: string; onDone: (
           </label>
           <label style={{ fontSize: 12, display: "block" }}>Lasts
             <select value={days} onChange={e => setDays(Number(e.target.value))} style={inp}>{LINK_DAYS.map(d => <option key={d} value={d}>{d} days</option>)}</select>
+          </label>
+          <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "flex-start", marginTop: 8 }}>
+            <input type="checkbox" checked={fees} onChange={e => setFees(e.target.checked)} aria-label="Show fees" />
+            <span>{SHOW_FEES_NOTE}</span>
           </label>
           {problem && <ErrorLine text={problem} />}
           {err && <ErrorLine text={err} />}

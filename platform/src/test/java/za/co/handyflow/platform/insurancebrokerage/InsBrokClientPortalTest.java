@@ -130,4 +130,20 @@ class InsBrokClientPortalTest {
         String s = src("application/internal/InsBrokClientPortalService.java");
         assertThat(s.contains("total.subtract(paid).subtract(credited).max(BigDecimal.ZERO)")).isTrue();
     }
+
+    @Test void feesAreShownOnlyOnALinkThatAskedForThemAndNeverWithTheNoteOrWaiveReason() throws Exception {
+        String s = src("application/internal/InsBrokClientPortalService.java");
+        assertThat(s.contains("if (l.showFees()) {")).isTrue();
+        int i = s.indexOf("FROM insbrok_client_fees");
+        String q = s.substring(s.lastIndexOf("SELECT", i), s.indexOf("LIMIT 200", i));
+        assertThat(q.contains("WHERE tenant_id = ? AND client_id = ?")).isTrue();
+        for (String bad : new String[]{"note", "waive_reason", "created_by", "policy_id"}) assertThat(q.contains(bad)).isFalse();
+        assertThat(s.contains("InsBrokRules.looksLikeIdNumber(ref) ? null : ref")).isTrue();
+        String l = src("application/internal/InsBrokClientLinkService.java");
+        assertThat(l.contains("Boolean.TRUE.equals(req.showFees())") || src("api/InsBrokClientLinkController.java").contains("Boolean.TRUE.equals(req.showFees())")).isTrue();
+        assertThat(l.contains("SELECT id, client_id, label, show_fees, expires_at")).isTrue();
+        assertThat(l.contains("created_name, show_fees) VALUES (?,?,?,?,?,?,?,?,?)")).isTrue();
+        String m = Files.readString(Path.of("src/main/resources/db/migration/V1476__insbrok_client_links_show_fees.sql"));
+        assertThat(m.contains("show_fees BOOLEAN NOT NULL DEFAULT FALSE")).isTrue();
+    }
 }
