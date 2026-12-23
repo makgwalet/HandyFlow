@@ -64,3 +64,42 @@ describe("the split panel", () => {
   it("is shown on the policy detail", () => expect(tab).toContain("<SplitPanel"))
   it("shows the names the server sends, so a person without the user list still sees them", () => expect(panel).toContain("splitSummary(rows.data ?? [])"))
 })
+
+import { BACKDATE_NOTE, BEGINNING, SPLIT_NOTE, isBackdated, startProblem, todayIso, versionLabel } from "./splits.logic"
+
+describe("split start dates", () => {
+  const panel = readFileSync(`${process.cwd()}/src/pages/insurance-brokerage/SplitPanel.tsx`, "utf8")
+  it("sends the date only when given", () => {
+    expect(splitRequest([], "2026-07-01")).toEqual({ shares: [], effectiveFrom: "2026-07-01" })
+    expect("effectiveFrom" in splitRequest([])).toBe(false)
+  })
+  it("checks the date like the server", () => {
+    expect(startProblem("2026-07-01")).toBeNull()
+    expect(startProblem("2000-01-01")).toBeNull()
+    expect(startProblem("2100-12-31")).toBeNull()
+    expect(startProblem("1999-12-31")).not.toBeNull()
+    expect(startProblem("2101-01-01")).not.toBeNull()
+    expect(startProblem("")).not.toBeNull()
+    expect(startProblem("2026-7-1")).not.toBeNull()
+  })
+  it("knows a past date is a backdate", () => {
+    expect(isBackdated("2026-12-22", "2026-12-23")).toBe(true)
+    expect(isBackdated("2026-12-23", "2026-12-23")).toBe(false)
+    expect(isBackdated("2027-01-01", "2026-12-23")).toBe(false)
+    expect(todayIso(new Date(2026, 11, 3))).toBe("2026-12-03")
+  })
+  it("words each version", () => {
+    expect(versionLabel({ from: BEGINNING, lines: [{ adviserUserId: "a", adviserName: "Thandi", percent: 60 }, { adviserUserId: "b", adviserName: null, percent: 40 }] })).toBe("From the beginning: Thandi 60% · Another user 40%")
+    expect(versionLabel({ from: "2026-07-01", lines: [] })).toBe("From 2026-07-01: Not split (client's adviser)")
+  })
+  it("says earlier months are left alone, and a backdate restates", () => {
+    expect(SPLIT_NOTE).toMatch(/earlier months as they were/)
+    expect(BACKDATE_NOTE).toMatch(/restated/)
+  })
+  it("screens: the dialog sends the date and warns on a backdate; admins can remove a version", () => {
+    expect(panel).toMatch(/splitRequest\(lines, from\)/)
+    expect(panel).toMatch(/isBackdated\(from\) &&/)
+    expect(panel).toMatch(/\{isAdmin && <> <Btn small[\s\S]*?drop\.mutate\(v\.from\)/)
+    expect(panel).toMatch(/\/splits\/versions/)
+  })
+})

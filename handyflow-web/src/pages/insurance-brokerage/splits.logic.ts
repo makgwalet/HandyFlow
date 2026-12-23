@@ -35,9 +35,10 @@ export function evenShares(n: number): number[] {
   return Array.from({ length: n }, (_, i) => (i === 0 ? base + (100 - base * n) : base))
 }
 
-/** The body for PUT. An empty list removes the split. */
-export function splitRequest(lines: SplitLine[]): { shares: { adviserUserId: string; percent: number }[] } {
-  return { shares: lines.map(l => ({ adviserUserId: l.adviserUserId, percent: l.percent ?? 0 })) }
+/** The body for PUT. An empty list means not split from the date; no date means today. */
+export function splitRequest(lines: SplitLine[], from?: string): { shares: { adviserUserId: string; percent: number }[]; effectiveFrom?: string } {
+  const body = { shares: lines.map(l => ({ adviserUserId: l.adviserUserId, percent: l.percent ?? 0 })) }
+  return from ? { ...body, effectiveFrom: from } : body
 }
 
 export function linesFromRows(rows: SplitRow[]): SplitLine[] { return rows.map(r => ({ adviserUserId: r.adviserUserId, percent: r.percent })) }
@@ -48,4 +49,24 @@ export function splitSummary(rows: SplitRow[], clientAdviserName?: string | null
   return rows.map(r => `${r.adviserName || "Another user"} ${r.percent}%`).join(" · ")
 }
 
-export const SPLIT_NOTE = "Only the by-adviser income report uses this. Nothing is paid and no invoice changes. The split in force today is used for every date in a report, so changing it changes past reports too. A renewal keeps the split."
+export const SPLIT_NOTE = "Only the by-adviser income report and the adviser statement use this. Nothing is paid and no invoice changes. Each line of income uses the split in force on its own date, so a change from today leaves earlier months as they were. A renewal keeps the split."
+export const BACKDATE_NOTE = "This date is in the past, so reports and statements from that date are restated."
+
+export interface SplitVersionRow { from: string; lines: SplitRow[] }
+
+export const BEGINNING = "2000-01-01"
+export const todayIso = (d: Date = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+
+/** Why the start date cannot be used, or null. Same wording as the server. */
+export function startProblem(from: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return "Choose the date the split starts from"
+  if (from < BEGINNING || from > "2100-12-31") return "Choose a date between 2000 and 2100"
+  return null
+}
+export const isBackdated = (from: string, today: string = todayIso()) => from < today
+
+/** One line per version: "From 2026-07-01: Thandi 50% · Sipho 50%", or "Not split". The first version that starts at the beginning reads "Until the next change". */
+export function versionLabel(v: SplitVersionRow): string {
+  const who = v.lines.length === 0 ? "Not split (client's adviser)" : v.lines.map(r => `${r.adviserName || "Another user"} ${r.percent}%`).join(" · ")
+  return `${v.from === BEGINNING ? "From the beginning" : `From ${v.from}`}: ${who}`
+}

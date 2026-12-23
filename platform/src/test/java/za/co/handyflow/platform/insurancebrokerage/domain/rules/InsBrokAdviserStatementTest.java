@@ -125,7 +125,7 @@ class InsBrokAdviserStatementTest {
     }
     @Test void theStatementUsesTheSplitsAndTheSameFactsAsTheReport() throws IOException {
         String s = src("application/internal/InsBrokAdviserStatementService.java");
-        assertThat(s).contains("InsBrokRules.adviserShares(income.factsInRange(tenantId, from, to), splits.allByPolicy(tenantId))");
+        assertThat(s).contains("InsBrokRules.adviserSharesDated(income.factsInRange(tenantId, from, to), splits.allByPolicy(tenantId), java.time.LocalDate.now())");
         assertThat(src("application/internal/InsBrokIncomeService.java")).contains("List<InsBrokRules.PolicyFact> factsInRange(TenantId tenantId, LocalDate from, LocalDate to) { return facts(tenantId, from, to); }");
     }
 }

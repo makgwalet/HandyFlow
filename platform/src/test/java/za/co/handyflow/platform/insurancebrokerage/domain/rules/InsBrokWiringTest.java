@@ -1135,7 +1135,7 @@ class InsBrokWiringTest {
         assertThat(r.indexOf("InsBrokAccessService.requireSeesEverything(") >= 0).isTrue();
         assertThat(r.indexOf("InsBrokAccessService.requireSeesEverything(") < r.indexOf("InsBrokRules.requireIncomeRange(from, to)")).isTrue();
         assertThat(r.indexOf("InsBrokRules.requireIncomeRange(from, to)") < r.indexOf("facts(tenantId, from, to)")).isTrue();
-        assertThat(r).contains("incomeRollup(facts, \"CLIENT\")").contains("incomeRollup(facts, \"INSURER\")").contains("incomeRollup(InsBrokRules.adviserFacts(policyFacts, splits.allByPolicy(tenantId)), \"ADVISER\")");
+        assertThat(r).contains("incomeRollup(facts, \"CLIENT\")").contains("incomeRollup(facts, \"INSURER\")").contains("incomeRollup(InsBrokRules.adviserFactsDated(policyFacts, splits.allByPolicy(tenantId), LocalDate.now()), \"ADVISER\")");
         String facts = method(f, "private List<InsBrokRules.PolicyFact> facts(");
         assertThat(count(facts, "tenant_id = ? AND")).isEqualTo(7);
         assertThat(count(facts, "e.status = 'EXPECTED' AND COALESCE(e.term_start, CAST(e.created_at AS date)) BETWEEN ? AND ?")).isEqualTo(2);

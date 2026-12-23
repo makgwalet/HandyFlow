@@ -977,7 +977,37 @@ public final class InsBrokRules {
     public record Split(java.util.UUID adviserUserId, int percent) {}
 
     /** An income fact together with the policy it came from (null when it has none, such as statement lines not yet matched). */
-    public record PolicyFact(IncomeFact fact, java.util.UUID policyId) {}
+    public record PolicyFact(IncomeFact fact, java.util.UUID policyId, LocalDate date) {
+        /** A fact with no date: the split in force today applies to it. */
+        public PolicyFact(IncomeFact fact, java.util.UUID policyId) { this(fact, policyId, null); }
+    }
+
+    // ── Split start dates (0932) ──
+
+    /** Splits recorded before start dates existed are treated as in force from here. */
+    public static final LocalDate SPLIT_BEGINNING = LocalDate.of(2000, 1, 1);
+    private static final LocalDate SPLIT_LATEST = LocalDate.of(2100, 12, 31);
+
+    /** The shares in force on and after {@code from}, until a later version. An empty list means "not split from this date" (back to the client's adviser). */
+    public record SplitVersion(LocalDate from, java.util.List<Split> shares) {}
+
+    /** Why a split cannot start on this date, or null. */
+    public static String splitDateProblem(LocalDate from) {
+        if (from == null) return "Choose the date the split starts from";
+        if (from.isBefore(SPLIT_BEGINNING) || from.isAfter(SPLIT_LATEST)) return "Choose a date between 2000 and 2100";
+        return null;
+    }
+
+    /** The shares in force on a date: the latest version that started on or before it. Null when none had started (credited to the client's adviser). */
+    public static java.util.List<Split> sharesOn(java.util.List<SplitVersion> versions, LocalDate date) {
+        if (versions == null || date == null) return null;
+        SplitVersion best = null;
+        for (SplitVersion v : versions) {
+            if (v.from() == null || v.from().isAfter(date)) continue;
+            if (best == null || v.from().isAfter(best.from())) best = v;
+        }
+        return best == null || best.shares() == null || best.shares().isEmpty() ? null : best.shares();
+    }
 
     /** Why a list of shares cannot be saved, or null when it can. An empty list is not checked here: it means "no split". */
     public static String splitProblem(java.util.List<Split> shares) {
@@ -1018,12 +1048,22 @@ public final class InsBrokRules {
      * share; every other fact stays with the client's adviser. The grand total does not change.
      */
     public static java.util.List<PolicyFact> adviserShares(java.util.List<PolicyFact> facts, java.util.Map<java.util.UUID, java.util.List<Split>> splitsByPolicy) {
+        java.util.Map<java.util.UUID, java.util.List<SplitVersion>> dated = new java.util.HashMap<>();
+        if (splitsByPolicy != null) splitsByPolicy.forEach((k, v) -> dated.put(k, java.util.List.of(new SplitVersion(SPLIT_BEGINNING, v))));
+        return adviserSharesDated(facts, dated, SPLIT_LATEST);
+    }
+
+    /**
+     * As {@link #adviserShares} but each fact uses the split in force on the fact's own date (a fact with no date uses {@code today}), so changing a split
+     * from a date does not restate anything before it.
+     */
+    public static java.util.List<PolicyFact> adviserSharesDated(java.util.List<PolicyFact> facts, java.util.Map<java.util.UUID, java.util.List<SplitVersion>> versionsByPolicy, LocalDate today) {
         java.util.List<PolicyFact> out = new java.util.ArrayList<>();
         for (PolicyFact pf : facts) {
             IncomeFact f = pf.fact();
-            java.util.List<Split> shares = pf.policyId() == null || splitsByPolicy == null ? null : splitsByPolicy.get(pf.policyId());
+            java.util.List<Split> shares = pf.policyId() == null || versionsByPolicy == null ? null : sharesOn(versionsByPolicy.get(pf.policyId()), pf.date() == null ? today : pf.date());
             if (f.amount() == null || shares == null || shares.isEmpty()) { out.add(pf); continue; }
-            for (var e : apportion(f.amount(), shares)) out.add(new PolicyFact(new IncomeFact(f.clientId(), f.insurerId(), e.getKey(), f.kind(), e.getValue()), pf.policyId()));
+            for (var e : apportion(f.amount(), shares)) out.add(new PolicyFact(new IncomeFact(f.clientId(), f.insurerId(), e.getKey(), f.kind(), e.getValue()), pf.policyId(), pf.date()));
         }
         return out;
     }
@@ -1031,6 +1071,11 @@ public final class InsBrokRules {
     /** The facts as the "by adviser" view should see them (see {@link #adviserShares}). */
     public static java.util.List<IncomeFact> adviserFacts(java.util.List<PolicyFact> facts, java.util.Map<java.util.UUID, java.util.List<Split>> splitsByPolicy) {
         return adviserShares(facts, splitsByPolicy).stream().map(PolicyFact::fact).toList();
+    }
+
+    /** The "by adviser" facts using each fact's own date (see {@link #adviserSharesDated}). */
+    public static java.util.List<IncomeFact> adviserFactsDated(java.util.List<PolicyFact> facts, java.util.Map<java.util.UUID, java.util.List<SplitVersion>> versionsByPolicy, LocalDate today) {
+        return adviserSharesDated(facts, versionsByPolicy, today).stream().map(PolicyFact::fact).toList();
     }
 
     // ── Adviser statement (0925) ──

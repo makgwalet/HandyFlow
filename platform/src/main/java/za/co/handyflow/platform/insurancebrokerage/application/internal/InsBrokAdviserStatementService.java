@@ -44,7 +44,7 @@ public class InsBrokAdviserStatementService {
         if (name.isEmpty()) throw new IllegalArgumentException("That person is not a user of this company.");
 
         LocalDate from = InsBrokRules.monthStart(month), to = InsBrokRules.monthEnd(month);
-        List<PolicyFact> shares = InsBrokRules.adviserShares(income.factsInRange(tenantId, from, to), splits.allByPolicy(tenantId));
+        List<PolicyFact> shares = InsBrokRules.adviserSharesDated(income.factsInRange(tenantId, from, to), splits.allByPolicy(tenantId), java.time.LocalDate.now());
         List<StatementLine> lines = InsBrokRules.statementLines(shares, adviser);
 
         Map<UUID, Map<String, Object>> policies = policyDetails(tenantId, lines, seesAll);

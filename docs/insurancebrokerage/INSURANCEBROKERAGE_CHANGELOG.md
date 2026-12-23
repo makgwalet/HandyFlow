@@ -1,5 +1,16 @@
 # Insurance Brokerage changelog
 
+## 0932 — Adviser splits start on a date (V1477)
+
+A policy's adviser split (0924) now starts on a date. Each income line uses the split in force on that line's own date, so changing a split from today no longer restates earlier months.
+
+- **Owner choices.** The date of the income line decides (commission: statement date; client commission paid: day recorded; fees: charged date, or paid date for paid fees; clawback: day recorded; expected commission: term start). Splits made before this apply from the beginning (2000-01-01). A change takes a start date, and an admin may use a past date; that restates reports from that date and is recorded in the history.
+- **Changing.** Admin only. Saving replaces only the version that starts on that exact date. An empty list means "not split from this date" (back to the client's adviser). Admins can also remove one version by its date. The default date is today. To replace an old split everywhere, use 2000-01-01.
+- **Where it applies.** The by-adviser income report and the adviser statement (both use the same dated rule). Totals never change. A renewal keeps all versions.
+- **History.** Records percents, the number of advisers and the date only, never names or ids.
+- **Data.** V1477 adds `effective_from` (default 2000-01-01), allows an "ended" marker row (no adviser, no percent), and widens the unique key to include the date.
+- **Not run here.** Maven, a browser, a live request. The income query (with the new date column) and the table changes were run on a scratch database; the query returned no rows because nothing was seeded.
+
 ## 0930 — Fees on the client link (V1476)
 
 A client link can also show the client's fees, when staff choose it for that link.

@@ -148,7 +148,7 @@ class InsBrokSplitTest {
         assertThat(rec).contains("s.percent()");
     }
     @Test void theIncomeReportUsesTheSplitsAndARenewalKeepsThem() throws IOException {
-        assertThat(src("application/internal/InsBrokIncomeService.java")).contains("InsBrokRules.adviserFacts(policyFacts, splits.allByPolicy(tenantId))");
+        assertThat(src("application/internal/InsBrokIncomeService.java")).contains("InsBrokRules.adviserFactsDated(policyFacts, splits.allByPolicy(tenantId), LocalDate.now())");
         assertThat(src("application/internal/InsBrokPolicyService.java")).contains("splits.copy(tenantId, current.getId(), renewal.getId())");
     }
     @Test void aSplitPostsNothing() throws IOException {

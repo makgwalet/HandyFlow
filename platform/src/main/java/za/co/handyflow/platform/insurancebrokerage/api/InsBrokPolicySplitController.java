@@ -36,12 +36,28 @@ public class InsBrokPolicySplitController {
                 .body(ApiResponse.success(service.get(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/versions")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Every version of a policy's split, oldest first, each with the date it starts from")
+    public ResponseEntity<ApiResponse<List<InsBrokPolicySplitService.Version>>> versions(@PathVariable UUID id) {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.success(service.versions(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @DeleteMapping
+    @PreAuthorize("hasAuthority('INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Takes away the split version that starts on a date")
+    public ResponseEntity<ApiResponse<List<InsBrokPolicySplitService.Version>>> remove(@PathVariable UUID id, @RequestParam java.time.LocalDate from) {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok(ApiResponse.success("Split removed", service.remove(TenantContext.getTenantIdAsObject(), id, from)));
+    }
+
     @PutMapping
     @PreAuthorize("hasAuthority('INSURANCEBROKERAGE_ADMIN')")
-    @Operation(summary = "Sets the split: whole percents that add up to 100, two to five advisers. An empty list removes it. Changes only the by-adviser income report")
+    @Operation(summary = "Sets the split from a date (default today): whole percents that add up to 100, two to five advisers. An empty list means not split from that date. An earlier date restates reports from then. Changes only the by-adviser income report and the adviser statement")
     public ResponseEntity<ApiResponse<List<Line>>> set(@PathVariable UUID id, @RequestBody InsBrokSplitRequest req) {
         featureGuard.requireModule("insurancebrokerage");
         List<Split> shares = req.shares() == null ? List.of() : req.shares().stream().map(s -> new Split(s.adviserUserId(), s.percent())).toList();
-        return ResponseEntity.ok(ApiResponse.success("Split saved", service.set(TenantContext.getTenantIdAsObject(), id, shares)));
+        return ResponseEntity.ok(ApiResponse.success("Split saved", service.set(TenantContext.getTenantIdAsObject(), id, req.effectiveFrom() == null ? java.time.LocalDate.now() : req.effectiveFrom(), shares)));
     }
 }
