@@ -8,6 +8,7 @@ import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { WHSE_WAVE_WORK } from "./whsePermissions"
 import { btnDanger, btnGhost, btnPrimary, card, Chip, ErrorLine, fmtQty, inputStyle, labelStyle, Modal } from "./whseUi"
+import { WaveCluster } from "./WaveCluster"
 import { addProblem, progressText, waveProblem, WAVE_STATUS, type WaveStatus } from "./waves.logic"
 
 export interface WaveSummary { id: string; number: string; clientId: string; clientName: string; status: WaveStatus; allowPartial: boolean; notes: string | null; orders: number
@@ -100,6 +101,7 @@ function AddOrders({ waveId, clientId, inWave, onAdded }: { waveId: string; clie
 function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const qc = useQueryClient()
   const canWork = usePermissions(WHSE_WAVE_WORK)
+  const [view, setView] = useState<"location" | "tote">("location")
   const { data } = useQuery<WaveDetail>({ queryKey: ["whse-wave", id], queryFn: async () => (await apiClient.get(`${BASE}/pick-waves/${id}`)).data })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["whse-wave", id] }); onChanged() }
   const release = useMutation({ mutationFn: async () => apiClient.post(`${BASE}/pick-waves/${id}/release`), onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ["whse-outbound-orders"] }); qc.invalidateQueries({ queryKey: ["whse-client-inventory"] }) } })
@@ -132,8 +134,14 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
         </>)}
       {s.status === "RELEASED" && (
         <>
-          <p style={{ fontSize: 12.5, fontWeight: 700, margin: "10px 0 4px" }}>Combined pick list, in walking order</p>
-          {data.pickList.length === 0
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "10px 0 4px" }}>
+            <p style={{ fontSize: 12.5, fontWeight: 700, margin: 0 }}>{view === "tote" ? "Pick by tote, in walking order" : "Combined pick list, in walking order"}</p>
+            <div role="tablist" aria-label="Pick list view" style={{ display: "flex", gap: 6 }}>
+              {([["location", "By location"], ["tote", "By tote"]] as const).map(([k, label]) => (
+                <button key={k} role="tab" aria-selected={view === k} style={{ ...btnGhost, padding: "3px 10px", fontWeight: view === k ? 700 : 500 }} onClick={() => setView(k)}>{label}</button>))}
+            </div>
+          </div>
+          {view === "tote" ? <WaveCluster waveId={id} /> : data.pickList.length === 0
             ? <p style={{ fontSize: 13, color: "var(--hf-text-faint)" }}>There is nothing to pick.</p>
             : (
               <div style={{ ...card, overflowX: "auto", marginBottom: 6 }}>
@@ -149,7 +157,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
                     </tr>))}</tbody>
                 </table>
               </div>)}
-          <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: "0 0 6px" }}>This list is a guide. Record each pick on its own order.</p>
+          {view === "location" && <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: "0 0 6px" }}>This list is a guide. Record each pick on its own order.</p>}
         </>)}
       {draft && canWork && (
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>

@@ -2,6 +2,10 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0989 — Cluster pick screens (web only, no migration)
+A released wave now has two views of its pick list: "By location" (as before) and "By tote". By tote lists each tote (Tote 1 · SO-10 and so on) with how many stops it appears at and how many units are picked so far, then each stop in walking order with the quantity for each tote (a tick when done, "(short)" when short). "Download CSV" saves one row per stop per tote, followed by the tote totals; cells that a spreadsheet would read as a formula get a leading apostrophe. The list is a guide: picks are still recorded on each order. Nothing is written. The By tote list is only requested when chosen.
+Checks: `WhseCluster.test.tsx` 9 tests; 37 mutations caught after 5 were first missed (tests added, one cosmetic condition removed); warehousing and navigation suite 48 files and 473 tests passed; tsc 38 errors (the same as before, after one unused import in the new test was removed). Not run: a real browser or printer.
+
 ## 0988 — Cluster pick list for a released wave (server only, no migration)
 New `GET /api/v1/warehousing/pick-waves/{id}/cluster` (READ, MANAGE or ADMIN). For a released wave it returns the combined pick list as stops numbered from 1 in walking order, and for each stop the quantity to put into each tote. Each order of the wave has one tote, numbered 1, 2, 3 by order reference (then order id), so the numbers do not depend on the order the orders were added. It also returns each tote's totals (stops and units, picked so far); an order with nothing to pick still has a tote. A draft or cancelled wave is refused ("Only a released wave has a cluster pick list").
 It reads the pick tasks already created when the wave was released. A guide only: picks are still confirmed per order exactly as before, and nothing is written. No screens yet.
