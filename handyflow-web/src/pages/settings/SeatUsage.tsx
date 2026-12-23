@@ -1,5 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
+import { usePermissions } from '../../hooks/usePermission'
+
+/** Who may read the usage snapshot: the people who run billing or invite users (the server checks the same list). */
+export const USAGE_RIGHTS = ['BILLING_READ', 'BILLING_MANAGE', 'USER_INVITE']
 
 export interface SeatMeter { used: number; limit: number | null; percent: number | null; level: string }
 export interface SeatSnapshot { tier: string | null; limitsProvisional: boolean; seats: SeatMeter; activeUsers: number; pendingInvitations: number }
@@ -17,7 +21,9 @@ export function seatMessage(s: SeatSnapshot): string | null {
 }
 
 export default function SeatUsage() {
+  const mayRead = usePermissions(USAGE_RIGHTS)
   const { data } = useQuery<SeatSnapshot | null>({
+    enabled: mayRead,
     queryKey: ['team-seat-usage'],
     queryFn: async () => (await apiClient.get('/api/v1/usage')).data?.data ?? null,
     retry: false,

@@ -21,8 +21,8 @@ public class UsageController {
     private final UsageService service;
 
     @GetMapping
-    @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "Invoices issued this month and seats in use against the tier limits. Free for every business; limits are provisional")
+    @PreAuthorize("hasAnyAuthority('BILLING_READ','BILLING_MANAGE','USER_INVITE')")
+    @Operation(summary = "Invoices issued this month and seats in use against the tier limits. For people who run billing or invite users (not every signed-in person); limits are provisional")
     public ResponseEntity<ApiResponse<UsageService.Snapshot>> mine() {
         return ResponseEntity.ok(ApiResponse.success(service.snapshot(TenantContext.getTenantIdAsObject())));
     }

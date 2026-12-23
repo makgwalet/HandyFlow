@@ -64,7 +64,7 @@ I read each controller method and the service method behind it, to see whether i
 
 ### Two things to look at
 
-1. **Usage snapshot visible to every signed-in person.** Option: require a billing or admin right. Behaviour change, not done.
+1. **Usage snapshot visible to every signed-in person.** Done in patch 0928 (owner's choice): `GET /api/v1/usage` now needs BILLING_READ, BILLING_MANAGE or USER_INVITE (USER_INVITE keeps the seat meter on the Team screen for whoever invites people). The meter no longer asks the server for anyone without one of these.
 2. **Possible mismatch on audit report comments (not confirmed).** `AuditReportController.get` skips the engagement-assignment check for non-managers so that named recipients can read without being on the engagement, but `raise` runs `access.requireFor(REPORT, id)` for everyone. If engagement scoping is on and a named reviewer is not assigned to the engagement, they may be refused when raising a comment. That would be a usability gap, not a leak. I did not run it and did not check how reviewers are normally assigned.
 
 No endpoint in this pass returned another person's records.

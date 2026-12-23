@@ -5,12 +5,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import SeatUsage, { seatMessage, type SeatSnapshot } from "./SeatUsage"
 
 const get = vi.fn()
+const may = vi.hoisted(() => ({ value: true }))
+vi.mock("../../hooks/usePermission", () => ({ usePermissions: () => may.value }))
 vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(...a) } }))
 const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SeatUsage /></QueryClientProvider>)
 const snap = (o: Partial<SeatSnapshot> = {}, level = "NONE", used = 3, limit: number | null = 5): SeatSnapshot => ({
   tier: "STARTER", limitsProvisional: false, activeUsers: 2, pendingInvitations: 1, seats: { used, limit, percent: limit ? Math.round(used * 100 / limit) : null, level }, ...o })
 
-beforeEach(() => { get.mockReset() })
+beforeEach(() => { get.mockReset(); may.value = true })
 afterEach(cleanup)
 
 describe("seat usage", () => {
@@ -33,6 +35,13 @@ describe("seat usage", () => {
     get.mockResolvedValue({ data: { data: snap({ tier: null }) } })
     const { container } = wrap()
     await waitFor(() => expect(get).toHaveBeenCalled())
+    expect(container.textContent).toBe("")
+  })
+  it("does not ask the server when the person has no billing or invite right", async () => {
+    may.value = false
+    const { container } = wrap()
+    await new Promise(r => setTimeout(r, 30))
+    expect(get).not.toHaveBeenCalled()
     expect(container.textContent).toBe("")
   })
 })
