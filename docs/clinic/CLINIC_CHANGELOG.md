@@ -2,6 +2,21 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 0997 — A failed clinic money posting shows in Accounting's posting problems (server only, no migration)
+
+**What changed**
+- A write-off or scheme payment that cannot reach the ledger is now also listed in Accounting > posting problems, not only on the clinic's own "money waiting" list. Two cases:
+  - a missing account (for example Accounts Receivable or Bad Debts is not in the chart of accounts) is queued with a plain reason before the error is raised;
+  - a posting that fails for any other reason (the journal build or save) is queued with its journal, so Accounting can retry it there. When it later posts, the problem closes itself.
+- A scheme payment that is still waiting for someone to choose a bank account is **not** queued: it is waiting, not failing. It stays on the clinic's waiting list.
+- The queue line reads "Clinic: Claim write-off on claim <id>" (or scheme payment). No patient name or reference is put there.
+- One key per clinic posting record (`clinic:money-posting:<id>`), the same one the journal already used, so a retry cannot post twice.
+- The clinic's own FAILED status and "money waiting" screen are unchanged.
+
+**What this does not do**
+- A retry from Accounting's queue posts the journal but does not mark the clinic's own row as posted. The clinic row catches up the next time "Post waiting" is run, which finds the existing journal and does not post again.
+- Only the Spring wiring is new; it was not compiled or run here. The new test `ClinicMoneyQueueRulesTest` checks the rules and the wiring in the source text.
+
 ## 0996 — Tenant-isolation and access-log tests; reads of appointments, prescriptions and claims are now logged (server, small web label change, no migration)
 
 **What changed**

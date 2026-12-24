@@ -27,6 +27,7 @@ class ClinicMoneyPostingListener {
         } catch (Exception ex) {
             log.error("Could not post {} for claim={} tenant={}: {}", e.type(), e.claimId(), e.tenantId(), ex.getMessage(), ex);
             postings.markFailed(e.tenantId(), id, ex.getMessage());
+            postings.queueFailure(e.tenantId(), id, e.type(), e.claimId(), ex);
         }
     }
 }

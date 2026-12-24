@@ -57,6 +57,15 @@ final class MoneyPostingRules {
         return List.of(new Line(debitAccount, amount, null), new Line(arId, null, amount));
     }
 
+    /**
+     * Whether a failed attempt belongs in Accounting's posting-problems queue. A payment that still waits for someone to choose
+     * a bank account is waiting, not failing, so it stays on the clinic's own waiting list only.
+     */
+    static boolean queueWhenFailed(String type, boolean bankChosen) { return !needsBank(type) || bankChosen; }
+
+    /** What Accounting's queue shows for a clinic posting (plain words, no patient name). */
+    static String queueSummary(String type, UUID claimId) { return "Clinic: " + description(type, claimId, null); }
+
     static String description(String type, UUID claimId, String reference) {
         String what = SCHEME_PAYMENT.equals(type) ? "Scheme payment" : PAYMENT_REVERSED.equals(type) ? "Scheme payment reversed" : "Claim write-off";
         return what + " on claim " + claimId + (reference == null || reference.isBlank() ? "" : " (" + reference.trim() + ")");

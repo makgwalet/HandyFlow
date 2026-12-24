@@ -85,19 +85,34 @@ public class ClinicMoneyPostingService {
                 bankGl = gl.orElse(null);
             }
             String blocker = MoneyPostingRules.blocker(r.type(), r.amount(), ar, badDebt, bankGl);
-            if (blocker != null) throw new IllegalStateException(blocker);
+            if (blocker != null) {
+                // Finance patch 0997: a setup problem (missing account) shows in Accounting's posting problems, not only here.
+                if (MoneyPostingRules.queueWhenFailed(r.type(), bankAccountId != null))
+                    accounting.recordPostingFailure(tenant, PostingKeys.of("clinic", "money-posting", postingId),
+                            MoneyPostingRules.queueSummary(r.type(), r.claimId()), blocker);
+                throw new IllegalStateException(blocker);
+            }
 
             String memo = MoneyPostingRules.description(r.type(), r.claimId(), r.reference());
             var lines = MoneyPostingRules.lines(r.type(), r.amount(), ar, badDebt, bankGl).stream()
                     .map(l -> new CreateJournalEntryRequest.JournalLineRequest(l.accountId(), memo, l.debit(), l.credit())).toList();
             // Finance patch F3: one journal per posting record, so a retry after a half-finished attempt cannot post twice.
-            var created = accounting.postOnce(tenant, PostingKeys.of("clinic", "money-posting", postingId),
+            // Finance patch 0997: postOnceOrRecord keeps a failed attempt in Accounting's queue (with the journal, so it can be
+            // retried there) and closes it once the posting succeeds.
+            var created = accounting.postOnceOrRecord(tenant, PostingKeys.of("clinic", "money-posting", postingId),
                     new CreateJournalEntryRequest(r.on(), memo, r.claimId().toString(), "MANUAL", lines));
             jdbc.update("""
                 UPDATE clinic_money_posting SET status = 'POSTED', reason = NULL, bank_account_id = ?, journal_entry_id = ?, posted_at = now(), posted_by = ?
                 WHERE id = ? AND tenant_id = ?""", bankAccountId, created.id(), by, postingId, tenant.getValue());
             log.info("Posted {} {} for claim={} tenant={} journal={}", r.type(), r.amount(), r.claimId(), tenant, created.id());
         });
+    }
+
+    /** Queues an unexpected failure (not a missing-bank wait) in Accounting's posting problems. Never throws. */
+    public void queueFailure(TenantId tenant, UUID postingId, String type, UUID claimId, Throwable cause) {
+        if (!MoneyPostingRules.queueWhenFailed(type, true)) return;
+        accounting.recordUnexpectedPostingFailure(tenant, PostingKeys.of("clinic", "money-posting", postingId),
+                MoneyPostingRules.queueSummary(type, claimId), cause);
     }
 
     /** Keeps the reason a posting failed, in its own transaction so it survives the failed attempt. */
