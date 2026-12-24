@@ -2,6 +2,25 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 0996 — Tenant-isolation and access-log tests; reads of appointments, prescriptions and claims are now logged (server, small web label change, no migration)
+
+**What changed**
+- The access log now also records a successful read of one appointment (`/appointments/{id}...`), one prescription (`/prescriptions/{id}...`) or one medical-aid claim (`/billing/claims/{id}...`, including its PDFs and ledger). They show in Clinic > Access log as "Appointment", "Prescription" and "Medical-aid claim". A read under a patient path is still recorded as the patient.
+- New test `ClinicIsolationRulesTest` reads the Clinic source and fails the build when:
+  1. a repository `@Query` does not filter on the practice (short allow-list with a reason for each: shared catalogues and the scheduler sweeps);
+  2. a repository is called by id or for "all" without the practice, outside a short list of reviewed places;
+  3. hand-written SQL on a `clinic_` table has no practice filter beyond the reviewed counts per file (shared question library and growth references are shared by design);
+  4. a Clinic endpoint has no permission check (the only public one is the document verification check);
+  5. a read of one record by id is neither access-logged nor on the explained list;
+  6. the log is not wired to every Clinic GET, or skips more than the access-log screen itself.
+- `ClinicAccessLogServiceTest` covers the three new record types.
+
+**What this does not do**
+- The tests read source text. They do not run a request through Spring or the database, and they cannot see a filter that is present in the text but bypassed by logic (for example `1=1 OR`). Mutation checks confirmed this limit.
+- Only reads of one record are logged. List and search screens are not.
+- **Known gap, not fixed:** rendering a letter template with a patient or consultation id in the query is not logged, and can fill patient fields. It is on the explained list in the test, so it shows up in review. Also not logged: question groups, visit-type groups and stages, practitioner time-off and working hours, and the letterhead logo (no patient data).
+- No cross-practice leak was found in the review. The review is not a security assessment.
+
 ## 0995 — AI switch screen, and the lab AI button follows it (web only, no migration)
 
 A new "AI help" entry under Practice setup (CLINIC_ADMIN only). It says in plain words what is sent to the outside provider (the lab name, the time the sample was taken and the result values) and what never is (the patient's name, ID number or contact details, or the uploaded file's name). It shows Switched off or Switched on. To switch on, an administrator ticks that they understand and that their patient consent and provider agreement are in place, then presses Switch on; Switch off is one click. A refusal from the server is shown. On a patient's lab results, the AI button is hidden while the practice has AI off (and while the setting is loading or the user may not see it), and the box says it is switched off and where to turn it on. The screen no longer sends the patient's name to the server at all.

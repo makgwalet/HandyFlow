@@ -56,6 +56,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0982: the Pick waves page (MANAGE and ADMIN to change; web only).
 - 0983: add pending orders to a draft wave; web only.
 - 0984: cold-chain on the server (optional limits per location, typed readings, excursions to acknowledge; nothing blocked automatically).
+- 0996: Clinic: reads of appointments, prescriptions and claims are now access-logged, and a new source test checks practice filtering, endpoint permissions and logging. Known gap: letter-template render with a patient id is not logged.
 - 0995: Clinic: the AI switch screen (Practice setup > AI help, practice administrators) and the lab AI button hides while it is off.
 - 0994: Clinic: AI help with lab results is OFF unless a practice administrator switches it on (closes CLN-03). The patient's name and file name are never sent. Existing practices start off. Switch screen is next.
 - 0993: Warehouse labour screens: a Labour menu with My time (start/stop) and Team hours (report, stop, correct).

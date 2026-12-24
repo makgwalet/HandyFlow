@@ -38,6 +38,17 @@ describe("AccessLogTab", () => {
     expect(await screen.findByRole("alert")).toBeTruthy()
   })
 })
+describe("AccessLogTab record names", () => {
+  it("names appointment, prescription and claim reads in plain words", async () => {
+    const mk = (id: string, resource_type: string) => ({ id, user_name: "Sipho", user_id: "u", patient_name: null, patient_id: null, resource_type, http_method: "GET", accessed_at: "2026-10-07T08:00:00Z" })
+    get.mockResolvedValue({ data: { data: [mk("a", "APPOINTMENT"), mk("b", "PRESCRIPTION"), mk("c", "CLAIM"), mk("d", "SOMETHING_NEW")] } })
+    show()
+    expect(await screen.findByText("Appointment")).toBeTruthy()
+    expect(screen.getByText("Prescription")).toBeTruthy()
+    expect(screen.getByText("Medical-aid claim")).toBeTruthy()
+    expect(screen.getByText("SOMETHING_NEW")).toBeTruthy()
+  })
+})
 describe("matches", () => {
   it("is case-insensitive and treats a blank filter as everything", () => {
     expect(matches(rows[0] as any, "ANN")).toBe(true)

@@ -24,6 +24,10 @@ public class ClinicAccessLogService {
     private static final Pattern PATIENT      = Pattern.compile("/patients/" + UUID_RE);
     private static final Pattern CONSULTATION = Pattern.compile("/consultations/" + UUID_RE);
     private static final Pattern LAB_RESULT   = Pattern.compile("/lab/results/" + UUID_RE);
+    // 0996: these show patient details too (names on an appointment, a prescription's fills, a claim's invoice, submission and ledger).
+    private static final Pattern APPOINTMENT  = Pattern.compile("/appointments/" + UUID_RE);
+    private static final Pattern PRESCRIPTION = Pattern.compile("/prescriptions/" + UUID_RE);
+    private static final Pattern CLAIM        = Pattern.compile("/billing/claims/" + UUID_RE);
 
     /** What a request path refers to. patientId is null when only a consultation or lab result is named. */
     public record Target(String resourceType, UUID resourceId, UUID patientId) {}
@@ -43,6 +47,12 @@ public class ClinicAccessLogService {
         if (l.find()) return new Target("LAB_RESULT", UUID.fromString(l.group(1)), null);
         Matcher c = CONSULTATION.matcher(path);
         if (c.find()) return new Target("CONSULTATION", UUID.fromString(c.group(1)), null);
+        Matcher a = APPOINTMENT.matcher(path);
+        if (a.find()) return new Target("APPOINTMENT", UUID.fromString(a.group(1)), null);
+        Matcher rx = PRESCRIPTION.matcher(path);
+        if (rx.find()) return new Target("PRESCRIPTION", UUID.fromString(rx.group(1)), null);
+        Matcher cl = CLAIM.matcher(path);
+        if (cl.find()) return new Target("CLAIM", UUID.fromString(cl.group(1)), null);
         return null;
     }
 

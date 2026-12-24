@@ -37,11 +37,27 @@ class ClinicAccessLogServiceTest {
     }
 
     @Test
+    @DisplayName("appointment, prescription and claim reads are logged against their own id (0996)")
+    void classifiesAppointmentPrescriptionAndClaim() {
+        Target a = ClinicAccessLogService.classify("/api/v1/clinic/appointments/" + ID + "/consultation");
+        assertThat(a.resourceType()).isEqualTo("APPOINTMENT");
+        assertThat(a.resourceId()).isEqualTo(UUID.fromString(ID));
+        assertThat(a.patientId()).isNull();
+        assertThat(ClinicAccessLogService.classify("/api/v1/clinic/prescriptions/" + ID + "/fills").resourceType()).isEqualTo("PRESCRIPTION");
+        assertThat(ClinicAccessLogService.classify("/api/v1/clinic/billing/claims/" + ID + "/patient-invoice-pdf").resourceType()).isEqualTo("CLAIM");
+        assertThat(ClinicAccessLogService.classify("/api/v1/clinic/billing/claims/" + ID + "/ledger").resourceType()).isEqualTo("CLAIM");
+        // a path that names a patient is still logged against the patient
+        assertThat(ClinicAccessLogService.classify("/api/v1/clinic/patients/" + ID + "/appointments/" + UUID.randomUUID()).resourceType()).isEqualTo("PATIENT");
+    }
+
+    @Test
     @DisplayName("lists and non-record paths are not logged")
     void ignoresNonRecordPaths() {
         assertThat(ClinicAccessLogService.classify("/api/v1/clinic/patients")).isNull();
         assertThat(ClinicAccessLogService.classify("/api/v1/clinic/consultations/drafts")).isNull();
         assertThat(ClinicAccessLogService.classify("/api/v1/clinic/medications")).isNull();
+        assertThat(ClinicAccessLogService.classify("/api/v1/clinic/appointments")).isNull();
+        assertThat(ClinicAccessLogService.classify("/api/v1/clinic/billing/claims")).isNull();
     }
 
     @Test

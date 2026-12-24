@@ -1,7 +1,7 @@
 // src/pages/clinic/AccessLogTab.tsx
 // Administrator view of who opened which patient record and when (POPIA accountability). Read-only: entries are
-// written by the server and cannot be changed here. Only successful reads of a patient, consultation or lab result
-// are recorded, and list and search screens are not (see backlog S1-6).
+// written by the server and cannot be changed here. Only successful reads of one record are recorded (a patient file, consultation, lab result,
+// appointment, prescription or medical-aid claim); list and search screens are not (see backlog S1-6).
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
@@ -11,7 +11,7 @@ export interface AccessEntry {
   resource_type: string; http_method: string; ip_address?: string | null; impersonated?: boolean; accessed_at: string
 }
 const unwrap = (r: any) => r.data?.data ?? r.data
-const RESOURCE: Record<string, string> = { PATIENT: "Patient file", CONSULTATION: "Consultation", LAB_RESULT: "Lab result", OTHER: "Other" }
+const RESOURCE: Record<string, string> = { PATIENT: "Patient file", CONSULTATION: "Consultation", LAB_RESULT: "Lab result", APPOINTMENT: "Appointment", PRESCRIPTION: "Prescription", CLAIM: "Medical-aid claim", OTHER: "Other" }
 
 /** Case-insensitive match on the person who looked or the patient looked at. */
 export const matches = (e: AccessEntry, q: string) => {
