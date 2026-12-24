@@ -2,9 +2,16 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 0999 — Correct time for a worker with none that day (server and web, no migration)
+
+Team hours has a new "Correct someone's time" button (MANAGE or ADMIN). It opens the same correction box with a Worker list on top, so a supervisor can add or take off minutes for someone who has no timer on that day. Correcting from a row works as before and does not show the list.
+- New server call `GET /api/v1/warehousing/labour/workers` (MANAGE or ADMIN, warehousing module on): the practice's active users by name ("First Last", or "Unnamed user"). It returns an id and a name only: no email address or other detail. Inactive and locked users are not listed. The correction itself still checks that the worker belongs to the same tenant.
+- Not changed: how corrections are stored, audited or reported.
+- Checks: 2 new rule tests (plus the controller check updated) and 3 new screen tests; 9 of 9 server and 14 of 14 screen mutations caught; warehousing and navigation suite 49 files, 499 tests; tsc 38 (same as before); not run: Maven, the Spring service against a database, a real browser.
+
 ## 0993 — Labour screens (web only, no migration)
 
-A new "Labour" menu entry in Operations, with two tabs. **My time** (RECEIVE, PICK_PACK, MANAGE or ADMIN): choose a warehouse (picked for you when there is only one) and a task, start the timer; while it runs the screen shows the task, warehouse, start time and minutes so far, and Stop timer; below it, my hours for the last 7 days. **Team hours** (MANAGE or ADMIN): hours per day, worker and task (timers, corrections, total) for a date range of up to 92 days and an optional warehouse, a total per worker, the timers running now with a Stop button each, and a Correct button on each row that opens a box for the warehouse, day, task, minutes (plus or minus) and reason. A server refusal shows in the box and keeps it open. Corrections are only started from an existing row for now, so a worker with no timer on a day cannot be corrected from the screen.
+A new "Labour" menu entry in Operations, with two tabs. **My time** (RECEIVE, PICK_PACK, MANAGE or ADMIN): choose a warehouse (picked for you when there is only one) and a task, start the timer; while it runs the screen shows the task, warehouse, start time and minutes so far, and Stop timer; below it, my hours for the last 7 days. **Team hours** (MANAGE or ADMIN): hours per day, worker and task (timers, corrections, total) for a date range of up to 92 days and an optional warehouse, a total per worker, the timers running now with a Stop button each, and a Correct button on each row that opens a box for the warehouse, day, task, minutes (plus or minus) and reason. A server refusal shows in the box and keeps it open. (From 0999, a worker with no time that day can also be chosen from a list.)
 - New: `WhseLabourTab.tsx`, `labour.logic.ts`, permissions `WHSE_LABOUR_WORK` and `WHSE_LABOUR_MANAGE`.
 - Checks: 23 tests in `WhseLabour.test.tsx`; 62 mutations all caught (6 missed at first, fixed with tests and one redundant rounding removed); warehousing and navigation suite 49 files, 496 tests; tsc 38 (same as before). Not run: a real browser.
 

@@ -84,6 +84,8 @@ function MyTime() {
 }
 
 function CorrectionModal({ start, warehouses, onClose, onDone }: { start: { userId: string; userName: string; date: string; taskType: string }; warehouses: Warehouse[]; onClose: () => void; onDone: () => void }) {
+  const choosing = !start.userId
+  const { data: workers = [], isError: workersError } = useQuery<{ id: string; name: string }[]>({ queryKey: ["whse-labour-workers"], enabled: choosing, retry: false, queryFn: async () => (await apiClient.get(`${L}/workers`)).data ?? [] })
   const [f, setF] = useState({ warehouseId: warehouses.length === 1 ? warehouses[0].id : "", userId: start.userId, date: start.date, taskType: start.taskType, minutes: "", reason: "" })
   const problem = correctionProblem(f, today())
   const save = useMutation({
@@ -91,9 +93,14 @@ function CorrectionModal({ start, warehouses, onClose, onDone }: { start: { user
     onSuccess: onDone,
   })
   return (
-    <Modal title={`Correct time for ${start.userName}`} onClose={onClose}>
+    <Modal title={choosing ? "Correct a worker's time" : `Correct time for ${start.userName}`} onClose={onClose}>
       <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: "0 0 12px" }}>This adds or takes off minutes and keeps the reason. The timers themselves are never changed.</p>
       <div style={{ display: "grid", gap: 10 }}>
+        {choosing && (
+          <div><label style={labelStyle} htmlFor="lc-user">Worker</label>
+            <select id="lc-user" style={{ ...inputStyle, width: "100%" }} value={f.userId} onChange={e => setF({ ...f, userId: e.target.value })}>
+              <option value="">Choose…</option>{workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+            {workersError && <p role="alert" style={{ fontSize: 12, color: "var(--hf-danger-text)", margin: "4px 0 0" }}>The list of workers could not be loaded.</p>}</div>)}
         <div><label style={labelStyle} htmlFor="lc-wh">Warehouse</label>
           <select id="lc-wh" style={{ ...inputStyle, width: "100%" }} value={f.warehouseId} onChange={e => setF({ ...f, warehouseId: e.target.value })}>
             <option value="">Choose…</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></div>
@@ -137,6 +144,7 @@ function TeamHours() {
         <div><label style={labelStyle} htmlFor="lh-wh">Warehouse</label>
           <select id="lh-wh" style={inputStyle} value={wh} onChange={e => setWh(e.target.value)}>
             <option value="">All</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}</select></div>
+        <button style={btnGhost} onClick={() => setFixing({ userId: "", userName: "", date: today(), taskType: LABOUR_TASKS[0][0] })}>Correct someone's time</button>
       </div>
       {problem && <p role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 12.5 }}>{problem}</p>}
       <ErrorLine error={stop.error} fallback="Could not stop the timer" />

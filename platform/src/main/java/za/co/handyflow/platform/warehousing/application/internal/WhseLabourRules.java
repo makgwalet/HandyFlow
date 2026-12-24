@@ -21,6 +21,12 @@ public final class WhseLabourRules {
         return v;
     }
 
+    /** What a worker is called in a list: first and last name, or a plain placeholder. Never the email address. */
+    public static String workerName(String first, String last) {
+        String v = ((first == null ? "" : first.strip()) + " " + (last == null ? "" : last.strip())).strip();
+        return v.isEmpty() ? "Unnamed user" : v;
+    }
+
     public static String checkReason(String r) {
         String v = r == null ? "" : r.strip();
         if (v.length() < REASON_MIN) throw new IllegalArgumentException("Say why, in at least " + REASON_MIN + " characters.");

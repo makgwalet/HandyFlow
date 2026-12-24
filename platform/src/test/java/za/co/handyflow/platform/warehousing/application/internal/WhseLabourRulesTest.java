@@ -165,10 +165,10 @@ class WhseLabourRulesTest {
     void controllerWiring() throws Exception {
         String c = strip(read("api/WhseLabourController.java"));
         assertThat(c.contains("@RequestMapping(\"/api/v1/warehousing/labour\")")).isTrue();
-        assertThat(c.split("featureGuard.requireModule\\(\"warehousing\"\\)", -1).length - 1 == 6).isTrue();
+        assertThat(c.split("featureGuard.requireModule\\(\"warehousing\"\\)", -1).length - 1 == 7).isTrue();
         assertThat(c.contains("WORKER = \"hasAnyAuthority('WAREHOUSING_RECEIVE','WAREHOUSING_PICK_PACK','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')\"")).isTrue();
         assertThat(c.contains("MANAGER = \"hasAnyAuthority('WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')\"")).isTrue();
-        String all = method(c, "@GetMapping(\"/report\")", "@PostMapping(\"/corrections\")");
+        String all = method(c, "@GetMapping(\"/report\")", "@GetMapping(\"/workers\")");
         assertThat(all.contains("@PreAuthorize(MANAGER)")).isTrue();
         assertThat(all.contains("warehouseId, null)")).isTrue();
         String mine = method(c, "@GetMapping(\"/report/mine\")", "@GetMapping(\"/report\")");
@@ -181,5 +181,32 @@ class WhseLabourRulesTest {
         assertThat(stop.contains("TenantContext.getCurrentUserId(), manager)")).isTrue();
         assertThat(method(c, "@PostMapping(\"/start\")", "@PostMapping(\"/{timerId}/stop\")").contains("@PreAuthorize(WORKER)")).isTrue();
         assertThat(method(c, "@GetMapping(\"/mine\")", "@PostMapping(\"/start\")").contains("@PreAuthorize(WORKER)")).isTrue();
+    }
+
+    @Test
+    void aWorkerIsListedByNameAndNeverByEmail() {
+        assertThat(WhseLabourRules.workerName("Thandi", "Nkosi")).isEqualTo("Thandi Nkosi");
+        assertThat(WhseLabourRules.workerName("  Thandi ", " Nkosi  ")).isEqualTo("Thandi Nkosi");
+        assertThat(WhseLabourRules.workerName("Thandi", null)).isEqualTo("Thandi");
+        assertThat(WhseLabourRules.workerName(null, "Nkosi")).isEqualTo("Nkosi");
+        assertThat(WhseLabourRules.workerName(" ", "")).isEqualTo("Unnamed user");
+        assertThat(WhseLabourRules.workerName(null, null)).isEqualTo("Unnamed user");
+    }
+
+    @Test
+    void theWorkerListIsForManagersOnlyAndHoldsNamesOfThisPracticesActiveUsers() throws Exception {
+        String c = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/warehousing/api/WhseLabourController.java"));
+        int at = c.indexOf("@GetMapping(\"/workers\")");
+        assertThat(at >= 0).isTrue();
+        String m = c.substring(at, c.indexOf("@PostMapping(\"/corrections\")"));
+        assertThat(m.contains("@PreAuthorize(MANAGER)")).isTrue();
+        assertThat(m.contains("featureGuard.requireModule(\"warehousing\")")).isTrue();
+        assertThat(m.contains("TenantContext.getTenantIdAsObject()")).isTrue();
+        String s = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/warehousing/application/internal/WhseLabourService.java"));
+        String w = s.substring(s.indexOf("public List<Worker> workers("), s.indexOf("/** Hours per worker, task type and day."));
+        assertThat(w.contains("WHERE tenant_id = ? AND status = 'ACTIVE'")).isTrue();
+        assertThat(w.contains("email")).isFalse();
+        assertThat(w.contains("password")).isFalse();
+        assertThat(s.contains("public record Worker(UUID id, String name) {}")).isTrue();
     }
 }

@@ -15,6 +15,7 @@ import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.warehousing.application.internal.WhseLabourService;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -79,6 +80,14 @@ public class WhseLabourController {
                                                                         @RequestParam(required = false) UUID warehouseId) {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success(service.report(TenantContext.getTenantIdAsObject(), from, to, zone, warehouseId, null)));
+    }
+
+    @GetMapping("/workers")
+    @PreAuthorize(MANAGER)
+    @Operation(summary = "Active users by name, for choosing whose time to correct")
+    public ResponseEntity<ApiResponse<List<WhseLabourService.Worker>>> workers() {
+        featureGuard.requireModule("warehousing");
+        return ResponseEntity.ok(ApiResponse.success(service.workers(TenantContext.getTenantIdAsObject())));
     }
 
     @PostMapping("/corrections")

@@ -24,6 +24,7 @@ function serve(o: { mine?: Timer | null; mineReport?: Report; team?: Report } = 
     if (url.endsWith("/labour/mine")) return { data: o.mine ?? null }
     if (url.includes("/labour/report/mine")) return { data: o.mineReport ?? report() }
     if (url.includes("/labour/report?")) return { data: o.team ?? report() }
+    if (url.endsWith("/labour/workers")) return { data: [{ id: "U1", name: "Thandi Nkosi" }, { id: "U9", name: "Sipho Dlamini" }] }
     return { data: [] }
   })
 }
@@ -214,6 +215,45 @@ describe("Team hours", () => {
     fireEvent.click(save)
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/warehousing/labour/corrections", { warehouseId: "W1", userId: "U1", date: "2026-12-22", taskType: "PICK", minutes: -15, reason: "Forgot to stop the timer" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+  it("corrects a worker chosen from the list, even when the report is empty", async () => {
+    allowed = manager
+    serve({ team: report({ rows: [] }) })
+    await openTeam()
+    await screen.findByText(/No time recorded/)
+    fireEvent.click(screen.getByRole("button", { name: "Correct someone's time" }))
+    await screen.findByRole("dialog", { name: "Correct a worker's time" })
+    await screen.findByRole("option", { name: "Sipho Dlamini" })
+    const save = screen.getByRole("button", { name: "Save correction" }) as HTMLButtonElement
+    fireEvent.change(document.getElementById("lc-wh")!, { target: { value: "W1" } })
+    fireEvent.change(document.getElementById("lc-min")!, { target: { value: "45" } })
+    fireEvent.change(document.getElementById("lc-reason")!, { target: { value: "Worked the dock, no scanner" } })
+    expect(save.disabled).toBe(true); expect(save.title).toMatch(/whose time/)
+    fireEvent.change(document.getElementById("lc-user")!, { target: { value: "U9" } })
+    expect(save.disabled).toBe(false)
+    fireEvent.click(save)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/warehousing/labour/corrections", expect.objectContaining({ userId: "U9", minutes: 45, taskType: "RECEIVE" })))
+  })
+  it("does not ask for the worker list, or show a picker, when correcting from a row", async () => {
+    allowed = manager
+    await openTeam()
+    await screen.findByText("Thandi Nkosi", { selector: "td" })
+    fireEvent.click(screen.getByRole("button", { name: "Correct" }))
+    await screen.findByRole("dialog")
+    expect(document.getElementById("lc-user")).toBeNull()
+    expect(get.mock.calls.some(c => String(c[0]).endsWith("/labour/workers"))).toBe(false)
+  })
+  it("says so when the worker list cannot be loaded", async () => {
+    allowed = manager
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith("/labour/workers")) throw new Error("403")
+      if (url.endsWith("/warehouses")) return { data: [{ id: "W1", code: "CPT", name: "Cape Town", active: true }] }
+      if (url.includes("/labour/report?")) return { data: report({ rows: [] }) }
+      return { data: null }
+    })
+    await openTeam()
+    fireEvent.click(await screen.findByRole("button", { name: "Correct someone's time" }))
+    await screen.findByText(/list of workers could not be loaded/)
   })
   it("reloads the hours after a correction, and keeps the box open on a refusal", async () => {
     allowed = manager

@@ -34,6 +34,7 @@ public class WhseLabourService {
 
     public record Timer(UUID id, UUID userId, String userName, UUID warehouseId, String warehouseCode, String taskType, Instant startedAt, Instant endedAt) {}
     public record Row(LocalDate date, UUID userId, String userName, String taskType, long timerMinutes, long correctionMinutes, long totalMinutes) {}
+    public record Worker(UUID id, String name) {}
     public record Report(LocalDate from, LocalDate to, String zone, List<Row> rows, List<Timer> running) {}
 
     private void audit(UUID tenant, UUID actor, String action, UUID itemId, String json) {
@@ -117,6 +118,16 @@ public class WhseLabourService {
         audit(t, actor, "WHSE_LABOUR_CORRECTED", id, "{\"worker\":\"" + worker + "\",\"date\":\"" + date + "\",\"taskType\":\"" + type + "\",\"minutes\":" + minutes + "}");
         log.info("[Warehousing] WHSE_LABOUR_CORRECTED tenant={} by={} correction={}", t, actor, id);
         return id;
+    }
+
+    /**
+     * The practice's active users, by name only, so a supervisor can correct time for someone who has none that day. Names, no email
+     * addresses or other details.
+     */
+    @Transactional(readOnly = true)
+    public List<Worker> workers(TenantId tenantId) {
+        return jdbc.query("SELECT id, first_name, last_name FROM users WHERE tenant_id = ? AND status = 'ACTIVE' ORDER BY lower(first_name), lower(last_name), id",
+                (rs, i) -> new Worker((UUID) rs.getObject(1), WhseLabourRules.workerName(rs.getString(2), rs.getString(3))), tenantId.getValue());
     }
 
     /** Hours per worker, task type and day. `onlyUser` limits it to one worker (a worker's own view). */
