@@ -172,7 +172,7 @@ class ClinicIsolationRulesTest {
 
     /** Reads of a single record that name an id in the path but are not patient-record reads, with the reason each is not in the access log. */
     private static final Map<String, String> GETS_NOT_LOGGED = Map.of(
-            "/api/v1/clinic/letter-templates/{id}/render", "can fill in patient fields when given a patient or visit as a parameter; NOT logged yet (known gap)",
+            "/api/v1/clinic/letter-templates/{id}/render", "logged by its query (patientId or consultationId) through classifyAll; without them it holds no patient data",
             "/api/v1/clinic/letterheads/{id}/logo", "the practice's logo",
             "/api/v1/clinic/question-groups/{code}", "clinical question library content",
             "/api/v1/clinic/question-groups/{groupId}/definition", "clinical question library content",
@@ -209,7 +209,8 @@ class ClinicIsolationRulesTest {
         String s = strip(read(CLINIC.resolve("config/ClinicModuleGuardConfig.java")));
         assertThat(s.contains("!\"GET\".equalsIgnoreCase(request.getMethod()) || response.getStatus() >= 400")).isTrue();
         assertThat(s.contains("path.contains(\"/access-log\")")).isTrue();
-        assertThat(s.contains("ClinicAccessLogService.classify(path)")).isTrue();
+        assertThat(s.contains("ClinicAccessLogService.classifyAll(path, request.getQueryString())")).isTrue();
+        assertThat(s.contains("for (ClinicAccessLogService.Target t : targets)")).isTrue(); // every record the read opened
         assertThat(s.split("\\.addPathPatterns\\(\"/api/v1/clinic/\\*\\*\"\\)", -1).length - 1 == 2).isTrue(); // the module guard and the log
         String svc = strip(read(CLINIC.resolve("application/internal/ClinicAccessLogService.java")));
         assertThat(svc.contains("INSERT INTO clinic_access_log")).isTrue();

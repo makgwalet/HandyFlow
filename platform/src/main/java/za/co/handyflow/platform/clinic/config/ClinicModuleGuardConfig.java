@@ -61,12 +61,13 @@ public class ClinicModuleGuardConfig implements WebMvcConfigurer {
                 if (svc == null || !TenantContext.hasTenant()) return;
                 String path = request.getRequestURI();
                 if (path.contains("/access-log")) return;
-                ClinicAccessLogService.Target t = ClinicAccessLogService.classify(path);
-                if (t == null) return;
+                java.util.List<ClinicAccessLogService.Target> targets = ClinicAccessLogService.classifyAll(path, request.getQueryString());
+                if (targets.isEmpty()) return;
                 UUID user;
                 try { user = UserContext.getCurrentUserId(); } catch (RuntimeException e) { user = null; }
-                svc.record(TenantContext.getTenantIdAsObject().getValue(), user, t, "GET", path,
-                        response.getStatus(), request.getRemoteAddr(), TenantContext.isImpersonation());
+                for (ClinicAccessLogService.Target t : targets)
+                    svc.record(TenantContext.getTenantIdAsObject().getValue(), user, t, "GET", path,
+                            response.getStatus(), request.getRemoteAddr(), TenantContext.isImpersonation());
             }
         }).addPathPatterns("/api/v1/clinic/**");
     }

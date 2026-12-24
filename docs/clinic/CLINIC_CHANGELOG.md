@@ -2,6 +2,17 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 0998 — Filling in a letter template for a patient or visit is now access-logged (server only, no migration)
+
+**What changed**
+- Opening a letter template filled in for a patient (`patientId`) or a visit (`consultationId`) is now recorded in the access log as a read of that patient file or consultation. If both are given, both are recorded. This closes the gap named in 0996.
+- A template opened with neither id holds no patient data and is not logged.
+- The access log stores the path only. The query (names, ids, recipient) is used to find whose record was opened and is never stored.
+
+**What this does not do**
+- Still not logged, because they hold no patient data: letterhead logos, question groups, visit-type groups and stages, practitioner time-off and working hours.
+- Only the Spring wiring is new and was not compiled or run here. `ClinicAccessLogRenderTest` runs the id-finding on its own (7 tests); the wiring is checked from source text by `ClinicIsolationRulesTest`.
+
 ## 0997 — A failed clinic money posting shows in Accounting's posting problems (server only, no migration)
 
 **What changed**

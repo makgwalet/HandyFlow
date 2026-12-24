@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,6 +29,10 @@ public class ClinicAccessLogService {
     private static final Pattern APPOINTMENT  = Pattern.compile("/appointments/" + UUID_RE);
     private static final Pattern PRESCRIPTION = Pattern.compile("/prescriptions/" + UUID_RE);
     private static final Pattern CLAIM        = Pattern.compile("/billing/claims/" + UUID_RE);
+    /** A letter template filled in for a patient or a visit (0998): the id of whose record it was filled from is in the query. */
+    private static final Pattern RENDER       = Pattern.compile("/letter-templates/" + "[0-9a-fA-F-]{36}" + "/render$");
+    private static final Pattern QUERY_PATIENT      = Pattern.compile("(?:^|&)patientId=" + UUID_RE + "(?:&|$)");
+    private static final Pattern QUERY_CONSULTATION = Pattern.compile("(?:^|&)consultationId=" + UUID_RE + "(?:&|$)");
 
     /** What a request path refers to. patientId is null when only a consultation or lab result is named. */
     public record Target(String resourceType, UUID resourceId, UUID patientId) {}
@@ -54,6 +59,23 @@ public class ClinicAccessLogService {
         Matcher cl = CLAIM.matcher(path);
         if (cl.find()) return new Target("CLAIM", UUID.fromString(cl.group(1)), null);
         return null;
+    }
+
+    /**
+     * Every record a read opened. Normally one (see {@link #classify(String)}). A letter template filled in for a patient or a visit
+     * opens that record too, and says so only in the query, so it is read from there; with neither id it holds no patient data
+     * and is not logged. The query is used to find the ids and is never stored.
+     */
+    public static List<Target> classifyAll(String path, String query) {
+        List<Target> out = new ArrayList<>();
+        Target t = classify(path);
+        if (t != null) { out.add(t); return out; }
+        if (path == null || query == null || !RENDER.matcher(path).find()) return out;
+        Matcher qp = QUERY_PATIENT.matcher(query);
+        if (qp.find()) { UUID id = UUID.fromString(qp.group(1)); out.add(new Target("PATIENT", id, id)); }
+        Matcher qc = QUERY_CONSULTATION.matcher(query);
+        if (qc.find()) out.add(new Target("CONSULTATION", UUID.fromString(qc.group(1)), null));
+        return out;
     }
 
     public void record(UUID tenantId, UUID userId, Target t, String method, String path,

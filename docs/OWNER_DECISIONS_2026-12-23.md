@@ -56,6 +56,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0982: the Pick waves page (MANAGE and ADMIN to change; web only).
 - 0983: add pending orders to a draft wave; web only.
 - 0984: cold-chain on the server (optional limits per location, typed readings, excursions to acknowledge; nothing blocked automatically).
+- 0998: Clinic: filling in a letter template for a patient or visit is now access-logged (the known gap from 0996 is closed).
 - 0997: Clinic: a failed write-off or scheme-payment posting now shows in Accounting's posting problems (a payment waiting for a bank does not).
 - 0996: Clinic: reads of appointments, prescriptions and claims are now access-logged, and a new source test checks practice filtering, endpoint permissions and logging. Known gap: letter-template render with a patient id is not logged.
 - 0995: Clinic: the AI switch screen (Practice setup > AI help, practice administrators) and the lab AI button hides while it is off.
