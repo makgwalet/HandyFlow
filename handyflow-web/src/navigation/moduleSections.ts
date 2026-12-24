@@ -972,6 +972,7 @@ export const CLINIC_SECTIONS: ModuleSections = {
         { id: 'time-off', label: 'Time off', icon: CalendarRange, anyPermission: ['CLINIC_APPOINTMENT_READ', 'CLINIC_READ'] },
         { id: 'closures', label: 'Closures', icon: Lock, anyPermission: ['CLINIC_APPOINTMENT_READ', 'CLINIC_READ'] },
         { id: 'letterheads', label: 'Letterheads', icon: FileText, anyPermission: ['CLINIC_LETTERHEAD_MANAGE', 'CLINIC_ADMIN'] },
+        { id: 'ai-help', label: 'AI help', icon: Sparkles, anyPermission: ['CLINIC_ADMIN'] },
       ],
     },
     {

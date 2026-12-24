@@ -8,6 +8,7 @@ import { useState, useRef } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { useAuthStore } from "../../store/auth.store"
+import { LAB_AI_OFF_TEXT, useLabAiEnabled } from "./labAi"
 import {
   FlaskConical, Upload, Download, Eye, CheckCircle, AlertCircle,
   Loader, ChevronDown, ChevronUp, FileText, Sparkles,
@@ -73,6 +74,7 @@ interface LabsTabProps { patient: { id: string; fullName: string } }
 
 export function LabsTabEnhanced({ patient }: LabsTabProps) {
   const qc = useQueryClient()
+  const { enabled: aiOn } = useLabAiEnabled()
   const [showUpload, setShowUpload]   = useState(false)
   const [expanded, setExpanded]       = useState<string|null>(null)
   const [interpreting, setInterpreting] = useState<string|null>(null)
@@ -120,9 +122,8 @@ export function LabsTabEnhanced({ patient }: LabsTabProps) {
     setInterpreting(lab.id)
     setInterpretError(e => { const n = {...e}; delete n[lab.id]; return n })
     try {
-      await apiClient.post(`/api/v1/clinic/lab/results/${lab.id}/interpret-ai`, null, {
-        params: { patientFullName: patient.fullName },
-      })
+      // The patient's name is never sent: the server builds the text from the lab source, time and values only.
+      await apiClient.post(`/api/v1/clinic/lab/results/${lab.id}/interpret-ai`)
       qc.invalidateQueries({queryKey:["pf-labs",patient.id]})
     } catch(e: any) {
       console.error("Interpretation failed", e)
@@ -280,7 +281,7 @@ export function LabsTabEnhanced({ patient }: LabsTabProps) {
                         <div style={{fontSize:11,fontWeight:700,color:GRAY,textTransform:"uppercase",letterSpacing:"0.06em"}}>
                           AI interpretation
                         </div>
-                        <button onClick={()=>interpretWithClaude(lab)} disabled={isInterpreting}
+                        {aiOn && <button onClick={()=>interpretWithClaude(lab)} disabled={isInterpreting}
                           style={{display:"flex",alignItems:"center",gap:5,padding:"5px 12px",
                             background:isInterpreting?"var(--hf-surface-sunken)":"var(--hf-violet-soft)",
                             color:isInterpreting?GRAY:PURPLE,
@@ -290,7 +291,7 @@ export function LabsTabEnhanced({ patient }: LabsTabProps) {
                             ? <><Loader size={12} style={{animation:"spin 1s linear infinite"}}/> Interpreting...</>
                             : <><Sparkles size={12}/> {lab.interpretation?"Re-interpret":"Interpret with Claude"}</>
                           }
-                        </button>
+                        </button>}
                       </div>
                       {lab.interpretation ? (
                         <div style={{padding:"12px 14px",background:"var(--hf-success-soft)",border:"1px solid var(--hf-success-border)",borderRadius:8,fontSize:13,color:"var(--hf-text)",lineHeight:1.6}}>
@@ -302,7 +303,7 @@ export function LabsTabEnhanced({ patient }: LabsTabProps) {
                         </div>
                       ) : (
                         <div style={{padding:"10px 14px",background:LIGHT,border:`1px dashed ${BORDER}`,borderRadius:8,fontSize:12,color:GRAY}}>
-                          Click "Interpret with Claude" to get a plain-language summary of these results.
+                          {aiOn ? 'Click "Interpret with Claude" to get a plain-language summary of these results.' : LAB_AI_OFF_TEXT}
                         </div>
                       )}
                     </div>

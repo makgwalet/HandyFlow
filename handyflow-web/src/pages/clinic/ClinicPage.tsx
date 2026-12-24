@@ -33,6 +33,7 @@ import LetterheadsAdminTab from "./LetterheadsAdminTab"
 import VisitStagesAdminTab from "./VisitStagesAdminTab"
 import GrowthReferenceAdminTab from "./GrowthReferenceAdminTab"
 import IssuedDocumentsAdminTab from "./IssuedDocumentsAdminTab"
+import AiSettingsTab from "./AiSettingsTab"
 import WaitingRoomTab    from "./WaitingRoomTab"
 import TimeOffTab        from "./TimeOffTab"
 import WorkingHoursTab   from "./WorkingHoursTab"
@@ -116,6 +117,7 @@ export function ClinicPage() {
           case "visit-stages":  return <VisitStagesAdminTab />
           case "growth-reference": return <GrowthReferenceAdminTab />
           case "issued-documents": return <IssuedDocumentsAdminTab />
+          case "ai-help":       return <AiSettingsTab />
           case "practitioners": return <PractitionersTab />
           case "claims":        return <ClaimsTab />
           case "billing":       return <BillingTab />
