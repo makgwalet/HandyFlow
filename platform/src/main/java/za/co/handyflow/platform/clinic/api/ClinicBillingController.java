@@ -15,6 +15,7 @@ import za.co.handyflow.platform.clinic.application.internal.ClinicBillingService
 import za.co.handyflow.platform.clinic.application.internal.ClinicClaimCorrectionService;
 import za.co.handyflow.platform.clinic.application.internal.ClinicClaimMoneyService;
 import za.co.handyflow.platform.clinic.application.internal.ClinicPatientReceivableService;
+import za.co.handyflow.platform.clinic.application.internal.ClinicPatientRefundService;
 import za.co.handyflow.platform.clinic.application.internal.ClinicClaimSubmissionPdfService;
 import za.co.handyflow.platform.clinic.application.internal.ClinicPatientInvoicePdfService;
 import za.co.handyflow.platform.clinic.application.internal.ClinicService;
@@ -43,6 +44,7 @@ public class ClinicBillingController {
     private final ClinicClaimMoneyService money;
     private final ClinicClaimCorrectionService correctionService;
     private final ClinicPatientReceivableService receivables;
+    private final ClinicPatientRefundService refunds;
     private final ClinicStatementOfAccountPdfService statementOfAccountPdfService;
 
     // ── Claims ────────────────────────────────────────────────────────────────
@@ -301,6 +303,26 @@ public class ClinicBillingController {
      * FIX: "broken payment endpoint" — BillingTab's "Record payment" modal
      * has posted here all along; this endpoint just never existed.
      */
+    public record RefundRequest(java.math.BigDecimal amount, UUID bankAccountId, String reason) {}
+
+    /** CLINIC-DEC-005: money handed back to a patient against one of their payments. Recorded first; the books follow and never undo it. */
+    @PostMapping("/payments/{paymentId}/refund")
+    @PreAuthorize("hasAuthority('CLINIC_PAYMENT_REVERSE')")
+    @Operation(summary = "Record money handed back to a patient against one of their payments (nothing is paid out from here)")
+    public ResponseEntity<ApiResponse<ClinicPatientRefundService.Refund>> refundPayment(@PathVariable UUID paymentId, @RequestBody RefundRequest body) {
+        var tenant = TenantContext.getTenantIdAsObject();
+        ClinicPatientRefundService.Refund saved = refunds.refund(tenant, paymentId, body.amount(), body.bankAccountId(), body.reason(), TenantContext.getCurrentUserId());
+        refunds.postToLedger(tenant, saved.id());
+        return ResponseEntity.ok(ApiResponse.success("Refund recorded", saved));
+    }
+
+    @GetMapping("/patients/{patientId}/refunds")
+    @PreAuthorize("hasAuthority('CLINIC_PAYMENT_READ')")
+    @Operation(summary = "Money handed back to a patient, newest first")
+    public ResponseEntity<ApiResponse<List<ClinicPatientRefundService.Refund>>> patientRefunds(@PathVariable UUID patientId) {
+        return ResponseEntity.ok(ApiResponse.success("Success", refunds.forPatient(TenantContext.getTenantIdAsObject(), patientId)));
+    }
+
     @PostMapping("/payments")
     @PreAuthorize("hasAuthority('CLINIC_PAYMENT_CREATE')")
     @Operation(summary = "Record a payment against a patient")

@@ -36,6 +36,7 @@ class ClinicBillingMoneyControllerTest {
     @MockitoBean ClinicClaimCorrectionService correctionService;
     @MockitoBean za.co.handyflow.platform.clinic.application.internal.ClinicPatientReceivableService receivables;
     @MockitoBean ClinicStatementOfAccountPdfService statementOfAccountPdfService;
+    @MockitoBean ClinicPatientRefundService refunds;
 
     final UUID id = UUID.randomUUID();
     final String base = "/api/v1/clinic/billing/claims";
@@ -127,6 +128,32 @@ class ClinicBillingMoneyControllerTest {
         mvc.perform(post(base + "/" + id + "/payments/" + pay + "/reverse").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\":\"Entered twice by mistake\"}")).andExpect(status().isOk());
         verify(money).reversePayment(any(), org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq(pay), org.mockito.ArgumentMatchers.eq("Entered twice by mistake"));
+    }
+
+    @Test @WithMockUser(authorities = {"CLINIC_CLAIM_REVERSE", "CLINIC_PAYMENT_CREATE", "CLINIC_PAYMENT_ALLOCATE", "CLINIC_WRITE_OFF"})
+    void handingMoneyBackToAPatientNeedsThePaymentReversalPermission() throws Exception {
+        UUID pay = UUID.randomUUID();
+        mvc.perform(post("/api/v1/clinic/billing/payments/" + pay + "/refund").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\":50.00,\"bankAccountId\":\"" + UUID.randomUUID() + "\",\"reason\":\"Overpaid by mistake\"}")).andExpect(status().isForbidden());
+        verifyNoInteractions(refunds);
+    }
+
+    @Test @WithMockUser(authorities = "CLINIC_PAYMENT_REVERSE")
+    void handingMoneyBackRecordsThenPostsToTheBooks() throws Exception {
+        UUID pay = UUID.randomUUID(), refund = UUID.randomUUID();
+        when(refunds.refund(any(), org.mockito.ArgumentMatchers.eq(pay), any(), any(), any(), any()))
+                .thenReturn(new ClinicPatientRefundService.Refund(refund, pay, UUID.randomUUID(), new BigDecimal("50.00"), "Overpaid by mistake", UUID.randomUUID(), java.time.Instant.now()));
+        mvc.perform(post("/api/v1/clinic/billing/payments/" + pay + "/refund").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\":50.00,\"bankAccountId\":\"" + UUID.randomUUID() + "\",\"reason\":\"Overpaid by mistake\"}")).andExpect(status().isOk());
+        var order = inOrder(refunds);
+        order.verify(refunds).refund(any(), org.mockito.ArgumentMatchers.eq(pay), any(), any(), org.mockito.ArgumentMatchers.eq("Overpaid by mistake"), any());
+        order.verify(refunds).postToLedger(any(), org.mockito.ArgumentMatchers.eq(refund));
+    }
+
+    @Test @WithMockUser(authorities = "CLINIC_CLAIM_REVERSE")
+    void readingAPatientsRefundsNeedsPaymentReadPermission() throws Exception {
+        mvc.perform(get("/api/v1/clinic/billing/patients/" + UUID.randomUUID() + "/refunds")).andExpect(status().isForbidden());
+        verifyNoInteractions(refunds);
     }
 
     @Test @WithMockUser(authorities = {"CLINIC_CLAIM_REVERSE", "CLINIC_CLAIM_SUBMIT", "CLINIC_CLAIM_PROGRESS"})

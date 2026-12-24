@@ -410,6 +410,8 @@ Practice configuration; everything the Practice Manager has, plus restricted-rec
 | Billing | POST | `/billing/claims/{id}/credit-note` | `CLINIC_CLAIM_REVERSE` |
 | Billing | POST | `/billing/claims/{id}/void` | `CLINIC_CLAIM_REVERSE` |
 | Billing | POST | `/billing/claims/{id}/payments/{paymentId}/reverse` | `CLINIC_PAYMENT_REVERSE` |
+| Billing | POST | `/billing/payments/{paymentId}/refund` | `CLINIC_PAYMENT_REVERSE` |
+| Billing | GET | `/billing/patients/{patientId}/refunds` | `CLINIC_PAYMENT_READ` |
 | Billing | PUT | `/billing/claims/{id}/notes` | `CLINIC_CLAIM_PROGRESS` |
 | Billing | POST | `/billing/claims/{id}/correct` | `CLINIC_CLAIM_CORRECT` |
 | Billing | POST | `/billing/claims/{id}/resubmit` | `CLINIC_CLAIM_RESUBMIT` |

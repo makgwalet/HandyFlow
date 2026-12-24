@@ -2,6 +2,21 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 1000 — Patient refunds: record money handed back (server only, migration V1499)
+
+**What changed**
+- A Clinic Administrator (the right `CLINIC_PAYMENT_REVERSE`, the same one that reverses a scheme payment) can record money handed back to a patient against one of that patient's own payments: `POST /api/v1/clinic/billing/payments/{paymentId}/refund` with the amount, the bank account the money left, and a reason of 10 to 500 characters. `GET /api/v1/clinic/billing/patients/{patientId}/refunds` lists a patient's refunds (`CLINIC_PAYMENT_READ`; it is access-logged as a read of the patient file).
+- The amount must be more than zero, in cents, and no more than what was paid on that payment less earlier refunds. The payment row is locked while this is checked, so two people cannot hand back the same money twice.
+- New table `clinic_patient_refunds` (V1499): append-only (a database trigger refuses edits and deletes), amount above zero, a reason, who and when. No card or account numbers are held.
+- The refund is recorded first and the books follow in a second step: Dr Accounts Receivable (1100), Cr the ledger account of the bank account chosen. If that posting fails (for example the chart of accounts has no 1100) the refund still stands and the failure shows in Accounting's posting problems under the key `clinic:patient-refund:<id>` (same queue as 0997). The posting memo names the payment, not the patient.
+- Audited as `CLINIC_PATIENT_REFUND`.
+
+**What this does not do (decided with the owner)**
+- Nothing here pays money out. The practice hands the money back itself (cash, EFT or card machine) and records it here.
+- The payment and its links to visits are not changed: a visit that was paid still shows as paid, and the patient's balances and statements do not yet show the refund. That, the screen, and credit notes on the patient side are the next patches.
+- A refund cannot be undone or edited. A mistake is answered with a note and a correcting entry in the books.
+- Only the Spring wiring is new and was not compiled or run here. The table was run twice on a scratch Postgres 16 (amount zero, short reason, update and delete all refused).
+
 ## 0998 — Filling in a letter template for a patient or visit is now access-logged (server only, no migration)
 
 **What changed**
