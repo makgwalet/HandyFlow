@@ -82,3 +82,92 @@ describe("patient account", () => {
     expect(screen.queryByRole("button", { name: "Link to the visits that owe" })).toBeNull()
   })
 })
+
+describe("handing money back", () => {
+  const refundsList = [{ id: "r1", paymentId: "pay1", amount: 50, reason: "Overpaid by mistake", refundedAt: "2026-10-09T09:00:00Z" }]
+  const serve = (refunds: any[] = []) => get.mockImplementation(async (u: string) => {
+    if (u.endsWith("/refunds")) return { data: { data: refunds } }
+    if (u.endsWith("/refund-banks")) return { data: { data: [{ id: "b1", label: "FNB Cheque" }] } }
+    return { data: { data: account } }
+  })
+  const open = async () => { fireEvent.click(await screen.findByRole("button", { name: /Hand back money from the payment of R 150/ })) }
+  const fill = (amount = "40") => {
+    fireEvent.change(screen.getByLabelText("Amount (R)"), { target: { value: amount } })
+    fireEvent.change(screen.getByLabelText("Bank account the money left"), { target: { value: "b1" } })
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "  Overpaid by mistake  " } })
+  }
+  it("shows no Hand back button without the payment reversal right", async () => {
+    perms.CLINIC_PAYMENT_READ = true; serve(); show(); await screen.findByText("Scheme accepted")
+    expect(screen.queryByRole("button", { name: /Hand back/ })).toBeNull()
+    expect(get.mock.calls.some(c => String(c[0]).endsWith("/refund-banks"))).toBe(false)
+  })
+  it("records a refund with the bank and the trimmed reason, then reloads the refunds", async () => {
+    perms.CLINIC_PAYMENT_REVERSE = true; perms.CLINIC_PAYMENT_READ = true; serve(); post.mockResolvedValue({ data: {} }); show()
+    await open()
+    await screen.findByRole("option", { name: "FNB Cheque" })
+    const save = screen.getByRole("button", { name: "Record refund" }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    fill("40")
+    expect(save.disabled).toBe(false)
+    const before = get.mock.calls.filter(c => String(c[0]).endsWith("/refunds")).length
+    fireEvent.click(save)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/clinic/billing/payments/pay1/refund", { amount: 40, bankAccountId: "b1", reason: "Overpaid by mistake" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(get.mock.calls.filter(c => String(c[0]).endsWith("/refunds")).length).toBeGreaterThan(before))
+  })
+  it("will not take more than is left on the payment and says how much is", async () => {
+    perms.CLINIC_PAYMENT_REVERSE = true; perms.CLINIC_PAYMENT_READ = true; serve(refundsList); show()
+    await open()
+    expect(screen.getByText(/Up to R 100.00 can still be handed back/)).toBeTruthy()
+    await screen.findByRole("option", { name: "FNB Cheque" })
+    fill("100.01")
+    const save = screen.getByRole("button", { name: "Record refund" }) as HTMLButtonElement
+    expect(save.disabled).toBe(true); expect(save.title).toMatch(/At most 100/)
+    fill("100")
+    expect(save.disabled).toBe(false)
+  })
+  it("hides the button once a payment is fully handed back", async () => {
+    perms.CLINIC_PAYMENT_REVERSE = true; perms.CLINIC_PAYMENT_READ = true; serve([{ ...refundsList[0], amount: 150 }]); show()
+    await screen.findByText("Handed back to the patient")
+    expect(screen.queryByRole("button", { name: /Hand back money/ })).toBeNull()
+  })
+  it("lists what was handed back with a total, and says it does not change the balances", async () => {
+    perms.CLINIC_PAYMENT_READ = true; serve([...refundsList, { id: "r2", paymentId: "pay1", amount: 25.5, reason: "Wrong patient", refundedAt: "2026-10-10T09:00:00Z" }]); show()
+    expect(await screen.findByText("Handed back to the patient")).toBeTruthy()
+    expect(screen.getByText(/does not change the figures above/)).toBeTruthy()
+    expect(screen.getByText(/Overpaid by mistake/)).toBeTruthy()
+    expect(screen.getByText((_, el) => el?.tagName === "STRONG" && /75[.,]50/.test(el.textContent ?? ""))).toBeTruthy()
+    expect(screen.getByText(/Total handed back:/)).toBeTruthy()
+  })
+  it("does not show the section, or ask, when nothing was handed back or the person may not read payments", async () => {
+    serve(refundsList); show(); await screen.findByText("Scheme accepted")
+    expect(screen.queryByText("Handed back to the patient")).toBeNull()
+    expect(get.mock.calls.some(c => String(c[0]).endsWith("/refunds"))).toBe(false)
+    cleanup(); perms.CLINIC_PAYMENT_READ = true; serve([]); show(); await screen.findByText("Scheme accepted")
+    expect(screen.queryByText("Handed back to the patient")).toBeNull()
+  })
+  it("keeps the box open and shows the server's refusal", async () => {
+    perms.CLINIC_PAYMENT_REVERSE = true; perms.CLINIC_PAYMENT_READ = true; serve(); show()
+    post.mockRejectedValueOnce({ response: { data: { message: "Everything paid on this payment has already been handed back." } } })
+    await open(); await screen.findByRole("option", { name: "FNB Cheque" }); fill("40")
+    fireEvent.click(screen.getByRole("button", { name: "Record refund" }))
+    expect(await screen.findByText(/already been handed back/)).toBeTruthy()
+    expect(screen.getByRole("dialog")).toBeTruthy()
+  })
+  it("clears an old refusal when the box is opened again", async () => {
+    perms.CLINIC_PAYMENT_REVERSE = true; perms.CLINIC_PAYMENT_READ = true; serve(); show()
+    post.mockRejectedValueOnce({ response: { data: { message: "Everything paid on this payment has already been handed back." } } })
+    await open(); await screen.findByRole("option", { name: "FNB Cheque" }); fill("40")
+    fireEvent.click(screen.getByRole("button", { name: "Record refund" }))
+    await screen.findByText(/already been handed back/)
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    await open()
+    expect(screen.queryByText(/already been handed back/)).toBeNull()
+  })
+  it("says so when the bank accounts cannot be loaded", async () => {
+    perms.CLINIC_PAYMENT_REVERSE = true
+    get.mockImplementation(async (u: string) => { if (u.endsWith("/refund-banks")) throw new Error("403"); return { data: { data: account } } })
+    show(); await open()
+    expect(await screen.findByText(/bank accounts could not be loaded/)).toBeTruthy()
+  })
+})

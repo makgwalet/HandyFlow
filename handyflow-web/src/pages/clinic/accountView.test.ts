@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { claimStatus, isOwed, methodLabel } from "./accountView"
+import { claimStatus, isOwed, methodLabel, refundProblem, refundable, totalHandedBack } from "./accountView"
 
 describe("account wording", () => {
   it("names each claim state in plain words and shows an unknown one as words", () => {
@@ -39,5 +39,39 @@ describe("what each visit still owes (0190)", () => {
     expect(onAccountNote({ paidOnAccount: 0 } as Account)).toBe("")
     expect(onAccountNote({} as Account)).toBe("")
     expect(onAccountNote({ paidOnAccount: 150 } as Account)).toContain("not linked to a visit")
+  })
+})
+
+describe("refunds", () => {
+  const pay = { id: "pay1", method: "CASH", amount: 150 }
+  const back = (amount: number, paymentId = "pay1") => ({ id: `r${amount}${paymentId}`, paymentId, amount })
+  it("can hand back what was paid less what has gone back already, never below zero", () => {
+    expect(refundable(pay, [])).toBe(150)
+    expect(refundable(pay, [back(50)])).toBe(100)
+    expect(refundable(pay, [back(50), back(100)])).toBe(0)
+    expect(refundable(pay, [back(200)])).toBe(0)
+    expect(refundable(pay, [back(50, "other")])).toBe(150)
+    expect(refundable({ ...pay, amount: 0.3 }, [back(0.1)])).toBe(0.2)
+  })
+  it("adds up everything handed back in whole cents", () => {
+    expect(totalHandedBack([])).toBe(0)
+    expect(totalHandedBack([back(0.1), back(0.2)])).toBe(0.3)
+    expect(totalHandedBack([back(50), back(25.5, "x")])).toBe(75.5)
+  })
+  const ok = { amount: "50", bankAccountId: "b1", reason: "Overpaid by mistake" }
+  it("accepts a good refund and says what is wrong with a bad one", () => {
+    expect(refundProblem(ok, 150)).toBeNull()
+    expect(refundProblem({ ...ok, amount: "150" }, 150)).toBeNull()
+    expect(refundProblem({ ...ok, amount: "" }, 150)).toMatch(/amount/)
+    expect(refundProblem({ ...ok, amount: "0" }, 150)).toMatch(/more than zero/)
+    expect(refundProblem({ ...ok, amount: "-5" }, 150)).toMatch(/more than zero/)
+    expect(refundProblem({ ...ok, amount: "10.005" }, 150)).toMatch(/two decimal/)
+    expect(refundProblem({ ...ok, amount: "150.01" }, 150)).toMatch(/At most 150/)
+    expect(refundProblem({ ...ok, bankAccountId: "" }, 150)).toMatch(/bank account/)
+    expect(refundProblem({ ...ok, reason: "short" }, 150)).toMatch(/at least 10/)
+    expect(refundProblem({ ...ok, reason: "   short   " }, 150)).toMatch(/at least 10/)
+    expect(refundProblem({ ...ok, reason: "x".repeat(501) }, 150)).toMatch(/at most 500/)
+    expect(refundProblem({ ...ok, reason: "x".repeat(500) }, 150)).toBeNull()
+    expect(refundProblem({ ...ok, amount: "0.1" }, 0.1)).toBeNull()
   })
 })

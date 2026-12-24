@@ -31,11 +31,16 @@ public class ClinicPatientRefundService {
 
     private final JdbcTemplate jdbc;
     private final AccountingFacade accounting;
+    private final ClinicMoneyPostingService postings;
 
-    public ClinicPatientRefundService(JdbcTemplate jdbc, AccountingFacade accounting) {
+    public ClinicPatientRefundService(JdbcTemplate jdbc, AccountingFacade accounting, ClinicMoneyPostingService postings) {
         this.jdbc = jdbc;
         this.accounting = accounting;
+        this.postings = postings;
     }
+
+    /** The bank accounts money can be handed back from: the same list scheme payments are received into (active, linked to a ledger account). */
+    public List<za.co.handyflow.platform.clinic.dto.billing.MoneyPostingDtos.BankChoice> banks(TenantId tenant) { return postings.banks(tenant); }
 
     public record Refund(UUID id, UUID paymentId, UUID patientId, BigDecimal amount, String reason, UUID refundedBy, Instant refundedAt) {}
 

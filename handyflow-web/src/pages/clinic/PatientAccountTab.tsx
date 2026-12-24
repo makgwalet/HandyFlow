@@ -10,7 +10,7 @@ import { fmtDay } from "./briefing"
 import ModalShell from "./ModalShell"
 import { BORDER, Empty, GRAY, LIGHT, RED_TEXT, downloadPdf, fmtR, lbl, sinp } from "./patientFile.shared"
 import { primaryBtn, smallBtn } from "./OverviewCard"
-import { claimStatus, isOwed, methodLabel, onAccountNote, payTowardsLabel, payableVisits, type Account } from "./accountView"
+import { REFUND_REASON_MAX, claimStatus, isOwed, methodLabel, onAccountNote, payTowardsLabel, payableVisits, refundProblem, refundable, totalHandedBack, type Account, type AccountPayment, type Refund } from "./accountView"
 
 const unwrap = (r: any) => r?.data?.data ?? r?.data
 const TONE = { ok: ["var(--hf-success-soft)", "var(--hf-success-text-strong)"], warn: ["var(--hf-warning-soft)", "var(--hf-warning-text)"],
@@ -24,6 +24,20 @@ export default function PatientAccountTab({ patientId }: { patientId: string }) 
   const key = ["pf-account", patientId]
   const { data: acc, isLoading, isError } = useQuery<Account>({ queryKey: key, retry: false,
     queryFn: async () => unwrap(await apiClient.get(`/api/v1/clinic/patients/${patientId}/account`)) })
+  const canRefund = usePermission("CLINIC_PAYMENT_REVERSE")
+  const canSeeRefunds = usePermission("CLINIC_PAYMENT_READ")
+  const refundsKey = ["pf-refunds", patientId]
+  const { data: refunds = [] } = useQuery<Refund[]>({ queryKey: refundsKey, retry: false, enabled: canSeeRefunds,
+    queryFn: async () => unwrap(await apiClient.get(`/api/v1/clinic/billing/patients/${patientId}/refunds`)) ?? [] })
+  const [refunding, setRefunding] = useState<AccountPayment | null>(null)
+  const [rf, setRf] = useState({ amount: "", bankAccountId: "", reason: "" })
+  const { data: banks = [], isError: banksError } = useQuery<{ id: string; label: string }[]>({ queryKey: ["pf-refund-banks"], retry: false, enabled: refunding != null,
+    queryFn: async () => unwrap(await apiClient.get("/api/v1/clinic/billing/refund-banks")) ?? [] })
+  const refund = useMutation({
+    mutationFn: () => apiClient.post(`/api/v1/clinic/billing/payments/${refunding!.id}/refund`, { amount: Number(rf.amount), bankAccountId: rf.bankAccountId, reason: rf.reason.trim() }),
+    onSuccess: () => { setRefunding(null); setRf({ amount: "", bankAccountId: "", reason: "" }); qc.invalidateQueries({ queryKey: refundsKey }) },
+  })
+  const refundError = (refund.error as any)?.response?.data?.message ?? (refund.isError ? "The refund could not be saved." : null)
   const [paying, setPaying] = useState(false)
   const [form, setForm] = useState({ amount: "", method: "CASH", reference: "", claimId: "" })
   const pay = useMutation({
@@ -117,10 +131,51 @@ export default function PatientAccountTab({ patientId }: { patientId: string }) 
           {acc.payments.map(p => (
             <div key={p.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 12px", border: `1px solid ${BORDER}`, borderRadius: 8, fontSize: 13 }}>
               <span>{p.paidAt ? fmtDay(p.paidAt) : "—"} · {methodLabel(p.method)}{p.reference ? ` · ${p.reference}` : ""}</span>
-              <strong>{fmtR(p.amount)}</strong>
+              <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                <strong>{fmtR(p.amount)}</strong>
+                {canRefund && refundable(p, refunds) > 0 && (
+                  <button type="button" style={smallBtn} aria-label={`Hand back money from the payment of ${fmtR(p.amount)}`}
+                    onClick={() => { refund.reset(); setRf({ amount: "", bankAccountId: "", reason: "" }); setRefunding(p) }}>Hand back</button>)}
+              </span>
             </div>))}
         </div>
       )}
+
+      {refunds.length > 0 && (
+        <div style={{ marginTop: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text)", marginBottom: 4 }}>Handed back to the patient</div>
+          <div style={{ fontSize: 12, color: GRAY, marginBottom: 8 }}>Shown for the record. It does not change the figures above.</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {refunds.map(r => (
+              <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 12px", border: `1px solid ${BORDER}`, borderRadius: 8, fontSize: 13 }}>
+                <span>{r.refundedAt ? fmtDay(r.refundedAt) : "—"}{r.reason ? ` · ${r.reason}` : ""}</span>
+                <strong>{fmtR(r.amount)}</strong>
+              </div>))}
+            <div style={{ fontSize: 13, textAlign: "right" }}>Total handed back: <strong>{fmtR(totalHandedBack(refunds))}</strong></div>
+          </div>
+        </div>
+      )}
+
+      {refunding && (() => {
+        const max = refundable(refunding, refunds)
+        const problem = refundProblem(rf, max)
+        return (
+          <ModalShell title="Hand money back" onClose={() => setRefunding(null)} width={440}
+            footer={<><button type="button" style={smallBtn} onClick={() => setRefunding(null)}>Cancel</button>
+              <button type="button" style={{ ...primaryBtn, opacity: problem || refund.isPending ? 0.6 : 1 }} disabled={problem != null || refund.isPending} title={problem ?? undefined} onClick={() => refund.mutate()}>{refund.isPending ? "Saving…" : "Record refund"}</button></>}>
+            <p style={{ fontSize: 12.5, color: GRAY, margin: "0 0 10px" }}>This records money you have handed back to the patient. Nothing is paid out from here, and a refund cannot be changed afterwards. Up to {fmtR(max)} can still be handed back from this payment.</p>
+            <label style={lbl} htmlFor="rf-amount">Amount (R)</label>
+            <input id="rf-amount" style={sinp} type="number" min="0" step="0.01" value={rf.amount} onChange={e => setRf(f => ({ ...f, amount: e.target.value }))} />
+            <label style={{ ...lbl, marginTop: 10 }} htmlFor="rf-bank">Bank account the money left</label>
+            <select id="rf-bank" style={sinp} value={rf.bankAccountId} onChange={e => setRf(f => ({ ...f, bankAccountId: e.target.value }))}>
+              <option value="">Choose…</option>{banks.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
+            </select>
+            {banksError && <div role="alert" style={{ color: RED_TEXT, fontSize: 12, marginTop: 4 }}>The bank accounts could not be loaded.</div>}
+            <label style={{ ...lbl, marginTop: 10 }} htmlFor="rf-reason">Reason</label>
+            <textarea id="rf-reason" style={{ ...sinp, minHeight: 60 }} maxLength={REFUND_REASON_MAX} value={rf.reason} onChange={e => setRf(f => ({ ...f, reason: e.target.value }))} />
+            {refundError && <div role="alert" style={{ color: RED_TEXT, fontSize: 13, marginTop: 8 }}>{refundError}</div>}
+          </ModalShell>)
+      })()}
 
       {paying && (
         <ModalShell title="Record payment" onClose={() => setPaying(false)} width={420}

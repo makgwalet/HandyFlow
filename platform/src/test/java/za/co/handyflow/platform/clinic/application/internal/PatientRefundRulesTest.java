@@ -115,6 +115,8 @@ class PatientRefundRulesTest {
         assertThat(m.contains("@PreAuthorize(\"hasAuthority('CLINIC_PAYMENT_REVERSE')\")")).isTrue();
         assertThat(m.indexOf("refunds.refund(") > 0 && m.indexOf("refunds.refund(") < m.indexOf("refunds.postToLedger(tenant, saved.id())")).isTrue();
         assertThat(m.contains("TenantContext.getCurrentUserId()")).isTrue();
+        int b = c.indexOf("@GetMapping(\"/refund-banks\")");
+        assertThat(b >= 0 && c.substring(b, b + 120).contains("CLINIC_PAYMENT_REVERSE")).isTrue(); // the same right as the refund itself
         int g = c.indexOf("@GetMapping(\"/patients/{patientId}/refunds\")");
         assertThat(c.substring(g, g + 120).contains("CLINIC_PAYMENT_READ")).isTrue();
     }

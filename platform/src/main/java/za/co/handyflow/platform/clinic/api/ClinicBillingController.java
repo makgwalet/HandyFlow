@@ -316,6 +316,13 @@ public class ClinicBillingController {
         return ResponseEntity.ok(ApiResponse.success("Refund recorded", saved));
     }
 
+    @GetMapping("/refund-banks")
+    @PreAuthorize("hasAuthority('CLINIC_PAYMENT_REVERSE')")
+    @Operation(summary = "Bank accounts money can be handed back from")
+    public ResponseEntity<ApiResponse<List<za.co.handyflow.platform.clinic.dto.billing.MoneyPostingDtos.BankChoice>>> refundBanks() {
+        return ResponseEntity.ok(ApiResponse.success("Success", refunds.banks(TenantContext.getTenantIdAsObject())));
+    }
+
     @GetMapping("/patients/{patientId}/refunds")
     @PreAuthorize("hasAuthority('CLINIC_PAYMENT_READ')")
     @Operation(summary = "Money handed back to a patient, newest first")

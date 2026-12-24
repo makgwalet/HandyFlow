@@ -53,3 +53,35 @@ export function onAccountNote(acc: Account): string {
   const n = acc.paidOnAccount ?? 0
   return n > 0 ? `${n.toLocaleString("en-ZA", { minimumFractionDigits: 2 })} of what the patient has paid is not linked to a visit yet.` : ""
 }
+
+/** Money handed back to a patient against one of their payments (patch 1000). */
+export interface Refund { id: string; paymentId: string; amount: number; reason?: string | null; refundedAt?: string | null }
+
+const cents = (n: number) => Math.round(n * 100)
+
+/** What can still be handed back from a payment: what was paid less what has already been handed back. Never below zero. */
+export function refundable(p: AccountPayment, refunds: Refund[]): number {
+  const back = refunds.filter(r => r.paymentId === p.id).reduce((a, r) => a + cents(r.amount), 0)
+  return Math.max(0, cents(p.amount) - back) / 100
+}
+
+/** Everything handed back to the patient, in rands. It is shown beside the account and does not change what the patient owes. */
+export function totalHandedBack(refunds: Refund[]): number {
+  return refunds.reduce((a, r) => a + cents(r.amount), 0) / 100
+}
+
+export const REFUND_REASON_MIN = 10
+export const REFUND_REASON_MAX = 500
+
+/** Why a refund cannot be saved yet, in plain words, or null. */
+export function refundProblem(f: { amount: string; bankAccountId: string; reason: string }, max: number): string | null {
+  const n = Number(f.amount)
+  if (!f.amount.trim() || !(n > 0)) return "Type the amount handed back, more than zero."
+  if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return "An amount has at most two decimal places."
+  if (cents(n) > cents(max)) return `At most ${max.toLocaleString("en-ZA", { minimumFractionDigits: 2 })} can still be handed back from this payment.`
+  if (!f.bankAccountId) return "Choose the bank account the money left."
+  const r = f.reason.trim().length
+  if (r < REFUND_REASON_MIN) return `Say why, in at least ${REFUND_REASON_MIN} characters.`
+  if (r > REFUND_REASON_MAX) return `The reason can be at most ${REFUND_REASON_MAX} characters.`
+  return null
+}

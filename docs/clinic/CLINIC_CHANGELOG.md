@@ -2,6 +2,19 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 1001 — Patient refunds: the screen, and a "Handed back" list on the account (server and web, no migration)
+
+**What changed**
+- Patient file > Account: each payment has a **Hand back** button for people who hold `CLINIC_PAYMENT_REVERSE` (the Clinic Administrator). It opens a box for the amount (never more than is left on that payment), the bank account the money left, and a reason (10 to 500 characters), and says plainly that nothing is paid out from here and a refund cannot be changed afterwards. A server refusal shows in the box and keeps it open. The button disappears once a payment is fully handed back.
+- Below the payments, a **Handed back to the patient** list (for people who may read payments) shows each refund with its date and reason, and the total. It says it is shown for the record and does not change the figures above: **balances, visit paid figures and statements are unchanged** (decided with the owner).
+- New server call `GET /api/v1/clinic/billing/refund-banks` (`CLINIC_PAYMENT_REVERSE`): the same bank list scheme payments use (active and linked to a ledger account), so a person who can refund does not also need the allocation right.
+
+**What this does not do**
+- Nothing here pays money out. The refund list and the bank list are the only new reads.
+- The patient's statement PDF and the Outstanding list do not show refunds yet.
+- Credit notes on the patient side are not built.
+- Only the Spring wiring is new and was not compiled or run here; the screen was not seen in a browser.
+
 ## 1000 — Patient refunds: record money handed back (server only, migration V1499)
 
 **What changed**

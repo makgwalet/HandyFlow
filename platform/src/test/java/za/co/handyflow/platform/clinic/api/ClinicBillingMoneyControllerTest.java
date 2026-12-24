@@ -150,6 +150,12 @@ class ClinicBillingMoneyControllerTest {
         order.verify(refunds).postToLedger(any(), org.mockito.ArgumentMatchers.eq(refund));
     }
 
+    @Test @WithMockUser(authorities = {"CLINIC_PAYMENT_ALLOCATE", "CLINIC_PAYMENT_READ"})
+    void theBanksMoneyCanBeHandedBackFromNeedThePaymentReversalPermission() throws Exception {
+        mvc.perform(get("/api/v1/clinic/billing/refund-banks")).andExpect(status().isForbidden());
+        verifyNoInteractions(refunds);
+    }
+
     @Test @WithMockUser(authorities = "CLINIC_CLAIM_REVERSE")
     void readingAPatientsRefundsNeedsPaymentReadPermission() throws Exception {
         mvc.perform(get("/api/v1/clinic/billing/patients/" + UUID.randomUUID() + "/refunds")).andExpect(status().isForbidden());
