@@ -125,9 +125,9 @@ public class ClinicLabController {
     @Operation(summary = "Generate a Claude-based plain-language interpretation server-side and save it")
     public ResponseEntity<ApiResponse<LabResultResponse>> interpretWithAi(
             @PathVariable UUID id,
-            @RequestParam(required = false) String patientFullName) {
+            @RequestParam(required = false) String patientFullName /* ignored: a patient's name is never sent to the AI provider */) {
         return ResponseEntity.ok(ApiResponse.success("Interpretation generated and saved",
-                labService.interpretWithAi(TenantContext.getTenantIdAsObject(), id, patientFullName)));
+                labService.interpretWithAi(TenantContext.getTenantIdAsObject(), id)));
     }
 
     /**

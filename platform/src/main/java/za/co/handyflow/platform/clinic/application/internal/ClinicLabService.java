@@ -13,6 +13,7 @@ import za.co.handyflow.platform.clinic.dto.lab.*;
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.FileStorageService;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
+import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.io.IOException;
@@ -42,6 +43,7 @@ public class ClinicLabService {
     private final ClinicPatientRepository   patientRepo;
     private final FileStorageService        fileStorageService;
     private final ClinicAiInterpretationService aiInterpretationService;
+    private final ClinicAiSettingsService aiSettingsService;
     private final ClinicLabSummaryPdfService labSummaryPdfService;
     private final EmailService              emailService;
 
@@ -160,39 +162,22 @@ public class ClinicLabService {
      * never leaves the backend), and persist the result via the same
      * setInterpretation() path a manual entry would use.
      * <p>
-     * Silently no-ops (returns the unchanged result) if the API key isn't
-     * configured or the call fails — an AI interpretation is a convenience
-     * on top of the lab result, not something that should be able to break
-     * viewing/filing/reviewing it.
+     * Refuses unless the practice has switched AI help on (clinic_ai_settings, off by default). The prompt never
+     * holds the patient's name or the file name (ClinicAiRules.labPrompt). Fails with a clear message if the
+     * provider is not configured or the call fails.
      */
     @Transactional
-    public LabResultResponse interpretWithAi(TenantId tenantId, UUID resultId, String patientFullName) {
+    public LabResultResponse interpretWithAi(TenantId tenantId, UUID resultId) {
+        // Off unless the practice switched it on: nothing about a patient leaves the system otherwise (CLN-03).
+        if (!aiSettingsService.labAiEnabled(tenantId.getValue())) throw new IllegalStateException(ClinicAiRules.OFF_MESSAGE);
         ClinicLabResult result = labRepo.findByIdAndTenant(tenantId, resultId)
                 .orElseThrow(() -> new ResourceNotFoundException("LabResult", resultId.toString()));
 
         String resultsText = result.getParsedMarkersJson() != null && !result.getParsedMarkersJson().isBlank()
                 ? result.getParsedMarkersJson()
-                : "Lab result file: " + (result.getPdfFilename() != null ? result.getPdfFilename() : "uploaded PDF")
-                + ", Source: " + result.getSource();
+                : ClinicAiRules.NO_VALUES_TEXT;
 
-        String prompt = """
-                You are a clinical assistant helping a South African doctor understand lab results.
-                Write a clear, plain-language interpretation of these lab results for the doctor's review.
-                Highlight any abnormal values and their clinical significance. Be concise (3-5 sentences max).
-                Do NOT give treatment recommendations — just interpret the findings.
-
-                Patient: %s
-                Lab source: %s
-                %s
-
-                Results:
-                %s
-                """.formatted(
-                patientFullName != null ? patientFullName : "Unknown",
-                result.getSource(),
-                result.getCollectedAt() != null ? "Collected: " + result.getCollectedAt() : "",
-                resultsText
-        );
+        String prompt = ClinicAiRules.labPrompt(result.getSource(), result.getCollectedAt(), resultsText);
 
         String interpretation = aiInterpretationService.interpret(prompt);
         if (interpretation == null || interpretation.isBlank()) {
@@ -207,6 +192,7 @@ public class ClinicLabService {
         }
         result.setInterpretation(interpretation);
         labRepo.save(result);
+        aiSettingsService.auditInterpreted(tenantId.getValue(), TenantContext.getCurrentUserId(), resultId);
         return toResponse(result);
     }
 
