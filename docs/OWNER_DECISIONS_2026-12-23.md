@@ -56,6 +56,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0982: the Pick waves page (MANAGE and ADMIN to change; web only).
 - 0983: add pending orders to a draft wave; web only.
 - 0984: cold-chain on the server (optional limits per location, typed readings, excursions to acknowledge; nothing blocked automatically).
+- 1010: API keys screen (Settings, Company tab). Permissions are typed by name for now; a picker needs a list of grantable permissions from the server (not built).
 - 1009: Clinic credit notes: screen and PDF. The reason given is internal and is not printed on the PDF (I chose this; say if the practice should be able to print it). No tax wording.
 - 1008: Clinic patient credit notes, server (25 Dec 2026). A credit note reduces what a patient owes on one visit (your choice). Numbered `PCN-` per practice; Clinic Administrator tier only. Not posted to the books; no second approver (you skipped that question: say if you want one, or a limit). PDF and screen next.
 - 1007: Platform API keys part 2 (25 Dec 2026). Keys can authenticate, but the filter is OFF by default (`handyflow.api-keys.enabled`) and each integration can reach only routes you list (none by default). Header `Authorization: Bearer hfk_...`. Hard limits: user-only areas, payments/payroll/posting/ledger/bank, and writes outside the key's own routes. Access history and last-used built. Not built: rate limits and alerts, retention, a screen.

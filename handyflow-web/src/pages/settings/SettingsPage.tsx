@@ -15,6 +15,7 @@ import AccountingExportSection from "./AccountingExportSection"
 import SmsRemindersSection from "./SmsRemindersSection"
 import DocumentDefaultsSection from "./DocumentDefaultsSection"
 import NumberingSection from "./NumberingSection"
+import ApiKeysSection from "./ApiKeysSection"
 import RecordsRetentionTab from "./RecordsRetentionTab"
 import { usePermission } from "../../hooks/usePermission"
 
@@ -52,6 +53,7 @@ export function SettingsPage() {
   const canSeeRecords = usePermission("RECORDS_READ")
   const canManageSettings = usePermission("SETTINGS_MANAGE")
   const canSeeEntities = usePermission("ENTITY_READ")
+  const canSeeApiKeys = usePermission("PLATFORM_API_KEYS_MANAGE")
   const [saved, setSaved] = useState<string | null>(null)
   const [error, setError] = useState("")
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
@@ -376,6 +378,12 @@ export function SettingsPage() {
           <Section title="Branches and number series" icon={Receipt}>
             <BranchesSection />
           </Section>
+
+          {canSeeApiKeys && (
+            <Section title="API keys for other systems" icon={Receipt}>
+              <ApiKeysSection />
+            </Section>
+          )}
 
           {canSeeEntities && (
             <Section title="Legal entities and business units" icon={Receipt}>

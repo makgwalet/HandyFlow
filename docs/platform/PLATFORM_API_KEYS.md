@@ -26,6 +26,9 @@ Built: storing, creating, approving, rotating, revoking and the history of keys,
 ## Endpoints (`/api/v1/platform/api-keys`)
 `GET` list (no secrets), `GET /{id}/history`, `GET /{id}/access` (the last calls made with the key, newest first, up to 200), `POST` create, `POST /{id}/approve`, `POST /{id}/rotate` (optionally revoke the old key, with a reason), `POST /{id}/revoke`.
 
+## The screen (patch 1010)
+Settings, Company tab, "API keys for other systems" (only for people holding `PLATFORM_API_KEYS_MANAGE`): the list of keys (name, integration, environment, prefix id, permissions, expiry, last used, state), **Make a key**, **Replace**, **Revoke** (a reason is needed), **Approve** (only for `PLATFORM_API_KEYS_APPROVE`, only on a key waiting for a second person) and **History and use** (what happened to the key, and its recent calls with refused ones marked). The secret is shown once in its own window with "I have copied it" and is dropped from the screen when closed. The screen cannot see whether keys are switched on or which routes are registered: those are server settings. Permissions are typed by name, one per line; the server checks you hold each one.
+
 ## How a key is used (part 2)
 - Header: `Authorization: Bearer hfk_...`. The `hfk_` prefix is its own, so a key is never mistaken for a user token. The older Security-module keys (`Authorization: ApiKey ...`) are untouched.
 - Settings: `handyflow.api-keys.enabled` (env `API_KEYS_ENABLED`, default false), `handyflow.api-keys.environment` (env `API_KEYS_ENVIRONMENT`, default LIVE: a TEST key is refused by a LIVE server and the reverse), and `handyflow.api-keys.routes.<integration>`: the only endpoints that integration may call, each written `METHOD /api/v1/path`, with `*` for one path part and `**` as the last part for the rest. An integration with no routes calls nothing. A route that is malformed, too wide (`/api/v1/**`) or reaches a forbidden area is ignored.
@@ -41,7 +44,6 @@ Built: storing, creating, approving, rotating, revoking and the history of keys,
 - Retention of the access history (kept forever today; it is append-only so it cannot be pruned without a migration).
 - Which routes each integration may call: yours to decide per integration.
 - Moving the Security module's keys onto this service (the 2026-12-17 proposal, option B), which changes live credentials and needs its own plan.
-- A screen for keys and their access history.
 
 ## Checks run (0960)
 `PlatformApiKeyRulesTest` (12); 21 of 24 deliberate breakages caught, the remaining two are equivalent forms (the wildcard is also rejected by the name pattern, and the constant-time compare behaves the same as a plain compare); the one on the 50-permission limit was caught after the test was tightened. V1486 run twice on scratch Postgres, with the checks (credential edits, deletes, revoked restore, history edits, high risk without expiry or approval, approval by the creator, wildcard, duplicate id) refused. **Not run:** Maven/Spring, a request through the real security chain, the service against a real database.
@@ -49,3 +51,6 @@ Built: storing, creating, approving, rotating, revoking and the history of keys,
 
 ## Checks run (1007)
 `PlatformApiKeyRequestRulesTest` (15) and `PlatformApiKeyRulesTest` (12) pass under the test harness; 35 of 35 deliberate breakages caught (each check in the order above, each hard-limit segment and each odd-path rule, route matching, the off switch, no user id, the context being cleared, no message text in the log, the tenant filter on the access query, the right on the endpoint, the filter being registered). V1502 run twice on scratch Postgres: updates, deletes and an unknown outcome refused, last used still updatable. **Not run:** Maven/Spring (the filter's wiring, the web-test support beans and the module rule in `config/package-info.java` are checked by reading the source only), a request through the real security chain, the service against a real database, a real key in a real request. Please build before switching the setting on.
+
+## Checks run (1010)
+`apiKeys.logic.test.ts` (9) and `ApiKeysSection.test.tsx` (11) pass; 34 of 34 deliberate breakages caught. **Not run:** a real browser, the screen against the real server.
