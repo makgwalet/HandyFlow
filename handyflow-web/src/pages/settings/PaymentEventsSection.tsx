@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import {
-  APPROVAL_NOTE, CLOSE_NOTE, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
+  APPROVAL_NOTE, CLOSE_NOTE, MATCH_NOTE, matchSummaryText, matchText, type MatchSummary, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
   eventsUrl, handlingLabel, handlingTone, isOpen, receivePath, schemeLabel, type CreatedEndpoint, type EndpointForm, type EndpointView, type EventDetail, type EventRow,
 } from "./paymentEvents.logic"
 
@@ -45,6 +45,11 @@ export default function PaymentEventsSection() {
   const approve = useMutation({
     mutationFn: async (ep: EndpointView) => apiClient.post(`${PAYMENT_EVENTS_URL}/endpoints/${ep.id}/approve`),
     onSuccess: () => { setError(""); refresh() }, onError: e => setError(errText(e, "It could not be approved.")),
+  })
+  const [matchMsg, setMatchMsg] = useState("")
+  const matchNow = useMutation({
+    mutationFn: async () => unwrap<MatchSummary>(await apiClient.post(`${PAYMENT_EVENTS_URL}/events/match`)),
+    onSuccess: r => { setError(""); setMatchMsg(matchSummaryText(r)); refresh() }, onError: e => { setMatchMsg(""); setError(errText(e, "Matching could not be run.")) },
   })
   const revoke = useMutation({
     mutationFn: async (ep: EndpointView) => apiClient.post(`${PAYMENT_EVENTS_URL}/endpoints/${ep.id}/revoke`),
@@ -141,12 +146,15 @@ export default function PaymentEventsSection() {
       <label htmlFor="pe-view" style={{ fontSize: 12 }}>Show </label>
       <select id="pe-view" style={{ ...field, width: "auto" }} value={view} onChange={e => { setView(e.target.value); setOpenId(null) }}>
         {QUEUE_VIEWS.map(v => <option key={v.value} value={v.value}>{v.label}</option>)}</select>
+      {" "}<button type="button" style={btn} disabled={matchNow.isPending} onClick={() => matchNow.mutate()}>Run matching</button>
+      <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginTop: 4 }}>{MATCH_NOTE}</div>
+      {matchMsg && <div role="status" style={{ fontSize: 12, marginTop: 4 }}>{matchMsg}</div>}
       {events.isError && <div role="alert" style={{ fontSize: 12, color: TONE.bad, marginTop: 6 }}>The events could not be loaded.</div>}
       {evs.length === 0 && !events.isLoading && !events.isError && <div style={{ fontSize: 13, marginTop: 6 }}>{view === "" ? "Nothing needs a person." : "No events here."}</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
         {evs.map(ev => (
           <div key={ev.id} style={{ border: "1px solid var(--hf-border)", borderRadius: 8, padding: "6px 12px", fontSize: 12.5, display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-            <span>{day(ev.receivedAt)} · {ev.provider} · <code>{ev.providerEventId}</code>{ev.eventType ? ` · ${ev.eventType}` : ""}{ev.paymentReference ? ` · ref ${ev.paymentReference}` : ""}
+            <span>{day(ev.receivedAt)} · {ev.provider} · <code>{ev.providerEventId}</code>{ev.eventType ? ` · ${ev.eventType}` : ""}{ev.paymentReference ? ` · ref ${ev.paymentReference}` : ""}{matchText(ev) ? ` · ${matchText(ev)}` : ""}
               {ev.conflictCount > 0 ? ` · ${ev.conflictCount} contradicting` : ""}</span>
             <span><span style={{ color: TONE[handlingTone(ev.handling)], fontWeight: 600 }}>{handlingLabel(ev.handling)}</span>{" "}
               <button type="button" style={btn} aria-label={`Open event ${ev.providerEventId}`} onClick={() => setOpenId(ev.id)}>Open</button></span>
@@ -172,7 +180,7 @@ function EventPanel({ id, onClose, onClosed }: { id: string; onClose: () => void
       {detail.isError && <div role="alert" style={{ fontSize: 12, color: TONE.bad }}>The event could not be loaded.</div>}
       {ev && d && (<>
         <div style={{ fontWeight: 700, fontSize: 13 }}>{ev.provider} · {ev.providerEventId}</div>
-        <div style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "4px 0" }}>{handlingLabel(ev.handling)} · received {day(ev.receivedAt)}{ev.handledAt ? ` · closed ${day(ev.handledAt)}` : ""}{ev.handledNote ? ` · ${ev.handledNote}` : ""}</div>
+        <div style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "4px 0" }}>{handlingLabel(ev.handling)} · received {day(ev.receivedAt)}{ev.handledAt ? ` · closed ${day(ev.handledAt)}` : ""}{ev.handledNote ? ` · ${ev.handledNote}` : ""}{matchText(ev) ? ` · ${matchText(ev)}` : ""}</div>
         {d.lastConflictSha256 && <div style={{ fontSize: 12, color: TONE.bad }}>A later copy with the same event ID had different contents.</div>}
         <div style={{ fontSize: 12, fontWeight: 600, marginTop: 6 }}>What was received (card and ID numbers hidden)</div>
         <pre aria-label="Received body" style={{ fontSize: 11.5, background: "var(--hf-surface-alt, #f5f5f5)", padding: 8, borderRadius: 8, maxHeight: 220, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{d.redactedBody}</pre>

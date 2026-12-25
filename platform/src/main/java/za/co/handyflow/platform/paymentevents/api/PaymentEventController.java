@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.paymentevents.application.internal.PaymentEventAdminService;
+import za.co.handyflow.platform.paymentevents.application.internal.PaymentEventMatchService;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 
@@ -83,6 +84,13 @@ public class PaymentEventController {
     @Operation(summary = "One event with its redacted body")
     public ResponseEntity<ApiResponse<PaymentEventAdminService.EventDetail>> event(@PathVariable UUID id) {
         return noStore("OK", service.event(TenantContext.getTenantIdAsObject(), id));
+    }
+
+    @PostMapping("/events/match")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "Match the oldest events still RECEIVED to the module that owns the payment, once. Records who owns each event; pays and posts nothing")
+    public ResponseEntity<ApiResponse<PaymentEventMatchService.Summary>> match() {
+        return noStore("Matched", service.matchNow(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId()));
     }
 
     @PostMapping("/events/{id}/resolve")

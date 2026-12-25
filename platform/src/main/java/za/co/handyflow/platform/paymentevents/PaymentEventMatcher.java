@@ -1,0 +1,20 @@
+package za.co.handyflow.platform.paymentevents;
+
+import java.util.UUID;
+
+/**
+ * A module that owns payments says here which payment references are its own (patch 1018). Implement it in the module that owns the payment,
+ * for example Events for a ticket payment, and register it as a Spring bean; the intake never looks inside another module.
+ *
+ * <p>It answers a yes or no for one company, one provider and one reference. It must not change anything. If two modules both answer yes the
+ * event is left UNMATCHED for a person, never guessed. Matching only records who owns the event; it does not pay, refund or post anything.
+ * No module implements this yet, so nothing matches today.
+ */
+public interface PaymentEventMatcher {
+
+    /** A short capital-letter code for the module, such as EVENTS (capital letters, digits and underscores, 2 to 40 characters). */
+    String module();
+
+    /** True when this module recognises the reference as one of its own payments for that company. */
+    boolean owns(UUID tenantId, String provider, String paymentReference);
+}

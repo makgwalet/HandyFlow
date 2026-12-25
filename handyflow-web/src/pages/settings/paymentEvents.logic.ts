@@ -14,6 +14,7 @@ export interface CreatedEndpoint { endpoint: EndpointView; callbackToken?: strin
 export interface EventRow {
   id: string; endpointId: string; provider: string; providerEventId: string; eventType?: string | null; paymentReference?: string | null; bodySha256: string
   receivedAt?: string | null; handling: string; conflictCount: number; handledBy?: string | null; handledAt?: string | null; handledNote?: string | null
+  matchedModule?: string | null; matchNote?: string | null
 }
 export interface EventDetail { event: EventRow; redactedBody: string; lastConflictSha256?: string | null }
 
@@ -70,7 +71,7 @@ export function endpointState(e: Pick<EndpointView, "status" | "newSecretWaiting
 }
 
 export const HANDLING: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "muted" }> = {
-  RECEIVED: { label: "Received", tone: "muted" }, UNMATCHED: { label: "Not matched", tone: "warn" }, FAILED: { label: "Failed", tone: "bad" },
+  RECEIVED: { label: "Received", tone: "muted" }, MATCHED: { label: "Matched", tone: "ok" }, UNMATCHED: { label: "Not matched", tone: "warn" }, FAILED: { label: "Failed", tone: "bad" },
   CONTRADICTORY: { label: "Contradicts an earlier copy", tone: "bad" }, DONE: { label: "Handled by hand", tone: "ok" }, IGNORED: { label: "Ignored", tone: "muted" },
 }
 export const handlingLabel = (h: string) => HANDLING[h]?.label ?? h.toLowerCase()
@@ -79,7 +80,7 @@ export const isOpen = (h: string) => h !== "DONE" && h !== "IGNORED"
 
 /** The views of the queue: "" is what needs a person (the server's default). */
 export const QUEUE_VIEWS: { value: string; label: string }[] = [
-  { value: "", label: "Needs a person" }, { value: "RECEIVED", label: "Received" }, { value: "DONE", label: "Handled by hand" }, { value: "IGNORED", label: "Ignored" },
+  { value: "", label: "Needs a person" }, { value: "RECEIVED", label: "Received" }, { value: "MATCHED", label: "Matched" }, { value: "DONE", label: "Handled by hand" }, { value: "IGNORED", label: "Ignored" },
 ]
 export const eventsUrl = (handling: string) => `${PAYMENT_EVENTS_URL}/events${handling ? `?handling=${encodeURIComponent(handling)}` : ""}`
 
@@ -93,3 +94,11 @@ export function closeProblem(handling: string, outcome: string, note: string): s
   if (/[0-9]{13}/.test(n)) return "Do not type ID, card or account numbers in the note."
   return null
 }
+
+export const MATCH_NOTE = "Matching only records which part of HandyFlow owns a payment notification. It does not pay, refund, change a booking or post anything. Until a module is set up to recognise its payments, events are shown as not matched."
+export interface MatchSummary { matched: number; unmatched: number; retry: number; failed: number }
+export const matchSummaryText = (s: MatchSummary) =>
+  s.matched + s.unmatched + s.retry + s.failed === 0 ? "No new events to match."
+    : `${s.matched} matched, ${s.unmatched} not matched` + (s.retry ? `, ${s.retry} to try again` : "") + (s.failed ? `, ${s.failed} failed` : "") + "."
+/** What the event says about its match: the module that owns it, or why it was not matched. Empty when there is nothing to say. */
+export const matchText = (e: Pick<EventRow, "matchedModule" | "matchNote">) => e.matchedModule ? `matched to ${e.matchedModule}` : (e.matchNote ?? "")

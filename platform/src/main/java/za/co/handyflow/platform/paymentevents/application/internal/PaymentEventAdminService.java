@@ -31,6 +31,7 @@ public class PaymentEventAdminService {
 
     private final JdbcTemplate jdbc;
     private final FieldEncryptionService encryption;
+    private final PaymentEventMatchService matching;
 
     public record Settings(String provider, String label, String scheme, String signatureHeader, String timestampHeader, String eventIdPath, String typePath, String referencePath) {}
     public record EndpointView(UUID id, String provider, String label, String tokenPrefix, String scheme, String signatureHeader, String timestampHeader,
@@ -39,7 +40,8 @@ public class PaymentEventAdminService {
     /** The token and the secret appear here and nowhere else, once. */
     public record Created(EndpointView endpoint, String callbackToken, String signingSecret) {}
     public record EventRow(UUID id, UUID endpointId, String provider, String providerEventId, String eventType, String paymentReference, String bodySha256,
-                           Instant receivedAt, String handling, int conflictCount, UUID handledBy, Instant handledAt, String handledNote) {}
+                           Instant receivedAt, String handling, int conflictCount, UUID handledBy, Instant handledAt, String handledNote,
+                           String matchedModule, String matchNote) {}
     public record EventDetail(EventRow event, String redactedBody, String lastConflictSha256) {}
 
     private static final String ENDPOINT_COLUMNS = "id, provider, label, token_prefix, scheme, signature_header, timestamp_header, event_id_path, type_path, reference_path, "
@@ -53,11 +55,12 @@ public class PaymentEventAdminService {
                 rs.getBoolean("new_secret_waiting"), rs.getObject("rotation_requested_by", UUID.class));
     }
     private static final String EVENT_COLUMNS = "id, endpoint_id, provider, provider_event_id, event_type, payment_reference, body_sha256, received_at, handling, "
-            + "conflict_count, handled_by, handled_at, handled_note";
+            + "conflict_count, handled_by, handled_at, handled_note, matched_module, match_note";
     private static EventRow event(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new EventRow(rs.getObject("id", UUID.class), rs.getObject("endpoint_id", UUID.class), rs.getString("provider"), rs.getString("provider_event_id"),
                 rs.getString("event_type"), rs.getString("payment_reference"), rs.getString("body_sha256").strip(), ts(rs.getTimestamp("received_at")), rs.getString("handling"),
-                rs.getInt("conflict_count"), rs.getObject("handled_by", UUID.class), ts(rs.getTimestamp("handled_at")), rs.getString("handled_note"));
+                rs.getInt("conflict_count"), rs.getObject("handled_by", UUID.class), ts(rs.getTimestamp("handled_at")), rs.getString("handled_note"),
+                rs.getString("matched_module"), rs.getString("match_note"));
     }
 
     private void audit(UUID tenant, UUID actor, String action, UUID itemId, String json) {
@@ -196,5 +199,15 @@ public class PaymentEventAdminService {
         audit(t, actor, "PAYMENT_EVENT_CLOSED", id, "{\"outcome\":\"" + outcome + "\"}");
         log.info("[PaymentEvents] PAYMENT_EVENT_CLOSED tenant={} by={} event={} outcome={}", t, actor, id, outcome);
         return event(tenantId, id).event();
+    }
+
+    /** Matches this company's oldest events that are still RECEIVED, once, now. Records who owns each event and changes nothing else. */
+    public PaymentEventMatchService.Summary matchNow(TenantId tenantId, UUID actor) {
+        need(actor);
+        PaymentEventMatchService.Summary r = matching.run(tenantId.getValue(), PaymentEventRules.MATCH_BATCH);
+        audit(tenantId.getValue(), actor, "PAYMENT_EVENTS_MATCH_RUN", null,
+                "{\"matched\":" + r.matched() + ",\"unmatched\":" + r.unmatched() + ",\"retry\":" + r.retry() + ",\"failed\":" + r.failed() + "}");
+        log.info("[PaymentEvents] PAYMENT_EVENTS_MATCH_RUN tenant={} by={} matched={} unmatched={}", tenantId.getValue(), actor, r.matched(), r.unmatched());
+        return r;
     }
 }

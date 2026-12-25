@@ -1,7 +1,7 @@
 # Shared payment-event intake
 
 Owner decision (23 Dec 2026, "Events payment webhook"): a reusable, provider-independent payment integration, not an Events-only callback.
-Built in parts. **Part 1 (patch 1013, migration V1504) is the store and the checks. Part 2 (patch 1014, migration V1505) is managing endpoints and the queue. Part 3 (patch 1015) is the screen. Patch 1017 adds the public receiving address, switched off. Patch 1016 (migration V1506) makes a new endpoint, and a new signing secret, wait for a second person. Nothing public calls the intake yet, and nothing is matched, paid, refunded or posted.**
+Built in parts. **Part 1 (patch 1013, migration V1504) is the store and the checks. Part 2 (patch 1014, migration V1505) is managing endpoints and the queue. Part 3 (patch 1015) is the screen. Patch 1018 (migration V1507) matches stored events to the module that owns the payment, recording an owner and nothing more. Patch 1017 adds the public receiving address, switched off. Patch 1016 (migration V1506) makes a new endpoint, and a new signing secret, wait for a second person. Nothing public calls the intake yet, and nothing is matched, paid, refunded or posted.**
 
 ## What part 1 does
 - **Endpoints.** A company's callback address is an unguessable token (`hfpe_` + 32 characters); only its SHA-256 is kept. Each endpoint has its own signing secret, stored encrypted with the platform field-encryption key (`ENCRYPTION_KEY`, kept in the secrets store). Settings per endpoint: provider code (e.g. PAYFAST), scheme, signature header, timestamp header, and the JSON paths of the event ID, type and payment reference. Different providers need no code change for these.
@@ -45,6 +45,16 @@ A company with only one administrator cannot approve its own endpoints until a s
 - Before turning it on: give each provider its address (the screen shows the path once, next to the token; put your server's name in front), have a second person approve the endpoint (1016), and decide how long stored bodies are kept (still your decision, not built).
 - `PublicPathsPinnedTest` now lists the path, so dropping it from `SecurityConfig` or `RateLimitFilter` fails the build.
 
+## Matching (patch 1018, migration V1507)
+A stored event starts as RECEIVED. Matching asks each module that owns payments "is this payment reference yours?" and records the answer. **It never pays, refunds, changes a booking or posts anything.** Events owns booking and ticket status, and the shared payment capability owns allocation; the intake does not look inside them.
+- **The hook:** a module that owns payments implements `PaymentEventMatcher` (`module()` code such as EVENTS, and `owns(tenant, provider, reference)`), registered as a Spring bean. **No module implements it yet**, so today nothing becomes MATCHED; that is the Events work for a later, separately approved patch.
+- **The rules:** no reference, or no module claims it: UNMATCHED (with a plain reason). Exactly one module claims it: MATCHED, with that module and the time. Two or more claim it: UNMATCHED, never a guess.
+- **A failing matcher** never gives a partial answer: the event stays RECEIVED and is tried again; after 5 tries it becomes FAILED for a person.
+- **Only an event still RECEIVED is changed**, so a person's decision, or a contradiction found in the meantime, is never overwritten. The event's body, hash, ID and reference stay unchangeable.
+- **When it runs:** by the "Run matching" button (`POST /api/v1/platform/payment-events/events/match`, needs PAYMENT_EVENTS_MANAGE, audited as PAYMENT_EVENTS_MATCH_RUN, up to 200 events of that company), and by a background sweep once a minute that is OFF by default (`handyflow.payment-events.match-enabled`, environment variable `PAYMENT_EVENTS_MATCH_ENABLED`).
+- **The screen:** a "Matched" view, a "Run matching" button, and each event says "matched to EVENTS" or why it was not matched.
+- A matched event can still be closed by a person as handled by hand or ignored.
+
 ## The queue
 `payment_events.handling` is RECEIVED, UNMATCHED, FAILED, CONTRADICTORY, DONE or IGNORED. Closing as DONE or IGNORED needs a time and a note. The intake writes only RECEIVED and CONTRADICTORY; a person closes events as DONE or IGNORED (part 2); UNMATCHED and FAILED are for the later matching part.
 
@@ -69,3 +79,6 @@ Server: `PaymentEventAdminTest` 12 tests (19 across the payment-event tests) pas
 
 ## Checks run (1017)
 Server: the payment-event tests (19 across the two classes) pass; 16 of 16 breakages caught (1 first missed: a login check added to the receiver, caught after the test was widened); the public-path rules in `PublicPathsPinnedTest` were checked by hand against the new files (the build runs the real test). Web: 26 tests in the two payment-event files pass, 7 of 7 breakages caught (1 first missed), Settings suites 17 files, 130 tests. Not run: Maven, Spring, a real request through the security chain, a real provider, a real browser. Nothing sends to it until you switch it on.
+
+## Checks run (1018)
+Server: the payment-event tests (24 across the two classes) pass; 30 of 30 breakages caught (4 first missed, tests tightened). V1507 run on scratch Postgres on top of V1504 to V1506 with an event already stored, twice: a matched event without a module refused, a lower-case module code refused, an unknown state refused, a negative attempt count refused, the event's reference and body still unchangeable and undeletable. The matching service itself was not run against a database from Java (no Spring or Mockito here); its SQL and rules are checked by tests of its source and of the rules. Web: 32 tests in the two payment-event files pass, 13 of 13 breakages caught. Not run: Maven, Spring, a real matcher, a real browser.

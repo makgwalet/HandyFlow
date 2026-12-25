@@ -107,7 +107,7 @@ class PaymentEventAdminTest {
         for (String line : s.split("\n")) if (line.contains("log.") || line.contains("audit(")) assertThat(line.contains("token") || line.contains("secret(") || line.contains("Secret()") || line.contains("redacted")).isFalse();
         for (String line : s.split("\n")) if ((line.contains("FROM payment_event") || line.contains("UPDATE payment_event")) && !line.contains("INSERT")) assertThat(line.contains("tenant_id = ?")).isTrue();
         assertThat(s.contains("PAYMENT_ENDPOINT_CREATED") && s.contains("PAYMENT_ENDPOINT_SECRET_REQUESTED") && s.contains("PAYMENT_ENDPOINT_REVOKED") && s.contains("PAYMENT_EVENT_CLOSED")).isTrue();
-        assertThat(count(s, "need(actor)")).isEqualTo(4);
+        assertThat(count(s, "need(actor)")).isEqualTo(5);
         assertThat(count(s, "need(approver)")).isEqualTo(1);
         assertThat(s.contains("FOR UPDATE") && s.contains("PaymentEventRules.resolveProblem(cur.get(0), outcome, note)")).isTrue();
         assertThat(s.contains("DELETE FROM")).isFalse();
@@ -125,15 +125,15 @@ class PaymentEventAdminTest {
         String c = strip(read(ROOT + "api/PaymentEventController.java"));
         assertThat(c.contains("MANAGE = \"hasAuthority('PAYMENT_EVENTS_MANAGE')\"")).isTrue();
         int mappings = count(c, "@GetMapping(") + count(c, "@PostMapping(");
-        assertThat(mappings).isEqualTo(8);
-        assertThat(count(c, "@PreAuthorize(MANAGE)")).isEqualTo(7);
+        assertThat(mappings).isEqualTo(9);
+        assertThat(count(c, "@PreAuthorize(MANAGE)")).isEqualTo(8);
         assertThat(count(c, "@PreAuthorize(APPROVE)")).isEqualTo(1);
         assertThat(c.contains("APPROVE = \"hasAuthority('PAYMENT_EVENTS_APPROVE')\"")).isTrue();
         assertThat(c.contains("@RequestMapping(\"/api/v1/platform/payment-events\")")).isTrue();
         assertThat(c.contains("\"Cache-Control\", \"no-store\"")).isTrue();
-        assertThat(count(c, "return noStore(")).isEqualTo(8);
-        assertThat(count(c, "TenantContext.getCurrentUserId()")).isEqualTo(5);
-        assertThat(count(c, "TenantContext.getTenantIdAsObject()")).isEqualTo(8);
+        assertThat(count(c, "return noStore(")).isEqualTo(9);
+        assertThat(count(c, "TenantContext.getCurrentUserId()")).isEqualTo(6);
+        assertThat(count(c, "TenantContext.getTenantIdAsObject()")).isEqualTo(9);
         assertThat(c.contains("@DeleteMapping") || c.contains("@PutMapping")).isFalse();
     }
 
@@ -196,5 +196,105 @@ class PaymentEventAdminTest {
         // the intake still only uses an active endpoint and its live secret
         String in = strip(read(ROOT + "application/internal/PaymentEventIntakeService.java"));
         assertThat(in.contains("status = 'ACTIVE'") && in.contains("secret_enc") && !in.contains("pending_secret_enc")).isTrue();
+    }
+
+    // ── patch 1018: matching ─────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    void oneOwnerMatchesNoOwnerOrManyOwnersDoNot() {
+        PaymentEventRules.MatchDecision one = PaymentEventRules.decide("REF-1", java.util.List.of("EVENTS"));
+        assertThat(one.handling()).isEqualTo("MATCHED");
+        assertThat(one.module()).isEqualTo("EVENTS");
+        assertThat(one.note()).isNull();
+        assertThat(PaymentEventRules.decide("REF-1", java.util.List.of("EVENTS", "EVENTS")).handling()).isEqualTo("MATCHED");
+        assertThat(PaymentEventRules.decide("REF-1", java.util.List.of()).handling()).isEqualTo("UNMATCHED");
+        assertThat(PaymentEventRules.decide("REF-1", null).handling()).isEqualTo("UNMATCHED");
+        PaymentEventRules.MatchDecision two = PaymentEventRules.decide("REF-1", java.util.List.of("EVENTS", "POS"));
+        assertThat(two.handling()).isEqualTo("UNMATCHED");
+        assertThat(two.module()).isNull();
+        assertThat(two.note()).isEqualTo("More than one module claimed the payment reference; a person must decide.");
+        assertThat(PaymentEventRules.decide(null, java.util.List.of("EVENTS")).handling()).isEqualTo("UNMATCHED");
+        assertThat(PaymentEventRules.decide("  ", java.util.List.of("EVENTS")).handling()).isEqualTo("UNMATCHED");
+        assertThat(PaymentEventRules.decide(null, java.util.List.of("EVENTS")).note()).isEqualTo("The event has no payment reference.");
+    }
+
+    @Test
+    void moduleCodesAndTheNewStateAreChecked() {
+        assertThat(PaymentEventRules.validModule("EVENTS")).isTrue();
+        assertThat(PaymentEventRules.validModule("POS_2")).isTrue();
+        assertThat(PaymentEventRules.validModule("events")).isFalse();
+        assertThat(PaymentEventRules.validModule("E")).isFalse();
+        assertThat(PaymentEventRules.validModule("2EVENTS")).isFalse();
+        assertThat(PaymentEventRules.validModule(null)).isFalse();
+        assertThat(PaymentEventRules.validModule("A".repeat(41))).isFalse();
+        assertThat(PaymentEventRules.validHandling("MATCHED")).isTrue();
+        assertThat(PaymentEventRules.NEEDS_ATTENTION.contains("MATCHED")).isFalse();
+        // a matched event can still be closed by a person, and a closed one cannot
+        assertThat(PaymentEventRules.resolveProblem("MATCHED", "DONE", "Handled by hand today")).isNull();
+        assertThat(PaymentEventRules.MAX_MATCH_ATTEMPTS).isEqualTo(5);
+    }
+
+    @Test
+    void theMigrationAddsTheMatchedStateAndKeepsTheEventUnchangeable() throws Exception {
+        String m = strip(read("src/main/resources/db/migration/V1507__payment_event_matching.sql"));
+        assertThat(m.contains("CHECK (handling IN ('RECEIVED', 'MATCHED', 'UNMATCHED', 'FAILED', 'CONTRADICTORY', 'DONE', 'IGNORED'))")).isTrue();
+        assertThat(m.contains("DROP CONSTRAINT IF EXISTS payment_events_handling_check")).isTrue();
+        assertThat(m.contains("CHECK (handling <> 'MATCHED' OR (matched_module IS NOT NULL AND matched_at IS NOT NULL))")).isTrue();
+        assertThat(m.contains("matched_module ~ '^[A-Z][A-Z0-9_]{1,39}$'")).isTrue();
+        assertThat(m.contains("match_attempts SMALLINT NOT NULL DEFAULT 0 CHECK (match_attempts >= 0)")).isTrue();
+        assertThat(count(m, "ADD COLUMN IF NOT EXISTS")).isEqualTo(4);
+        assertThat(m.contains("DELETE") || m.contains("DROP TABLE") || m.contains("TRIGGER")).isFalse();
+    }
+
+    @Test
+    void matchingOnlyRecordsAnOwnerAndNeverActsOrGuesses() throws Exception {
+        String s = strip(read(ROOT + "application/internal/PaymentEventMatchService.java"));
+        // nothing but the handling columns of payment_events is ever written
+        for (String line : s.split("\n")) if (line.contains("jdbc.update(")) assertThat(line.contains("UPDATE payment_events SET")).isTrue();
+        assertThat(count(s, "jdbc.update(")).isEqualTo(4);
+        assertThat(s.contains("INSERT") || s.contains("DELETE") || s.contains("payment_event_endpoints")).isFalse();
+        // only an event still RECEIVED is changed, so a person's decision or a contradiction is never overwritten
+        for (String line : s.split("\n")) if (line.contains("jdbc.update(")) assertThat(line.contains("handling = 'RECEIVED'")).isTrue();
+        assertThat(count(s, "FROM payment_events WHERE handling = 'RECEIVED'")).isEqualTo(2);
+        assertThat(s.contains("AND tenant_id = ? ORDER BY received_at LIMIT ?")).isTrue();
+        // a failing matcher never gives a partial match
+        assertThat(s.contains("catch (RuntimeException ex)")).isTrue();
+        assertThat(s.contains("if (broke) {")).isTrue();
+        assertThat(s.indexOf("if (broke) {") < s.indexOf("PaymentEventRules.decide(reference, owners)")).isTrue();
+        assertThat(s.contains("attempts + 1 >= PaymentEventRules.MAX_MATCH_ATTEMPTS")).isTrue();
+        assertThat(s.contains("PaymentEventRules.validModule(code)")).isTrue();
+        assertThat(s.contains("matchers.orderedStream()")).isTrue();
+        // logs carry ids and counts, never the reference
+        for (String line : s.split("\n")) if (line.contains("log.")) assertThat(line.contains("reference")).isFalse();
+        assertThat(s.contains("type={}\", id, ex.getClass().getSimpleName()")).isTrue();
+        assertThat(s.contains("if (m.owns(tenant, provider, reference)) owners.add(code);")).isTrue();
+        assertThat(s.contains("Math.max(1, Math.min(limit, PaymentEventRules.MATCH_BATCH))")).isTrue();
+        for (String line : s.split("\n")) if (line.contains("log.")) assertThat(line.contains("getMessage") || line.contains("redacted")).isFalse();
+        // it asks only the matcher interface: no other module is reached
+        assertThat(s.contains("import za.co.handyflow.platform.events") || s.contains("import za.co.handyflow.platform.pos")).isFalse();
+        String i = strip(read(ROOT + "PaymentEventMatcher.java"));
+        assertThat(i.contains("boolean owns(UUID tenantId, String provider, String paymentReference);")).isTrue();
+        assertThat(i.contains("String module();")).isTrue();
+        assertThat(count(i, "void ")).isEqualTo(0);
+    }
+
+    @Test
+    void theSweepAndTheButtonAreOffOrManagedAndTheIntakeIsUntouched() throws Exception {
+        String w = strip(read(ROOT + "application/internal/PaymentEventMatchSweep.java"));
+        assertThat(w.contains("if (!properties.isMatchEnabled()) return;")).isTrue();
+        assertThat(w.indexOf("isMatchEnabled") < w.indexOf("matching.run(null")).isTrue();
+        assertThat(count(w, "@Scheduled")).isEqualTo(1);
+        assertThat(strip(read(ROOT + "config/PaymentEventProperties.java")).contains("private boolean matchEnabled = false;")).isTrue();
+        assertThat(read("src/main/resources/application.yaml").contains("match-enabled: ${PAYMENT_EVENTS_MATCH_ENABLED:false}")).isTrue();
+        String a = strip(read(ROOT + "application/internal/PaymentEventAdminService.java"));
+        assertThat(a.contains("matching.run(tenantId.getValue(), PaymentEventRules.MATCH_BATCH)")).isTrue();
+        assertThat(a.contains("audit(tenantId.getValue(), actor, \"PAYMENT_EVENTS_MATCH_RUN\", null,")).isTrue();
+        String c = strip(read(ROOT + "api/PaymentEventController.java"));
+        int at = c.indexOf("@PostMapping(\"/events/match\")");
+        assertThat(at > 0).isTrue();
+        assertThat(c.substring(at, at + 120).contains("@PreAuthorize(MANAGE)")).isTrue();
+        // the intake that stores events does not match, pay or post
+        String in = strip(read(ROOT + "application/internal/PaymentEventIntakeService.java"));
+        assertThat(in.contains("Matcher") || in.contains("matched")).isFalse();
     }
 }

@@ -165,4 +165,26 @@ describe("payment notifications screen", () => {
     fill("How it was dealt with", "IGNORED"); fill("What was done", "Duplicate of a test call"); fireEvent.click(screen.getByRole("button", { name: "Close the event" }))
     expect((await screen.findAllByRole("alert")).some(a => /already been closed/.test(a.textContent ?? ""))).toBe(true)
   })
+
+  it("runs matching on request, says what happened, and shows who owns a matched event", async () => {
+    events = [ev({ id: "v2", handling: "MATCHED", matchedModule: "EVENTS", conflictCount: 0 }), ev({ id: "v3", providerEventId: "evt_3", handling: "UNMATCHED", matchNote: "No module recognised the payment reference.", conflictCount: 0 })]
+    post.mockResolvedValue({ data: { data: { matched: 2, unmatched: 1, retry: 1, failed: 0 } } })
+    show()
+    expect(await screen.findByText(/matched to EVENTS/)).toBeTruthy()
+    expect(screen.getByText(/No module recognised the payment reference\./)).toBeTruthy()
+    expect(screen.getByText(/does not pay, refund, change a booking or post anything/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Run matching" }))
+    expect((await screen.findByRole("status")).textContent).toBe("2 matched, 1 not matched, 1 to try again.")
+    expect(post).toHaveBeenCalledWith("/api/v1/platform/payment-events/events/match")
+  })
+  it("says so when matching fails", async () => {
+    post.mockRejectedValue({ response: { data: { message: "Not allowed here." } } })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Run matching" }))
+    expect(await screen.findByText(/Not allowed here\.|Matching could not be run\./)).toBeTruthy()
+    expect(screen.queryByRole("status")).toBeNull()
+  })
+  it("offers a Matched view", async () => {
+    show(); const sel = await screen.findByLabelText("Show") as HTMLSelectElement
+    expect(Array.from(sel.options).map(o => o.value)).toContain("MATCHED")
+  })
 })

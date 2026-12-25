@@ -15,4 +15,6 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "handyflow.payment-events")
 public class PaymentEventProperties {
     private boolean publicEnabled = false;
+    /** False means the background sweep that matches new events does nothing; the "Run matching" button still works. */
+    private boolean matchEnabled = false;
 }

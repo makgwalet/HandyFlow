@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { BODY, EMPTY_FORM, canApprove, canRevoke, endpointState, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, receivePath, INTAKE_NOTE, type EndpointForm } from "./paymentEvents.logic"
+import { BODY, EMPTY_FORM, canApprove, canRevoke, endpointState, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, receivePath, INTAKE_NOTE, matchSummaryText, matchText, handlingTone as tone, MATCH_NOTE, QUEUE_VIEWS, type EndpointForm } from "./paymentEvents.logic"
 
 const ok = (o: Partial<EndpointForm> = {}): EndpointForm => ({ ...EMPTY_FORM, provider: "PAYFAST", label: "Live", signatureHeader: "X-Signature", eventIdPath: "data.id", ...o })
 
@@ -98,5 +98,24 @@ describe("the address and the note", () => {
     expect(INTAKE_NOTE).toContain("every call is refused")
     expect(INTAKE_NOTE).toContain("Nothing here pays, refunds or posts anything")
     expect(INTAKE_NOTE).not.toContain("not open")
+  })
+})
+
+describe("matching", () => {
+  it("reads a summary in plain words", () => {
+    expect(matchSummaryText({ matched: 0, unmatched: 0, retry: 0, failed: 0 })).toBe("No new events to match.")
+    expect(matchSummaryText({ matched: 2, unmatched: 1, retry: 0, failed: 0 })).toBe("2 matched, 1 not matched.")
+    expect(matchSummaryText({ matched: 0, unmatched: 0, retry: 3, failed: 1 })).toBe("0 matched, 0 not matched, 3 to try again, 1 failed.")
+  })
+  it("says who owns a matched event, or why it was not matched", () => {
+    expect(matchText({ matchedModule: "EVENTS", matchNote: "x" })).toBe("matched to EVENTS")
+    expect(matchText({ matchedModule: null, matchNote: "No module recognised the payment reference." })).toBe("No module recognised the payment reference.")
+    expect(matchText({})).toBe("")
+  })
+  it("labels the new state and says matching acts on nothing", () => {
+    expect(handlingLabel("MATCHED")).toBe("Matched")
+    expect(tone("MATCHED")).toBe("ok")
+    expect(QUEUE_VIEWS.map(v => v.value)).toContain("MATCHED")
+    expect(MATCH_NOTE).toContain("does not pay, refund, change a booking or post anything")
   })
 })

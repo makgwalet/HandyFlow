@@ -110,8 +110,26 @@ public final class PaymentEventRules {
     public static final String MANAGE = "PAYMENT_EVENTS_MANAGE", APPROVE = "PAYMENT_EVENTS_APPROVE";
     public static final String PENDING = "PENDING_APPROVAL";
     public static final int MAX_ACTIVE_ENDPOINTS = 20, MIN_NOTE = 10, MAX_NOTE = 500, MAX_LABEL = 100;
-    public static final Set<String> HANDLINGS = Set.of("RECEIVED", "UNMATCHED", "FAILED", "CONTRADICTORY", "DONE", "IGNORED");
+    public static final Set<String> HANDLINGS = Set.of("RECEIVED", "MATCHED", "UNMATCHED", "FAILED", "CONTRADICTORY", "DONE", "IGNORED");
     public static final Set<String> NEEDS_ATTENTION = Set.of("UNMATCHED", "FAILED", "CONTRADICTORY");
+
+    public static final int MAX_MATCH_ATTEMPTS = 5, MATCH_BATCH = 200;
+    public record MatchDecision(String handling, String module, String note) {}
+
+    /** A module code such as EVENTS: capital letters, digits and underscores, 2 to 40 characters, starting with a letter. */
+    public static boolean validModule(String m) { return m != null && m.matches("[A-Z][A-Z0-9_]{1,39}"); }
+
+    /**
+     * What to do with an event that is still RECEIVED, given the modules that said the reference is theirs. No reference or no owner: UNMATCHED.
+     * Exactly one owner: MATCHED. More than one: UNMATCHED, never a guess.
+     */
+    public static MatchDecision decide(String reference, java.util.List<String> owners) {
+        if (reference == null || reference.isBlank()) return new MatchDecision("UNMATCHED", null, "The event has no payment reference.");
+        java.util.List<String> o = owners == null ? java.util.List.of() : owners.stream().distinct().toList();
+        if (o.isEmpty()) return new MatchDecision("UNMATCHED", null, "No module recognised the payment reference.");
+        if (o.size() > 1) return new MatchDecision("UNMATCHED", null, "More than one module claimed the payment reference; a person must decide.");
+        return new MatchDecision("MATCHED", o.get(0), null);
+    }
 
     private static boolean blank(String s) { return s == null || s.isBlank(); }
 
