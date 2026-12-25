@@ -156,10 +156,41 @@ class PaymentEventRulesTest {
     }
 
     @Test
-    void nothingPublicUsesItYet() throws Exception {
-        String sec = read("src/main/java/za/co/handyflow/platform/config/SecurityConfig.java");
-        assertThat(sec.contains("paymentevents") || sec.contains("payment-events")).isFalse();
-        assertThat(Files.exists(Path.of("src/main/java/za/co/handyflow/platform/paymentevents/api/PaymentEventPublicController.java"))).isFalse();
-        assertThat(read("src/main/java/za/co/handyflow/platform/paymentevents/package-info.java").contains("allowedDependencies = {\"shared\"}")).isTrue();
+    void thePublicReceiverIsOffByDefaultAndOnlyStoresAndChecks() throws Exception {
+        String base = "src/main/java/za/co/handyflow/platform/";
+        String props = strip(read(base + "paymentevents/config/PaymentEventProperties.java"));
+        assertThat(props.contains("private boolean publicEnabled = false;")).isTrue();
+        assertThat(props.contains("prefix = \"handyflow.payment-events\"")).isTrue();
+        assertThat(read("src/main/resources/application.yaml").contains("public-enabled: ${PAYMENT_EVENTS_PUBLIC_ENABLED:false}")).isTrue();
+
+        String c = strip(read(base + "paymentevents/api/PaymentEventPublicController.java"));
+        assertThat(c.contains("@RequestMapping(\"/api/v1/public/payment-events\")")).isTrue();
+        assertThat(count(c, "@PostMapping")).isEqualTo(1);
+        assertThat(count(c, "@GetMapping") + count(c, "@PutMapping") + count(c, "@DeleteMapping") + count(c, "@PatchMapping")).isEqualTo(0);
+        assertThat(count(c, "PreAuthorize")).isEqualTo(0);
+        assertThat(count(c, "TenantContext")).isEqualTo(0);
+        // switched off: answered before anything is read or stored
+        int off = c.indexOf("if (!properties.isPublicEnabled()) return ResponseEntity.notFound().build();");
+        assertThat(off > 0).isTrue();
+        assertThat(off < c.indexOf("intake.receive(")).isTrue();
+        assertThat(c.indexOf("body.length > PaymentEventRules.MAX_BODY_CHARS") > off).isTrue();
+        assertThat(c.contains("ResponseEntity.status(413)")).isTrue();
+        // the exact bytes are signed: read as bytes, decoded as UTF-8 once
+        assertThat(c.contains("@RequestBody(required = false) byte[] body")).isTrue();
+        assertThat(c.contains("new String(body, StandardCharsets.UTF_8)")).isTrue();
+        // every answer is empty, and refused calls are not told why
+        assertThat(c.contains("case STORED, DUPLICATE, CONTRADICTORY -> ResponseEntity.ok().build();")).isTrue();
+        assertThat(c.contains("case REJECTED -> ResponseEntity.status(401).build();")).isTrue();
+        assertThat(c.contains("case UNREADABLE -> ResponseEntity.badRequest().build();")).isTrue();
+        assertThat(c.contains("case UNKNOWN_ENDPOINT -> ResponseEntity.notFound().build();")).isTrue();
+        assertThat(count(c, ".body(")).isEqualTo(0);
+        // it never touches matching, payment or posting
+        assertThat(c.contains("Accounting") || c.contains("Payment(") || c.contains("jdbc")).isFalse();
+
+        String sec = read(base + "config/SecurityConfig.java");
+        assertThat(count(sec, "\"/api/v1/public/payment-events/**\"")).isEqualTo(1);
+        assertThat(sec.contains("/api/v1/platform/payment-events")).isFalse();
+        assertThat(read(base + "config/RateLimitFilter.java").contains("^/api/v1/public/payment-events/[^/]+$\"), 600, 10 * 60 * 1_000L)")).isTrue();
+        assertThat(read(base + "paymentevents/package-info.java").contains("allowedDependencies = {\"shared\"}")).isTrue();
     }
 }

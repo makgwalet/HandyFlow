@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { BODY, EMPTY_FORM, canApprove, canRevoke, endpointState, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, type EndpointForm } from "./paymentEvents.logic"
+import { BODY, EMPTY_FORM, canApprove, canRevoke, endpointState, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, receivePath, INTAKE_NOTE, type EndpointForm } from "./paymentEvents.logic"
 
 const ok = (o: Partial<EndpointForm> = {}): EndpointForm => ({ ...EMPTY_FORM, provider: "PAYFAST", label: "Live", signatureHeader: "X-Signature", eventIdPath: "data.id", ...o })
 
@@ -86,5 +86,17 @@ describe("where the screen is placed and how secrets are dropped", () => {
     const { readFileSync } = await import("node:fs")
     const src = readFileSync("src/pages/settings/PaymentEventsSection.tsx", "utf8")
     expect(src).toContain("onClick={() => { setSecret(null); create.reset(); rotate.reset() }}")
+  })
+})
+
+describe("the address and the note", () => {
+  it("builds the public address from the token", () => {
+    expect(receivePath("hfpe_abc")).toBe("/api/v1/public/payment-events/hfpe_abc")
+  })
+  it("says the receiver is off until the platform owner switches it on, and that nothing is paid or posted", () => {
+    expect(INTAKE_NOTE).toContain("switched the receiver on")
+    expect(INTAKE_NOTE).toContain("every call is refused")
+    expect(INTAKE_NOTE).toContain("Nothing here pays, refunds or posts anything")
+    expect(INTAKE_NOTE).not.toContain("not open")
   })
 })

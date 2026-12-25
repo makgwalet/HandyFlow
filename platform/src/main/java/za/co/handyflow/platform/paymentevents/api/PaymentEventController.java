@@ -15,7 +15,7 @@ import java.util.UUID;
 
 /**
  * Payment notification endpoints and the received-events queue for a company (patch 1014). Needs PAYMENT_EVENTS_MANAGE (approving needs PAYMENT_EVENTS_APPROVE, from a second person). The token and signing secret
- * are in the response of create and rotate only, once, and those responses are never cached. No public path receives events yet.
+ * are in the response of create and rotate only, once, and those responses are never cached. The public receiving address (PaymentEventPublicController) is off unless switched on.
  */
 @RestController
 @RequestMapping("/api/v1/platform/payment-events")

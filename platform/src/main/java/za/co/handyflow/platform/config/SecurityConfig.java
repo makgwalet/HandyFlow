@@ -254,7 +254,11 @@ public class SecurityConfig {
                                 "/api/v1/audit-practice/public/confirmations/**",
                                 // Debt collection provider callbacks (WebhookReceiverController): the URL token picks the endpoint and the HMAC
                                 // signature proves the sender. Rate limited per client in RateLimitFilter.
-                                "/api/v1/debtcollection/webhooks/**"
+                                "/api/v1/debtcollection/webhooks/**",
+                                // Payment notifications (PaymentEventPublicController, patch 1017): the token in the address picks the endpoint and the
+                                // signature proves the sender. Answers 404 to everything unless handyflow.payment-events.public-enabled is true.
+                                // Rate limited per client in RateLimitFilter.
+                                "/api/v1/public/payment-events/**"
                         ).permitAll()
                         // Everything else requires authentication
                         .anyRequest().authenticated()

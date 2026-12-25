@@ -1,7 +1,7 @@
 # Shared payment-event intake
 
 Owner decision (23 Dec 2026, "Events payment webhook"): a reusable, provider-independent payment integration, not an Events-only callback.
-Built in parts. **Part 1 (patch 1013, migration V1504) is the store and the checks. Part 2 (patch 1014, migration V1505) is managing endpoints and the queue. Part 3 (patch 1015) is the screen. Patch 1016 (migration V1506) makes a new endpoint, and a new signing secret, wait for a second person. Nothing public calls the intake yet, and nothing is matched, paid, refunded or posted.**
+Built in parts. **Part 1 (patch 1013, migration V1504) is the store and the checks. Part 2 (patch 1014, migration V1505) is managing endpoints and the queue. Part 3 (patch 1015) is the screen. Patch 1017 adds the public receiving address, switched off. Patch 1016 (migration V1506) makes a new endpoint, and a new signing secret, wait for a second person. Nothing public calls the intake yet, and nothing is matched, paid, refunded or posted.**
 
 ## What part 1 does
 - **Endpoints.** A company's callback address is an unguessable token (`hfpe_` + 32 characters); only its SHA-256 is kept. Each endpoint has its own signing secret, stored encrypted with the platform field-encryption key (`ENCRYPTION_KEY`, kept in the secrets store). Settings per endpoint: provider code (e.g. PAYFAST), scheme, signature header, timestamp header, and the JSON paths of the event ID, type and payment reference. Different providers need no code change for these.
@@ -35,11 +35,20 @@ Owner decision 0800 asks for stronger controls on payments, so creating an endpo
 - The screen shows "Waiting for a second person", an Approve button for people holding the approve right, and "New secret" instead of "Replace secret".
 A company with only one administrator cannot approve its own endpoints until a second person holds the approve right.
 
+## The public receiving address (patch 1017, no migration)
+`POST /api/v1/public/payment-events/{token}` is where a payment provider sends its notifications. It needs no login; the token picks the endpoint and the signature proves the sender.
+- **Off by default.** The setting `handyflow.payment-events.public-enabled` (environment variable `PAYMENT_EVENTS_PUBLIC_ENABLED`) is false until you turn it on. While it is false, every call is answered 404 before anything is read or stored.
+- **Answers carry no body and give no reasons:** 404 unknown address or switched off; 401 not genuine; 400 genuine but unreadable; 413 too large (over 262,144 characters); 200 stored, or already seen. A repeat, and a copy that contradicts an earlier one, are also 200 so the provider stops retrying; the queue shows the conflict.
+- **Rate limit:** 600 calls per client address per 10 minutes, set in `RateLimitFilter` like the other public receivers. The number is a first guess for you to tune.
+- The body is read as raw bytes and decoded as UTF-8 once, because the signature covers the exact bytes. Do not put a proxy or filter in front that rewrites the body.
+- It only stores and checks. Nothing is matched, paid, refunded or posted. JSON bodies only.
+- Before turning it on: give each provider its address (the screen shows the path once, next to the token; put your server's name in front), have a second person approve the endpoint (1016), and decide how long stored bodies are kept (still your decision, not built).
+- `PublicPathsPinnedTest` now lists the path, so dropping it from `SecurityConfig` or `RateLimitFilter` fails the build.
+
 ## The queue
 `payment_events.handling` is RECEIVED, UNMATCHED, FAILED, CONTRADICTORY, DONE or IGNORED. Closing as DONE or IGNORED needs a time and a note. The intake writes only RECEIVED and CONTRADICTORY; a person closes events as DONE or IGNORED (part 2); UNMATCHED and FAILED are for the later matching part.
 
 ## Not built (parts 2 and later)
-- The public path itself, with its rate limit, in `SecurityConfig` and `RateLimitFilter`, and its place on the public-paths test list.
 - Matching an event to a company, event, booking and payment; moving it to UNMATCHED, FAILED or DONE; handling delayed and out-of-order events; refunds and reversals as separate events; server-side confirmation with the provider; the hand-over to Accounting.
 - Form-encoded notifications (PayFast sends these). Part 1 reads JSON only; a genuine call that is not JSON is counted as refused.
 - A retention period for stored bodies (owner to set days).
@@ -57,3 +66,6 @@ Web: `paymentEvents.logic.test.ts` and `PaymentEventsSection.test.tsx` 24 tests;
 
 ## Checks run (1016)
 Server: `PaymentEventAdminTest` 12 tests (19 across the payment-event tests) pass; 26 of 26 breakages caught (1 first missed). V1506 run on scratch Postgres on top of V1504 and V1505 with an active endpoint already there: it exposed two mistakes in my first draft (the status column was too narrow for PENDING_APPROVAL, and an old check refused any status other than ACTIVE or REVOKED), both fixed; then run twice cleanly, the old endpoint stays active, a creator approving their own request is refused, a waiting secret without an asker is refused, and only the company with an ADMIN role got the new right. Web: 15 screen tests and the logic tests pass, 15 of 15 breakages caught (1 first missed), full Settings suites 17 files, 128 tests. Not run: Maven, Spring, the service against a real database from Java, a real browser.
+
+## Checks run (1017)
+Server: the payment-event tests (19 across the two classes) pass; 16 of 16 breakages caught (1 first missed: a login check added to the receiver, caught after the test was widened); the public-path rules in `PublicPathsPinnedTest` were checked by hand against the new files (the build runs the real test). Web: 26 tests in the two payment-event files pass, 7 of 7 breakages caught (1 first missed), Settings suites 17 files, 130 tests. Not run: Maven, Spring, a real request through the security chain, a real provider, a real browser. Nothing sends to it until you switch it on.

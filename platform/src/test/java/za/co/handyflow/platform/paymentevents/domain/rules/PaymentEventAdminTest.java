@@ -138,10 +138,11 @@ class PaymentEventAdminTest {
     }
 
     @Test
-    void stillNothingPublic() throws Exception {
+    void theAdminPathsStayPrivate() throws Exception {
         String sec = read("src/main/java/za/co/handyflow/platform/config/SecurityConfig.java");
-        assertThat(sec.contains("payment-events") || sec.contains("paymentevents")).isFalse();
-        assertThat(Files.exists(Path.of(ROOT + "api/PaymentEventPublicController.java"))).isFalse();
+        assertThat(sec.contains("/api/v1/platform/payment-events")).isFalse();
+        assertThat(sec.contains("paymentevents")).isFalse();
+        assertThat(Files.exists(Path.of(ROOT + "api/PaymentEventPublicController.java"))).isTrue();
     }
 
     // ── patch 1016: a second person approves ─────────────────────────────────────────────────────────────────

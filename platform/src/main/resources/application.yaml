@@ -230,6 +230,9 @@ handyflow:
   api-keys:
     enabled: ${API_KEYS_ENABLED:false}
     environment: ${API_KEYS_ENVIRONMENT:LIVE}
+  # Payment notification receiver (patch 1017). OFF: the public address answers 404 to every call and nothing is stored. Switch on only after reading docs/platform/PAYMENT_EVENT_INTAKE.md.
+  payment-events:
+    public-enabled: ${PAYMENT_EVENTS_PUBLIC_ENABLED:false}
   auth:
     # Temporary sign-in lockout after repeated wrong passwords, per company and e-mail address. Always on since 0955; it cannot be switched off.
     # max-attempts: 3 to 10 wrong passwords within `minutes` lock the sign-in for `minutes` (5 to 1440). It ends by itself. Out of range or 0 = the platform's 5 and 15.

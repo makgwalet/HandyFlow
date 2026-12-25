@@ -16,7 +16,7 @@ import java.util.UUID;
 
 /**
  * The shared intake for payment notifications from any provider (patch 1013, part 1). It proves a call is genuine, keeps a redacted copy and
- * recognises a repeat. It does not act on the event: nothing is matched, paid, refunded or posted here. No public path calls it yet.
+ * recognises a repeat. It does not act on the event: nothing is matched, paid, refunded or posted here. Only PaymentEventPublicController calls it, and that is off by default.
  *
  * <p>The company is found from the endpoint token in the address, never from anything in the body. A call that is not genuine is not kept
  * (only counted on its endpoint), so an outsider cannot fill the table. The body and the secret are never logged.

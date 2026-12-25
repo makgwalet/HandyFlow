@@ -6,7 +6,7 @@ import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import {
   APPROVAL_NOTE, CLOSE_NOTE, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
-  eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, type CreatedEndpoint, type EndpointForm, type EndpointView, type EventDetail, type EventRow,
+  eventsUrl, handlingLabel, handlingTone, isOpen, receivePath, schemeLabel, type CreatedEndpoint, type EndpointForm, type EndpointView, type EventDetail, type EventRow,
 } from "./paymentEvents.logic"
 
 const unwrap = <T,>(r: any): T => r?.data?.data ?? r?.data
@@ -129,7 +129,9 @@ export default function PaymentEventsSection() {
           <div style={{ fontSize: 12, marginBottom: 6 }}>{SECRET_NOTE}</div>
           <div style={{ fontSize: 12, marginBottom: 6, color: TONE.warn }}>{APPROVAL_NOTE}</div>
           {secret.callbackToken && <><label htmlFor="pe-token" style={{ fontSize: 12 }}>Token</label>
-            <input id="pe-token" readOnly style={{ ...field, fontFamily: "monospace" }} value={secret.callbackToken} onFocus={e => e.currentTarget.select()} /></>}
+            <input id="pe-token" readOnly style={{ ...field, fontFamily: "monospace" }} value={secret.callbackToken} onFocus={e => e.currentTarget.select()} />
+            <label htmlFor="pe-path" style={{ fontSize: 12 }}>Address to give the provider (put your server's name in front)</label>
+            <input id="pe-path" readOnly style={{ ...field, fontFamily: "monospace" }} value={receivePath(secret.callbackToken)} onFocus={e => e.currentTarget.select()} /></>}
           <label htmlFor="pe-secret" style={{ fontSize: 12, display: "block", marginTop: 6 }}>Signing secret</label>
           <input id="pe-secret" readOnly style={{ ...field, fontFamily: "monospace" }} value={secret.signingSecret} onFocus={e => e.currentTarget.select()} />
           <div style={{ marginTop: 10 }}><button type="button" style={primary} onClick={() => { setSecret(null); create.reset(); rotate.reset() }}>I have copied them</button></div>

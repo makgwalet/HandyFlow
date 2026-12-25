@@ -32,8 +32,8 @@ describe("payment notifications screen", () => {
     delete perms.PAYMENT_EVENTS_MANAGE; const { container } = show()
     expect(container.textContent).toBe(""); expect(get).not.toHaveBeenCalled()
   })
-  it("says plainly that no provider can send yet", async () => {
-    show(); expect(await screen.findByText(/No payment provider can send to HandyFlow yet/)).toBeTruthy()
+  it("says plainly that the receiver is off until the platform owner switches it on", async () => {
+    show(); expect(await screen.findByText(/only when the platform owner has switched the receiver on/)).toBeTruthy()
   })
   it("lists endpoints with their settings and counts, never a token or secret", async () => {
     endpoints = [ep({ rejectedCount: 3, lastRejectedAt: "2026-12-25T08:00:00Z", lastReceivedAt: "2026-12-25T07:00:00Z" }), ep({ id: "e2", label: "Old", status: "REVOKED", tokenPrefix: "hfpe_zzzzzzz" })]
@@ -70,6 +70,7 @@ describe("payment notifications screen", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/platform/payment-events/endpoints", {
       provider: "PAYFAST", label: "New", scheme: "HMAC_SHA256_TIMESTAMPED", signatureHeader: "X-Sig", timestampHeader: "X-Time", eventIdPath: "id", typePath: null, referencePath: null }))
     expect((await screen.findByLabelText("Token") as HTMLInputElement).value).toBe("hfpe_TOKENTOKENTOKEN")
+    expect((screen.getByLabelText(/Address to give the provider/) as HTMLInputElement).value).toBe("/api/v1/public/payment-events/hfpe_TOKENTOKENTOKEN")
     expect(screen.queryByRole("dialog", { name: "Add an endpoint" })).toBeNull()
     expect((screen.getByLabelText("Signing secret") as HTMLInputElement).value).toBe("hfps_SECRETSECRET")
     expect(screen.getByText(/They are not shown again/)).toBeTruthy()
@@ -91,6 +92,7 @@ describe("payment notifications screen", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/platform/payment-events/endpoints/e1/rotate-secret"))
     expect((await screen.findByLabelText("Signing secret") as HTMLInputElement).value).toBe("hfps_NEWNEW")
     expect(screen.queryByLabelText("Token")).toBeNull()
+    expect(screen.queryByLabelText(/Address to give the provider/)).toBeNull()
     expect(screen.getByText(/a second person must approve it first/)).toBeTruthy()
   })
   it("shows what waits for a second person, and offers Approve only to someone who may approve", async () => {

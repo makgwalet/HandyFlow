@@ -20,7 +20,9 @@ export interface EventDetail { event: EventRow; redactedBody: string; lastConfli
 export const BODY = "HMAC_SHA256_BODY", TIMESTAMPED = "HMAC_SHA256_TIMESTAMPED"
 export const NOTE_MIN = 10, NOTE_MAX = 500, LABEL_MAX = 100
 
-export const INTAKE_NOTE = "No payment provider can send to HandyFlow yet: the public address that receives notifications is not open. You can set up endpoints and read the queue ahead of time. Nothing here pays, refunds or posts anything."
+export const RECEIVE_PATH = "/api/v1/public/payment-events/"
+export const receivePath = (token: string) => RECEIVE_PATH + token
+export const INTAKE_NOTE = "HandyFlow receives payment notifications only when the platform owner has switched the receiver on; it is off until then, and every call is refused. You can set up endpoints and read the queue ahead of time. Nothing here pays, refunds or posts anything."
 export const SECRET_NOTE = "Copy these now. They are not shown again. Give the token and the secret only to the payment provider."
 export const APPROVAL_NOTE = "This does not work yet: a second person must approve it first. Whoever asked for it cannot approve it."
 export const ROTATE_NOTE = "The new secret works only after a second person approves it. The old secret keeps working until then. Give the provider the new secret once it is approved."

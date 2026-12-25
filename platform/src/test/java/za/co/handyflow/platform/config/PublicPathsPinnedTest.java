@@ -33,6 +33,7 @@ class PublicPathsPinnedTest {
             "/api/public/brokerage-client/**", "public/brokerage-client/",
             "/api/v1/audit-practice/public/confirmations/**", "audit-practice/public/confirmations/",
             "/api/v1/debtcollection/webhooks/**", "debtcollection/webhooks/",
+            "/api/v1/public/payment-events/**", "public/payment-events/",
             "/api/v1/recruitment-agency/public/interview-reply/**", "recruitment-agency/public/interview-reply/",
             "/api/v1/public/online-booking/**", "public/online-booking/",
             "/api/v1/public/booking-manage/**", "public/booking-manage/");
