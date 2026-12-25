@@ -159,7 +159,7 @@ class PaymentEventRulesTest {
     void nothingPublicUsesItYet() throws Exception {
         String sec = read("src/main/java/za/co/handyflow/platform/config/SecurityConfig.java");
         assertThat(sec.contains("paymentevents") || sec.contains("payment-events")).isFalse();
-        assertThat(Files.exists(Path.of("src/main/java/za/co/handyflow/platform/paymentevents/api"))).isFalse();
+        assertThat(Files.exists(Path.of("src/main/java/za/co/handyflow/platform/paymentevents/api/PaymentEventPublicController.java"))).isFalse();
         assertThat(read("src/main/java/za/co/handyflow/platform/paymentevents/package-info.java").contains("allowedDependencies = {\"shared\"}")).isTrue();
     }
 }

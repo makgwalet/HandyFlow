@@ -1,0 +1,86 @@
+package za.co.handyflow.platform.paymentevents.api;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.paymentevents.application.internal.PaymentEventAdminService;
+import za.co.handyflow.platform.shared.ApiResponse;
+import za.co.handyflow.platform.shared.TenantContext;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Payment notification endpoints and the received-events queue for a company (patch 1014). Needs PAYMENT_EVENTS_MANAGE. The token and signing secret
+ * are in the response of create and rotate only, once, and those responses are never cached. No public path receives events yet.
+ */
+@RestController
+@RequestMapping("/api/v1/platform/payment-events")
+@RequiredArgsConstructor
+@Tag(name = "Payment events", description = "Endpoints for payment notifications and the queue of events received")
+public class PaymentEventController {
+
+    private static final String MANAGE = "hasAuthority('PAYMENT_EVENTS_MANAGE')";
+
+    private final PaymentEventAdminService service;
+
+    public record CreateBody(String provider, String label, String scheme, String signatureHeader, String timestampHeader, String eventIdPath, String typePath, String referencePath) {}
+    public record ResolveBody(String outcome, String note) {}
+
+    private static <T> ResponseEntity<ApiResponse<T>> noStore(String message, T body) {
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.success(message, body));
+    }
+
+    @GetMapping("/endpoints")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "This company's endpoints: provider, settings, status, last event, refused calls. Never the token or the secret")
+    public ResponseEntity<ApiResponse<List<PaymentEventAdminService.EndpointView>>> endpoints() {
+        return noStore("OK", service.endpoints(TenantContext.getTenantIdAsObject()));
+    }
+
+    @PostMapping("/endpoints")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "Make an endpoint. The callback token and signing secret are returned once")
+    public ResponseEntity<ApiResponse<PaymentEventAdminService.Created>> create(@RequestBody CreateBody b) {
+        return noStore("Endpoint created. Copy the token and the secret now: they are not shown again.", service.create(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(),
+                new PaymentEventAdminService.Settings(b.provider(), b.label(), b.scheme(), b.signatureHeader(), b.timestampHeader(), b.eventIdPath(), b.typePath(), b.referencePath())));
+    }
+
+    @PostMapping("/endpoints/{id}/rotate-secret")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "Replace the signing secret at once (returned once). The provider must be given the new one; until then its calls are refused")
+    public ResponseEntity<ApiResponse<PaymentEventAdminService.Created>> rotate(@PathVariable UUID id) {
+        return noStore("Secret replaced. Copy it now: it is not shown again.", service.rotateSecret(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()));
+    }
+
+    @PostMapping("/endpoints/{id}/revoke")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "Stop an endpoint for good. Its token no longer works")
+    public ResponseEntity<ApiResponse<PaymentEventAdminService.EndpointView>> revoke(@PathVariable UUID id) {
+        return noStore("Revoked", service.revoke(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()));
+    }
+
+    @GetMapping("/events")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "Received events, newest first, up to 200. With no state: those that need a person (UNMATCHED, FAILED, CONTRADICTORY). No bodies")
+    public ResponseEntity<ApiResponse<List<PaymentEventAdminService.EventRow>>> events(@RequestParam(required = false) String handling, @RequestParam(defaultValue = "100") int limit) {
+        return noStore("OK", service.events(TenantContext.getTenantIdAsObject(), handling, limit));
+    }
+
+    @GetMapping("/events/{id}")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "One event with its redacted body")
+    public ResponseEntity<ApiResponse<PaymentEventAdminService.EventDetail>> event(@PathVariable UUID id) {
+        return noStore("OK", service.event(TenantContext.getTenantIdAsObject(), id));
+    }
+
+    @PostMapping("/events/{id}/resolve")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "Close an event as DONE (handled by hand) or IGNORED, with a note of at least 10 characters. Pays and posts nothing")
+    public ResponseEntity<ApiResponse<PaymentEventAdminService.EventRow>> resolve(@PathVariable UUID id, @RequestBody ResolveBody b) {
+        return noStore("Closed", service.resolve(TenantContext.getTenantIdAsObject(), id, b.outcome(), b.note(), TenantContext.getCurrentUserId()));
+    }
+}

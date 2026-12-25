@@ -104,4 +104,57 @@ public final class PaymentEventRules {
     public static Repeat repeat(String keptSha256, String newSha256) {
         return keptSha256.equals(newSha256) ? Repeat.DUPLICATE : Repeat.CONTRADICTORY;
     }
+
+    // ── managing endpoints and the queue (part 2) ───────────────────────────────────────────────────────────────
+
+    public static final String MANAGE = "PAYMENT_EVENTS_MANAGE";
+    public static final int MAX_ACTIVE_ENDPOINTS = 20, MIN_NOTE = 10, MAX_NOTE = 500, MAX_LABEL = 100;
+    public static final Set<String> HANDLINGS = Set.of("RECEIVED", "UNMATCHED", "FAILED", "CONTRADICTORY", "DONE", "IGNORED");
+    public static final Set<String> NEEDS_ATTENTION = Set.of("UNMATCHED", "FAILED", "CONTRADICTORY");
+
+    private static boolean blank(String s) { return s == null || s.isBlank(); }
+
+    /** Null when the endpoint settings are fine, otherwise what is wrong. Optional fields may be null or blank. */
+    public static String endpointProblem(String provider, String label, String scheme, String signatureHeader, String timestampHeader,
+                                         String eventIdPath, String typePath, String referencePath) {
+        if (!validProvider(provider)) return "The provider code must be capital letters, digits or underscores, 2 to 30 characters, starting with a letter (for example PAYFAST).";
+        if (blank(label) || label.strip().length() > MAX_LABEL || label.chars().anyMatch(Character::isISOControl)) return "Give the endpoint a name of up to " + MAX_LABEL + " characters.";
+        if (scheme == null || !SCHEMES.contains(scheme)) return "The signature scheme must be " + BODY + " or " + TIMESTAMPED + ".";
+        if (!validHeaderName(signatureHeader)) return "Give the name of the header that carries the signature (letters, digits and dashes).";
+        boolean ts = TIMESTAMPED.equals(scheme);
+        if (ts && !validHeaderName(timestampHeader)) return "This scheme needs the name of the header that carries the time.";
+        if (!ts && !blank(timestampHeader)) return "A time header is only used with " + TIMESTAMPED + ".";
+        if (ts && timestampHeader.equalsIgnoreCase(signatureHeader)) return "The time header and the signature header must be different.";
+        if (!validPath(eventIdPath)) return "Give the JSON field that holds the provider's event ID, like data.id (up to 6 parts).";
+        if (!blank(typePath) && !validPath(typePath)) return "The event type field must be a JSON path like type or data.type.";
+        if (!blank(referencePath) && !validPath(referencePath)) return "The payment reference field must be a JSON path like data.reference.";
+        return null;
+    }
+
+    public static String blankToNull(String s) { return blank(s) ? null : s.strip(); }
+
+    /** Null when an event may be closed with this outcome and note. Only an event that is not already closed can be closed. */
+    public static String resolveProblem(String currentHandling, String outcome, String note) {
+        if (!"DONE".equals(outcome) && !"IGNORED".equals(outcome)) return "Close an event as DONE (handled by hand) or IGNORED.";
+        if ("DONE".equals(currentHandling) || "IGNORED".equals(currentHandling)) return "This event has already been closed.";
+        String n = note == null ? "" : note.strip();
+        if (n.length() < MIN_NOTE) return "Say what was done, in at least " + MIN_NOTE + " characters.";
+        if (n.length() > MAX_NOTE) return "The note can be at most " + MAX_NOTE + " characters.";
+        if (n.matches(".*[0-9]{13}.*")) return "Do not type ID, card or account numbers in the note.";
+        return null;
+    }
+
+    public static boolean validHandling(String h) { return h != null && HANDLINGS.contains(h); }
+
+    /** A new callback token: hfpe_ and 32 characters, from 24 random bytes. */
+    public static String newToken(java.security.SecureRandom r) {
+        byte[] b = new byte[24]; r.nextBytes(b);
+        return TOKEN_PREFIX + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+    }
+
+    /** A new signing secret: hfps_ and 43 characters, from 32 random bytes. */
+    public static String newSecret(java.security.SecureRandom r) {
+        byte[] b = new byte[32]; r.nextBytes(b);
+        return SECRET_PREFIX + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+    }
 }
