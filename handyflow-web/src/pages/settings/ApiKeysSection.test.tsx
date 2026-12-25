@@ -10,14 +10,17 @@ import ApiKeysSection from "./ApiKeysSection"
 
 const key = (o: any = {}) => ({ id: "k1", name: "Shop sync", integration: "shop-sync", environment: "LIVE", keyId: "ab12cd34", permissions: ["ORDER_READ"], highRisk: false,
   status: "ACTIVE", expiresAt: null, lastUsedAt: null, ...o })
+const GRANTABLE = [{ name: "ORDER_READ", description: "See orders", highRisk: false }, { name: "STOCK_READ", description: "See stock", highRisk: false }, { name: "PAYROLL_RUN", description: "Run payroll", highRisk: true }]
+let grantableAnswer: any = () => ({ data: { data: [] } })
 const serve = (keys: any[]) => get.mockImplementation(async (u: string) => {
+  if (u.endsWith("/permissions")) return grantableAnswer()
   if (u.endsWith("/history")) return { data: { data: [{ event: "CREATED", at: "2026-12-25T08:00:00Z", detail: "shop-sync" }] } }
   if (u.includes("/access")) return { data: { data: [{ method: "GET", path: "/api/v1/orders", outcome: "OK", at: "2026-12-25T09:00:00Z" }, { method: "GET", path: "/api/v1/users", outcome: "HARD_LIMIT", at: "2026-12-25T09:01:00Z" }] } }
   return { data: { data: keys } }
 })
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ApiKeysSection /></QueryClientProvider>)
 afterEach(cleanup)
-beforeEach(() => { get.mockReset(); post.mockReset(); for (const k of Object.keys(perms)) delete perms[k]; perms.PLATFORM_API_KEYS_MANAGE = true })
+beforeEach(() => { grantableAnswer = () => ({ data: { data: [] } }); get.mockReset(); post.mockReset(); for (const k of Object.keys(perms)) delete perms[k]; perms.PLATFORM_API_KEYS_MANAGE = true })
 
 describe("API keys screen", () => {
   it("shows nothing and asks for nothing without the manage right", async () => {
@@ -127,5 +130,43 @@ describe("API keys screen", () => {
     expect(refused.style.color).toBe("var(--hf-danger-text)")
     expect((await within(dlg).findByText(/GET \/api\/v1\/orders · Let in/)).style.color).toBe("")
     expect(get.mock.calls.some(c => c[0] === "/api/v1/platform/api-keys/k1/access")).toBe(true)
+  })
+  it("lets the maker pick from the permissions they hold, search them, and flags sensitive ones", async () => {
+    grantableAnswer = () => ({ data: { data: GRANTABLE } })
+    serve([]); post.mockResolvedValue({ data: { data: { key: key(), secret: "hfk_l_ab12cd34_S" } } })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Make a key" }))
+    const group = await screen.findByRole("group", { name: "Permissions" })
+    expect(within(group).getAllByRole("checkbox")).toHaveLength(3)
+    expect(screen.queryByLabelText(/Permissions \(names/)).toBeNull()
+    expect(within(group).getByText(/PAYROLL_RUN \(sensitive\)/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Search permissions"), { target: { value: "stock" } })
+    expect(within(group).getAllByRole("checkbox")).toHaveLength(1)
+    fireEvent.click(within(group).getByRole("checkbox"))
+    fireEvent.change(screen.getByLabelText("Search permissions"), { target: { value: "" } })
+    fireEvent.click(within(group).getAllByRole("checkbox")[0])
+    expect(screen.getByText("2 chosen")).toBeTruthy()
+    expect(within(group).getAllByRole("checkbox").map(c => (c as HTMLInputElement).checked)).toEqual([true, true, false])
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Fresh" } })
+    fireEvent.change(screen.getByLabelText("Integration"), { target: { value: "shop-sync" } })
+    fireEvent.click(screen.getByRole("button", { name: "Make the key" }))
+    await waitFor(() => expect(post.mock.calls[0][1].permissions).toEqual(["STOCK_READ", "ORDER_READ"]))
+  })
+  it("asks for an expiry as soon as a sensitive permission is ticked", async () => {
+    grantableAnswer = () => ({ data: { data: GRANTABLE } })
+    serve([]); show(); fireEvent.click(await screen.findByRole("button", { name: "Make a key" }))
+    const group = await screen.findByRole("group", { name: "Permissions" })
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Fresh" } })
+    fireEvent.change(screen.getByLabelText("Integration"), { target: { value: "shop-sync" } })
+    fireEvent.click(within(group).getAllByRole("checkbox")[2])
+    expect(screen.getByText(/waits for a second person to approve it/)).toBeTruthy()
+    expect((screen.getByRole("button", { name: "Make the key" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(/must expire; set an expiry date/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(/Expires on/), { target: { value: "2099-01-31" } })
+    expect((screen.getByRole("button", { name: "Make the key" }) as HTMLButtonElement).disabled).toBe(false)
+  })
+  it("falls back to typing names when the list cannot be loaded", async () => {
+    grantableAnswer = () => { throw new Error("x") }
+    serve([]); show(); fireEvent.click(await screen.findByRole("button", { name: "Make a key" }))
+    expect(await screen.findByLabelText(/Permissions \(names/)).toBeTruthy()
   })
 })

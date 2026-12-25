@@ -15,7 +15,7 @@ export interface KeyAccess { method: string; path: string; outcome: string; at?:
 
 export const NAME_MIN = 3, NAME_MAX = 80, REASON_MIN = 5, MAX_PERMISSIONS_HINT = 100
 const INTEGRATION = /^[a-z][a-z0-9-]{1,59}$/
-const PERMISSION = /^[A-Z][A-Z0-9_]{1,99}$/
+const PERMISSION = /^[A-Z][A-Z0-9_]{2,63}$/
 
 /** The state shown for a key: an active key past its expiry is "Expired" whatever the stored status says. */
 export function keyState(k: Pick<KeyView, "status" | "expiresAt">, now: number = Date.now()): { label: string; tone: "ok" | "warn" | "bad" | "muted" } {
@@ -36,6 +36,27 @@ export function parsePermissions(text: string): string[] {
   return text.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
 }
 
+/** A permission the person could give a key: one they hold themselves. Sensitive ones need an expiry and a second person's approval. */
+export interface Grantable { name: string; description?: string | null; highRisk: boolean }
+
+/** Adds or removes one permission name in the typed list, keeping the order and never listing a name twice. */
+export function togglePermission(text: string, name: string): string {
+  const list = parsePermissions(text)
+  return (list.includes(name) ? list.filter(p => p !== name) : [...list, name]).join("\n")
+}
+
+/** The list narrowed by what was typed in the search box (name or description, any case). */
+export function filterGrantable(list: Grantable[], query: string): Grantable[] {
+  const q = query.trim().toLowerCase()
+  return q ? list.filter(g => g.name.toLowerCase().includes(q) || (g.description ?? "").toLowerCase().includes(q)) : list
+}
+
+/** Whether any chosen permission makes the key sensitive. */
+export function chosenSensitive(text: string, list: Grantable[]): boolean {
+  const chosen = new Set(parsePermissions(text))
+  return list.some(g => g.highRisk && chosen.has(g.name))
+}
+
 export interface CreateForm { name: string; integration: string; environment: string; permissions: string; expiresOn: string }
 export const EMPTY_FORM: CreateForm = { name: "", integration: "", environment: "LIVE", permissions: "", expiresOn: "" }
 
@@ -45,7 +66,7 @@ export function expiryInstant(day: string): string | undefined {
 }
 
 /** Why a key cannot be made yet, in plain words, or null. */
-export function createProblem(f: CreateForm, now: number = Date.now()): string | null {
+export function createProblem(f: CreateForm, now: number = Date.now(), grantable: Grantable[] = []): string | null {
   const n = f.name.trim().length
   if (n < NAME_MIN || n > NAME_MAX) return `Give the key a name of ${NAME_MIN} to ${NAME_MAX} characters.`
   if (!INTEGRATION.test(f.integration.trim())) return "Integration: lower-case letters, digits and dashes, starting with a letter (for example shop-sync)."
@@ -63,7 +84,7 @@ export function createProblem(f: CreateForm, now: number = Date.now()): string |
     const at = expiryInstant(f.expiresOn)
     if (!at) return "Choose the expiry as a date."
     if (Date.parse(at) <= now) return "The expiry must be in the future."
-  }
+  } else if (chosenSensitive(f.permissions, grantable)) return "A key with sensitive permissions must expire; set an expiry date."
   return null
 }
 
@@ -84,4 +105,5 @@ export const eventLabel = (e: string) => EVENT[e] ?? e.toLowerCase().replace(/_/
 
 /** How the note under the list reads: whether keys can be used at all is a server setting this screen cannot see. */
 export const KEYS_NOTE = "A key signs a machine in as this company with only the permissions listed. Whether keys are accepted at all, and which endpoints each integration may call, are set by the person who runs the server. Payroll, payments, ledger, users and settings can never be reached by a key."
+export const SENSITIVE_NOTE = "Sensitive permissions (money, people, administration): the key must expire and waits for a second person to approve it before it works."
 export const SECRET_NOTE = "Copy this key now and keep it in your secrets store. It is not shown again, and nobody at HandyFlow can show it to you."

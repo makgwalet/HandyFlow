@@ -27,7 +27,7 @@ Built: storing, creating, approving, rotating, revoking and the history of keys,
 `GET` list (no secrets), `GET /{id}/history`, `GET /{id}/access` (the last calls made with the key, newest first, up to 200), `POST` create, `POST /{id}/approve`, `POST /{id}/rotate` (optionally revoke the old key, with a reason), `POST /{id}/revoke`.
 
 ## The screen (patch 1010)
-Settings, Company tab, "API keys for other systems" (only for people holding `PLATFORM_API_KEYS_MANAGE`): the list of keys (name, integration, environment, prefix id, permissions, expiry, last used, state), **Make a key**, **Replace**, **Revoke** (a reason is needed), **Approve** (only for `PLATFORM_API_KEYS_APPROVE`, only on a key waiting for a second person) and **History and use** (what happened to the key, and its recent calls with refused ones marked). The secret is shown once in its own window with "I have copied it" and is dropped from the screen when closed. The screen cannot see whether keys are switched on or which routes are registered: those are server settings. Permissions are typed by name, one per line; the server checks you hold each one.
+Settings, Company tab, "API keys for other systems" (only for people holding `PLATFORM_API_KEYS_MANAGE`): the list of keys (name, integration, environment, prefix id, permissions, expiry, last used, state), **Make a key**, **Replace**, **Revoke** (a reason is needed), **Approve** (only for `PLATFORM_API_KEYS_APPROVE`, only on a key waiting for a second person) and **History and use** (what happened to the key, and its recent calls with refused ones marked). The secret is shown once in its own window with "I have copied it" and is dropped from the screen when closed. The screen cannot see whether keys are switched on or which routes are registered: those are server settings. In the Make a key window the permissions are ticked from a searchable list of the ones you hold yourself (`GET /api/v1/platform/api-keys/permissions`, never a key-management right), sensitive ones marked; ticking one asks for an expiry and says the key will wait for a second person. If the list cannot be loaded, names can be typed instead. The server checks everything again.
 
 ## How a key is used (part 2)
 - Header: `Authorization: Bearer hfk_...`. The `hfk_` prefix is its own, so a key is never mistaken for a user token. The older Security-module keys (`Authorization: ApiKey ...`) are untouched.
@@ -54,3 +54,6 @@ Settings, Company tab, "API keys for other systems" (only for people holding `PL
 
 ## Checks run (1010)
 `apiKeys.logic.test.ts` (9) and `ApiKeysSection.test.tsx` (11) pass; 34 of 34 deliberate breakages caught. **Not run:** a real browser, the screen against the real server.
+
+## Checks run (1011)
+Server wiring tests (28 with the earlier ones) and 6 of 6 breakages caught; web logic and screen tests, 17 of 17 breakages caught. **Not run:** Maven/Spring, the permissions query against a real database, a real browser.

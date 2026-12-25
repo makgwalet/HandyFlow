@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { EMPTY_FORM, KEYS_NOTE, SECRET_NOTE, canApprove, canRevoke, canRotate, createProblem, eventLabel, expiryInstant, keyState, outcomeLabel, outcomeOk, parsePermissions, reasonProblem } from "./apiKeys.logic"
+import { chosenSensitive, filterGrantable, togglePermission, EMPTY_FORM, KEYS_NOTE, SECRET_NOTE, canApprove, canRevoke, canRotate, createProblem, eventLabel, expiryInstant, keyState, outcomeLabel, outcomeOk, parsePermissions, reasonProblem } from "./apiKeys.logic"
 
 const NOW = Date.parse("2026-12-25T10:00:00Z")
 const ok = { ...EMPTY_FORM, name: "Shop sync", integration: "shop-sync", permissions: "ORDER_READ\nSTOCK_READ" }
@@ -85,5 +85,40 @@ describe("where the screen is placed", () => {
     const page = readFileSync("src/pages/settings/SettingsPage.tsx", "utf8")
     expect(page).toContain('const canSeeApiKeys = usePermission("PLATFORM_API_KEYS_MANAGE")')
     expect(page).toMatch(/\{canSeeApiKeys && \(\s*<Section title="API keys for other systems" icon=\{Receipt\}>\s*<ApiKeysSection \/>/)
+  })
+})
+
+describe("picking permissions", () => {
+  const list = [{ name: "ORDER_READ", description: "See orders", highRisk: false }, { name: "PAYROLL_RUN", description: "Run payroll", highRisk: true }]
+  it("adds and removes names, keeping order and never listing one twice", () => {
+    expect(togglePermission("", "A_B")).toBe("A_B")
+    expect(togglePermission("A_B", "C_D")).toBe("A_B\nC_D")
+    expect(togglePermission("A_B\nC_D", "A_B")).toBe("C_D")
+    expect(togglePermission("A_B A_B", "C_D")).toBe("A_B\nA_B\nC_D")
+  })
+  it("searches by name or description in any case, and an empty search shows all", () => {
+    expect(filterGrantable(list, "")).toHaveLength(2)
+    expect(filterGrantable(list, "  ")).toHaveLength(2)
+    expect(filterGrantable(list, "ORDER").map(g => g.name)).toEqual(["ORDER_READ"])
+    expect(filterGrantable(list, "run pay").map(g => g.name)).toEqual(["PAYROLL_RUN"])
+    expect(filterGrantable(list, "RUN PAYROLL").map(g => g.name)).toEqual(["PAYROLL_RUN"])
+    expect(filterGrantable(list, "nothing like it")).toEqual([])
+    expect(filterGrantable(list, "payroll").map(g => g.name)).toEqual(["PAYROLL_RUN"])
+    expect(filterGrantable(list, "see").map(g => g.name)).toEqual(["ORDER_READ"])
+  })
+  it("knows when a chosen permission makes the key sensitive, and then wants an expiry", () => {
+    expect(chosenSensitive("ORDER_READ", list)).toBe(false)
+    expect(chosenSensitive("ORDER_READ\nPAYROLL_RUN", list)).toBe(true)
+    const f = { ...ok, permissions: "PAYROLL_RUN" }
+    expect(createProblem(f, NOW, list)).toMatch(/must expire/)
+    expect(createProblem({ ...f, expiresOn: "2027-01-31" }, NOW, list)).toBeNull()
+    expect(createProblem({ ...ok, permissions: "ORDER_READ" }, NOW, list)).toBeNull()
+    expect(createProblem(f, NOW)).toBeNull() // no list loaded: the server decides
+  })
+  it("uses the server's permission name rule", () => {
+    expect(createProblem({ ...ok, permissions: "AB" }, NOW)).toMatch(/not a permission name/)
+    expect(createProblem({ ...ok, permissions: "ABC" }, NOW)).toBeNull()
+    expect(createProblem({ ...ok, permissions: "A" + "B".repeat(64) }, NOW)).toMatch(/not a permission name/)
+    expect(createProblem({ ...ok, permissions: "A" + "B".repeat(63) }, NOW)).toBeNull()
   })
 })

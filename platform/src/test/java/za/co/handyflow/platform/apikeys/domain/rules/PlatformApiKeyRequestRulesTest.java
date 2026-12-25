@@ -167,4 +167,16 @@ class PlatformApiKeyRequestRulesTest {
         assertThat(m.contains("CREATE INDEX IF NOT EXISTS")).isTrue();
         assertThat(m.toLowerCase().contains("secret_hash") || m.toLowerCase().contains("authorization") || m.toLowerCase().contains("query")).isFalse();
     }
+
+    @Test void theGrantableListIsOnlyWhatTheCallerHoldsAndNeverAKeyManagementRight() throws IOException {
+        String svc = src("apikeys/application/internal/PlatformApiKeyService.java");
+        assertThat(svc.contains("PlatformApiKeyRules.permissionsProblem(List.of(n)) == null")).isTrue();
+        assertThat(svc.contains("SELECT name, description, sensitivity FROM permissions WHERE name = ANY (?) ORDER BY name")).isTrue();
+        assertThat(svc.contains("if (names.isEmpty()) return List.of();")).isTrue();
+        assertThat(svc.contains("PlatformApiKeyRules.isHighRisk(rs.getString(1), rs.getString(3))")).isTrue();
+        String c = src("apikeys/api/PlatformApiKeyController.java");
+        int i = c.indexOf("@GetMapping(\"/permissions\")");
+        assertThat(i > 0 && c.substring(i, i + 60).contains("@PreAuthorize(MANAGE)")).isTrue();
+        assertThat(c.contains("service.grantable(held(auth))")).isTrue();
+    }
 }

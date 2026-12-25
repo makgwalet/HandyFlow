@@ -140,7 +140,7 @@ class PlatformApiKeyRulesTest {
         assertThat(c.contains("APPROVE = \"hasAuthority('PLATFORM_API_KEYS_APPROVE')\"")).isTrue();
         int approve = c.indexOf("@PostMapping(\"/{id}/approve\")");
         assertThat(c.substring(approve, approve + 80).contains("@PreAuthorize(APPROVE)")).isTrue();
-        assertThat(c.split(java.util.regex.Pattern.quote("@PreAuthorize(MANAGE)")).length - 1).isEqualTo(6);
+        assertThat(c.split(java.util.regex.Pattern.quote("@PreAuthorize(MANAGE)")).length - 1).isEqualTo(7);
         assertThat(c.contains("isAuthenticated()") || c.contains("permitAll")).isFalse();
     }
 

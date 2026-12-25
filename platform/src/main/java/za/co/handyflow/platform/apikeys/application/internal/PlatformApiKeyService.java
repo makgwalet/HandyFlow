@@ -39,6 +39,9 @@ public class PlatformApiKeyService {
     public record KeyView(UUID id, String name, String integration, String environment, String keyId, List<String> permissions, boolean highRisk,
                           String status, Instant expiresAt, UUID createdBy, Instant createdAt, UUID approvedBy, Instant approvedAt,
                           Instant revokedAt, String revokeReason, Instant lastUsedAt, UUID rotatedFrom) {}
+    /** A permission the caller could give a key: one they hold themselves, never a key-management right. */
+    public record Grantable(String name, String description, boolean highRisk) {}
+
     public record EventView(String event, UUID actorId, String detail, OffsetDateTime at) {}
 
     /** The new key and its secret, shown once. The secret is left out of toString so it can never reach a log by accident. */
@@ -167,6 +170,15 @@ public class PlatformApiKeyService {
     private static Instant ts(java.sql.ResultSet rs, String c) throws java.sql.SQLException {
         java.sql.Timestamp t = rs.getTimestamp(c);
         return t == null ? null : t.toInstant();
+    }
+
+    /** The permissions the caller holds that a key could be given, by name, with whether each makes the key sensitive (it must then expire and wait for a second person). */
+    @Transactional(readOnly = true)
+    public List<Grantable> grantable(Collection<String> held) {
+        List<String> names = held == null ? List.of() : held.stream().filter(n -> n != null && PlatformApiKeyRules.permissionsProblem(List.of(n)) == null).distinct().toList();
+        if (names.isEmpty()) return List.of();
+        return jdbc.query("SELECT name, description, sensitivity FROM permissions WHERE name = ANY (?) ORDER BY name",
+                (rs, i) -> new Grantable(rs.getString(1), rs.getString(2), PlatformApiKeyRules.isHighRisk(rs.getString(1), rs.getString(3))), (Object) names.toArray(new String[0]));
     }
 
     private List<Object[]> known(Collection<String> names) {

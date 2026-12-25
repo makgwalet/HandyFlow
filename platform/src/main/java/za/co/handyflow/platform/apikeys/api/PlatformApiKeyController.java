@@ -55,6 +55,13 @@ public class PlatformApiKeyController {
         return noStore("OK", service.list(TenantContext.getTenantIdAsObject()));
     }
 
+    @GetMapping("/permissions")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "The permissions you hold that a key could be given (never a key-management right), and whether each makes the key sensitive")
+    public ResponseEntity<ApiResponse<List<PlatformApiKeyService.Grantable>>> grantable(Authentication auth) {
+        return noStore("OK", service.grantable(held(auth)));
+    }
+
     @GetMapping("/{id}/history")
     @PreAuthorize(MANAGE)
     @Operation(summary = "What happened to one key: created, approved, rotated, revoked, and by whom")

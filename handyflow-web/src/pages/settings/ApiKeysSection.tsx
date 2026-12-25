@@ -5,8 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import {
-  API_KEYS_URL, EMPTY_FORM, KEYS_NOTE, SECRET_NOTE, canApprove, canRevoke, canRotate, createProblem, eventLabel, expiryInstant, keyState, outcomeLabel, outcomeOk,
-  parsePermissions, reasonProblem, type CreateForm, type CreatedKey, type KeyAccess, type KeyEvent, type KeyView,
+  API_KEYS_URL, EMPTY_FORM, KEYS_NOTE, SECRET_NOTE, SENSITIVE_NOTE, canApprove, chosenSensitive, filterGrantable, togglePermission, canRevoke, canRotate, createProblem, eventLabel, expiryInstant, keyState, outcomeLabel, outcomeOk,
+  parsePermissions, reasonProblem, type CreateForm, type CreatedKey, type Grantable, type KeyAccess, type KeyEvent, type KeyView,
 } from "./apiKeys.logic"
 
 const unwrap = <T,>(r: any): T => r?.data?.data ?? r?.data
@@ -26,6 +26,10 @@ export default function ApiKeysSection() {
   const listKey = ["platform-api-keys"]
   const list = useQuery<KeyView[]>({ queryKey: listKey, retry: false, enabled: canManage, queryFn: async () => unwrap<KeyView[]>(await apiClient.get(API_KEYS_URL)) })
   const [form, setForm] = useState<CreateForm | null>(null)
+  const [permSearch, setPermSearch] = useState("")
+  const grantableQ = useQuery<Grantable[]>({ queryKey: ["platform-api-key-grantable"], retry: false, enabled: canManage && form != null,
+    queryFn: async () => unwrap<Grantable[]>(await apiClient.get(`${API_KEYS_URL}/permissions`)) })
+  const grantable = Array.isArray(grantableQ.data) ? grantableQ.data : []
   const [panel, setPanel] = useState<Panel>(null)
   const [reason, setReason] = useState(""), [revokeOld, setRevokeOld] = useState(false)
   const [secret, setSecret] = useState<CreatedKey | null>(null)
@@ -52,7 +56,7 @@ export default function ApiKeysSection() {
 
   if (!canManage) return null
   const keys = Array.isArray(list.data) ? list.data : []
-  const problem = form ? createProblem(form) : null
+  const problem = form ? createProblem(form, Date.now(), grantable) : null
   return (
     <section aria-label="API keys">
       <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginBottom: 8 }}>{KEYS_NOTE}</div>
@@ -79,7 +83,7 @@ export default function ApiKeysSection() {
             </div>
           </div>) })}
       </div>
-      <div style={{ marginTop: 10 }}><button type="button" style={primary} onClick={() => { setError(""); setForm({ ...EMPTY_FORM }) }}>Make a key</button></div>
+      <div style={{ marginTop: 10 }}><button type="button" style={primary} onClick={() => { setError(""); setPermSearch(""); setForm({ ...EMPTY_FORM }) }}>Make a key</button></div>
 
       {form && (
         <div role="dialog" aria-label="Make a key" style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 12, marginTop: 10 }}>
@@ -89,8 +93,22 @@ export default function ApiKeysSection() {
           <input id="ak-int" style={field} value={form.integration} onChange={e => setForm({ ...form, integration: e.target.value })} />
           <label htmlFor="ak-env" style={{ fontSize: 12, display: "block", marginTop: 8 }}>Environment</label>
           <select id="ak-env" style={field} value={form.environment} onChange={e => setForm({ ...form, environment: e.target.value })}><option value="LIVE">Live</option><option value="TEST">Test</option></select>
-          <label htmlFor="ak-perms" style={{ fontSize: 12, display: "block", marginTop: 8 }}>Permissions (names, one per line; you can only give ones you hold yourself)</label>
-          <textarea id="ak-perms" style={{ ...field, minHeight: 70 }} value={form.permissions} onChange={e => setForm({ ...form, permissions: e.target.value })} />
+          {grantable.length > 0 ? (<>
+            <div style={{ fontSize: 12, marginTop: 8 }}>Permissions (only ones you hold yourself)</div>
+            <input aria-label="Search permissions" style={{ ...field, marginTop: 4 }} placeholder="Search" value={permSearch} onChange={e => setPermSearch(e.target.value)} />
+            <div role="group" aria-label="Permissions" style={{ maxHeight: 180, overflowY: "auto", border: "1px solid var(--hf-border)", borderRadius: 8, padding: 6, marginTop: 4 }}>
+              {filterGrantable(grantable, permSearch).map(g => (
+                <label key={g.name} style={{ display: "block", fontSize: 12.5, padding: "2px 0" }}>
+                  <input type="checkbox" checked={parsePermissions(form.permissions).includes(g.name)} onChange={() => setForm({ ...form, permissions: togglePermission(form.permissions, g.name) })} />
+                  {" "}{g.name}{g.highRisk ? " (sensitive)" : ""}{g.description ? <span style={{ color: "var(--hf-text-muted)" }}> · {g.description}</span> : null}
+                </label>))}
+            </div>
+            <div style={{ fontSize: 12, marginTop: 4 }}>{parsePermissions(form.permissions).length} chosen</div>
+            {chosenSensitive(form.permissions, grantable) && <div style={{ fontSize: 12, color: TONE.warn, marginTop: 4 }}>{SENSITIVE_NOTE}</div>}
+          </>) : (<>
+            <label htmlFor="ak-perms" style={{ fontSize: 12, display: "block", marginTop: 8 }}>Permissions (names, one per line; you can only give ones you hold yourself)</label>
+            <textarea id="ak-perms" style={{ ...field, minHeight: 70 }} value={form.permissions} onChange={e => setForm({ ...form, permissions: e.target.value })} />
+          </>)}
           <label htmlFor="ak-exp" style={{ fontSize: 12, display: "block", marginTop: 8 }}>Expires on (needed for sensitive keys)</label>
           <input id="ak-exp" type="date" style={field} value={form.expiresOn} onChange={e => setForm({ ...form, expiresOn: e.target.value })} />
           {problem && <div style={{ fontSize: 12, color: TONE.bad, marginTop: 6 }}>{problem}</div>}
