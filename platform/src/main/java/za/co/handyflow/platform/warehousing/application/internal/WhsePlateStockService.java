@@ -8,13 +8,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.warehousing.domain.model.WhseInventory;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * What is recorded on a pallet licence plate. A record only: stock quantities and movements are not changed here, and a plate does not move stock.
+ * What is recorded on a pallet licence plate. Recording stock on a plate changes no quantity. Only {@link #move} moves stock, and only when someone chooses
+ * "move plate": every line goes to the new location in one step, or nothing does.
  * The quantities on plates for one stock line may not add up to more than is on hand at the moment they are set.
  */
 @Slf4j
@@ -23,6 +25,7 @@ import java.util.UUID;
 public class WhsePlateStockService {
 
     private final JdbcTemplate jdbc;
+    private final WhseInventoryService inventoryService;
 
     public record Line(UUID inventoryId, UUID itemId, String sku, String description, UUID locationId, String locationCode, String status,
                        BigDecimal qtyOnPlate, BigDecimal onHand, BigDecimal onAllPlates, boolean shortOnHand) {}
@@ -116,6 +119,66 @@ public class WhsePlateStockService {
         if (n == 0) throw new ResourceNotFoundException("Stock on this plate", inventoryId.toString());
         audit(t, actor, "WHSE_PLATE_STOCK_REMOVED", plateId, "{\"inventoryId\":\"" + inventoryId + "\"}");
         log.info("[Warehousing] WHSE_PLATE_STOCK_REMOVED tenant={} by={} plate={} inventory={}", t, actor, plateId, inventoryId);
+        return load(t, plateId);
+    }
+
+
+    /**
+     * Moves a plate and all the stock recorded on it to another location of its warehouse. Each line is a TRANSFER (one row out, one in) through the
+     * normal stock ledger, and the plate line follows the stock to its new position. If any line cannot move (not enough free stock, location full,
+     * another client's stock there) nothing moves.
+     */
+    @Transactional
+    public Contents move(TenantId tenantId, UUID plateId, UUID toLocationId, UUID actor) {
+        if (actor == null) throw new AccessDeniedException("Your user could not be identified, so this change cannot be recorded.");
+        UUID t = tenantId.getValue();
+        List<Object[]> plate = jdbc.query("SELECT status, warehouse_id, plate_number FROM whse_license_plates WHERE id = ? AND tenant_id = ? FOR UPDATE",
+                (rs, i) -> new Object[]{rs.getString(1), rs.getObject(2, UUID.class), rs.getString(3)}, plateId, t);
+        if (plate.isEmpty()) throw new ResourceNotFoundException("Licence plate", plateId.toString());
+        String plateNumber = (String) plate.get(0)[2];
+        if (toLocationId == null) throw new IllegalArgumentException("Choose where the plate is going.");
+        List<UUID> destWh = jdbc.query("SELECT warehouse_id FROM whse_locations WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL",
+                (rs, i) -> rs.getObject(1, UUID.class), toLocationId, t);
+        if (destWh.isEmpty()) throw new ResourceNotFoundException("Location", toLocationId.toString());
+        record Row(UUID inventoryId, BigDecimal qty, UUID clientId, UUID itemId, UUID locationId, UUID lotId, String status, BigDecimal onHand, BigDecimal allocated, String sku) {}
+        List<Row> rows = jdbc.query("""
+                SELECT pl.inventory_id, pl.qty, i.client_id, i.item_id, i.location_id, i.lot_id, i.status, i.qty_on_hand, i.qty_allocated, it.sku
+                  FROM whse_plate_lines pl
+                  JOIN whse_inventory i ON i.id = pl.inventory_id AND i.tenant_id = pl.tenant_id
+                  JOIN whse_items it ON it.id = i.item_id
+                 WHERE pl.plate_id = ? AND pl.tenant_id = ? ORDER BY i.id FOR UPDATE OF i""",
+                (rs, n) -> new Row(rs.getObject(1, UUID.class), rs.getBigDecimal(2), rs.getObject(3, UUID.class), rs.getObject(4, UUID.class), rs.getObject(5, UUID.class),
+                        rs.getObject(6, UUID.class), rs.getString(7), rs.getBigDecimal(8), rs.getBigDecimal(9), rs.getString(10)), plateId, t);
+        String problem = WhsePlateMoveRules.problem((String) plate.get(0)[0], rows.size(), (UUID) plate.get(0)[1], rows.isEmpty() ? null : rows.get(0).locationId(), toLocationId, destWh.get(0));
+        if (problem != null) throw new IllegalStateException(problem);
+        for (Row r : rows) {
+            String short1 = WhsePlateMoveRules.shortage(r.sku(), r.qty(), r.onHand(), r.allocated());
+            if (short1 != null) throw new IllegalStateException(short1);
+        }
+        String moveRef = UUID.randomUUID().toString();
+        for (Row r : rows) {
+            // Checked line by line, so room is counted after the lines already moved in this same step.
+            List<WhsePutawayRules.Candidate> cand = jdbc.query("""
+                    SELECT loc.id, loc.code, loc.location_type, loc.active, loc.capacity_units, loc.pick_sequence,
+                           coalesce(sum(inv.qty_on_hand), 0),
+                           coalesce(bool_or(inv.item_id = ? AND inv.client_id = ? AND inv.qty_on_hand > 0), false),
+                           coalesce(bool_or(inv.client_id <> ? AND inv.qty_on_hand > 0), false)
+                      FROM whse_locations loc
+                      LEFT JOIN whse_inventory inv ON inv.location_id = loc.id AND inv.tenant_id = loc.tenant_id
+                     WHERE loc.tenant_id = ? AND loc.id = ? GROUP BY loc.id""",
+                    (rs, n) -> new WhsePutawayRules.Candidate(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getBigDecimal(5),
+                            rs.getBigDecimal(7), (Integer) rs.getObject(6), rs.getBoolean(8), rs.getBoolean(9)),
+                    r.itemId(), r.clientId(), r.clientId(), t, toLocationId);
+            if (cand.isEmpty()) throw new ResourceNotFoundException("Location", toLocationId.toString());
+            String why = WhsePutawayRules.problem(cand.get(0), r.qty());
+            if (why != null) throw new IllegalStateException(why + " Nothing was moved.");
+            WhseInventory dest = inventoryService.transfer(tenantId, r.clientId(), r.itemId(), r.locationId(), toLocationId, r.lotId(), r.status(), r.qty(),
+                    "TRANSFER", "LICENCE_PLATE", plateId, plateNumber, "Plate moved", actor, "plate:" + moveRef + ":" + r.inventoryId());
+            jdbc.update("UPDATE whse_plate_lines SET inventory_id = ?, updated_at = now() WHERE plate_id = ? AND inventory_id = ? AND tenant_id = ?",
+                    dest.getId(), plateId, r.inventoryId(), t);
+        }
+        audit(t, actor, "WHSE_PLATE_MOVED", plateId, "{\"toLocationId\":\"" + toLocationId + "\",\"lines\":" + rows.size() + "}");
+        log.info("[Warehousing] WHSE_PLATE_MOVED tenant={} by={} plate={} lines={}", t, actor, plateId, rows.size());
         return load(t, plateId);
     }
 

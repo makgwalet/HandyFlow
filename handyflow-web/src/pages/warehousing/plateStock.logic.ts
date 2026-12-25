@@ -40,3 +40,16 @@ export function stockChoices(stock: StockRow[], items: StockItem[], locations: S
     .sort((a, b) => a.sku.localeCompare(b.sku) || a.loc.localeCompare(b.loc) || a.status.localeCompare(b.status))
     .map(r => ({ id: r.id, label: `${r.sku} · ${r.loc}${r.status === "AVAILABLE" ? "" : ` · ${r.status.toLowerCase()}`}`, onHand: r.onHand }))
 }
+
+/** Where a plate may be moved: an active location of its warehouse other than where it is now. Sorted by code. */
+export function moveChoices(locations: StockLoc[], currentLocationId: string | null): StockLoc[] {
+  return locations.filter(l => l.active && l.id !== currentLocationId).sort((a, b) => a.code.localeCompare(b.code))
+}
+
+export function moveProblem(toLocationId: string, lineCount: number): string | null {
+  if (lineCount === 0) return "There is no stock on this plate to move."
+  if (!toLocationId) return "Choose where the plate is going."
+  return null
+}
+
+export const MOVE_NOTE = "Moves the plate and all the stock recorded on it to the new location, as a transfer in the stock record. If any of it cannot move, nothing moves."

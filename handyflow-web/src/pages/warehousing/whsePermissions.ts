@@ -70,6 +70,9 @@ export const WHSE_COLD_MANAGE = [...WHSE_WORK]
 /** Record or take off the stock on a pallet licence plate (server rule, patch 0986). */
 export const WHSE_PLATE_STOCK = ["WAREHOUSING_RECEIVE", "WAREHOUSING_PICK_PACK", ...WHSE_WORK]
 
+/** Move a plate and all its stock to another location (server rule, patch 1012). PICK_PACK, MANAGE and ADMIN; receiving alone is not enough. */
+export const WHSE_PLATE_MOVE = ["WAREHOUSING_PICK_PACK", ...WHSE_WORK]
+
 /** Start and stop my own labour timer and see my own hours (server rule, patch 0992). RECEIVE, PICK_PACK, MANAGE and ADMIN. */
 export const WHSE_LABOUR_WORK = ["WAREHOUSING_RECEIVE", "WAREHOUSING_PICK_PACK", ...WHSE_WORK]
 

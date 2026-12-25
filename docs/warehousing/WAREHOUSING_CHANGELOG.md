@@ -2,6 +2,12 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 1012 — Move a plate with its stock (server and web, no migration)
+New endpoint `POST /api/v1/warehousing/plate-stock/{plateId}/move` with `{ toLocationId }`. It needs PICK_PACK, MANAGE or ADMIN (receiving alone is not enough). The plate and every stock line recorded on it go to the new location in one step. Each line is a TRANSFER through the normal stock ledger (one row out, one row in, reference type LICENCE_PLATE and the plate number, note "Plate moved"), and the plate line follows the stock to its new position. The destination must be an active storage location of the plate's warehouse, not the plate's current location, with room (if a capacity is set) and not holding another client's stock. If any line has less free stock than the plate says (on hand less allocated), or any location check fails, nothing moves and the message says which. Voided plates and empty plates cannot be moved. Audited as WHSE_PLATE_MOVED.
+Recording stock on a plate (0986) still changes no quantity. On Labels, Pallet plates, Stock, an issued plate with stock now has a "Move plate" section: choose the new location and press "Move plate and its stock". The old words "it does not move stock" are replaced.
+Owner choices (25 Dec 2026): a separate move action only (no warehouse switch); refuse the whole move if short; same right as transfers. Replaces the 23 Dec "a plate does not move stock" for this action only.
+Checks: `WhsePlateMoveRulesTest` 4 and `WhsePlateRulesTest` 6 pass; 14 of 14 server breakages caught (2 first missed, assertions tightened); web `WhsePlateContents.test.tsx` 20 tests, 16 of 16 breakages caught. Not run: Maven, the Spring service and controller, the move against a real database, a real browser.
+
 ## 0999 — Correct time for a worker with none that day (server and web, no migration)
 
 Team hours has a new "Correct someone's time" button (MANAGE or ADMIN). It opens the same correction box with a Worker list on top, so a supervisor can add or take off minutes for someone who has no timer on that day. Correcting from a row works as before and does not show the list.

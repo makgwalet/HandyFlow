@@ -4,7 +4,7 @@ import { render, screen, waitFor, cleanup, fireEvent } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { readFileSync } from "node:fs"
 import { PlateContents, type PlateContentsData, type PlateLine } from "./PlateContents"
-import { addProblem, parseQty, qtyProblem, stockChoices } from "./plateStock.logic"
+import { addProblem, moveChoices, moveProblem, parseQty, qtyProblem, stockChoices } from "./plateStock.logic"
 
 const get = vi.fn(), post = vi.fn(), put = vi.fn(), del = vi.fn()
 vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: (...a: unknown[]) => put(...a), delete: (...a: unknown[]) => del(...a) } }))
@@ -61,11 +61,11 @@ describe("plate stock logic", () => {
 })
 
 describe("plate contents", () => {
-  it("shows the lines, the warehouse and location, and says nothing moves", async () => {
+  it("shows the lines, the warehouse and location, and says recording moves nothing", async () => {
     open()
     await screen.findByText("Stock on LP0000000001")
     expect(screen.getByText(/Warehouse JHB · location A-01/)).toBeTruthy()
-    expect(screen.getByText(/does not move stock/)).toBeTruthy()
+    expect(screen.getByText(/changes no quantity/)).toBeTruthy()
     expect(screen.getByText("WID-1")).toBeTruthy(); expect(screen.getByText("Widget")).toBeTruthy()
     expect(screen.getByText("10")).toBeTruthy()
     expect(screen.queryByText("More than on hand")).toBeNull()
@@ -112,8 +112,9 @@ describe("plate contents", () => {
     
     await screen.findByText(/WID-2 · A-01 · quarantine/)
     expect(screen.getByText(/WID-1 · A-01 \(10 on hand\)/)).toBeTruthy()
-    expect(screen.queryByText(/A-02/)).toBeNull() // the plate's stock is at A-01 only
-    expect(screen.queryByText(/X-OFF/)).toBeNull()
+    const stockOptions = Array.from((screen.getByLabelText("Stock") as HTMLSelectElement).options).map(o => o.text).join("|")
+    expect(stockOptions).not.toMatch(/A-02/) // the plate's stock is at A-01 only
+    expect(stockOptions).not.toMatch(/X-OFF/)
     fireEvent.change(screen.getByLabelText("Stock"), { target: { value: "V2" } })
     expect(save.title).toMatch(/must be a number/)
     fireEvent.change(screen.getByLabelText("Quantity on the plate"), { target: { value: "2,5" } })
@@ -190,12 +191,72 @@ describe("plate contents", () => {
   })
 })
 
+describe("moving a plate", () => {
+  const locs = [{ id: "L1", code: "A-01", active: true }, { id: "L2", code: "B-02", active: true }, { id: "L3", code: "X-OFF", active: false }, { id: "L4", code: "A-03", active: true }]
+  it("offers active locations except the current one, sorted by code", () => {
+    expect(moveChoices(locs, "L1").map(l => l.id)).toEqual(["L4", "L2"])
+    expect(moveChoices(locs, null).map(l => l.id)).toEqual(["L1", "L4", "L2"])
+    expect(moveProblem("", 2)).toMatch(/Choose where/); expect(moveProblem("L2", 0)).toMatch(/no stock/); expect(moveProblem("L2", 1)).toBeNull()
+  })
+  it("posts the new location, clears the choice and refreshes the stock screens", async () => {
+    post.mockResolvedValue({ data: {} })
+    open()
+    const btn = await screen.findByRole("button", { name: "Move plate and its stock" }) as HTMLButtonElement
+    expect(btn.disabled).toBe(true); expect(btn.title).toMatch(/Choose where/)
+    await screen.findByText("B-02", { selector: "option" }).catch(() => null)
+    fireEvent.change(screen.getByLabelText("New location"), { target: { value: "L2" } })
+    expect(btn.disabled).toBe(false)
+    const before = plateCalls()
+    fireEvent.click(btn)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/warehousing/plate-stock/P1/move", { toLocationId: "L2" }))
+    await waitFor(() => expect((screen.getByLabelText("New location") as HTMLSelectElement).value).toBe(""))
+    await waitFor(() => expect(plateCalls()).toBeGreaterThan(before))
+    expect(screen.getByText(/If any of it cannot move, nothing moves/)).toBeTruthy()
+  })
+  it("never lists the plate's own location, nor an inactive one", async () => {
+    open()
+    await screen.findByLabelText("New location")
+    await waitFor(() => expect(screen.getAllByRole("option", { name: "A-02" }).length).toBeGreaterThan(0))
+    const sel = screen.getByLabelText("New location") as HTMLSelectElement
+    expect(Array.from(sel.options).map(o => o.text)).toEqual(["Choose…", "A-02"]) // A-01 is where it is; X-OFF is inactive
+  })
+  it("shows the server's refusal", async () => {
+    post.mockRejectedValue({ response: { data: { message: "WID-1: the plate says 4 but only 1 is free to move. Nothing was moved; correct the plate first." } } })
+    open()
+    await screen.findByLabelText("New location")
+    await waitFor(() => expect(screen.getAllByRole("option", { name: "A-02" }).length).toBeGreaterThan(0))
+    fireEvent.change(screen.getByLabelText("New location"), { target: { value: "L2" } })
+    fireEvent.click(screen.getByRole("button", { name: "Move plate and its stock" }))
+    expect(await screen.findByText(/Nothing was moved/)).toBeTruthy()
+  })
+  it("needs the pick/pack, manage or admin right, an issued plate and some stock", async () => {
+    allowed = p => p === "WAREHOUSING_RECEIVE"
+    open()
+    await screen.findByText("Record stock on this plate")
+    expect(screen.queryByText("Move plate")).toBeNull()
+    cleanup()
+    allowed = p => p === "WAREHOUSING_PICK_PACK"
+    open()
+    expect(await screen.findByText("Move plate")).toBeTruthy()
+    cleanup()
+    allowed = () => true
+    serve(plateData({ lines: [] })); open()
+    await screen.findByText("Nothing is recorded on this plate.")
+    expect(screen.queryByText("Move plate")).toBeNull()
+    cleanup()
+    serve(plateData({ plateStatus: "VOIDED" })); open()
+    await screen.findByText("WID-1")
+    expect(screen.queryByText("Move plate")).toBeNull()
+  })
+})
+
 describe("wiring", () => {
   it("the Labels list opens the contents for issued plates only, and the right matches the server", () => {
     const tab = readFileSync("src/pages/warehousing/WhseLabelsTab.tsx", "utf8")
     expect(tab).toContain('{p.status === "ISSUED" && <button style={{ ...btnGhost, padding: "4px 10px", marginRight: 6 }} aria-label={`Stock on ${p.plateNumber}`} onClick={() => setViewing(p.id)}>Stock</button>}')
     expect(tab).toContain("{viewing && <PlateContents plateId={viewing} onClose={() => setViewing(null)} />}")
     const perms = readFileSync("src/pages/warehousing/whsePermissions.ts", "utf8")
+    expect(perms).toContain('WHSE_PLATE_MOVE = ["WAREHOUSING_PICK_PACK", ...WHSE_WORK]')
     expect(perms).toContain('WHSE_PLATE_STOCK = ["WAREHOUSING_RECEIVE", "WAREHOUSING_PICK_PACK", ...WHSE_WORK]')
   })
 })

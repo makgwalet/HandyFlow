@@ -1,13 +1,13 @@
 // src/pages/warehousing/PlateContents.tsx
 //
-// What is recorded on a pallet licence plate: the stock lines and quantities. A record only; nothing is moved or changed in stock.
+// What is recorded on a pallet licence plate: the stock lines and quantities. Recording changes no quantity; "Move plate" (patch 1012) moves the plate's stock.
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
-import { WHSE_PLATE_STOCK } from "./whsePermissions"
+import { WHSE_PLATE_MOVE, WHSE_PLATE_STOCK } from "./whsePermissions"
 import { btnDanger, btnGhost, btnPrimary, Chip, ErrorLine, fmtQty, inputStyle, labelStyle, Modal } from "./whseUi"
-import { addProblem, parseQty, stockChoices, type StockItem, type StockLoc, type StockRow } from "./plateStock.logic"
+import { addProblem, MOVE_NOTE, moveChoices, moveProblem, parseQty, stockChoices, type StockItem, type StockLoc, type StockRow } from "./plateStock.logic"
 
 export interface PlateLine { inventoryId: string; itemId: string; sku: string; description: string; locationId: string; locationCode: string; status: string
   qtyOnPlate: number; onHand: number; onAllPlates: number; shortOnHand: boolean }
@@ -51,11 +51,38 @@ function AddStock({ data, onSaved }: { data: PlateContentsData; onSaved: () => v
   )
 }
 
+function MovePlate({ data, onMoved }: { data: PlateContentsData; onMoved: () => void }) {
+  const [to, setTo] = useState("")
+  const { data: locations = [] } = useQuery<StockLoc[]>({ queryKey: ["whse-locations", data.warehouseId], queryFn: async () => (await apiClient.get(`${BASE}/locations?warehouseId=${data.warehouseId}`)).data })
+  const choices = moveChoices(locations, data.locationId)
+  const problem = moveProblem(to, data.lines.length)
+  const move = useMutation({
+    mutationFn: async () => apiClient.post(`${PS}/${data.plateId}/move`, { toLocationId: to }),
+    onSuccess: () => { setTo(""); onMoved() },
+  })
+  return (
+    <div style={{ marginTop: 14 }}>
+      <p style={{ fontSize: 13, fontWeight: 700, margin: "0 0 8px" }}>Move plate</p>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <div><label style={labelStyle} htmlFor="pc-move-to">New location</label>
+          <select id="pc-move-to" style={inputStyle} value={to} onChange={e => setTo(e.target.value)}>
+            <option value="">Choose…</option>{choices.map(l => <option key={l.id} value={l.id}>{l.code}</option>)}</select></div>
+        <button style={btnPrimary} disabled={problem != null || move.isPending} title={problem ?? undefined} onClick={() => move.mutate()}>{move.isPending ? "Moving…" : "Move plate and its stock"}</button>
+      </div>
+      <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: "6px 0 0" }}>{MOVE_NOTE}</p>
+      <ErrorLine error={move.error} fallback="Could not move the plate" />
+    </div>
+  )
+}
+
 export function PlateContents({ plateId, onClose }: { plateId: string; onClose: () => void }) {
   const qc = useQueryClient()
   const canChange = usePermissions(WHSE_PLATE_STOCK)
+  const canMove = usePermissions(WHSE_PLATE_MOVE)
   const { data, error } = useQuery<PlateContentsData>({ queryKey: ["whse-plate-stock", plateId], queryFn: async () => (await apiClient.get(`${PS}/${plateId}`)).data })
   const refresh = () => qc.invalidateQueries({ queryKey: ["whse-plate-stock", plateId] })
+  // A move changes stock, so every stock screen is refreshed too.
+  const moved = () => qc.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith("whse-") })
   const remove = useMutation({ mutationFn: async (inventoryId: string) => apiClient.delete(`${PS}/${plateId}/lines/${inventoryId}`), onSuccess: refresh })
   const open = data?.plateStatus === "ISSUED"
   return (
@@ -64,7 +91,7 @@ export function PlateContents({ plateId, onClose }: { plateId: string; onClose: 
       {data && (
         <div>
           <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: "0 0 10px" }}>
-            Warehouse {data.warehouseCode}{data.locationCode ? ` · location ${data.locationCode}` : ""}. This is a record only: it does not move stock or change what is on hand.
+            Warehouse {data.warehouseCode}{data.locationCode ? ` · location ${data.locationCode}` : ""}. Recording stock on a plate changes no quantity; use Move plate to move the plate with its stock.
           </p>
           {data.lines.length === 0
             ? <p style={{ fontSize: 13, color: "var(--hf-text-faint)" }}>Nothing is recorded on this plate.</p>
@@ -85,6 +112,7 @@ export function PlateContents({ plateId, onClose }: { plateId: string; onClose: 
               </div>)}
           <ErrorLine error={remove.error} fallback="Could not take the stock off" />
           {canChange && open && <AddStock data={data} onSaved={refresh} />}
+          {canMove && open && data.lines.length > 0 && <MovePlate data={data} onMoved={moved} />}
           <div style={{ marginTop: 14 }}><button style={btnGhost} onClick={onClose}>Close</button></div>
         </div>)}
     </Modal>

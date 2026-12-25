@@ -16,7 +16,7 @@ import za.co.handyflow.platform.warehousing.application.internal.WhsePlateStockS
 import java.math.BigDecimal;
 import java.util.UUID;
 
-/** What is recorded on a pallet licence plate. A record only: it does not move or change stock. */
+/** What is recorded on a pallet licence plate. Recording stock changes no quantity; only the move action moves stock. */
 @RestController
 @RequestMapping("/api/v1/warehousing/plate-stock")
 @RequiredArgsConstructor
@@ -26,10 +26,13 @@ public class WhsePlateStockController {
     private static final String READ = "hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
     private static final String CHANGE = "hasAnyAuthority('WAREHOUSING_RECEIVE','WAREHOUSING_PICK_PACK','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
 
+    private static final String MOVE = "hasAnyAuthority('WAREHOUSING_PICK_PACK','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')";
+
     private final WhsePlateStockService service;
     private final FeatureGuard featureGuard;
 
     public record LineRequest(@NotNull UUID inventoryId, @NotNull BigDecimal qty) {}
+    public record MoveRequest(@NotNull UUID toLocationId) {}
 
     @GetMapping("/{plateId}")
     @PreAuthorize(READ)
@@ -49,7 +52,7 @@ public class WhsePlateStockController {
 
     @PutMapping("/{plateId}/lines")
     @PreAuthorize(CHANGE)
-    @Operation(summary = "Record how much of a stock line is on the plate (one location per plate; not more than is on hand and not on another plate). Audited. Stock is not moved")
+    @Operation(summary = "Record how much of a stock line is on the plate (one location per plate; not more than is on hand and not on another plate). Audited. Stock is not moved by recording it")
     public ResponseEntity<ApiResponse<WhsePlateStockService.Contents>> setLine(@PathVariable UUID plateId, @Valid @RequestBody LineRequest req) {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success("Saved", service.setLine(TenantContext.getTenantIdAsObject(), plateId, req.inventoryId(), req.qty(), TenantContext.getCurrentUserId())));
@@ -57,9 +60,17 @@ public class WhsePlateStockController {
 
     @DeleteMapping("/{plateId}/lines/{inventoryId}")
     @PreAuthorize(CHANGE)
-    @Operation(summary = "Take a stock line off the plate. Audited. Stock is not moved")
+    @Operation(summary = "Take a stock line off the plate. Audited. Stock is not moved by recording it")
     public ResponseEntity<ApiResponse<WhsePlateStockService.Contents>> removeLine(@PathVariable UUID plateId, @PathVariable UUID inventoryId) {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success("Removed", service.removeLine(TenantContext.getTenantIdAsObject(), plateId, inventoryId, TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/{plateId}/move")
+    @PreAuthorize(MOVE)
+    @Operation(summary = "Move the plate and all its stock to another location of its warehouse, or move nothing. Each line is a TRANSFER in the stock ledger. Audited")
+    public ResponseEntity<ApiResponse<WhsePlateStockService.Contents>> move(@PathVariable UUID plateId, @Valid @RequestBody MoveRequest req) {
+        featureGuard.requireModule("warehousing");
+        return ResponseEntity.ok(ApiResponse.success("Moved", service.move(TenantContext.getTenantIdAsObject(), plateId, req.toLocationId(), TenantContext.getCurrentUserId())));
     }
 }

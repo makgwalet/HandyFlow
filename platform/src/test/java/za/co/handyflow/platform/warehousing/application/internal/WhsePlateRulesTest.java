@@ -99,13 +99,13 @@ class WhsePlateRulesTest {
     void controllerWiring() throws Exception {
         String c = strip(read("api/WhsePlateStockController.java"));
         assertThat(c.contains("@RequestMapping(\"/api/v1/warehousing/plate-stock\")")).isTrue();
-        assertThat(count(c, "featureGuard.requireModule(\"warehousing\")")).isEqualTo(4);
+        assertThat(count(c, "featureGuard.requireModule(\"warehousing\")")).isEqualTo(5);
         assertThat(count(c, "@PreAuthorize(READ)")).isEqualTo(2);
         assertThat(count(c, "@PreAuthorize(CHANGE)")).isEqualTo(2);
         assertThat(c.contains("CHANGE = \"hasAnyAuthority('WAREHOUSING_RECEIVE','WAREHOUSING_PICK_PACK','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')\"")).isTrue();
         assertThat(c.contains("READ = \"hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')\"")).isTrue();
         assertThat(c.contains("TenantContext.getCurrentUserId()")).isTrue();
-        assertThat(count(c, "TenantContext.getCurrentUserId()")).isEqualTo(2);
+        assertThat(count(c, "TenantContext.getCurrentUserId()")).isEqualTo(3);
     }
 
     @Test

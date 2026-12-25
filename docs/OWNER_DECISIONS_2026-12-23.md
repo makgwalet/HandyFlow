@@ -56,6 +56,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0982: the Pick waves page (MANAGE and ADMIN to change; web only).
 - 0983: add pending orders to a draft wave; web only.
 - 0984: cold-chain on the server (optional limits per location, typed readings, excursions to acknowledge; nothing blocked automatically).
+- 1012: Warehousing: moving a pallet licence plate can now move its stock. A separate "Move plate" action sends the plate and every stock line on it to a new location as transfers in the stock record; if any line is short or the location cannot take it, nothing moves. Needs PICK_PACK, MANAGE or ADMIN. Recording stock on a plate still moves nothing. No warehouse switch.
 - 1011: API keys: the Make a key window picks permissions from a list of the ones the person holds (server endpoint `/permissions`), sensitive ones marked.
 - 1010: API keys screen (Settings, Company tab).
 - 1009: Clinic credit notes: screen and PDF. The reason given is internal and is not printed on the PDF (I chose this; say if the practice should be able to print it). No tax wording.
