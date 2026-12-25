@@ -1,0 +1,83 @@
+import { describe, it, expect } from "vitest"
+import { BODY, EMPTY_FORM, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, type EndpointForm } from "./paymentEvents.logic"
+
+const ok = (o: Partial<EndpointForm> = {}): EndpointForm => ({ ...EMPTY_FORM, provider: "PAYFAST", label: "Live", signatureHeader: "X-Signature", eventIdPath: "data.id", ...o })
+
+describe("endpoint form", () => {
+  it("accepts a good form, with or without the optional fields", () => {
+    expect(endpointProblem(ok())).toBeNull()
+    expect(endpointProblem(ok({ typePath: "type", referencePath: "data.reference" }))).toBeNull()
+    expect(endpointProblem(ok({ scheme: TIMESTAMPED, timestampHeader: "X-Time" }))).toBeNull()
+    expect(endpointProblem(ok({ label: "x".repeat(100) }))).toBeNull()
+  })
+  it("checks every field", () => {
+    expect(endpointProblem(ok({ provider: "payfast" }))).toMatch(/provider code/)
+    expect(endpointProblem(ok({ provider: "" }))).toMatch(/provider code/)
+    expect(endpointProblem(ok({ label: "  " }))).toMatch(/name/)
+    expect(endpointProblem(ok({ label: "x".repeat(101) }))).toMatch(/name/)
+    expect(endpointProblem(ok({ signatureHeader: "X Sig" }))).toMatch(/signature/)
+    expect(endpointProblem(ok({ signatureHeader: "" }))).toMatch(/signature/)
+    expect(endpointProblem(ok({ scheme: TIMESTAMPED, timestampHeader: "" }))).toMatch(/header that carries the time/)
+    expect(endpointProblem(ok({ scheme: TIMESTAMPED, timestampHeader: "x-signature" }))).toMatch(/must be different/)
+    expect(endpointProblem(ok({ eventIdPath: "" }))).toMatch(/event ID/)
+    expect(endpointProblem(ok({ eventIdPath: "a..b" }))).toMatch(/event ID/)
+    expect(endpointProblem(ok({ eventIdPath: "a.b.c.d.e.f.g" }))).toMatch(/event ID/)
+    expect(endpointProblem(ok({ typePath: "t[0]" }))).toMatch(/event type/)
+    expect(endpointProblem(ok({ referencePath: "a b" }))).toMatch(/payment reference/)
+  })
+  it("sends trimmed values, no time header for a body-only scheme, and nulls for blanks", () => {
+    expect(endpointBody(ok({ provider: " PAYFAST ", label: " Live ", signatureHeader: " X-Signature ", timestampHeader: "X-Time" }))).toEqual({
+      provider: "PAYFAST", label: "Live", scheme: BODY, signatureHeader: "X-Signature", timestampHeader: null, eventIdPath: "data.id", typePath: null, referencePath: null })
+    expect(endpointBody(ok({ scheme: TIMESTAMPED, timestampHeader: " X-Time ", typePath: " type ", referencePath: "ref" }))).toEqual({
+      provider: "PAYFAST", label: "Live", scheme: TIMESTAMPED, signatureHeader: "X-Signature", timestampHeader: "X-Time", eventIdPath: "data.id", typePath: "type", referencePath: "ref" })
+  })
+})
+
+describe("words and states", () => {
+  it("labels schemes and handling", () => {
+    expect(schemeLabel(BODY)).toBe("Signed body"); expect(schemeLabel(TIMESTAMPED)).toBe("Signed with a time"); expect(schemeLabel("X")).toBe("X")
+    expect(handlingLabel("DONE")).toBe("Handled by hand"); expect(handlingLabel("CONTRADICTORY")).toBe("Contradicts an earlier copy"); expect(handlingLabel("NEW_THING")).toBe("new_thing")
+    expect(handlingTone("FAILED")).toBe("bad"); expect(handlingTone("UNMATCHED")).toBe("warn"); expect(handlingTone("DONE")).toBe("ok"); expect(handlingTone("zzz")).toBe("muted")
+  })
+  it("knows what can still change", () => {
+    expect(canChange({ status: "ACTIVE" })).toBe(true); expect(canChange({ status: "REVOKED" })).toBe(false)
+    expect(isOpen("FAILED")).toBe(true); expect(isOpen("RECEIVED")).toBe(true); expect(isOpen("DONE")).toBe(false); expect(isOpen("IGNORED")).toBe(false)
+  })
+  it("asks the server for the chosen view", () => {
+    expect(eventsUrl("")).toBe("/api/v1/platform/payment-events/events")
+    expect(eventsUrl("DONE")).toBe("/api/v1/platform/payment-events/events?handling=DONE")
+  })
+})
+
+describe("closing an event", () => {
+  const note = "Matched to invoice by hand"
+  it("needs an open event, an outcome and a note", () => {
+    expect(closeProblem("UNMATCHED", "DONE", note)).toBeNull()
+    expect(closeProblem("CONTRADICTORY", "IGNORED", note)).toBeNull()
+    expect(closeProblem("DONE", "DONE", note)).toMatch(/already been closed/)
+    expect(closeProblem("IGNORED", "DONE", note)).toMatch(/already been closed/)
+    expect(closeProblem("FAILED", "", note)).toMatch(/Choose how/)
+    expect(closeProblem("FAILED", "RECEIVED", note)).toMatch(/Choose how/)
+    expect(closeProblem("FAILED", "DONE", "123456789")).toMatch(/at least 10/)
+    expect(closeProblem("FAILED", "DONE", "1234567890")).toBeNull()
+    expect(closeProblem("FAILED", "DONE", "   short   ")).toMatch(/at least 10/)
+    expect(closeProblem("FAILED", "DONE", "x".repeat(500))).toBeNull()
+    expect(closeProblem("FAILED", "DONE", "x".repeat(501))).toMatch(/at most 500/)
+    expect(closeProblem("FAILED", "DONE", "card 4111111111111 seen")).toMatch(/Do not type/)
+    expect(closeProblem("FAILED", "DONE", "ref 123456789012 only")).toBeNull()
+  })
+})
+
+describe("where the screen is placed and how secrets are dropped", () => {
+  it("is in Settings, only for people who hold the manage right", async () => {
+    const { readFileSync } = await import("node:fs")
+    const page = readFileSync("src/pages/settings/SettingsPage.tsx", "utf8")
+    expect(page).toContain('const canSeePaymentEvents = usePermission("PAYMENT_EVENTS_MANAGE")')
+    expect(page).toMatch(/\{canSeePaymentEvents && \(\s*<Section title="Payment notifications" icon=\{Receipt\}>\s*<PaymentEventsSection \/>/)
+  })
+  it("forgets the token and secret when their window is closed", async () => {
+    const { readFileSync } = await import("node:fs")
+    const src = readFileSync("src/pages/settings/PaymentEventsSection.tsx", "utf8")
+    expect(src).toContain("onClick={() => { setSecret(null); create.reset(); rotate.reset() }}")
+  })
+})

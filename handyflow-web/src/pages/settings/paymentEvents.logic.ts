@@ -1,0 +1,81 @@
+// src/pages/settings/paymentEvents.logic.ts
+//
+// Payment notification endpoints and the queue of events received (patches 1013 and 1014): wording, tones and the checks the screen makes before it
+// asks the server. The server checks again. The token and signing secret are shown once, when an endpoint is made or its secret replaced.
+export const PAYMENT_EVENTS_URL = "/api/v1/platform/payment-events"
+
+export interface EndpointView {
+  id: string; provider: string; label: string; tokenPrefix: string; scheme: string; signatureHeader: string; timestampHeader?: string | null
+  eventIdPath: string; typePath?: string | null; referencePath?: string | null; status: string; createdAt?: string | null; revokedAt?: string | null
+  lastReceivedAt?: string | null; rejectedCount: number; lastRejectedAt?: string | null
+}
+export interface CreatedEndpoint { endpoint: EndpointView; callbackToken?: string | null; signingSecret: string }
+export interface EventRow {
+  id: string; endpointId: string; provider: string; providerEventId: string; eventType?: string | null; paymentReference?: string | null; bodySha256: string
+  receivedAt?: string | null; handling: string; conflictCount: number; handledBy?: string | null; handledAt?: string | null; handledNote?: string | null
+}
+export interface EventDetail { event: EventRow; redactedBody: string; lastConflictSha256?: string | null }
+
+export const BODY = "HMAC_SHA256_BODY", TIMESTAMPED = "HMAC_SHA256_TIMESTAMPED"
+export const NOTE_MIN = 10, NOTE_MAX = 500, LABEL_MAX = 100
+
+export const INTAKE_NOTE = "No payment provider can send to HandyFlow yet: the public address that receives notifications is not open. You can set up endpoints and read the queue ahead of time. Nothing here pays, refunds or posts anything."
+export const SECRET_NOTE = "Copy these now. They are not shown again. Give the token and the secret only to the payment provider."
+export const ROTATE_NOTE = "The new secret takes effect at once. The provider's calls are refused until it is given the new secret."
+export const CLOSE_NOTE = "Closing an event only records what a person did. It does not pay, refund or post anything."
+
+const PROVIDER = /^[A-Z][A-Z0-9_]{1,29}$/
+const HEADER = /^[A-Za-z][A-Za-z0-9-]{1,63}$/
+const PATH = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*){0,5}$/
+
+export interface EndpointForm { provider: string; label: string; scheme: string; signatureHeader: string; timestampHeader: string; eventIdPath: string; typePath: string; referencePath: string }
+export const EMPTY_FORM: EndpointForm = { provider: "", label: "", scheme: BODY, signatureHeader: "", timestampHeader: "", eventIdPath: "", typePath: "", referencePath: "" }
+
+/** Null when the form can be sent. Mirrors the server's checks. */
+export function endpointProblem(f: EndpointForm): string | null {
+  if (!PROVIDER.test(f.provider.trim())) return "The provider code must be capital letters, digits or underscores, starting with a letter (for example PAYFAST)."
+  const label = f.label.trim()
+  if (!label || label.length > LABEL_MAX) return `Give the endpoint a name of up to ${LABEL_MAX} characters.`
+  if (!HEADER.test(f.signatureHeader.trim())) return "Give the name of the header that carries the signature (letters, digits and dashes)."
+  const ts = f.scheme === TIMESTAMPED
+  if (ts && !HEADER.test(f.timestampHeader.trim())) return "This scheme needs the name of the header that carries the time."
+  if (ts && f.timestampHeader.trim().toLowerCase() === f.signatureHeader.trim().toLowerCase()) return "The time header and the signature header must be different."
+  if (!PATH.test(f.eventIdPath.trim())) return "Give the field that holds the provider's event ID, like data.id."
+  if (f.typePath.trim() && !PATH.test(f.typePath.trim())) return "The event type field must be like type or data.type."
+  if (f.referencePath.trim() && !PATH.test(f.referencePath.trim())) return "The payment reference field must be like data.reference."
+  return null
+}
+
+export function endpointBody(f: EndpointForm) {
+  const ts = f.scheme === TIMESTAMPED
+  return { provider: f.provider.trim(), label: f.label.trim(), scheme: f.scheme, signatureHeader: f.signatureHeader.trim(), timestampHeader: ts ? f.timestampHeader.trim() : null,
+    eventIdPath: f.eventIdPath.trim(), typePath: f.typePath.trim() || null, referencePath: f.referencePath.trim() || null }
+}
+
+export const schemeLabel = (s: string) => s === TIMESTAMPED ? "Signed with a time" : s === BODY ? "Signed body" : s
+export const canChange = (e: Pick<EndpointView, "status">) => e.status === "ACTIVE"
+
+export const HANDLING: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "muted" }> = {
+  RECEIVED: { label: "Received", tone: "muted" }, UNMATCHED: { label: "Not matched", tone: "warn" }, FAILED: { label: "Failed", tone: "bad" },
+  CONTRADICTORY: { label: "Contradicts an earlier copy", tone: "bad" }, DONE: { label: "Handled by hand", tone: "ok" }, IGNORED: { label: "Ignored", tone: "muted" },
+}
+export const handlingLabel = (h: string) => HANDLING[h]?.label ?? h.toLowerCase()
+export const handlingTone = (h: string) => HANDLING[h]?.tone ?? "muted"
+export const isOpen = (h: string) => h !== "DONE" && h !== "IGNORED"
+
+/** The views of the queue: "" is what needs a person (the server's default). */
+export const QUEUE_VIEWS: { value: string; label: string }[] = [
+  { value: "", label: "Needs a person" }, { value: "RECEIVED", label: "Received" }, { value: "DONE", label: "Handled by hand" }, { value: "IGNORED", label: "Ignored" },
+]
+export const eventsUrl = (handling: string) => `${PAYMENT_EVENTS_URL}/events${handling ? `?handling=${encodeURIComponent(handling)}` : ""}`
+
+/** Null when an event can be closed with this outcome and note. */
+export function closeProblem(handling: string, outcome: string, note: string): string | null {
+  if (!isOpen(handling)) return "This event has already been closed."
+  if (outcome !== "DONE" && outcome !== "IGNORED") return "Choose how it was dealt with."
+  const n = note.trim()
+  if (n.length < NOTE_MIN) return `Say what was done, in at least ${NOTE_MIN} characters.`
+  if (n.length > NOTE_MAX) return `The note can be at most ${NOTE_MAX} characters.`
+  if (/[0-9]{13}/.test(n)) return "Do not type ID, card or account numbers in the note."
+  return null
+}

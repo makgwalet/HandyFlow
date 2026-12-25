@@ -1,0 +1,141 @@
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+
+const get = vi.fn(); const post = vi.fn()
+vi.mock("../../api/client", () => ({ apiClient: { get: (...a: any[]) => get(...a), post: (...a: any[]) => post(...a) } }))
+const perms: Record<string, boolean> = {}
+vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => !!perms[p] }))
+import PaymentEventsSection from "./PaymentEventsSection"
+
+const ep = (o: any = {}) => ({ id: "e1", provider: "PAYFAST", label: "Live", tokenPrefix: "hfpe_abcdefg", scheme: "HMAC_SHA256_BODY", signatureHeader: "X-Signature", timestampHeader: null,
+  eventIdPath: "data.id", status: "ACTIVE", lastReceivedAt: null, rejectedCount: 0, lastRejectedAt: null, ...o })
+const ev = (o: any = {}) => ({ id: "v1", endpointId: "e1", provider: "PAYFAST", providerEventId: "evt_1", eventType: "payment.completed", paymentReference: "INV-42", bodySha256: "a".repeat(64),
+  receivedAt: "2026-12-25T08:00:00Z", handling: "CONTRADICTORY", conflictCount: 1, ...o })
+let endpoints: any[] = [], events: any[] = [], detail: any = null
+beforeEach(() => {
+  get.mockReset(); post.mockReset(); endpoints = [ep()]; events = [ev()]
+  detail = { event: ev(), redactedBody: '{"id":"evt_1","card":"[masked]"}', lastConflictSha256: "b".repeat(64) }
+  for (const k of Object.keys(perms)) delete perms[k]; perms.PAYMENT_EVENTS_MANAGE = true
+  get.mockImplementation(async (u: string) => {
+    if (u.endsWith("/endpoints")) return { data: { data: endpoints } }
+    if (u.includes("/events/")) return { data: { data: detail } }
+    return { data: { data: events } }
+  })
+})
+afterEach(cleanup)
+const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PaymentEventsSection /></QueryClientProvider>)
+const fill = (label: string, v: string) => fireEvent.change(screen.getByLabelText(label), { target: { value: v } })
+
+describe("payment notifications screen", () => {
+  it("shows nothing and asks for nothing without the right", () => {
+    delete perms.PAYMENT_EVENTS_MANAGE; const { container } = show()
+    expect(container.textContent).toBe(""); expect(get).not.toHaveBeenCalled()
+  })
+  it("says plainly that no provider can send yet", async () => {
+    show(); expect(await screen.findByText(/No payment provider can send to HandyFlow yet/)).toBeTruthy()
+  })
+  it("lists endpoints with their settings and counts, never a token or secret", async () => {
+    endpoints = [ep({ rejectedCount: 3, lastRejectedAt: "2026-12-25T08:00:00Z", lastReceivedAt: "2026-12-25T07:00:00Z" }), ep({ id: "e2", label: "Old", status: "REVOKED", tokenPrefix: "hfpe_zzzzzzz" })]
+    const { container } = show()
+    expect(await screen.findByText("Live")).toBeTruthy()
+    expect(screen.getByText("hfpe_abcdefg")).toBeTruthy()
+    expect(screen.getByText("Active")).toBeTruthy(); expect(screen.getByText("Revoked")).toBeTruthy()
+    expect(screen.getByText(/Refused calls: 3 \(last/)).toBeTruthy()
+    expect(screen.getByText(/Last received: never/)).toBeTruthy()
+    expect(screen.getAllByText(/Signed body · signature in X-Signature · event ID at data.id/).length).toBe(2)
+    expect(screen.getByRole("button", { name: "Replace the secret of Live" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Replace the secret of Old" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Revoke Old" })).toBeNull()
+    expect(container.textContent).not.toMatch(/hfps_/)
+  })
+  it("says so when there are none, and when they cannot be loaded", async () => {
+    endpoints = []; events = []; show()
+    expect(await screen.findByText("No endpoints yet.")).toBeTruthy(); expect(await screen.findByText("Nothing needs a person.")).toBeTruthy()
+    cleanup(); get.mockReset(); get.mockRejectedValue(new Error("x")); show()
+    expect(await screen.findByText(/endpoints could not be loaded/)).toBeTruthy(); expect(await screen.findByText(/events could not be loaded/)).toBeTruthy()
+  })
+  it("adds an endpoint: checks first, posts the body, shows the token and secret once and drops them on close", async () => {
+    post.mockResolvedValue({ data: { data: { endpoint: ep({ id: "e9", label: "New" }), callbackToken: "hfpe_TOKENTOKENTOKEN", signingSecret: "hfps_SECRETSECRET" } } })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Add an endpoint" }))
+    const add = screen.getByRole("button", { name: "Add the endpoint" }) as HTMLButtonElement
+    expect(add.disabled).toBe(true); expect(screen.getByText(/provider code must be capital/)).toBeTruthy()
+    expect(screen.queryByLabelText("Header that carries the time")).toBeNull()
+    fill("Provider code (capitals, like PAYFAST)", "payfast"); expect((screen.getByLabelText("Provider code (capitals, like PAYFAST)") as HTMLInputElement).value).toBe("PAYFAST")
+    fill("Name", "New"); fill("Header that carries the signature", "X-Sig"); fill("Field with the provider's event ID (like data.id)", "id")
+    expect(add.disabled).toBe(false)
+    fill("How the provider signs its calls", "HMAC_SHA256_TIMESTAMPED"); expect(add.disabled).toBe(true)
+    fill("Header that carries the time", "X-Time"); expect(add.disabled).toBe(false)
+    fireEvent.click(add)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/platform/payment-events/endpoints", {
+      provider: "PAYFAST", label: "New", scheme: "HMAC_SHA256_TIMESTAMPED", signatureHeader: "X-Sig", timestampHeader: "X-Time", eventIdPath: "id", typePath: null, referencePath: null }))
+    expect((await screen.findByLabelText("Token") as HTMLInputElement).value).toBe("hfpe_TOKENTOKENTOKEN")
+    expect(screen.queryByRole("dialog", { name: "Add an endpoint" })).toBeNull()
+    expect((screen.getByLabelText("Signing secret") as HTMLInputElement).value).toBe("hfps_SECRETSECRET")
+    expect(screen.getByText(/They are not shown again/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "I have copied them" }))
+    expect(screen.queryByLabelText("Signing secret")).toBeNull(); expect(document.body.textContent).not.toMatch(/hfps_SECRETSECRET|hfpe_TOKENTOKEN/)
+  })
+  it("shows the server's refusal when adding", async () => {
+    post.mockRejectedValue({ response: { data: { message: "A company can have at most 20 active endpoints. Revoke one first." } } })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Add an endpoint" }))
+    fill("Provider code (capitals, like PAYFAST)", "PAYFAST"); fill("Name", "N"); fill("Header that carries the signature", "X-Sig"); fill("Field with the provider's event ID (like data.id)", "id")
+    fireEvent.click(screen.getByRole("button", { name: "Add the endpoint" }))
+    expect((await screen.findByRole("alert")).textContent).toMatch(/at most 20/)
+  })
+  it("replaces a secret after a warning and shows only the new secret, no token", async () => {
+    post.mockResolvedValue({ data: { data: { endpoint: ep(), callbackToken: null, signingSecret: "hfps_NEWNEW" } } })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Replace the secret of Live" }))
+    expect(screen.getByText(/refused until it is given the new secret/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Replace the secret" }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/platform/payment-events/endpoints/e1/rotate-secret"))
+    expect((await screen.findByLabelText("Signing secret") as HTMLInputElement).value).toBe("hfps_NEWNEW")
+    expect(screen.queryByLabelText("Token")).toBeNull()
+  })
+  it("revokes an endpoint after a warning, and Cancel changes nothing", async () => {
+    post.mockResolvedValue({ data: {} })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Revoke Live" }))
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" })); expect(post).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Revoke Live" }))
+    expect(screen.getByText(/stops working at once/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Revoke the endpoint" }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/platform/payment-events/endpoints/e1/revoke"))
+  })
+  it("lists events that need a person by default, and the chosen view when changed", async () => {
+    show(); expect(await screen.findByText("evt_1")).toBeTruthy()
+    expect(screen.getByText("Contradicts an earlier copy")).toBeTruthy(); expect(screen.getByText(/ref INV-42/)).toBeTruthy(); expect(screen.getByText(/1 contradicting/)).toBeTruthy()
+    expect(get).toHaveBeenCalledWith("/api/v1/platform/payment-events/events")
+    fireEvent.change(screen.getByLabelText("Show"), { target: { value: "DONE" } })
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/platform/payment-events/events?handling=DONE"))
+  })
+  it("opens an event to see the redacted body and closes it with a note", async () => {
+    post.mockResolvedValue({ data: {} })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Open event evt_1" }))
+    expect((await screen.findByLabelText("Received body")).textContent).toBe('{"id":"evt_1","card":"[masked]"}')
+    expect(screen.getByText(/later copy with the same event ID had different contents/)).toBeTruthy()
+    const close = screen.getByRole("button", { name: "Close the event" }) as HTMLButtonElement
+    expect(close.disabled).toBe(true); expect(close.title).toMatch(/Choose how/)
+    fill("How it was dealt with", "DONE"); expect(close.title).toMatch(/at least 10/)
+    fill("What was done", "  Matched to invoice 42 by hand  "); expect(close.disabled).toBe(false)
+    fireEvent.click(close)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/platform/payment-events/events/v1/resolve", { outcome: "DONE", note: "Matched to invoice 42 by hand" }))
+  })
+  it("closes the open event window when another view is chosen", async () => {
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Open event evt_1" })); await screen.findByLabelText("Received body")
+    fireEvent.change(screen.getByLabelText("Show"), { target: { value: "RECEIVED" } })
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Payment event" })).toBeNull())
+  })
+  it("offers no closing form for an event that is already closed", async () => {
+    detail = { event: ev({ handling: "DONE", handledAt: "2026-12-25T09:00:00Z", handledNote: "Done by hand" }), redactedBody: "{}", lastConflictSha256: null }
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Open event evt_1" }))
+    await screen.findByLabelText("Received body")
+    expect(screen.queryByRole("button", { name: "Close the event" })).toBeNull(); expect(screen.getByText(/Done by hand/)).toBeTruthy()
+    expect(screen.queryByText(/later copy with the same event ID/)).toBeNull()
+  })
+  it("shows the server's refusal when closing", async () => {
+    post.mockRejectedValue({ response: { data: { message: "This event has already been closed." } } })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Open event evt_1" })); await screen.findByLabelText("Received body")
+    fill("How it was dealt with", "IGNORED"); fill("What was done", "Duplicate of a test call"); fireEvent.click(screen.getByRole("button", { name: "Close the event" }))
+    expect((await screen.findAllByRole("alert")).some(a => /already been closed/.test(a.textContent ?? ""))).toBe(true)
+  })
+})
