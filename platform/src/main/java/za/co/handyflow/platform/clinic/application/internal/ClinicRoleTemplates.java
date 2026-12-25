@@ -154,6 +154,7 @@ public final class ClinicRoleTemplates {
         static final ClinicPermission CLINIC_PAYMENT_CREATE = ClinicPermission.CLINIC_PAYMENT_CREATE;
         static final ClinicPermission CLINIC_PAYMENT_ALLOCATE = ClinicPermission.CLINIC_PAYMENT_ALLOCATE;
         static final ClinicPermission CLINIC_PAYMENT_REVERSE = ClinicPermission.CLINIC_PAYMENT_REVERSE;
+        static final ClinicPermission CLINIC_REPORT_READ = ClinicPermission.CLINIC_REPORT_READ;
         static final ClinicPermission CLINIC_WRITE_OFF = ClinicPermission.CLINIC_WRITE_OFF;
         static final ClinicPermission CLINIC_CLAIM_READ = ClinicPermission.CLINIC_CLAIM_READ;
         static final ClinicPermission CLINIC_CLAIM_CREATE = ClinicPermission.CLINIC_CLAIM_CREATE;
@@ -600,6 +601,7 @@ public final class ClinicRoleTemplates {
             EnumSet.of(
             P.CLINIC_DASHBOARD_READ,
             P.CLINIC_CATALOGUE_READ,
+            P.CLINIC_REPORT_READ,
             P.CLINIC_PATIENT_ACCESS,
             P.CLINIC_PATIENT_READ,
             P.CLINIC_PATIENT_CREATE,
@@ -669,6 +671,7 @@ public final class ClinicRoleTemplates {
             EnumSet.of(
             P.CLINIC_DASHBOARD_READ,
             P.CLINIC_CATALOGUE_READ,
+            P.CLINIC_REPORT_READ,
             P.CLINIC_PATIENT_ACCESS,
             P.CLINIC_PATIENT_READ,
             P.CLINIC_PATIENT_CREATE,

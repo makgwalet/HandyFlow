@@ -33,7 +33,7 @@ class ClinicPermissionTest {
                 "CLINIC_BREAK_GLASS_VIEW", "CLINIC_BREAK_GLASS_PRINT", "CLINIC_BREAK_GLASS_EXPORT",
                 "CLINIC_RESTRICTED_RECORD_MANAGE", "CLINIC_RESTRICTED_RECORD_REQUEST", "CLINIC_RESTRICTED_RECORD_ACCESS",
                 "CLINIC_WRITE_OFF", "CLINIC_PAYMENT_ALLOCATE", "CLINIC_PAYMENT_REVERSE", "CLINIC_BILL_ADJUST",
-                "CLINIC_CLAIM_CORRECT", "CLINIC_CLAIM_REVERSE", "CLINIC_CLAIM_RESUBMIT"}) {
+                "CLINIC_CLAIM_CORRECT", "CLINIC_CLAIM_REVERSE", "CLINIC_CLAIM_RESUBMIT", "CLINIC_REPORT_READ"}) {
             assertTrue(ClinicPermission.byCode(code).orElseThrow().legacy().isEmpty(), code + " must not follow a coarse permission");
         }
     }

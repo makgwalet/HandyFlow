@@ -171,15 +171,17 @@ class ClinicIsolationRulesTest {
     // ── 5. access-log coverage ────────────────────────────────────────────────────────────
 
     /** Reads of a single record that name an id in the path but are not patient-record reads, with the reason each is not in the access log. */
-    private static final Map<String, String> GETS_NOT_LOGGED = Map.of(
-            "/api/v1/clinic/letter-templates/{id}/render", "logged by its query (patientId or consultationId) through classifyAll; without them it holds no patient data",
-            "/api/v1/clinic/letterheads/{id}/logo", "the practice's logo",
-            "/api/v1/clinic/question-groups/{code}", "clinical question library content",
-            "/api/v1/clinic/question-groups/{groupId}/definition", "clinical question library content",
-            "/api/v1/clinic/visit-types/{visitType}/groups", "visit set-up content",
-            "/api/v1/clinic/visit-types/{visitType}/stages", "visit set-up content",
-            "/api/v1/clinic/practitioners/{practitionerId}/time-off", "a practitioner's diary, no patient",
-            "/api/v1/clinic/practitioners/{practitionerId}/working-hours", "a practitioner's diary, no patient");
+    private static final Map<String, String> GETS_NOT_LOGGED = Map.ofEntries(
+            Map.entry("/api/v1/clinic/letter-templates/{id}/render", "logged by its query (patientId or consultationId) through classifyAll; without them it holds no patient data"),
+            Map.entry("/api/v1/clinic/letterheads/{id}/logo", "the practice's logo"),
+            Map.entry("/api/v1/clinic/question-groups/{code}", "clinical question library content"),
+            Map.entry("/api/v1/clinic/question-groups/{groupId}/definition", "clinical question library content"),
+            Map.entry("/api/v1/clinic/visit-types/{visitType}/groups", "visit set-up content"),
+            Map.entry("/api/v1/clinic/visit-types/{visitType}/stages", "visit set-up content"),
+            Map.entry("/api/v1/clinic/practitioners/{practitionerId}/time-off", "a practitioner's diary, no patient"),
+            Map.entry("/api/v1/clinic/practitioners/{practitionerId}/working-hours", "a practitioner's diary, no patient"),
+            Map.entry("/api/v1/clinic/reports/{key}", "practice totals only, never a patient or a record (patch 1003)"),
+            Map.entry("/api/v1/clinic/reports/{key}/csv", "practice totals only, never a patient or a record (patch 1003)"));
 
     private static List<Pattern> loggedPatterns() throws Exception {
         String s = strip(read(CLINIC.resolve("application/internal/ClinicAccessLogService.java")));

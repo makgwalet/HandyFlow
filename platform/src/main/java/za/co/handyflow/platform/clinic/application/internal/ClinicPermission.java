@@ -309,6 +309,8 @@ public enum ClinicPermission {
             "Approve clinical content (qualified reviewer, DEC-019)"),
     CLINIC_ACCESS_LOG_READ(Group.AUDIT, Kind.READ, "CLINIC_ADMIN", true,
             "View the clinic access log"),
+    CLINIC_REPORT_READ(Group.BILLING, Kind.READ, null, true,
+            "View the practice reports (takings, claim outcomes, activity, debtors by scheme); totals only, no patient names"),
     ;
 
     public enum Group { PATIENT, CLINICAL_SUMMARY, NOTES, SCHEDULING, CONSULTATION, NURSE_WORKFLOW, PRESCRIPTION, SICK_NOTE, REFERRAL, GROWTH, RESULTS, DOCUMENTS, CONSENT, RESTRICTED, BILLING, CONTENT, AUDIT }

@@ -2,6 +2,30 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 1003 — Practice reports: takings, claim outcomes, activity, debtors by scheme (server, migration V1500)
+
+**What changed**
+- New reports under `GET /api/v1/clinic/reports/{key}?from=&to=` (JSON table) and `.../{key}/csv` (the same table as a file), for `takings`, `claim-outcomes`, `activity` and `debtors`. `GET /api/v1/clinic/reports` lists them. The screen that shows them follows in 1004.
+- **Takings:** per day, patient payments by cash, card and EFT, scheme payments received, payments reversed, and money handed back to patients (1000), with a total row.
+- **Claim outcomes:** claims submitted in the period, per scheme, and where each stands today (awaiting, accepted, part paid, paid, rejected, voided), with the scheme portion.
+- **Practice activity:** per practitioner, appointments booked, completed, cancelled and missed (no-show or not seen), and visits signed in the period. The note under the table gives the number of new patients registered in the period.
+- **Debtors by scheme:** open claims (submitted, accepted, part paid) per scheme, with scheme portion, paid (net of reversed scheme payments), written off, credited, still owed, and the days since the oldest open claim was submitted. It is always as at today (South African date); the period is ignored.
+- The reports hold **totals only**: no patient name, number, contact detail, diagnosis, note or claim reference is read by any report query (a test scans for this). Reading only; nothing is changed or posted.
+- A period is at most 366 days. The CSV has a header row, two-decimal amounts with a dot, CRLF line ends and a byte-order mark so Excel opens it correctly. Text that starts with `=`, `+`, `-`, `@`, tab or return gets a leading apostrophe so a spreadsheet will not run it as a formula.
+- New right **`CLINIC_REPORT_READ`** (V1500; sensitivity FINANCIAL, read only). It is in the **Practice Manager** and **Clinic Administrator** templates only. It is not tied to any old coarse right, so people who can already see billing do not get it. For existing practices V1500 gives it to roles that already hold `CLINIC_PAYMENT_REVERSE` (the Clinic Administrator tier) and raises that practice's token version once; practice managers' existing roles need the right added by the practice. Running V1500 twice changes nothing the second time.
+- The access log skips the report reads (they show practice totals, not a patient record); the isolation test lists them with that reason.
+
+**What this does not do**
+- No screen yet (1004). No report of clinical content, and nothing framed as a compliance or conformity report.
+- Day boundaries use the dates as stored. Payment and appointment times are stored without a time zone and are read as South African dates, as elsewhere in Clinic.
+- "Missed" counts `NO_SHOW` and `NOT_SEEN`. Appointments without a practitioner appear on a "No practitioner" row.
+- The statement of what a scheme owes is the practice's own records; it is not a reconciliation with the scheme.
+- The E6 manifest files under `docs/iam/` are generated proposals and were not regenerated; add `CLINIC_REPORT_READ` when they are next produced.
+
+**How it was checked**
+- Rules (period, total row, CSV, file name) and source-scan tests: `ClinicReportRulesTest` (28 tests) pass here; 31 mutations all caught. The four queries were run on a scratch Postgres with the real clinic tables and seeded rows (another practice's rows left out as expected). V1500 was run twice on a scratch copy of the permission tables.
+- **Not run:** Maven, Spring wiring, Hibernate, the real security chain, a request to the endpoints. Please build, then open each report as a Practice Manager and as a Clinic Administrator, and once as someone without the right (expect 403).
+
 ## 1002 — Patient statement lists money handed back (server only, no migration)
 
 **What changed**

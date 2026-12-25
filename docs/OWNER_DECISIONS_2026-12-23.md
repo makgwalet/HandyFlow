@@ -56,6 +56,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0982: the Pick waves page (MANAGE and ADMIN to change; web only).
 - 0983: add pending orders to a draft wave; web only.
 - 0984: cold-chain on the server (optional limits per location, typed readings, excursions to acknowledge; nothing blocked automatically).
+- 1003: Clinic: practice reports (takings, claim outcomes, activity, debtors by scheme) as totals only, JSON and CSV; new right `CLINIC_REPORT_READ` for Practice Manager and Clinic Administrator only (V1500). Screen follows in 1004.
 - 1002: Clinic: the patient statement PDF lists money handed back in its period, for information (totals unchanged; the reason is never printed).
 - 1001: Clinic: a Hand back button on each patient payment (Clinic Administrator) and a "Handed back" list on the account; balances and statements are unchanged.
 - 1000: Clinic: a Clinic Administrator can record money handed back to a patient against their payment (server only; no screen yet, balances unchanged, nothing is paid out from here).
