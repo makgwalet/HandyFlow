@@ -961,6 +961,7 @@ export const CLINIC_SECTIONS: ModuleSections = {
       sections: [
         { id: 'claims', label: 'Claims', icon: CreditCard, anyPermission: ['CLINIC_CLAIM_READ', 'CLINIC_BILLING_READ'] },
         { id: 'billing', label: 'Billing', icon: BarChart2, anyPermission: ['CLINIC_BILL_READ', 'CLINIC_BILLING_READ'] },
+        { id: 'reports', label: 'Reports', icon: FileBarChart, anyPermission: ['CLINIC_REPORT_READ'] },
       ],
     },
     {

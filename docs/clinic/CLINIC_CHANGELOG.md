@@ -2,6 +2,18 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 1004 — Reports screen (web only, no server change)
+
+**What changed**
+- New **Reports** section in the Clinic menu (under Money), shown only to people who hold `CLINIC_REPORT_READ` (1003): the Practice Manager and Clinic Administrator. Nobody is shown it because of an older billing right.
+- Pick one of the four reports; for takings, claim outcomes and activity choose the first and last day (it starts as the first of this month to today). Debtors by scheme has no dates and says it is always as at today.
+- The table shows money as rand with two decimals, counts as whole numbers, a bold Total row, and the server's notes underneath. An empty period says nothing was recorded. A period the server would refuse (a missing day, first after last, more than 366 days) is explained on screen and nothing is sent. A server refusal shows its message.
+- **Download CSV** fetches the same report as a file for the chosen period.
+
+**What this does not do**
+- No charts, no printing and no saved or scheduled reports.
+- Not opened in a real browser here; the screen is tested with a mocked server.
+
 ## 1003 — Practice reports: takings, claim outcomes, activity, debtors by scheme (server, migration V1500)
 
 **What changed**

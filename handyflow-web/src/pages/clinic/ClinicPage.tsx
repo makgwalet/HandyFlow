@@ -34,6 +34,7 @@ import VisitStagesAdminTab from "./VisitStagesAdminTab"
 import GrowthReferenceAdminTab from "./GrowthReferenceAdminTab"
 import IssuedDocumentsAdminTab from "./IssuedDocumentsAdminTab"
 import AiSettingsTab from "./AiSettingsTab"
+import ReportsTab from "./ReportsTab"
 import WaitingRoomTab    from "./WaitingRoomTab"
 import TimeOffTab        from "./TimeOffTab"
 import WorkingHoursTab   from "./WorkingHoursTab"
@@ -44,7 +45,7 @@ import QuestionLibraryAdminTab from "./QuestionLibraryAdminTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { CLINIC_SECTIONS } from "../../navigation/moduleSections"
 
-export type ClinicTab = "dashboard"|"patients"|"schedule"|"practitioners"|"claims"|"billing"|"recalls"|"waitlist"|"handoff"|"drafts"|"access-log"|"break-glass"|"waiting-room"|"time-off"|"working-hours"|"closures"|"rooms"|"lab-inbox"|"question-library"|"letterheads"|"visit-stages"|"growth-reference"|"issued-documents"
+export type ClinicTab = "dashboard"|"patients"|"schedule"|"practitioners"|"claims"|"billing"|"recalls"|"waitlist"|"handoff"|"drafts"|"access-log"|"break-glass"|"waiting-room"|"time-off"|"working-hours"|"closures"|"rooms"|"lab-inbox"|"question-library"|"letterheads"|"visit-stages"|"growth-reference"|"issued-documents"|"reports"
 
 interface Patient { id: string; firstName: string; lastName: string; fullName: string; [key: string]: any }
 interface FileState { openPatient?: Patient | null }
@@ -121,6 +122,7 @@ export function ClinicPage() {
           case "practitioners": return <PractitionersTab />
           case "claims":        return <ClaimsTab />
           case "billing":       return <BillingTab />
+          case "reports":       return <ReportsTab />
           default:              return null
         }
       }}>
