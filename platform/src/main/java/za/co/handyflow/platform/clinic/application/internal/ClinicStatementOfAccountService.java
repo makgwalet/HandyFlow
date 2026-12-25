@@ -38,6 +38,7 @@ public class ClinicStatementOfAccountService {
     private final ClinicClaimRepository claimRepo;
     private final ClinicPaymentRepository paymentRepo;
     private final ClinicPatientRefundService refunds;
+    private final ClinicCreditNoteService creditNotes;
 
     private static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
 
@@ -53,7 +54,7 @@ public class ClinicStatementOfAccountService {
             LocalDate periodFrom, LocalDate periodTo,
             List<ClaimLine> claims, List<PaymentLine> payments,
             BigDecimal totalPatientPortion, BigDecimal totalPaid, BigDecimal balance,
-            BigDecimal handedBack
+            BigDecimal handedBack, BigDecimal credited
     ) {}
 
     @Transactional(readOnly = true)
@@ -86,12 +87,16 @@ public class ClinicStatementOfAccountService {
         BigDecimal totalPaid = payments.stream().map(ClinicPayment::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         // Money handed back that counts against what was paid (patch 1005): taken off in its own line, and the balance follows.
         BigDecimal handedBack = StatementRefundRules.countedInPeriod(refunds.countedForPatient(tenantId.getValue(), patientId), from, to);
-        BigDecimal balance = StatementRefundRules.balance(totalPatientPortion, totalPaid, handedBack);
+        // Credit notes issued in the period (patch 1008) are taken off what was billed, in their own line.
+        BigDecimal credited = creditNotes.creditedForPatient(tenantId.getValue(), patientId).stream()
+                .filter(c -> c.issuedAt() != null && inRange(instantToDate(c.issuedAt()), from, to))
+                .map(ClinicCreditNoteService.Credited::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal balance = StatementRefundRules.balance(CreditNoteRules.net(totalPatientPortion, credited), totalPaid, handedBack);
 
         return new PatientStatement(
                 patient.getFullName(), patient.getPhone(), patient.getEmail(),
                 from, to, claimLines, paymentLines,
-                totalPatientPortion, totalPaid, balance, handedBack);
+                totalPatientPortion, totalPaid, balance, handedBack, credited);
     }
 
     private LocalDate instantToDate(Instant instant) {

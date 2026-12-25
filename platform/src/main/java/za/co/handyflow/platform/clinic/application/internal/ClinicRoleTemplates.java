@@ -154,6 +154,7 @@ public final class ClinicRoleTemplates {
         static final ClinicPermission CLINIC_PAYMENT_CREATE = ClinicPermission.CLINIC_PAYMENT_CREATE;
         static final ClinicPermission CLINIC_PAYMENT_ALLOCATE = ClinicPermission.CLINIC_PAYMENT_ALLOCATE;
         static final ClinicPermission CLINIC_PAYMENT_REVERSE = ClinicPermission.CLINIC_PAYMENT_REVERSE;
+        static final ClinicPermission CLINIC_CREDIT_NOTE_ISSUE = ClinicPermission.CLINIC_CREDIT_NOTE_ISSUE;
         static final ClinicPermission CLINIC_REPORT_READ = ClinicPermission.CLINIC_REPORT_READ;
         static final ClinicPermission CLINIC_WRITE_OFF = ClinicPermission.CLINIC_WRITE_OFF;
         static final ClinicPermission CLINIC_CLAIM_READ = ClinicPermission.CLINIC_CLAIM_READ;
@@ -742,7 +743,8 @@ public final class ClinicRoleTemplates {
             P.CLINIC_CONTENT_ADMIN,
             P.CLINIC_WRITE_OFF,
             P.CLINIC_CLAIM_REVERSE,
-            P.CLINIC_PAYMENT_REVERSE)));
+            P.CLINIC_PAYMENT_REVERSE,
+            P.CLINIC_CREDIT_NOTE_ISSUE)));
         return Collections.unmodifiableMap(t);
     }
 

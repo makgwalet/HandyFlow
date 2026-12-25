@@ -52,6 +52,7 @@ public class ClinicBillingService {
     // Scheme money (0150): payments, write-offs, credit notes and voids live in an append-only ledger.
     private final ClinicClaimMoneyService  money;
     private final ClinicPatientRefundService refunds;
+    private final ClinicCreditNoteService creditNotes;
     private final ClinicClaimLedgerService ledger;
 
     // Real, confirmed seeded codes from ChartOfAccountsSeeder — not
@@ -557,6 +558,7 @@ public class ClinicBillingService {
                         Collectors.reducing(BigDecimal.ZERO, ClinicPayment::getAmount, BigDecimal::add)));
 
         Map<UUID, BigDecimal> handedBack = refunds.countedByPatient(tenantId.getValue());
+        Map<UUID, BigDecimal> credited = creditNotes.creditedByPatient(tenantId.getValue());
 
         return byPatient.entrySet().stream()
                 .map(entry -> {
@@ -567,6 +569,8 @@ public class ClinicBillingService {
                     // Money handed back that counts against payments (patch 1005) is no longer paid.
                     BigDecimal totalPaid = paidByPatient.getOrDefault(patientId, BigDecimal.ZERO)
                             .subtract(handedBack.getOrDefault(patientId, BigDecimal.ZERO)).max(BigDecimal.ZERO);
+                    // Credit notes (patch 1008) reduce what was billed to the patient.
+                    totalBilled = CreditNoteRules.net(totalBilled, credited.get(patientId));
                     BigDecimal balance = totalBilled.subtract(totalPaid).max(BigDecimal.ZERO);
                     Instant oldestUnpaid = patientClaims.stream()
                             .map(ClinicClaim::getCreatedAt).min(Instant::compareTo).orElse(null);

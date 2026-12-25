@@ -37,6 +37,8 @@ class ClinicBillingMoneyControllerTest {
     @MockitoBean za.co.handyflow.platform.clinic.application.internal.ClinicPatientReceivableService receivables;
     @MockitoBean ClinicStatementOfAccountPdfService statementOfAccountPdfService;
     @MockitoBean ClinicPatientRefundService refunds;
+    @MockitoBean za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService creditNotes;
+    @MockitoBean za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService creditNotes;
 
     final UUID id = UUID.randomUUID();
     final String base = "/api/v1/clinic/billing/claims";

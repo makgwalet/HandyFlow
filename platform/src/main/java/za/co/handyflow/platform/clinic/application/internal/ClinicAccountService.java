@@ -23,6 +23,7 @@ public class ClinicAccountService {
     private final ClinicClaimLedgerService     ledger;
     private final ClinicPatientReceivableService receivables;
     private final ClinicPatientRefundService      refunds;
+    private final ClinicCreditNoteService         creditNotes;
 
     @Transactional(readOnly = true)
     public AccountResponse account(TenantId t, UUID patientId) {
@@ -37,6 +38,7 @@ public class ClinicAccountService {
         for (ClinicClaim c : claimRepo.findByPatient(t, patientId)) byVisit.put(c.getConsultationId(), c);
         Map<UUID, ClaimLedgerRules.Totals> totals = ledger.totalsByClaim(t.getValue());
         Map<UUID, java.math.BigDecimal> linked = receivables.linkedByClaim(t.getValue(), patientId);
+        Map<UUID, java.math.BigDecimal> credited = creditNotes.creditedByClaim(t.getValue(), patientId);
 
         List<AccountVisit> visits = new ArrayList<>();
         for (ClinicConsultation c : consultationRepo.findByPatient(t, patientId)) {
@@ -48,7 +50,7 @@ public class ClinicAccountService {
             }
             ClaimLedgerRules.Totals lt = totals.getOrDefault(claim.getId(), ClaimLedgerRules.Totals.NONE);
             visits.add(new AccountVisit(c.getId(), claim.getId(), c.getConsultedAt(), c.getChiefComplaint(), claim.getStatus(),
-                    claim.getSchemeName(), claim.getGrossAmount(), claim.getSchemePortion(), claim.getPatientPortion(),
+                    claim.getSchemeName(), claim.getGrossAmount(), claim.getSchemePortion(), CreditNoteRules.net(claim.getPatientPortion(), credited.get(claim.getId())),
                     ClaimLedgerRules.outstanding(claim.getSchemePortion(), lt), AccountRules.paidAgainst(claim.getId(), payments).add(linked.getOrDefault(claim.getId(), java.math.BigDecimal.ZERO))));
         }
         visits.sort(Comparator.comparing(AccountVisit::visitDate, Comparator.nullsLast(Comparator.reverseOrder())));

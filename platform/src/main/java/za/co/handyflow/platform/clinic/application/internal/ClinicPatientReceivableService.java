@@ -34,7 +34,8 @@ public class ClinicPatientReceivableService {
                        c.patient_portion
                          - COALESCE((SELECT SUM(a.amount) FROM clinic_payment_allocations a WHERE a.tenant_id = c.tenant_id AND a.claim_id = c.id), 0)
                          - COALESCE((SELECT SUM(p.amount) FROM clinic_payments p WHERE p.tenant_id = c.tenant_id AND p.claim_id = c.id), 0)
-                         + COALESCE((SELECT SUM(x.amount) FROM clinic_patient_refund_parts x WHERE x.tenant_id = c.tenant_id AND x.claim_id = c.id), 0) AS owed
+                         + COALESCE((SELECT SUM(x.amount) FROM clinic_patient_refund_parts x WHERE x.tenant_id = c.tenant_id AND x.claim_id = c.id), 0)
+                         - COALESCE((SELECT SUM(k.amount) FROM clinic_credit_notes k WHERE k.tenant_id = c.tenant_id AND k.claim_id = c.id), 0) AS owed
                 FROM clinic_claims c
                 WHERE c.tenant_id = ? AND c.patient_id = ? AND c.status NOT IN ('REJECTED','VOIDED')""",
                 (rs, i) -> new Open((UUID) rs.getObject(1), rs.getTimestamp(2) == null ? null : rs.getTimestamp(2).toInstant(), rs.getBigDecimal(3).max(BigDecimal.ZERO)),

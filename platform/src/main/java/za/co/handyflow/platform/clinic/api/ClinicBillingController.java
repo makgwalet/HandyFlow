@@ -45,6 +45,7 @@ public class ClinicBillingController {
     private final ClinicClaimCorrectionService correctionService;
     private final ClinicPatientReceivableService receivables;
     private final ClinicPatientRefundService refunds;
+    private final za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService creditNotes;
     private final ClinicStatementOfAccountPdfService statementOfAccountPdfService;
 
     // ── Claims ────────────────────────────────────────────────────────────────
@@ -328,6 +329,24 @@ public class ClinicBillingController {
     @Operation(summary = "Money handed back to a patient, newest first")
     public ResponseEntity<ApiResponse<List<ClinicPatientRefundService.Refund>>> patientRefunds(@PathVariable UUID patientId) {
         return ResponseEntity.ok(ApiResponse.success("Success", refunds.forPatient(TenantContext.getTenantIdAsObject(), patientId)));
+    }
+
+    public record CreditNoteRequest(UUID claimId, java.math.BigDecimal amount, String reason) {}
+
+    /** CLINIC-DEC-005: a credit note reduces what a patient owes on one visit. Nothing is posted to the books from here. */
+    @PostMapping("/credit-notes")
+    @PreAuthorize("hasAuthority('CLINIC_CREDIT_NOTE_ISSUE')")
+    @Operation(summary = "Issue a credit note that reduces what a patient owes on one visit (never more than is left on it)")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService.CreditNote>> issueCreditNote(@RequestBody CreditNoteRequest body) {
+        var saved = creditNotes.issue(TenantContext.getTenantIdAsObject(), body.claimId(), body.amount(), body.reason(), TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success("Credit note issued", saved));
+    }
+
+    @GetMapping("/patients/{patientId}/credit-notes")
+    @PreAuthorize("hasAuthority('CLINIC_PAYMENT_READ')")
+    @Operation(summary = "A patient's credit notes, newest first")
+    public ResponseEntity<ApiResponse<List<za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService.CreditNote>>> patientCreditNotes(@PathVariable UUID patientId) {
+        return ResponseEntity.ok(ApiResponse.success("Success", creditNotes.forPatient(TenantContext.getTenantIdAsObject(), patientId)));
     }
 
     @PostMapping("/payments")

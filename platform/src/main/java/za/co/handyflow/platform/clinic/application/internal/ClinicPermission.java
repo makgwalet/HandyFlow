@@ -311,6 +311,8 @@ public enum ClinicPermission {
             "View the clinic access log"),
     CLINIC_REPORT_READ(Group.BILLING, Kind.READ, null, true,
             "View the practice reports (takings, claim outcomes, activity, debtors by scheme); totals only, no patient names"),
+    CLINIC_CREDIT_NOTE_ISSUE(Group.BILLING, Kind.MANAGE, null, true,
+            "Issue a credit note that reduces what a patient owes on a visit (Clinic Administrator tier)"),
     ;
 
     public enum Group { PATIENT, CLINICAL_SUMMARY, NOTES, SCHEDULING, CONSULTATION, NURSE_WORKFLOW, PRESCRIPTION, SICK_NOTE, REFERRAL, GROWTH, RESULTS, DOCUMENTS, CONSENT, RESTRICTED, BILLING, CONTENT, AUDIT }

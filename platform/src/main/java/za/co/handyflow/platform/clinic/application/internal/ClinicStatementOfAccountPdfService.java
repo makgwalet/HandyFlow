@@ -190,6 +190,7 @@ public class ClinicStatementOfAccountPdfService {
 
         Table totals = new Table(UnitValue.createPercentArray(new float[]{2, 1})).useAllAvailableWidth().setMarginTop(12);
         addTotalRow(totals, "Total patient portion", zar(s.totalPatientPortion()), regular);
+        if (s.credited() != null && s.credited().signum() > 0) addTotalRow(totals, "Less credit notes", "- " + zar(s.credited()), regular);
         addTotalRow(totals, "Total paid", zar(s.totalPaid()), regular);
         if (s.handedBack() != null && s.handedBack().signum() > 0) addTotalRow(totals, "Less money handed back", "- " + zar(s.handedBack()), regular);
         addTotalRow(totals, "Balance owing", zar(s.balance()), bold);

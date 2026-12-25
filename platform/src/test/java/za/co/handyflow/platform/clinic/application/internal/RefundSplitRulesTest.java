@@ -132,7 +132,7 @@ class RefundSplitRulesTest {
 
     @Test void linkingSeesMoneyAlreadyHandedBackFromAccountAndVisitsGetTheirMoneyBack() throws Exception {
         String s = read("ClinicPatientReceivableService.java");
-        assertThat(s.contains("+ COALESCE((SELECT SUM(x.amount) FROM clinic_patient_refund_parts x WHERE x.tenant_id = c.tenant_id AND x.claim_id = c.id), 0) AS owed")).isTrue();
+        assertThat(s.contains("+ COALESCE((SELECT SUM(x.amount) FROM clinic_patient_refund_parts x WHERE x.tenant_id = c.tenant_id AND x.claim_id = c.id), 0)")).isTrue();
         assertThat(s.contains("FROM clinic_patient_refund_parts WHERE tenant_id = ? AND payment_id = ? AND claim_id IS NULL")).isTrue();
         assertThat(s.contains("rs.getBigDecimal(2).negate(), BigDecimal::add")).isTrue();
     }
@@ -144,7 +144,7 @@ class RefundSplitRulesTest {
         assertThat(b.contains(".subtract(handedBack.getOrDefault(patientId, BigDecimal.ZERO)).max(BigDecimal.ZERO)")).isTrue();
         String st = read("ClinicStatementOfAccountService.java");
         assertThat(st.contains("StatementRefundRules.countedInPeriod(refunds.countedForPatient(tenantId.getValue(), patientId), from, to)")).isTrue();
-        assertThat(st.contains("StatementRefundRules.balance(totalPatientPortion, totalPaid, handedBack)")).isTrue();
+        assertThat(st.contains("StatementRefundRules.balance(CreditNoteRules.net(totalPatientPortion, credited), totalPaid, handedBack)")).isTrue();
         String pdf = read("ClinicStatementOfAccountPdfService.java");
         assertThat(pdf.contains("\"Less money handed back\"")).isTrue();
         assertThat(pdf.contains("StatementRefundRules.note(StatementRefundRules.total(lines), counted)")).isTrue();

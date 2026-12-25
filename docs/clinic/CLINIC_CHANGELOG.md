@@ -2,6 +2,24 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 1008 — Patient credit notes (server, V1503)
+
+**What changed**
+- A credit note reduces what a patient owes on one visit (the visit's patient portion). `POST /billing/credit-notes` (visit, amount, reason of at least 10 characters) needs the new right `CLINIC_CREDIT_NOTE_ISSUE`; `GET /billing/patients/{id}/credit-notes` lists them (needs `CLINIC_PAYMENT_READ`).
+- A credit note can never take a visit below nothing (the most you can credit is the visit's patient portion less earlier credit notes), never touches what the scheme owes, and is refused on a draft, rejected or voided visit. Notes are numbered per practice, `PCN-000001` onward, so they are never mistaken for the scheme-side credit notes (`CN000001`).
+- Stored in `clinic_credit_notes`, append-only (edits and deletes are refused by the table). Issuing locks the patient so two people cannot credit the same visit past what is left, and writes an audit event (the reason is not copied into it).
+- Effect on figures: the patient's Account (each visit's patient portion), the Outstanding list, the oldest-visit-first payment linking and the statement totals all take credit notes off what was billed. The statement shows a "Less credit notes" line (amount only; no number or reason is printed) for notes issued in the statement's period.
+- V1503 grants the new right to every role that already holds `CLINIC_PAYMENT_REVERSE` (the Clinic Administrator tier) and raises those practices' token version once. The Clinic Administrator template holds it; the Practice Manager does not. Safe to run twice.
+
+**What this does not do**
+- **Nothing is posted to the books.** The practice's accountant records the matching entry (reduce Accounts Receivable and the income that was billed). Until then the ledger and the patient account will differ by the credit notes. Which accounts to use is an owner decision.
+- If the patient had already paid more than is now owed, the extra is not turned into money on account automatically; it shows as paid over the balance and can be handed back with a refund.
+- No printable credit note yet and no screen: the numbered PDF and the screen are the next patch.
+- No second-person approval: one person with the right issues it, with a reason, and it is audited. You skipped this question; say if you want a second person, or one above an amount you choose.
+- No tax or legal wording anywhere.
+
+**Checks run:** `CreditNoteRulesTest` (9); 27 of 27 deliberate breakages caught; V1503 run twice on scratch Postgres (right granted to the holder role only, token bumped once, updates and deletes refused, duplicate number, zero amount and a short reason refused). **Not run:** Maven/Spring, a real request, the PDF.
+
 ## 1006 — Account screen: which refunds count (server list field plus web)
 
 **What changed**

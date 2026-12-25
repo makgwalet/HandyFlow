@@ -30,6 +30,7 @@ class ClinicBillingServiceTest {
     @Mock ClinicClaimMoneyService             money;
     @Mock ClinicClaimLedgerService            ledger;
     @Mock ClinicPatientRefundService          refunds; // patch 1005: money handed back is taken off what was paid (an empty answer here)
+    @Mock ClinicCreditNoteService             creditNotes; // patch 1008: credit notes reduce what was billed (an empty answer here)
 
     @BeforeEach
     void emptyLedger() {
