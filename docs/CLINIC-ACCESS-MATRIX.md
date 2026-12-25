@@ -415,6 +415,7 @@ Practice configuration; everything the Practice Manager has, plus restricted-rec
 | Billing | GET | `/billing/refund-banks` | `CLINIC_PAYMENT_REVERSE` |
 | Billing | POST | `/billing/credit-notes` | `CLINIC_CREDIT_NOTE_ISSUE` |
 | Billing | GET | `/billing/patients/{patientId}/credit-notes` | `CLINIC_PAYMENT_READ` |
+| Billing | GET | `/billing/patients/{patientId}/credit-notes/{id}/pdf` | `CLINIC_PAYMENT_READ` |
 | Reports | GET | `/reports` | `CLINIC_REPORT_READ` |
 | Reports | GET | `/reports/{key}` | `CLINIC_REPORT_READ` |
 | Reports | GET | `/reports/{key}/csv` | `CLINIC_REPORT_READ` |

@@ -111,4 +111,19 @@ class CreditNoteRulesTest {
         assertThat(m.contains("BEFORE UPDATE OR DELETE ON clinic_credit_notes") && m.contains("CHECK (amount > 0)") && m.contains("UNIQUE (tenant_id, number)")).isTrue();
         assertThat(m.contains("CREATE TABLE IF NOT EXISTS clinic_credit_notes") && m.contains("DROP TRIGGER IF EXISTS trg_clinic_credit_notes_append_only")).isTrue();
     }
+
+    @Test void theCreditNotePdfIsReadThroughThePatientAndPrintsNeitherTheReasonNorAnyTaxWording() throws Exception {
+        String c = read("api/ClinicBillingController.java");
+        int i = c.indexOf("@GetMapping(\"/patients/{patientId}/credit-notes/{id}/pdf\")");
+        assertThat(i > 0 && c.substring(i, i + 120).contains("hasAuthority('CLINIC_PAYMENT_READ')")).isTrue();
+        assertThat(c.contains("creditNotePdf.generate(TenantContext.getTenantIdAsObject(), patientId, id)")).isTrue();
+        String p = read("application/internal/ClinicCreditNotePdfService.java");
+        assertThat(p.contains("if (!note.patientId().equals(patientId)) throw new ResourceNotFoundException(\"Credit note\"")).isTrue();
+        assertThat(p.contains("note.reason()")).isFalse();
+        String low = p.toLowerCase();
+        for (String w : new String[]{"vat", "tax", "sars", "legal", "popia", "compliant"}) assertThat(java.util.regex.Pattern.compile("\\b" + w + "\\b").matcher(low).find()).as(w).isFalse();
+        assertThat(p.contains("note.label()") && p.contains("note.amount()")).isTrue();
+        String svc = read("application/internal/ClinicCreditNoteService.java");
+        assertThat(svc.contains("FROM clinic_credit_notes WHERE tenant_id = ? AND id = ?")).isTrue();
+    }
 }

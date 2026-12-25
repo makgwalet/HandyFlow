@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { claimStatus, isOwed, methodLabel, refundCounts, refundListNote, refundProblem, refundable, totalCounted, totalHandedBack } from "./accountView"
+import { CREDIT_NOTE_NOTE, claimStatus, creditNoteProblem, creditableOnVisit, totalCredited, isOwed, methodLabel, refundCounts, refundListNote, refundProblem, refundable, totalCounted, totalHandedBack } from "./accountView"
 
 describe("account wording", () => {
   it("names each claim state in plain words and shows an unknown one as words", () => {
@@ -93,5 +93,38 @@ describe("refunds that count against what was paid (1005)", () => {
     expect(refundListNote([r(0), r(null)])).toBe("Shown for the record. It does not change the figures above.")
     expect(refundListNote([r(50), r(20, 20)])).toBe("Money handed back is taken off what the patient paid, so it is already in the figures above.")
     expect(refundListNote([r(50), r(0)])).toMatch(/Older refunds are shown for the record only/)
+  })
+})
+
+describe("credit notes", () => {
+  const v = (o: any = {}) => ({ consultationId: "c", claimId: "k", claimStatus: "ACCEPTED", patientPortion: 100, ...o })
+  it("can credit up to the visit's patient portion, and nothing on a visit with no claim, a rejected or a voided one", () => {
+    expect(creditableOnVisit(v())).toBe(100)
+    expect(creditableOnVisit(v({ patientPortion: 80.5 }))).toBe(80.5)
+    expect(creditableOnVisit(v({ patientPortion: null }))).toBe(0)
+    expect(creditableOnVisit(v({ patientPortion: -5 }))).toBe(0)
+    expect(creditableOnVisit(v({ claimId: null }))).toBe(0)
+    expect(creditableOnVisit(v({ claimStatus: "REJECTED" }))).toBe(0)
+    expect(creditableOnVisit(v({ claimStatus: "VOIDED" }))).toBe(0)
+    expect(creditableOnVisit(v({ claimStatus: "NOT_BILLED" }))).toBe(0)
+  })
+  it("says in plain words why a credit note cannot be saved yet", () => {
+    const ok = { amount: "40", reason: "Billed twice by mistake" }
+    expect(creditNoteProblem(ok, 100)).toBeNull()
+    expect(creditNoteProblem({ ...ok, amount: "100" }, 100)).toBeNull()
+    expect(creditNoteProblem({ ...ok, amount: "" }, 100)).toMatch(/Type the amount/)
+    expect(creditNoteProblem({ ...ok, amount: "0" }, 100)).toMatch(/Type the amount/)
+    expect(creditNoteProblem({ ...ok, amount: "-3" }, 100)).toMatch(/Type the amount/)
+    expect(creditNoteProblem({ ...ok, amount: "1.005" }, 100)).toMatch(/two decimal places/)
+    expect(creditNoteProblem({ ...ok, amount: "100.01" }, 100)).toMatch(/At most 100.00 can still be credited/)
+    expect(creditNoteProblem({ ...ok, reason: "short" }, 100)).toMatch(/at least 10 characters/)
+    expect(creditNoteProblem({ ...ok, reason: "   too short " }, 100)).toMatch(/at least 10/)
+    expect(creditNoteProblem({ ...ok, reason: "x".repeat(501) }, 100)).toMatch(/at most 500/)
+    expect(creditNoteProblem({ ...ok, reason: "x".repeat(500) }, 100)).toBeNull()
+  })
+  it("adds up what was credited in cents and keeps the note about the reason", () => {
+    expect(totalCredited([])).toBe(0)
+    expect(totalCredited([{ id: "1", label: "PCN-000001", claimId: "k", amount: 0.1 }, { id: "2", label: "PCN-000002", claimId: "k", amount: 0.2 }])).toBe(0.3)
+    expect(CREDIT_NOTE_NOTE).toMatch(/not printed/)
   })
 })

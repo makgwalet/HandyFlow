@@ -2,6 +2,19 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 1009 — Credit notes: screen and PDF
+
+**What changed**
+- Account screen: a **Credit note** button on each visit that can be credited (for people with `CLINIC_CREDIT_NOTE_ISSUE`), a window with amount and reason (the screen refuses an amount over what is left on the visit, a short reason, or more than two decimals), and a **Credit notes** list (for people who can read payments) with each note's number, date, reason, amount, a PDF button and the total credited. The account and list refresh after a note is issued.
+- `GET /billing/patients/{patientId}/credit-notes/{id}/pdf` (needs `CLINIC_PAYMENT_READ`): a one-page PDF with the practice name, `PCN-` number, date, patient, visit date and amount. It lives under the patient so the read is written to the access log against that patient, and a note of another patient is "not found".
+- The reason is internal and is **not printed**. The PDF has no tax, VAT or legal wording.
+
+**What this does not do**
+- Still nothing posted to the books, and no second approver (see 1008).
+- The PDF is not emailed to the patient from here.
+
+**Checks run:** server wiring tests (10) and 5 of 5 breakages caught; web `accountView` and Account tab tests, 19 of 19 breakages caught. **Not run:** Maven/Spring, the PDF actually rendering, a real browser.
+
 ## 1008 — Patient credit notes (server, V1503)
 
 **What changed**

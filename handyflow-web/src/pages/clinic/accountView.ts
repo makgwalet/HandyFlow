@@ -101,3 +101,35 @@ export function refundProblem(f: { amount: string; bankAccountId: string; reason
   if (r > REFUND_REASON_MAX) return `The reason can be at most ${REFUND_REASON_MAX} characters.`
   return null
 }
+
+/** A credit note: it reduces what the patient owes on one visit (patch 1008). The reason is internal and never printed. */
+export interface CreditNote { id: string; label: string; claimId: string; amount: number; reason?: string | null; issuedAt?: string | null }
+
+export const CREDIT_REASON_MIN = 10
+export const CREDIT_REASON_MAX = 500
+
+/** What can still be credited on a visit. The account already shows the patient's portion after earlier credit notes, so this is that portion. */
+export function creditableOnVisit(v: AccountVisit): number {
+  if (!v.claimId || !isOwed(v.claimStatus)) return 0
+  return Math.max(0, cents(v.patientPortion ?? 0)) / 100
+}
+
+/** Why a credit note cannot be issued yet, in plain words, or null. */
+export function creditNoteProblem(f: { amount: string; reason: string }, max: number): string | null {
+  const n = Number(f.amount)
+  if (!f.amount.trim() || !(n > 0)) return "Type the amount to credit, more than zero."
+  if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return "An amount has at most two decimal places."
+  if (cents(n) > cents(max)) return `At most ${max.toLocaleString("en-ZA", { minimumFractionDigits: 2 })} can still be credited on this visit.`
+  const r = f.reason.trim().length
+  if (r < CREDIT_REASON_MIN) return `Say why, in at least ${CREDIT_REASON_MIN} characters.`
+  if (r > CREDIT_REASON_MAX) return `The reason can be at most ${CREDIT_REASON_MAX} characters.`
+  return null
+}
+
+/** Everything credited to the patient, in rands. */
+export function totalCredited(notes: CreditNote[]): number {
+  return notes.reduce((a, c) => a + cents(c.amount), 0) / 100
+}
+
+/** The sentence over the credit note list. */
+export const CREDIT_NOTE_NOTE = "A credit note lowers what the patient owes on a visit. It is already in the figures above and cannot be changed afterwards. The reason is for the practice and is not printed."

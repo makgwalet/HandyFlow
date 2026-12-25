@@ -30,6 +30,16 @@ public class ClinicCreditNoteService {
 
     public record CreditNote(UUID id, int number, String label, UUID patientId, UUID claimId, BigDecimal amount, String reason, UUID issuedBy, Instant issuedAt) {}
 
+    /** One credit note of this practice, or a "not found". */
+    @Transactional(readOnly = true)
+    public CreditNote get(TenantId tenant, UUID id) {
+        List<CreditNote> r = jdbc.query("SELECT id, number, patient_id, claim_id, amount, reason, issued_by, issued_at FROM clinic_credit_notes WHERE tenant_id = ? AND id = ?",
+                (rs, i) -> new CreditNote((UUID) rs.getObject(1), rs.getInt(2), CreditNoteRules.label(rs.getInt(2)), (UUID) rs.getObject(3), (UUID) rs.getObject(4),
+                        rs.getBigDecimal(5), rs.getString(6), (UUID) rs.getObject(7), rs.getTimestamp(8).toInstant()), tenant.getValue(), id);
+        if (r.isEmpty()) throw new ResourceNotFoundException("Credit note", id.toString());
+        return r.get(0);
+    }
+
     /** What was credited, and when (a date only is needed for a statement's period). */
     public record Credited(BigDecimal amount, Instant issuedAt) {}
 

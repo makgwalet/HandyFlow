@@ -10,7 +10,7 @@ import { fmtDay } from "./briefing"
 import ModalShell from "./ModalShell"
 import { BORDER, Empty, GRAY, LIGHT, RED_TEXT, downloadPdf, fmtR, lbl, sinp } from "./patientFile.shared"
 import { primaryBtn, smallBtn } from "./OverviewCard"
-import { REFUND_REASON_MAX, claimStatus, isOwed, methodLabel, onAccountNote, payTowardsLabel, payableVisits, refundCounts, refundListNote, refundProblem, refundable, totalHandedBack, type Account, type AccountPayment, type Refund } from "./accountView"
+import { CREDIT_NOTE_NOTE, CREDIT_REASON_MAX, REFUND_REASON_MAX, claimStatus, creditNoteProblem, creditableOnVisit, totalCredited, isOwed, methodLabel, onAccountNote, payTowardsLabel, payableVisits, refundCounts, refundListNote, refundProblem, refundable, totalHandedBack, type Account, type AccountPayment, type AccountVisit, type CreditNote, type Refund } from "./accountView"
 
 const unwrap = (r: any) => r?.data?.data ?? r?.data
 const TONE = { ok: ["var(--hf-success-soft)", "var(--hf-success-text-strong)"], warn: ["var(--hf-warning-soft)", "var(--hf-warning-text)"],
@@ -29,6 +29,18 @@ export default function PatientAccountTab({ patientId }: { patientId: string }) 
   const refundsKey = ["pf-refunds", patientId]
   const { data: refunds = [] } = useQuery<Refund[]>({ queryKey: refundsKey, retry: false, enabled: canSeeRefunds,
     queryFn: async () => unwrap(await apiClient.get(`/api/v1/clinic/billing/patients/${patientId}/refunds`)) ?? [] })
+  const canCredit = usePermission("CLINIC_CREDIT_NOTE_ISSUE")
+  const notesKey = ["pf-credit-notes", patientId]
+  const { data: notesData } = useQuery<CreditNote[]>({ queryKey: notesKey, retry: false, enabled: canSeeRefunds || canCredit,
+    queryFn: async () => unwrap(await apiClient.get(`/api/v1/clinic/billing/patients/${patientId}/credit-notes`)) ?? [] })
+  const notes: CreditNote[] = Array.isArray(notesData) ? notesData : []
+  const [crediting, setCrediting] = useState<AccountVisit | null>(null)
+  const [cn, setCn] = useState({ amount: "", reason: "" })
+  const credit = useMutation({
+    mutationFn: () => apiClient.post("/api/v1/clinic/billing/credit-notes", { claimId: crediting!.claimId, amount: Number(cn.amount), reason: cn.reason.trim() }),
+    onSuccess: () => { setCrediting(null); setCn({ amount: "", reason: "" }); qc.invalidateQueries({ queryKey: notesKey }); qc.invalidateQueries({ queryKey: key }) },
+  })
+  const creditError = (credit.error as any)?.response?.data?.message ?? (credit.isError ? "The credit note could not be saved." : null)
   const [refunding, setRefunding] = useState<AccountPayment | null>(null)
   const [rf, setRf] = useState({ amount: "", bankAccountId: "", reason: "" })
   const { data: banks = [], isError: banksError } = useQuery<{ id: string; label: string }[]>({ queryKey: ["pf-refund-banks"], retry: false, enabled: refunding != null,
@@ -114,6 +126,10 @@ export default function PatientAccountTab({ patientId }: { patientId: string }) 
                     {v.claimId && v.claimStatus !== "NOT_BILLED" && (
                       <button type="button" onClick={() => downloadPdf(`/api/v1/clinic/billing/claims/${v.claimId}/patient-invoice-pdf`, `invoice-${v.claimId}.pdf`)}
                         style={{ ...smallBtn, marginTop: 4 }}>Invoice</button>)}
+                    {canCredit && creditableOnVisit(v) > 0 && (
+                      <button type="button" aria-label={`Issue a credit note for the visit of ${v.visitDate ? fmtDay(v.visitDate) : "unknown date"}`}
+                        onClick={() => { credit.reset(); setCn({ amount: "", reason: "" }); setCrediting(v) }}
+                        style={{ ...smallBtn, marginTop: 4, marginLeft: 4 }}>Credit note</button>)}
                   </td>
                   <td style={{ padding: "10px 12px", fontSize: 13, ...strike }}>{num(v.charged)}</td>
                   <td style={{ padding: "10px 12px", fontSize: 13, ...strike }}>{num(v.schemePortion)}</td>
@@ -158,6 +174,41 @@ export default function PatientAccountTab({ patientId }: { patientId: string }) 
           </div>
         </div>
       )}
+
+      {notes.length > 0 && (
+        <div style={{ marginTop: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text)", marginBottom: 4 }}>Credit notes</div>
+          <div style={{ fontSize: 12, color: GRAY, marginBottom: 8 }}>{CREDIT_NOTE_NOTE}</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {notes.map(c => (
+              <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 12px", border: `1px solid ${BORDER}`, borderRadius: 8, fontSize: 13 }}>
+                <span>{c.label} · {c.issuedAt ? fmtDay(c.issuedAt) : "—"}{c.reason ? ` · ${c.reason}` : ""}</span>
+                <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                  <strong>{fmtR(c.amount)}</strong>
+                  <button type="button" style={smallBtn} aria-label={`Download credit note ${c.label}`}
+                    onClick={() => downloadPdf(`/api/v1/clinic/billing/patients/${patientId}/credit-notes/${c.id}/pdf`, `credit-note-${c.label}.pdf`)}>PDF</button>
+                </span>
+              </div>))}
+            <div style={{ fontSize: 13, textAlign: "right" }}>Total credited: <strong>{fmtR(totalCredited(notes))}</strong></div>
+          </div>
+        </div>
+      )}
+
+      {crediting && (() => {
+        const max = creditableOnVisit(crediting)
+        const problem = creditNoteProblem(cn, max)
+        return (
+          <ModalShell title="Issue a credit note" onClose={() => setCrediting(null)} width={440}
+            footer={<><button type="button" style={smallBtn} onClick={() => setCrediting(null)}>Cancel</button>
+              <button type="button" style={{ ...primaryBtn, opacity: problem || credit.isPending ? 0.6 : 1 }} disabled={problem != null || credit.isPending} title={problem ?? undefined} onClick={() => credit.mutate()}>{credit.isPending ? "Saving…" : "Issue credit note"}</button></>}>
+            <p style={{ fontSize: 12.5, color: GRAY, margin: "0 0 10px" }}>This lowers what the patient owes on this visit. It does not change what the scheme owes, it cannot be changed afterwards, and nothing is posted to your books from here. Up to {fmtR(max)} can be credited.</p>
+            <label style={lbl} htmlFor="cn-amount">Amount (R)</label>
+            <input id="cn-amount" style={sinp} type="number" min="0" step="0.01" value={cn.amount} onChange={e => setCn(f => ({ ...f, amount: e.target.value }))} />
+            <label style={{ ...lbl, marginTop: 10 }} htmlFor="cn-reason">Reason (not printed)</label>
+            <textarea id="cn-reason" style={{ ...sinp, minHeight: 60 }} maxLength={CREDIT_REASON_MAX} value={cn.reason} onChange={e => setCn(f => ({ ...f, reason: e.target.value }))} />
+            {creditError && <div role="alert" style={{ color: RED_TEXT, fontSize: 13, marginTop: 8 }}>{creditError}</div>}
+          </ModalShell>)
+      })()}
 
       {refunding && (() => {
         const max = refundable(refunding, refunds)

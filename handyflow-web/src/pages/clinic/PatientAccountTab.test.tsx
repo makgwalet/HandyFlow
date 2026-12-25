@@ -183,3 +183,58 @@ describe("handing money back", () => {
     expect(await screen.findByText(/bank accounts could not be loaded/)).toBeTruthy()
   })
 })
+
+describe("credit notes", () => {
+  const notes = [{ id: "cn1", label: "PCN-000001", claimId: "k1", amount: 25, reason: "Billed twice by mistake", issuedAt: "2026-10-09T09:00:00Z" }]
+  const serve = (list: any[] = []) => get.mockImplementation(async (u: string) => {
+    if (u.endsWith("/credit-notes")) return { data: { data: list } }
+    if (u.endsWith("/refunds")) return { data: { data: [] } }
+    return { data: { data: account } }
+  })
+  it("offers Credit note only on a visit that can be credited and only with the right", async () => {
+    serve(); show(); await screen.findByText("Scheme accepted")
+    expect(screen.queryByRole("button", { name: /Issue a credit note/ })).toBeNull()
+    cleanup(); perms.CLINIC_CREDIT_NOTE_ISSUE = true; serve(); show()
+    expect(await screen.findAllByRole("button", { name: /Issue a credit note for the visit of/ })).toHaveLength(1)
+  })
+  it("sends the visit, amount and trimmed reason, then reloads the account and the list", async () => {
+    perms.CLINIC_CREDIT_NOTE_ISSUE = true; serve(); post.mockResolvedValue({ data: {} }); show()
+    fireEvent.click(await screen.findByRole("button", { name: /Issue a credit note for the visit of/ }))
+    const save = screen.getByRole("button", { name: "Issue credit note" }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Amount (R)"), { target: { value: "30" } })
+    fireEvent.change(screen.getByLabelText("Reason (not printed)"), { target: { value: "  Billed twice by mistake  " } })
+    expect(save.disabled).toBe(false)
+    const before = get.mock.calls.length
+    fireEvent.click(save)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/clinic/billing/credit-notes", { claimId: "k1", amount: 30, reason: "Billed twice by mistake" }))
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(before + 1))
+  })
+  it("shows the server's refusal in the window", async () => {
+    perms.CLINIC_CREDIT_NOTE_ISSUE = true; serve(); post.mockRejectedValue({ response: { data: { message: "This visit has nothing left to credit." } } }); show()
+    fireEvent.click(await screen.findByRole("button", { name: /Issue a credit note for the visit of/ }))
+    fireEvent.change(screen.getByLabelText("Amount (R)"), { target: { value: "30" } })
+    fireEvent.change(screen.getByLabelText("Reason (not printed)"), { target: { value: "Billed twice by mistake" } })
+    fireEvent.click(screen.getByRole("button", { name: "Issue credit note" }))
+    expect((await screen.findByRole("alert")).textContent).toBe("This visit has nothing left to credit.")
+  })
+  it("lists credit notes for someone who can read payments, with a PDF button and the total", async () => {
+    perms.CLINIC_PAYMENT_READ = true; serve(notes); show()
+    expect(await screen.findByText(/PCN-000001/)).toBeTruthy()
+    expect(screen.getByText(/Total credited/).textContent).toMatch(/25/)
+    expect(screen.getByText(/not printed/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Download credit note PCN-000001" }))
+    expect(downloadPdf).toHaveBeenCalledWith("/api/v1/clinic/billing/patients/p1/credit-notes/cn1/pdf", "credit-note-PCN-000001.pdf")
+  })
+  it("shows no credit note section when the patient has none", async () => {
+    perms.CLINIC_PAYMENT_READ = true; serve([]); show(); await screen.findByText("Scheme accepted")
+    await waitFor(() => expect(get.mock.calls.some(c => String(c[0]).endsWith("/credit-notes"))).toBe(true))
+    expect(screen.queryByText("Credit notes")).toBeNull()
+    expect(screen.queryByText(/Total credited/)).toBeNull()
+  })
+  it("shows no credit note list without the right to read payments", async () => {
+    serve(notes); show(); await screen.findByText("Scheme accepted")
+    expect(screen.queryByText(/PCN-000001/)).toBeNull()
+    expect(get.mock.calls.some(c => String(c[0]).endsWith("/credit-notes"))).toBe(false)
+  })
+})

@@ -46,6 +46,7 @@ public class ClinicBillingController {
     private final ClinicPatientReceivableService receivables;
     private final ClinicPatientRefundService refunds;
     private final za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService creditNotes;
+    private final za.co.handyflow.platform.clinic.application.internal.ClinicCreditNotePdfService creditNotePdf;
     private final ClinicStatementOfAccountPdfService statementOfAccountPdfService;
 
     // ── Claims ────────────────────────────────────────────────────────────────
@@ -347,6 +348,18 @@ public class ClinicBillingController {
     @Operation(summary = "A patient's credit notes, newest first")
     public ResponseEntity<ApiResponse<List<za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService.CreditNote>>> patientCreditNotes(@PathVariable UUID patientId) {
         return ResponseEntity.ok(ApiResponse.success("Success", creditNotes.forPatient(TenantContext.getTenantIdAsObject(), patientId)));
+    }
+
+    @GetMapping("/patients/{patientId}/credit-notes/{id}/pdf")
+    @PreAuthorize("hasAuthority('CLINIC_PAYMENT_READ')")
+    @Operation(summary = "A credit note as a PDF: practice, number, date, patient, visit and amount. The reason is not printed")
+    public ResponseEntity<byte[]> creditNotePdfDownload(@PathVariable UUID patientId, @PathVariable UUID id) {
+        byte[] pdf = creditNotePdf.generate(TenantContext.getTenantIdAsObject(), patientId, id);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"credit-note-" + id + ".pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .contentLength(pdf.length)
+                .body(pdf);
     }
 
     @PostMapping("/payments")
