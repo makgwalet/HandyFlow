@@ -1,0 +1,107 @@
+package za.co.handyflow.platform.paymentevents.domain.rules;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Receiving a payment event from any provider (patch 1013). Pure, no Spring, no database. Decides whether a call is genuine (signature and, where
+ * the provider sends one, a fresh timestamp), what may be kept of it (the body with card-like numbers and secret-looking fields masked) and what
+ * a repeated event ID means. The provider's own notification format is not known here: the company's endpoint says which header holds the signature
+ * and which JSON fields hold the event ID, type and payment reference.
+ */
+public final class PaymentEventRules {
+    private PaymentEventRules() {}
+
+    public static final String BODY = "HMAC_SHA256_BODY", TIMESTAMPED = "HMAC_SHA256_TIMESTAMPED";
+    public static final Set<String> SCHEMES = Set.of(BODY, TIMESTAMPED);
+    public static final int MAX_BODY_CHARS = 262_144;
+    public static final long TOLERANCE_SECONDS = 300;
+    public static final String TOKEN_PREFIX = "hfpe_", SECRET_PREFIX = "hfps_";
+
+    private static final Pattern TOKEN = Pattern.compile("^hfpe_[A-Za-z0-9_-]{32}$");
+    private static final Pattern HEADER = Pattern.compile("^[A-Za-z][A-Za-z0-9-]{1,63}$");
+    private static final Pattern PATH = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*){0,5}$");
+    private static final Pattern PROVIDER = Pattern.compile("^[A-Z][A-Z0-9_]{1,29}$");
+    private static final Pattern EVENT_ID = Pattern.compile("^[A-Za-z0-9._:-]{1,100}$");
+    private static final Pattern REFERENCE = Pattern.compile("^[A-Za-z0-9._:/ -]{1,100}$");
+    private static final Pattern DIGIT_RUN = Pattern.compile("(?<![0-9])(?<!:)(?<!: )[0-9](?:[ -]?[0-9]){12,}(?![0-9])");
+    private static final Pattern SECRET_FIELD = Pattern.compile(
+            "(\"[^\"]*(?:card|cvv|cvc|pin|password|passwd|secret|token|iban|account_?number|id_?number|passport)[^\"]*\"\\s*:\\s*)(\"[^\"]*\"|[0-9.eE+-]+)",
+            Pattern.CASE_INSENSITIVE);
+
+    public enum Check { OK, TOO_LARGE, NO_SIGNATURE, BAD_SIGNATURE, NO_TIMESTAMP, STALE_TIMESTAMP }
+    public enum Repeat { DUPLICATE, CONTRADICTORY }
+
+    public static boolean validToken(String t) { return t != null && TOKEN.matcher(t).matches(); }
+    public static boolean validHeaderName(String h) { return h != null && HEADER.matcher(h).matches(); }
+    public static boolean validPath(String p) { return p != null && PATH.matcher(p).matches(); }
+    public static boolean validProvider(String p) { return p != null && PROVIDER.matcher(p).matches(); }
+    public static boolean validEventId(String s) { return s != null && EVENT_ID.matcher(s).matches(); }
+    public static boolean validReference(String s) { return s != null && REFERENCE.matcher(s).matches() && !s.isBlank(); }
+
+    public static String sha256Hex(String s) {
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))); }
+        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException("SHA-256 unavailable", e); }
+    }
+
+    /** What the provider signed: the body, or "timestamp.body". */
+    public static String signedPayload(String scheme, String timestamp, String body) {
+        return TIMESTAMPED.equals(scheme) ? timestamp + "." + body : body;
+    }
+
+    public static String sign(String secret, String payload) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.GeneralSecurityException e) { throw new IllegalStateException("HMAC unavailable", e); }
+    }
+
+    /** Seconds since 1970 from a header value in seconds or milliseconds; null when it is not a plain number. */
+    public static Long epochSeconds(String v) {
+        if (v == null || !v.strip().matches("[0-9]{1,13}")) return null;
+        long n = Long.parseLong(v.strip());
+        return n > 99_999_999_999L ? n / 1000 : n;
+    }
+
+    /** Whether a call is genuine. The signature header may be written "sha256=<hex>"; the comparison takes the same time whatever matches. */
+    public static Check verify(String scheme, String secret, String signatureHeader, String timestampHeader, String body, long nowEpochSeconds) {
+        if (body == null || body.length() > MAX_BODY_CHARS) return Check.TOO_LARGE;
+        if (signatureHeader == null || signatureHeader.isBlank()) return Check.NO_SIGNATURE;
+        String ts = null;
+        if (TIMESTAMPED.equals(scheme)) {
+            Long t = epochSeconds(timestampHeader);
+            if (t == null) return Check.NO_TIMESTAMP;
+            if (Math.abs(nowEpochSeconds - t) > TOLERANCE_SECONDS) return Check.STALE_TIMESTAMP;
+            ts = timestampHeader.strip();
+        }
+        String given = signatureHeader.strip().toLowerCase(Locale.ROOT);
+        if (given.startsWith("sha256=")) given = given.substring(7);
+        String expected = sign(secret, signedPayload(scheme, ts, body));
+        boolean same = MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), given.getBytes(StandardCharsets.UTF_8));
+        return same ? Check.OK : Check.BAD_SIGNATURE;
+    }
+
+    /**
+     * What may be kept of a body: secret-looking fields and long digit runs (card, account and ID numbers) are masked. A bare JSON number is left alone,
+     * so a millisecond time stamp survives; a number held in a text value is masked.
+     */
+    public static String redact(String body) {
+        if (body == null) return "";
+        Matcher f = SECRET_FIELD.matcher(body);
+        String out = f.replaceAll(m -> Matcher.quoteReplacement(m.group(1)) + "\"[masked]\"");
+        return DIGIT_RUN.matcher(out).replaceAll("[masked]");
+    }
+
+    /** The same event ID again: the same body is a retry; a different body is a contradiction for a person to look at. */
+    public static Repeat repeat(String keptSha256, String newSha256) {
+        return keptSha256.equals(newSha256) ? Repeat.DUPLICATE : Repeat.CONTRADICTORY;
+    }
+}

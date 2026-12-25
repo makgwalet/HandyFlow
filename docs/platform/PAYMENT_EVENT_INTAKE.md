@@ -1,0 +1,27 @@
+# Shared payment-event intake
+
+Owner decision (23 Dec 2026, "Events payment webhook"): a reusable, provider-independent payment integration, not an Events-only callback.
+Built in parts. **Part 1 (patch 1013, migration V1504) is the store and the checks only. Nothing public calls it, nothing is matched, paid, refunded or posted.**
+
+## What part 1 does
+- **Endpoints.** A company's callback address is an unguessable token (`hfpe_` + 32 characters); only its SHA-256 is kept. Each endpoint has its own signing secret, stored encrypted with the platform field-encryption key (`ENCRYPTION_KEY`, kept in the secrets store). Settings per endpoint: provider code (e.g. PAYFAST), scheme, signature header, timestamp header, and the JSON paths of the event ID, type and payment reference. Different providers need no code change for these.
+- **Proving a call is genuine** (`PaymentEventRules.verify`): HMAC-SHA256 of the body (`HMAC_SHA256_BODY`) or of `timestamp.body` (`HMAC_SHA256_TIMESTAMPED`, accepted within 300 seconds either way; the time is covered by the signature). The signature may be written `sha256=<hex>`. The comparison takes the same time whatever matches. Bodies over 262,144 characters are refused. A call that fails any check is not kept; it only adds to the endpoint's `rejected_count` and `last_rejected_at`, so an outsider cannot fill the table.
+- **Keeping it** before anything acts on it: the body is stored redacted. Secret-looking JSON fields (card, cvv, cvc, pin, password, secret, token, iban, account number, ID number, passport) are masked, and runs of 13 or more digits inside text are masked. A bare JSON number is left alone so a millisecond time stamp survives. The body's SHA-256 is kept too. The stored body, hash, event ID, provider, endpoint, company and time can never be changed (trigger), and rows are never deleted; only the handling columns change.
+- **Repeats.** One row per company, provider and provider event ID. The same ID with the same body is a retry (DUPLICATE, nothing changes). The same ID with a different body marks the kept row CONTRADICTORY, counts it and keeps the new body's hash, for a person to look at.
+- **The company comes from the endpoint**, never from the body.
+- Never logged: the body, the secret, the token, the headers.
+
+## The queue
+`payment_events.handling` is RECEIVED, UNMATCHED, FAILED, CONTRADICTORY, DONE or IGNORED. Closing as DONE or IGNORED needs a time and a note. Part 1 writes only RECEIVED and CONTRADICTORY; the others are for the later parts.
+
+## Not built (parts 2 and later)
+- Screens and endpoints for a company administrator to create an endpoint (token and secret shown once), rotate, revoke and read the queue; a right for it.
+- The public path itself, with its rate limit, in `SecurityConfig` and `RateLimitFilter`, and its place on the public-paths test list.
+- Matching an event to a company, event, booking and payment; moving it to UNMATCHED, FAILED or DONE; handling delayed and out-of-order events; refunds and reversals as separate events; server-side confirmation with the provider; the hand-over to Accounting.
+- Form-encoded notifications (PayFast sends these). Part 1 reads JSON only; a genuine call that is not JSON is counted as refused.
+- A retention period for stored bodies (owner to set days).
+- Fields that hold amounts or currency are not read yet.
+- Provider key rotation overlap (two secrets at once).
+
+## Checks run (1013)
+`PaymentEventRulesTest` 9 tests pass (HMAC pinned to RFC 4231 test case 2, time window edges, redaction, names and IDs, migration and service wiring). 25 of 25 breakages caught (3 first missed, tests added). V1504 run twice on scratch Postgres: edits to the body, hash and event ID refused, delete refused, duplicate event ID refused, a bad provider code or a timestamped scheme without a header refused, handling changes allowed. The service's SQL statements were run by hand. Not run: Maven, Spring, Mockito, the service against a real database from Java, a real provider.
