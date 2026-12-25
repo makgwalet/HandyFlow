@@ -80,4 +80,31 @@ class AccountRulesTest {
         var r = AccountRules.build(UUID.randomUUID(), List.of(linked), List.of(pay(null, "100")));
         assertEquals(0, d("0").compareTo(r.paidOnAccount()));
     }
+
+    @Test
+    void moneyHandedBackIsTakenOffWhatThePatientPaidSoTheBalanceGoesBackUp() {
+        var claim = UUID.randomUUID();
+        var visits = List.of(visit(claim, "ACCEPTED", "500", "400", "100"));
+        var before = AccountRules.build(UUID.randomUUID(), visits, List.of(pay(null, "100")));
+        assertEquals(0, before.balanceOwing().signum());
+        var after = AccountRules.build(UUID.randomUUID(), visits, List.of(pay(null, "100")), d("40"));
+        assertEquals(0, d("60").compareTo(after.paidByPatient()));
+        assertEquals(0, d("40").compareTo(after.balanceOwing()));
+    }
+
+    @Test
+    void handedBackOnAccountMoneyLeavesTheBalanceAloneWhenThePatientIsStillInCredit() {
+        var visits = List.of(visit(UUID.randomUUID(), "ACCEPTED", "500", "400", "100"));
+        var r = AccountRules.build(UUID.randomUUID(), visits, List.of(pay(null, "300")), d("100"));
+        assertEquals(0, d("200").compareTo(r.paidByPatient()));
+        assertEquals(0, r.balanceOwing().signum());
+    }
+
+    @Test
+    void handedBackNeverMakesWhatWasPaidNegativeAndNoHandedBackMeansNoChange() {
+        var visits = List.of(visit(UUID.randomUUID(), "ACCEPTED", "500", "400", "100"));
+        assertEquals(0, AccountRules.build(UUID.randomUUID(), visits, List.of(pay(null, "50")), d("80")).paidByPatient().signum());
+        assertEquals(0, d("50").compareTo(AccountRules.build(UUID.randomUUID(), visits, List.of(pay(null, "50")), BigDecimal.ZERO).paidByPatient()));
+        assertEquals(0, d("50").compareTo(AccountRules.build(UUID.randomUUID(), visits, List.of(pay(null, "50")), null).paidByPatient()));
+    }
 }

@@ -37,6 +37,7 @@ public class ClinicStatementOfAccountService {
     private final ClinicPatientRepository patientRepo;
     private final ClinicClaimRepository claimRepo;
     private final ClinicPaymentRepository paymentRepo;
+    private final ClinicPatientRefundService refunds;
 
     private static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
 
@@ -51,7 +52,8 @@ public class ClinicStatementOfAccountService {
             String patientName, String patientPhone, String patientEmail,
             LocalDate periodFrom, LocalDate periodTo,
             List<ClaimLine> claims, List<PaymentLine> payments,
-            BigDecimal totalPatientPortion, BigDecimal totalPaid, BigDecimal balance
+            BigDecimal totalPatientPortion, BigDecimal totalPaid, BigDecimal balance,
+            BigDecimal handedBack
     ) {}
 
     @Transactional(readOnly = true)
@@ -82,12 +84,14 @@ public class ClinicStatementOfAccountService {
                 .filter(c -> !"REJECTED".equals(c.getStatus()))
                 .map(ClinicClaim::getPatientPortion).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalPaid = payments.stream().map(ClinicPayment::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal balance = totalPatientPortion.subtract(totalPaid).max(BigDecimal.ZERO);
+        // Money handed back that counts against what was paid (patch 1005): taken off in its own line, and the balance follows.
+        BigDecimal handedBack = StatementRefundRules.countedInPeriod(refunds.countedForPatient(tenantId.getValue(), patientId), from, to);
+        BigDecimal balance = StatementRefundRules.balance(totalPatientPortion, totalPaid, handedBack);
 
         return new PatientStatement(
                 patient.getFullName(), patient.getPhone(), patient.getEmail(),
                 from, to, claimLines, paymentLines,
-                totalPatientPortion, totalPaid, balance);
+                totalPatientPortion, totalPaid, balance, handedBack);
     }
 
     private LocalDate instantToDate(Instant instant) {

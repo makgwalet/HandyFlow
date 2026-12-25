@@ -29,6 +29,7 @@ class ClinicBillingServiceTest {
     @Mock ClinicMedicationCatalogueRepository medicationRepo;
     @Mock ClinicClaimMoneyService             money;
     @Mock ClinicClaimLedgerService            ledger;
+    @Mock ClinicPatientRefundService          refunds; // patch 1005: money handed back is taken off what was paid (an empty answer here)
 
     @BeforeEach
     void emptyLedger() {

@@ -78,18 +78,55 @@ class StatementRefundRulesTest {
     }
 
     @Test
-    void theStatementListsRefundsAfterThePaymentsAndLeavesTheTotalsAlone() throws Exception {
+    void theStatementListsRefundsAfterThePaymentsAndTakesOffOnlyWhatCounts() throws Exception {
         String s = read("ClinicStatementOfAccountPdfService.java");
         int pay = s.indexOf("addPaymentsTable(document, statement, bold, regular);");
-        int back = s.indexOf("addHandedBack(document, StatementRefundRules.inPeriod(refundService.forPatient(tenantId, patientId), from, to), bold, regular);");
+        int back = s.indexOf("addHandedBack(document, StatementRefundRules.inPeriod(refundService.forPatient(tenantId, patientId), from, to), statement.handedBack(), bold, regular);");
         assertThat(pay > 0 && back > pay).isTrue();
         String m = s.substring(s.indexOf("private void addHandedBack("), s.indexOf("private void addTotalRow("));
         assertThat(m.contains("if (lines.isEmpty()) return;")).isTrue();
-        assertThat(m.contains("not included in the totals above")).isTrue();
+        assertThat(m.contains("StatementRefundRules.note(StatementRefundRules.total(lines), counted)")).isTrue();
         assertThat(m.contains("reason")).isFalse();
         assertThat(m.contains("totalPaid")).isFalse();
         assertThat(m.contains("balance")).isFalse();
         String totals = s.substring(s.indexOf("addTotalRow(totals, \"Total patient portion\""), s.indexOf("doc.add(totals);"));
-        assertThat(totals.contains("s.totalPaid()") && totals.contains("s.balance()") && !totals.contains("efund") ).isTrue();
+        assertThat(totals.contains("s.totalPaid()") && totals.contains("s.balance()")).isTrue();
+        assertThat(totals.contains("if (s.handedBack() != null && s.handedBack().signum() > 0) addTotalRow(totals, \"Less money handed back\", \"- \" + zar(s.handedBack()), regular);")).isTrue();
+        assertThat(totals.indexOf("Less money handed back") > totals.indexOf("Total paid") && totals.indexOf("Less money handed back") < totals.indexOf("Balance owing")).isTrue();
+    }
+
+    private static ClinicPatientRefundService.Counted c(String instant, String amount) { return new ClinicPatientRefundService.Counted(UUID.randomUUID(), Instant.parse(instant), new BigDecimal(amount)); }
+
+    @Test
+    void onlyCountedRefundsInThePeriodAreTakenOff() {
+        var all = List.of(c("2026-10-20T08:00:00Z", "30.00"), c("2026-09-01T08:00:00Z", "10.00"), c("2026-12-01T08:00:00Z", "99.00"));
+        assertThat(StatementRefundRules.countedInPeriod(all, d("2026-10-01"), d("2026-10-31")).toPlainString()).isEqualTo("30.00");
+        assertThat(StatementRefundRules.countedInPeriod(all, null, null).toPlainString()).isEqualTo("139.00");
+        assertThat(StatementRefundRules.countedInPeriod(null, null, null).signum()).isEqualTo(0);
+        assertThat(StatementRefundRules.countedInPeriod(List.of(), d("2026-10-01"), d("2026-10-31")).signum()).isEqualTo(0);
+    }
+
+    @Test
+    void theSouthAfricanDateDecidesWhichDayACountedRefundFallsOn() {
+        var late = List.of(c("2026-10-31T22:30:00Z", "25.00")); // 1 November at 00:30 in South Africa
+        assertThat(StatementRefundRules.countedInPeriod(late, d("2026-10-01"), d("2026-10-31")).signum()).isEqualTo(0);
+        assertThat(StatementRefundRules.countedInPeriod(late, d("2026-11-01"), d("2026-11-30")).toPlainString()).isEqualTo("25.00");
+    }
+
+    @Test
+    void theBalanceGoesBackUpByWhatWasHandedBack() {
+        assertThat(StatementRefundRules.balance(new BigDecimal("300"), new BigDecimal("300"), new BigDecimal("100")).toPlainString()).isEqualTo("100");
+        assertThat(StatementRefundRules.balance(new BigDecimal("300"), new BigDecimal("300"), BigDecimal.ZERO).signum()).isEqualTo(0);
+        assertThat(StatementRefundRules.balance(new BigDecimal("300"), new BigDecimal("500"), new BigDecimal("100")).signum()).isEqualTo(0); // still in credit
+        assertThat(StatementRefundRules.balance(null, null, null).signum()).isEqualTo(0);
+        assertThat(StatementRefundRules.balance(new BigDecimal("300"), new BigDecimal("100"), null).toPlainString()).isEqualTo("200");
+    }
+
+    @Test
+    void theNoteSaysHowMuchOfTheListWasTakenOff() {
+        assertThat(StatementRefundRules.note(new BigDecimal("50"), BigDecimal.ZERO)).isEqualTo("Total handed back: R 50.00. Shown for information; it is not included in the totals above.");
+        assertThat(StatementRefundRules.note(new BigDecimal("50"), null)).isEqualTo("Total handed back: R 50.00. Shown for information; it is not included in the totals above.");
+        assertThat(StatementRefundRules.note(new BigDecimal("50"), new BigDecimal("50.00"))).isEqualTo("Total handed back: R 50.00. It has been taken off the amount shown as paid.");
+        assertThat(StatementRefundRules.note(new BigDecimal("1250"), new BigDecimal("250"))).isEqualTo("Total handed back: R 1,250.00. R 250.00 of it has been taken off the amount shown as paid; the rest was handed back earlier and is shown for information.");
     }
 }

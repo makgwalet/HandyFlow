@@ -16,6 +16,14 @@ final class AccountRules {
     private static BigDecimal z(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
 
     static AccountResponse build(UUID patientId, List<AccountVisit> visits, List<AccountPayment> payments) {
+        return build(patientId, visits, payments, BigDecimal.ZERO);
+    }
+
+    /**
+     * {@code handedBack} is money handed back that counts against what was paid (patch 1005): it is taken off "paid by patient", so the
+     * balance goes back up. Visits already carry their own share of it in {@code paidAgainstVisit}.
+     */
+    static AccountResponse build(UUID patientId, List<AccountVisit> visits, List<AccountPayment> payments, BigDecimal handedBack) {
         BigDecimal charged = BigDecimal.ZERO, scheme = BigDecimal.ZERO, patient = BigDecimal.ZERO, schemeOut = BigDecimal.ZERO;
         int notBilled = 0;
         for (AccountVisit v : visits) {
@@ -26,7 +34,7 @@ final class AccountRules {
             patient = patient.add(z(v.patientPortion()));
             schemeOut = schemeOut.add(z(v.schemeOutstanding()));
         }
-        BigDecimal paid = payments.stream().map(p -> z(p.amount())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal paid = payments.stream().map(p -> z(p.amount())).reduce(BigDecimal.ZERO, BigDecimal::add).subtract(z(handedBack)).max(BigDecimal.ZERO);
         BigDecimal balance = patient.subtract(paid).max(BigDecimal.ZERO);
         // Money paid that no visit carries yet: the patient's payments less what the visits show as paid.
         BigDecimal onVisits = visits.stream().map(v -> z(v.paidAgainstVisit())).reduce(BigDecimal.ZERO, BigDecimal::add);

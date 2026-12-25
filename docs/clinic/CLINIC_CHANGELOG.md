@@ -2,6 +2,23 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 1005 — Money handed back counts against what was paid (server, migration V1501)
+
+**What changed (owner decision, 25 Dec 2026)**
+- When money is handed back to a patient (1000), the balance now goes back up by the part that had been paying visits. Money handed back from a payment is taken **first from what was on account** (it was not paying any visit, so no balance moves), **then from the newest visit** the payment had been linked to, then the next newest, never more than that visit holds. Example: a R200 payment linked R100 to an older visit, R80 to a newer one, R20 left on account; handing back R130 takes R20 from the account, R80 from the newer visit and R30 from the older, and those two visits owe R80 and R30 again.
+- New table `clinic_patient_refund_parts` (V1501, append-only, one row per part of a refund; an empty visit means money that was on account). It is written in the same step as the refund. Linking a payment to visits now knows about money already handed back from account, so that money is not linked again.
+- **Account screen:** "paid by patient", each visit's paid figure, and the balance owing follow. **Outstanding list:** total paid is after money handed back. **Statement PDF:** a new line "Less money handed back" between "Total paid" and "Balance owing" (money handed back in the statement's period, by South African date); the HANDED BACK TO YOU note says how much of the list was taken off.
+- Reports: unchanged. Takings already shows money handed back as its own column and the debtors report is about scheme money.
+
+**What this does not do**
+- Refunds recorded **before** this patch have no parts and are **not** counted: they stay on the account as information, as in 1000 to 1002. Nothing is back-filled, so nothing changes on the day V1501 runs. Their statement lines carry the note "handed back earlier and shown for information".
+- The Account screen still says refunds "do not change the figures above"; that wording and a "taken off" display are in the web patch that follows (1006). Until then the figures are right but that sentence is wrong.
+- No change to the ledger entries (still Dr Accounts Receivable, Cr bank), and no credit notes for patients.
+
+**How it was checked**
+- `RefundSplitRulesTest` (16 tests), `StatementRefundRulesTest` (14), `AccountRulesTest` (10) pass here; 27 mutations all caught. V1501 ran twice on a scratch Postgres with the real clinic tables; the example above was seeded and the owed, net-per-visit and counted queries returned the figures in it; updates, deletes and a zero amount are refused. The isolation test passes.
+- **Not run:** Maven, Spring wiring, a real refund through the endpoint, the statement PDF itself. Please build, then: take a payment spread over two visits, hand part back, and check the account, the Outstanding list and the statement agree.
+
 ## 1004 — Reports screen (web only, no server change)
 
 **What changed**

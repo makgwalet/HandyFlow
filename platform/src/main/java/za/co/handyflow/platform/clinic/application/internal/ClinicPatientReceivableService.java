@@ -33,7 +33,8 @@ public class ClinicPatientReceivableService {
                 SELECT c.id, c.created_at,
                        c.patient_portion
                          - COALESCE((SELECT SUM(a.amount) FROM clinic_payment_allocations a WHERE a.tenant_id = c.tenant_id AND a.claim_id = c.id), 0)
-                         - COALESCE((SELECT SUM(p.amount) FROM clinic_payments p WHERE p.tenant_id = c.tenant_id AND p.claim_id = c.id), 0) AS owed
+                         - COALESCE((SELECT SUM(p.amount) FROM clinic_payments p WHERE p.tenant_id = c.tenant_id AND p.claim_id = c.id), 0)
+                         + COALESCE((SELECT SUM(x.amount) FROM clinic_patient_refund_parts x WHERE x.tenant_id = c.tenant_id AND x.claim_id = c.id), 0) AS owed
                 FROM clinic_claims c
                 WHERE c.tenant_id = ? AND c.patient_id = ? AND c.status NOT IN ('REJECTED','VOIDED')""",
                 (rs, i) -> new Open((UUID) rs.getObject(1), rs.getTimestamp(2) == null ? null : rs.getTimestamp(2).toInstant(), rs.getBigDecimal(3).max(BigDecimal.ZERO)),
@@ -80,12 +81,14 @@ public class ClinicPatientReceivableService {
         return new LinkResult(linked, onAccount, paidOff);
     }
 
-    /** Linked amounts per claim for the account screen. */
+    /** Linked amounts per claim for the account screen, less what refunds took off each visit (patch 1005). */
     @Transactional(readOnly = true)
     public Map<UUID, BigDecimal> linkedByClaim(UUID tenantId, UUID patientId) {
         Map<UUID, BigDecimal> out = new HashMap<>();
         jdbc.query("SELECT claim_id, SUM(amount) FROM clinic_payment_allocations WHERE tenant_id = ? AND patient_id = ? GROUP BY claim_id",
                 rs -> { out.put((UUID) rs.getObject(1), rs.getBigDecimal(2)); }, tenantId, patientId);
+        jdbc.query("SELECT claim_id, SUM(amount) FROM clinic_patient_refund_parts WHERE tenant_id = ? AND patient_id = ? AND claim_id IS NOT NULL GROUP BY claim_id",
+                rs -> { out.merge((UUID) rs.getObject(1), rs.getBigDecimal(2).negate(), BigDecimal::add); }, tenantId, patientId);
         return out;
     }
 
@@ -108,9 +111,14 @@ public class ClinicPatientReceivableService {
         return rows.get(0);
     }
 
+    /**
+     * What of a payment is no longer free to link: what is linked to visits, plus what was handed back out of money on account (patch 1005).
+     * Money handed back out of a visit's share leaves the payment altogether, so it cancels out and is not counted here.
+     */
     private BigDecimal linkedTo(UUID tenantId, UUID paymentId) {
         BigDecimal b = jdbc.queryForObject("SELECT COALESCE(SUM(amount), 0) FROM clinic_payment_allocations WHERE tenant_id = ? AND payment_id = ?", BigDecimal.class, tenantId, paymentId);
-        return b == null ? BigDecimal.ZERO : b;
+        BigDecimal r = jdbc.queryForObject("SELECT COALESCE(SUM(amount), 0) FROM clinic_patient_refund_parts WHERE tenant_id = ? AND payment_id = ? AND claim_id IS NULL", BigDecimal.class, tenantId, paymentId);
+        return (b == null ? BigDecimal.ZERO : b).add(r == null ? BigDecimal.ZERO : r);
     }
 
     /** Two people linking the same patient's payments at once would otherwise both see the same money as free. */

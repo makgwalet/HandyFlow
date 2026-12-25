@@ -92,7 +92,7 @@ public class ClinicStatementOfAccountPdfService {
             addHeader(document, companyName, logoUrl, statement, bold, regular);
             addClaimsTable(document, statement, bold, regular);
             addPaymentsTable(document, statement, bold, regular);
-            addHandedBack(document, StatementRefundRules.inPeriod(refundService.forPatient(tenantId, patientId), from, to), bold, regular);
+            addHandedBack(document, StatementRefundRules.inPeriod(refundService.forPatient(tenantId, patientId), from, to), statement.handedBack(), bold, regular);
             addFooter(document, regular);
 
             document.close();
@@ -191,12 +191,13 @@ public class ClinicStatementOfAccountPdfService {
         Table totals = new Table(UnitValue.createPercentArray(new float[]{2, 1})).useAllAvailableWidth().setMarginTop(12);
         addTotalRow(totals, "Total patient portion", zar(s.totalPatientPortion()), regular);
         addTotalRow(totals, "Total paid", zar(s.totalPaid()), regular);
+        if (s.handedBack() != null && s.handedBack().signum() > 0) addTotalRow(totals, "Less money handed back", "- " + zar(s.handedBack()), regular);
         addTotalRow(totals, "Balance owing", zar(s.balance()), bold);
         doc.add(totals);
     }
 
-    /** Money handed back to the patient in the period: for information, not part of the totals above. No reason is printed. */
-    private void addHandedBack(Document doc, List<StatementRefundRules.Line> lines, PdfFont bold, PdfFont regular) {
+    /** Money handed back to the patient in the period. The part that counts against what was paid is taken off in the totals above. No reason is printed. */
+    private void addHandedBack(Document doc, List<StatementRefundRules.Line> lines, BigDecimal counted, PdfFont bold, PdfFont regular) {
         if (lines.isEmpty()) return;
         doc.add(new Paragraph("HANDED BACK TO YOU").setFont(bold).setFontSize(10).setFontColor(TEXT_MUTED).setMarginTop(16).setMarginBottom(6));
         Table table = new Table(UnitValue.createPercentArray(new float[]{1.5f, 1})).useAllAvailableWidth();
@@ -207,7 +208,7 @@ public class ClinicStatementOfAccountPdfService {
             table.addCell(cellOf(new Paragraph(zar(l.amount())).setFont(bold).setFontSize(9)));
         }
         doc.add(table);
-        doc.add(new Paragraph("Total handed back: " + zar(StatementRefundRules.total(lines)) + ". Shown for information; it is not included in the totals above.")
+        doc.add(new Paragraph(StatementRefundRules.note(StatementRefundRules.total(lines), counted))
                 .setFont(regular).setFontSize(8).setFontColor(TEXT_MUTED).setMarginTop(4));
     }
 

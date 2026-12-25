@@ -22,6 +22,7 @@ public class ClinicAccountService {
     private final ClinicPaymentRepository      paymentRepo;
     private final ClinicClaimLedgerService     ledger;
     private final ClinicPatientReceivableService receivables;
+    private final ClinicPatientRefundService      refunds;
 
     @Transactional(readOnly = true)
     public AccountResponse account(TenantId t, UUID patientId) {
@@ -51,6 +52,6 @@ public class ClinicAccountService {
                     ClaimLedgerRules.outstanding(claim.getSchemePortion(), lt), AccountRules.paidAgainst(claim.getId(), payments).add(linked.getOrDefault(claim.getId(), java.math.BigDecimal.ZERO))));
         }
         visits.sort(Comparator.comparing(AccountVisit::visitDate, Comparator.nullsLast(Comparator.reverseOrder())));
-        return AccountRules.build(patientId, visits, payments);
+        return AccountRules.build(patientId, visits, payments, refunds.countedTotalForPatient(t.getValue(), patientId));
     }
 }

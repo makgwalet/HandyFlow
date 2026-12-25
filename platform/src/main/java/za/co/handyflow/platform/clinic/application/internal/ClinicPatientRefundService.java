@@ -52,8 +52,8 @@ public class ClinicPatientRefundService {
         if (bankAccountId == null) throw new IllegalArgumentException("Choose the bank account the money left.");
         String reason = ClaimLedgerRules.reason(rawReason);
         UUID t = tenant.getValue();
-        List<Object[]> pay = jdbc.query("SELECT patient_id, amount FROM clinic_payments WHERE id = ? AND tenant_id = ? FOR UPDATE",
-                (rs, i) -> new Object[]{rs.getObject(1), rs.getBigDecimal(2)}, paymentId, t);
+        List<Object[]> pay = jdbc.query("SELECT patient_id, amount, claim_id FROM clinic_payments WHERE id = ? AND tenant_id = ? FOR UPDATE",
+                (rs, i) -> new Object[]{rs.getObject(1), rs.getBigDecimal(2), rs.getObject(3)}, paymentId, t);
         if (pay.isEmpty()) throw new ResourceNotFoundException("Payment", paymentId.toString());
         if (pay.get(0)[0] == null) throw new IllegalArgumentException("Only a payment taken from a patient can be handed back.");
         UUID patientId = (UUID) pay.get(0)[0];
@@ -65,7 +65,11 @@ public class ClinicPatientRefundService {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO clinic_patient_refunds (id, tenant_id, payment_id, patient_id, amount, bank_account_id, reason, refunded_by) VALUES (?,?,?,?,?,?,?,?)",
                 id, t, paymentId, patientId, a, bankAccountId, reason, by);
-        audit(t, by, id, "{\"paymentId\":\"" + paymentId + "\",\"amount\":" + a.toPlainString() + "}");
+        List<RefundSplitRules.Part> parts = splitParts(t, patientId, paymentId, (BigDecimal) pay.get(0)[1], (UUID) pay.get(0)[2], a);
+        for (RefundSplitRules.Part part : parts)
+            jdbc.update("INSERT INTO clinic_patient_refund_parts (id, tenant_id, refund_id, payment_id, patient_id, claim_id, amount) VALUES (?,?,?,?,?,?,?)",
+                    UUID.randomUUID(), t, id, paymentId, patientId, part.claimId(), part.amount());
+        audit(t, by, id, "{\"paymentId\":\"" + paymentId + "\",\"amount\":" + a.toPlainString() + ",\"offVisits\":" + RefundSplitRules.offVisits(parts).toPlainString() + "}");
         log.warn("PATIENT REFUND refund={} payment={} amount={} tenant={} by={}", id, paymentId, a, tenant, by);
         return new Refund(id, paymentId, patientId, a, reason, by, Instant.now());
     }
@@ -105,6 +109,58 @@ public class ClinicPatientRefundService {
                 (rs, i) -> new Refund((UUID) rs.getObject(1), (UUID) rs.getObject(2), (UUID) rs.getObject(3), rs.getBigDecimal(4), rs.getString(5),
                         (UUID) rs.getObject(6), rs.getTimestamp(7).toInstant()), tenant.getValue(), patientId);
     }
+
+    /**
+     * Works out where the money comes from, after the patient's row is locked so a payment cannot be linked to a visit at the same
+     * moment. Money on account first, then the newest visit the payment was linked to.
+     */
+    private List<RefundSplitRules.Part> splitParts(UUID t, UUID patientId, UUID paymentId, BigDecimal paymentAmount, UUID directClaim, BigDecimal amount) {
+        jdbc.query("SELECT id FROM clinic_patients WHERE tenant_id = ? AND id = ? FOR UPDATE", (rs, i) -> rs.getObject(1), t, patientId);
+        java.util.Map<UUID, BigDecimal> linked = new java.util.LinkedHashMap<>();
+        jdbc.query("SELECT claim_id, SUM(amount) FROM clinic_payment_allocations WHERE tenant_id = ? AND payment_id = ? GROUP BY claim_id",
+                rs -> { linked.put((UUID) rs.getObject(1), rs.getBigDecimal(2)); }, t, paymentId);
+        if (linked.isEmpty() && directClaim != null) linked.put(directClaim, paymentAmount); // an older payment recorded straight against a visit
+        java.util.Map<UUID, BigDecimal> taken = new java.util.HashMap<>();
+        java.util.concurrent.atomic.AtomicReference<BigDecimal> onAccountTaken = new java.util.concurrent.atomic.AtomicReference<>(BigDecimal.ZERO);
+        jdbc.query("SELECT claim_id, SUM(amount) FROM clinic_patient_refund_parts WHERE tenant_id = ? AND payment_id = ? GROUP BY claim_id",
+                rs -> { UUID c = (UUID) rs.getObject(1); if (c == null) onAccountTaken.set(rs.getBigDecimal(2)); else taken.put(c, rs.getBigDecimal(2)); }, t, paymentId);
+        BigDecimal linkedTotal = linked.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<RefundSplitRules.Held> held = new java.util.ArrayList<>();
+        for (var e : linked.entrySet()) {
+            Instant created = jdbc.query("SELECT created_at FROM clinic_claims WHERE tenant_id = ? AND id = ?",
+                    rs -> rs.next() && rs.getTimestamp(1) != null ? rs.getTimestamp(1).toInstant() : null, t, e.getKey());
+            held.add(new RefundSplitRules.Held(e.getKey(), created, RefundSplitRules.remaining(e.getValue(), taken.get(e.getKey()))));
+        }
+        BigDecimal onAccount = RefundSplitRules.onAccount(paymentAmount, linkedTotal, onAccountTaken.get());
+        return RefundSplitRules.split(amount, onAccount, held);
+    }
+
+    /** Money handed back that is counted against what the patient paid, by refund (those made since refunds started counting). */
+    @Transactional(readOnly = true)
+    public List<Counted> countedForPatient(UUID tenantId, UUID patientId) {
+        return jdbc.query("SELECT r.id, r.refunded_at, SUM(p.amount) FROM clinic_patient_refund_parts p JOIN clinic_patient_refunds r ON r.id = p.refund_id AND r.tenant_id = p.tenant_id "
+                        + "WHERE p.tenant_id = ? AND p.patient_id = ? GROUP BY r.id, r.refunded_at ORDER BY r.refunded_at",
+                (rs, i) -> new Counted((UUID) rs.getObject(1), rs.getTimestamp(2).toInstant(), rs.getBigDecimal(3)), tenantId, patientId);
+    }
+
+    /** What the patient has had handed back in total, counted against payments (all parts, on account or off visits). */
+    @Transactional(readOnly = true)
+    public BigDecimal countedTotalForPatient(UUID tenantId, UUID patientId) {
+        BigDecimal b = jdbc.queryForObject("SELECT COALESCE(SUM(amount), 0) FROM clinic_patient_refund_parts WHERE tenant_id = ? AND patient_id = ?", BigDecimal.class, tenantId, patientId);
+        return b == null ? BigDecimal.ZERO : b;
+    }
+
+    /** What each patient has had handed back, counted against payments, for the outstanding list. */
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, BigDecimal> countedByPatient(UUID tenantId) {
+        java.util.Map<UUID, BigDecimal> out = new java.util.HashMap<>();
+        jdbc.query("SELECT patient_id, SUM(amount) FROM clinic_patient_refund_parts WHERE tenant_id = ? GROUP BY patient_id",
+                rs -> { out.put((UUID) rs.getObject(1), rs.getBigDecimal(2)); }, tenantId);
+        return out;
+    }
+
+    /** A refund that counts against what was paid, with the amount that counts. */
+    public record Counted(UUID refundId, Instant refundedAt, BigDecimal amount) {}
 
     private void audit(UUID tenant, UUID actor, UUID itemId, String json) {
         String name = null;
