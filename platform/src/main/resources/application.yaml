@@ -223,6 +223,13 @@ contracting:
 # The dev OTP endpoint has its own switch (below) and is OFF unless DEV_OTP_ENDPOINT=true.
 
 handyflow:
+  # Platform API keys (patch 1007, owner decision 0800). OFF: no key is accepted, whatever it is. Switch on only after reading docs/platform/PLATFORM_API_KEYS.md.
+  # environment: only keys of this environment (LIVE or TEST) are accepted by this server.
+  # Routes are listed per integration, e.g.  routes: { shop: ["GET /api/v1/orders/**"] }  (spring: handyflow.api-keys.routes.shop[0]=GET /api/v1/orders/**).
+  # An integration with no routes can call nothing. Payroll, payments, posting, ledger, users, roles, sign-in, settings and keys can never be listed.
+  api-keys:
+    enabled: ${API_KEYS_ENABLED:false}
+    environment: ${API_KEYS_ENVIRONMENT:LIVE}
   auth:
     # Temporary sign-in lockout after repeated wrong passwords, per company and e-mail address. Always on since 0955; it cannot be switched off.
     # max-attempts: 3 to 10 wrong passwords within `minutes` lock the sign-in for `minutes` (5 to 1440). It ends by itself. Out of range or 0 = the platform's 5 and 15.

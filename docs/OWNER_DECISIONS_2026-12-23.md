@@ -56,6 +56,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0982: the Pick waves page (MANAGE and ADMIN to change; web only).
 - 0983: add pending orders to a draft wave; web only.
 - 0984: cold-chain on the server (optional limits per location, typed readings, excursions to acknowledge; nothing blocked automatically).
+- 1007: Platform API keys part 2 (25 Dec 2026). Keys can authenticate, but the filter is OFF by default (`handyflow.api-keys.enabled`) and each integration can reach only routes you list (none by default). Header `Authorization: Bearer hfk_...`. Hard limits: user-only areas, payments/payroll/posting/ledger/bank, and writes outside the key's own routes. Access history and last-used built. Not built: rate limits and alerts, retention, a screen.
 - 1006: Clinic: the Account screen says which refunds are taken off what was paid and which are record only.
 - 1005: Clinic: money handed back counts against what was paid (decided 25 Dec 2026): account, outstanding list and statement balances go back up; taken from on-account money first, then the newest visit. Refunds made before 1005 are not counted. Account wording follows in 1006.
 - 1004: Clinic: Reports screen in the Clinic menu for `CLINIC_REPORT_READ` holders, with CSV download.

@@ -125,6 +125,25 @@ public class WebMvcTestSecuritySupport {
         return org.mockito.Mockito.mock(IdempotencyKeyService.class);
     }
 
+    /** The platform API key filter (patch 1007) is built in every slice; it is switched off by default so it never acts. */
+    @Bean
+    @Primary
+    public za.co.handyflow.platform.apikeys.config.PlatformApiKeyProperties platformApiKeyProperties() {
+        return new za.co.handyflow.platform.apikeys.config.PlatformApiKeyProperties();
+    }
+
+    @Bean
+    @Primary
+    public za.co.handyflow.platform.apikeys.application.internal.PlatformApiKeyAuthService platformApiKeyAuthService() {
+        return org.mockito.Mockito.mock(za.co.handyflow.platform.apikeys.application.internal.PlatformApiKeyAuthService.class);
+    }
+
+    @Bean
+    @Primary
+    public za.co.handyflow.platform.shared.TenantStanding tenantStanding() {
+        return org.mockito.Mockito.mock(za.co.handyflow.platform.shared.TenantStanding.class);
+    }
+
     /** The company and user every slice test runs as, unless the test sets its own. */
     public static final String TEST_TENANT_ID = "11111111-1111-4111-8111-111111111111";
     public static final String TEST_USER_ID = "22222222-2222-4222-8222-222222222222";

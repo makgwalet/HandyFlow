@@ -59,6 +59,7 @@ public class SecurityConfig {
     // NEW: closes the "API keys exist in the DB but won't authenticate"
     // gap flagged in PublicApiController's own deployment note.
     private final ApiKeyAuthFilter apiKeyAuthFilter;
+    private final za.co.handyflow.platform.apikeys.infrastructure.PlatformApiKeyAuthFilter platformApiKeyAuthFilter;
     private final IdempotencyKeyFilter idempotencyKeyFilter;
 
 
@@ -265,6 +266,7 @@ public class SecurityConfig {
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(portalJwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(apiKeyAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(platformApiKeyAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(rateLimitFilter, AdminJwtFilter.class)   // CHANGED: anchored
                 // to a specific
                 // custom filter,

@@ -8,6 +8,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.apikeys.application.internal.PlatformApiKeyAuthService;
 import za.co.handyflow.platform.apikeys.application.internal.PlatformApiKeyService;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -20,7 +21,8 @@ import java.util.stream.Collectors;
 
 /**
  * Integration API keys for a company. Needs PLATFORM_API_KEYS_MANAGE (approving needs PLATFORM_API_KEYS_APPROVE). The secret is in the response of
- * create and rotate only, once, and the response is never cached. Part 1: keys cannot yet be used to call anything.
+ * create and rotate only, once, and the response is never cached. Part 2 (1007): a key can call only the routes registered for its integration, and only
+ * when handyflow.api-keys.enabled is on (off by default); /{id}/access lists its recent calls.
  */
 @RestController
 @RequestMapping("/api/v1/platform/api-keys")
@@ -32,6 +34,7 @@ public class PlatformApiKeyController {
     private static final String APPROVE = "hasAuthority('PLATFORM_API_KEYS_APPROVE')";
 
     private final PlatformApiKeyService service;
+    private final PlatformApiKeyAuthService access;
 
     public record CreateBody(String name, String integration, String environment, List<String> permissions, Instant expiresAt) {}
     public record RotateBody(Boolean revokeOld, String reason) {}
@@ -57,6 +60,14 @@ public class PlatformApiKeyController {
     @Operation(summary = "What happened to one key: created, approved, rotated, revoked, and by whom")
     public ResponseEntity<ApiResponse<List<PlatformApiKeyService.EventView>>> history(@PathVariable UUID id) {
         return noStore("OK", service.history(TenantContext.getTenantIdAsObject(), id));
+    }
+
+    @GetMapping("/{id}/access")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "The most recent calls made with one key: when, method, path (no query string), whether it was let in or why not. Never a secret. Newest first, up to 200")
+    public ResponseEntity<ApiResponse<List<PlatformApiKeyAuthService.AccessView>>> access(@PathVariable UUID id, @RequestParam(defaultValue = "100") int limit) {
+        service.get(TenantContext.getTenantIdAsObject(), id);
+        return noStore("OK", access.recent(TenantContext.getTenantIdAsObject(), id, Math.min(limit, 200)));
     }
 
     @PostMapping
