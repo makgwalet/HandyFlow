@@ -42,7 +42,15 @@ public class ClinicPatientRefundService {
     /** The bank accounts money can be handed back from: the same list scheme payments are received into (active, linked to a ledger account). */
     public List<za.co.handyflow.platform.clinic.dto.billing.MoneyPostingDtos.BankChoice> banks(TenantId tenant) { return postings.banks(tenant); }
 
-    public record Refund(UUID id, UUID paymentId, UUID patientId, BigDecimal amount, String reason, UUID refundedBy, Instant refundedAt) {}
+    /**
+     * {@code counted} is the part taken off what the patient paid (patch 1005): the whole amount for a refund made since refunds
+     * started counting, nothing for an older one, which is shown for the record only.
+     */
+    public record Refund(UUID id, UUID paymentId, UUID patientId, BigDecimal amount, String reason, UUID refundedBy, Instant refundedAt, BigDecimal counted) {
+        public Refund(UUID id, UUID paymentId, UUID patientId, BigDecimal amount, String reason, UUID refundedBy, Instant refundedAt) {
+            this(id, paymentId, patientId, amount, reason, refundedBy, refundedAt, BigDecimal.ZERO);
+        }
+    }
 
     /** Records the refund. Locks the payment so two people cannot hand back the same money twice. */
     @Transactional
@@ -71,7 +79,7 @@ public class ClinicPatientRefundService {
                     UUID.randomUUID(), t, id, paymentId, patientId, part.claimId(), part.amount());
         audit(t, by, id, "{\"paymentId\":\"" + paymentId + "\",\"amount\":" + a.toPlainString() + ",\"offVisits\":" + RefundSplitRules.offVisits(parts).toPlainString() + "}");
         log.warn("PATIENT REFUND refund={} payment={} amount={} tenant={} by={}", id, paymentId, a, tenant, by);
-        return new Refund(id, paymentId, patientId, a, reason, by, Instant.now());
+        return new Refund(id, paymentId, patientId, a, reason, by, Instant.now(), RefundSplitRules.total(parts));
     }
 
     /**
@@ -105,9 +113,11 @@ public class ClinicPatientRefundService {
     /** A patient's refunds, newest first. */
     @Transactional(readOnly = true)
     public List<Refund> forPatient(TenantId tenant, UUID patientId) {
-        return jdbc.query("SELECT id, payment_id, patient_id, amount, reason, refunded_by, refunded_at FROM clinic_patient_refunds WHERE tenant_id = ? AND patient_id = ? ORDER BY refunded_at DESC, id",
+        return jdbc.query("SELECT r.id, r.payment_id, r.patient_id, r.amount, r.reason, r.refunded_by, r.refunded_at, "
+                        + "COALESCE((SELECT SUM(p.amount) FROM clinic_patient_refund_parts p WHERE p.tenant_id = r.tenant_id AND p.refund_id = r.id), 0) "
+                        + "FROM clinic_patient_refunds r WHERE r.tenant_id = ? AND r.patient_id = ? ORDER BY r.refunded_at DESC, r.id",
                 (rs, i) -> new Refund((UUID) rs.getObject(1), (UUID) rs.getObject(2), (UUID) rs.getObject(3), rs.getBigDecimal(4), rs.getString(5),
-                        (UUID) rs.getObject(6), rs.getTimestamp(7).toInstant()), tenant.getValue(), patientId);
+                        (UUID) rs.getObject(6), rs.getTimestamp(7).toInstant(), rs.getBigDecimal(8)), tenant.getValue(), patientId);
     }
 
     /**

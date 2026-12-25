@@ -97,6 +97,12 @@ class RefundSplitRulesTest {
         assertThat(show(second)).isEqualTo("a=50.00");
     }
 
+    @Test void theTotalOfThePartsIsWhatTheRefundCountsFor() {
+        var p = RefundSplitRules.split(m("130.00"), m("20.00"), List.of(h(A, "2026-11-01T08:00:00Z", "100.00"), h(B, "2026-12-01T08:00:00Z", "80.00")));
+        assertThat(RefundSplitRules.total(p).toPlainString()).isEqualTo("130.00");
+        assertThat(RefundSplitRules.total(List.of()).signum()).isEqualTo(0);
+    }
+
     // ---- source scans: the wiring that cannot run here ----
 
     private static String read(String rel) throws Exception {
@@ -114,6 +120,14 @@ class RefundSplitRulesTest {
         assertThat(s.contains("splitParts(t, patientId, paymentId,")).isTrue();
         assertThat(s.contains("FROM clinic_patients WHERE tenant_id = ? AND id = ? FOR UPDATE")).isTrue(); // linking and refunding cannot cross
         assertThat(s.contains("@Transactional\n    public Refund refund(")).isTrue();
+    }
+
+    @Test void theRefundListSaysWhichRefundsCountAndTheNewRefundCountsInFull() throws Exception {
+        String s = read("ClinicPatientRefundService.java");
+        assertThat(s.contains("COALESCE((SELECT SUM(p.amount) FROM clinic_patient_refund_parts p WHERE p.tenant_id = r.tenant_id AND p.refund_id = r.id), 0)")).isTrue();
+        assertThat(s.contains("rs.getTimestamp(7).toInstant(), rs.getBigDecimal(8))")).isTrue();
+        assertThat(s.contains("Instant.now(), RefundSplitRules.total(parts));")).isTrue();
+        assertThat(s.contains("refundedBy, refundedAt, BigDecimal.ZERO);")).isTrue(); // an older record counts for nothing
     }
 
     @Test void linkingSeesMoneyAlreadyHandedBackFromAccountAndVisitsGetTheirMoneyBack() throws Exception {

@@ -131,13 +131,25 @@ describe("handing money back", () => {
     await screen.findByText("Handed back to the patient")
     expect(screen.queryByRole("button", { name: /Hand back money/ })).toBeNull()
   })
-  it("lists what was handed back with a total, and says it does not change the balances", async () => {
+  it("lists what was handed back with a total, and says older refunds do not change the balances", async () => {
     perms.CLINIC_PAYMENT_READ = true; serve([...refundsList, { id: "r2", paymentId: "pay1", amount: 25.5, reason: "Wrong patient", refundedAt: "2026-10-10T09:00:00Z" }]); show()
     expect(await screen.findByText("Handed back to the patient")).toBeTruthy()
     expect(screen.getByText(/does not change the figures above/)).toBeTruthy()
     expect(screen.getByText(/Overpaid by mistake/)).toBeTruthy()
     expect(screen.getByText((_, el) => el?.tagName === "STRONG" && /75[.,]50/.test(el.textContent ?? ""))).toBeTruthy()
     expect(screen.getByText(/Total handed back:/)).toBeTruthy()
+  })
+  it("says money handed back since refunds counted is taken off what was paid, and marks each row", async () => {
+    perms.CLINIC_PAYMENT_READ = true; serve([{ ...refundsList[0], counted: 50 }, { id: "r2", paymentId: "pay1", amount: 25.5, reason: "Older", refundedAt: "2026-09-10T09:00:00Z", counted: 0 }]); show()
+    await screen.findByText("Handed back to the patient")
+    expect(screen.getByText(/Money handed back since refunds started counting is taken off what the patient paid/)).toBeTruthy()
+    expect(screen.getByText("Taken off paid")).toBeTruthy()
+    expect(screen.getByText("Record only")).toBeTruthy()
+  })
+  it("says it is already in the figures when every refund counts", async () => {
+    perms.CLINIC_PAYMENT_READ = true; serve([{ ...refundsList[0], counted: 50 }]); show()
+    expect(await screen.findByText("Money handed back is taken off what the patient paid, so it is already in the figures above.")).toBeTruthy()
+    expect(screen.queryByText("Record only")).toBeNull()
   })
   it("does not show the section, or ask, when nothing was handed back or the person may not read payments", async () => {
     serve(refundsList); show(); await screen.findByText("Scheme accepted")

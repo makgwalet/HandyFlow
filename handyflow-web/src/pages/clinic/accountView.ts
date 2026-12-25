@@ -55,7 +55,7 @@ export function onAccountNote(acc: Account): string {
 }
 
 /** Money handed back to a patient against one of their payments (patch 1000). */
-export interface Refund { id: string; paymentId: string; amount: number; reason?: string | null; refundedAt?: string | null }
+export interface Refund { id: string; paymentId: string; amount: number; reason?: string | null; refundedAt?: string | null; counted?: number | null }
 
 const cents = (n: number) => Math.round(n * 100)
 
@@ -65,7 +65,23 @@ export function refundable(p: AccountPayment, refunds: Refund[]): number {
   return Math.max(0, cents(p.amount) - back) / 100
 }
 
-/** Everything handed back to the patient, in rands. It is shown beside the account and does not change what the patient owes. */
+/** Whether a refund is taken off what the patient paid (patch 1005). Refunds made before that are shown for the record only. */
+export const refundCounts = (r: Refund) => cents(r.counted ?? 0) > 0
+
+/** What the refunds taken off what was paid add up to, in rands. */
+export function totalCounted(refunds: Refund[]): number {
+  return refunds.reduce((a, r) => a + cents(r.counted ?? 0), 0) / 100
+}
+
+/** The sentence over the "Handed back" list: how it relates to the figures above. */
+export function refundListNote(refunds: Refund[]): string {
+  const counted = refunds.filter(refundCounts).length
+  if (counted === 0) return "Shown for the record. It does not change the figures above."
+  if (counted === refunds.length) return "Money handed back is taken off what the patient paid, so it is already in the figures above."
+  return "Money handed back since refunds started counting is taken off what the patient paid. Older refunds are shown for the record only."
+}
+
+/** Everything handed back to the patient, in rands. */
 export function totalHandedBack(refunds: Refund[]): number {
   return refunds.reduce((a, r) => a + cents(r.amount), 0) / 100
 }

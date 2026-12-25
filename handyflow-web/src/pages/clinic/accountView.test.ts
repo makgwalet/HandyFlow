@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { claimStatus, isOwed, methodLabel, refundProblem, refundable, totalHandedBack } from "./accountView"
+import { claimStatus, isOwed, methodLabel, refundCounts, refundListNote, refundProblem, refundable, totalCounted, totalHandedBack } from "./accountView"
 
 describe("account wording", () => {
   it("names each claim state in plain words and shows an unknown one as words", () => {
@@ -73,5 +73,25 @@ describe("refunds", () => {
     expect(refundProblem({ ...ok, reason: "x".repeat(501) }, 150)).toMatch(/at most 500/)
     expect(refundProblem({ ...ok, reason: "x".repeat(500) }, 150)).toBeNull()
     expect(refundProblem({ ...ok, amount: "0.1" }, 0.1)).toBeNull()
+  })
+})
+
+describe("refunds that count against what was paid (1005)", () => {
+  const r = (counted: number | null | undefined, amount = 50) => ({ id: "x" + String(counted), paymentId: "p", amount, counted })
+  it("counts a refund only when the server says part of it was taken off", () => {
+    expect(refundCounts(r(50))).toBe(true)
+    expect(refundCounts(r(0.01))).toBe(true)
+    expect(refundCounts(r(0))).toBe(false)
+    expect(refundCounts(r(null))).toBe(false)
+    expect(refundCounts(r(undefined))).toBe(false)
+  })
+  it("adds up what was taken off", () => {
+    expect(totalCounted([r(50), r(0), r(10.1), r(null)])).toBe(60.1)
+    expect(totalCounted([])).toBe(0)
+  })
+  it("words the note for none, all and some", () => {
+    expect(refundListNote([r(0), r(null)])).toBe("Shown for the record. It does not change the figures above.")
+    expect(refundListNote([r(50), r(20, 20)])).toBe("Money handed back is taken off what the patient paid, so it is already in the figures above.")
+    expect(refundListNote([r(50), r(0)])).toMatch(/Older refunds are shown for the record only/)
   })
 })

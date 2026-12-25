@@ -2,6 +2,16 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 1006 — Account screen: which refunds count (server list field plus web)
+
+**What changed**
+- The refund list for a patient (`GET /billing/patients/{id}/refunds`) now says, per refund, how much of it was taken off what the patient paid (`counted`): the full amount for a refund made since 1005, nothing for an older one.
+- The Account screen's "Handed back to the patient" section now says so in plain words (all taken off, some taken off, or shown for the record only) and marks each row "Taken off paid" or "Record only". The old sentence "It does not change the figures above" now appears only when no listed refund counts, which fixes the wording left over from 1001.
+
+**What this does not do**
+- No change to any figure; those moved in 1005.
+- Not opened in a real browser; not built with Maven (the new field is read in one SQL statement and one constructor).
+
 ## 1005 — Money handed back counts against what was paid (server, migration V1501)
 
 **What changed (owner decision, 25 Dec 2026)**

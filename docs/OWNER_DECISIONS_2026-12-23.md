@@ -56,6 +56,7 @@ Source: the owner's reply of 23 Dec 2026 10:56. These authorise design and imple
 - 0982: the Pick waves page (MANAGE and ADMIN to change; web only).
 - 0983: add pending orders to a draft wave; web only.
 - 0984: cold-chain on the server (optional limits per location, typed readings, excursions to acknowledge; nothing blocked automatically).
+- 1006: Clinic: the Account screen says which refunds are taken off what was paid and which are record only.
 - 1005: Clinic: money handed back counts against what was paid (decided 25 Dec 2026): account, outstanding list and statement balances go back up; taken from on-account money first, then the newest visit. Refunds made before 1005 are not counted. Account wording follows in 1006.
 - 1004: Clinic: Reports screen in the Clinic menu for `CLINIC_REPORT_READ` holders, with CSV download.
 - 1003: Clinic: practice reports (takings, claim outcomes, activity, debtors by scheme) as totals only, JSON and CSV; new right `CLINIC_REPORT_READ` for Practice Manager and Clinic Administrator only (V1500). Screen follows in 1004.

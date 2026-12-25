@@ -61,4 +61,9 @@ final class RefundSplitRules {
     static BigDecimal offVisits(List<Part> parts) {
         return parts.stream().filter(p -> p.claimId() != null).map(Part::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
+
+    /** What all the parts add up to (money on account and money off visits). */
+    static BigDecimal total(List<Part> parts) {
+        return parts.stream().map(Part::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
 }

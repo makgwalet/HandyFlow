@@ -10,7 +10,7 @@ import { fmtDay } from "./briefing"
 import ModalShell from "./ModalShell"
 import { BORDER, Empty, GRAY, LIGHT, RED_TEXT, downloadPdf, fmtR, lbl, sinp } from "./patientFile.shared"
 import { primaryBtn, smallBtn } from "./OverviewCard"
-import { REFUND_REASON_MAX, claimStatus, isOwed, methodLabel, onAccountNote, payTowardsLabel, payableVisits, refundProblem, refundable, totalHandedBack, type Account, type AccountPayment, type Refund } from "./accountView"
+import { REFUND_REASON_MAX, claimStatus, isOwed, methodLabel, onAccountNote, payTowardsLabel, payableVisits, refundCounts, refundListNote, refundProblem, refundable, totalHandedBack, type Account, type AccountPayment, type Refund } from "./accountView"
 
 const unwrap = (r: any) => r?.data?.data ?? r?.data
 const TONE = { ok: ["var(--hf-success-soft)", "var(--hf-success-text-strong)"], warn: ["var(--hf-warning-soft)", "var(--hf-warning-text)"],
@@ -144,12 +144,15 @@ export default function PatientAccountTab({ patientId }: { patientId: string }) 
       {refunds.length > 0 && (
         <div style={{ marginTop: 16 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text)", marginBottom: 4 }}>Handed back to the patient</div>
-          <div style={{ fontSize: 12, color: GRAY, marginBottom: 8 }}>Shown for the record. It does not change the figures above.</div>
+          <div style={{ fontSize: 12, color: GRAY, marginBottom: 8 }}>{refundListNote(refunds)}</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {refunds.map(r => (
               <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 12px", border: `1px solid ${BORDER}`, borderRadius: 8, fontSize: 13 }}>
                 <span>{r.refundedAt ? fmtDay(r.refundedAt) : "—"}{r.reason ? ` · ${r.reason}` : ""}</span>
-                <strong>{fmtR(r.amount)}</strong>
+                <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                  <span style={{ fontSize: 11, color: GRAY }}>{refundCounts(r) ? "Taken off paid" : "Record only"}</span>
+                  <strong>{fmtR(r.amount)}</strong>
+                </span>
               </div>))}
             <div style={{ fontSize: 13, textAlign: "right" }}>Total handed back: <strong>{fmtR(totalHandedBack(refunds))}</strong></div>
           </div>
