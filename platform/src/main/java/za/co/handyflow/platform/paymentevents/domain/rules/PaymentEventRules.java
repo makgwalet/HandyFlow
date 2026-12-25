@@ -107,7 +107,8 @@ public final class PaymentEventRules {
 
     // ── managing endpoints and the queue (part 2) ───────────────────────────────────────────────────────────────
 
-    public static final String MANAGE = "PAYMENT_EVENTS_MANAGE";
+    public static final String MANAGE = "PAYMENT_EVENTS_MANAGE", APPROVE = "PAYMENT_EVENTS_APPROVE";
+    public static final String PENDING = "PENDING_APPROVAL";
     public static final int MAX_ACTIVE_ENDPOINTS = 20, MIN_NOTE = 10, MAX_NOTE = 500, MAX_LABEL = 100;
     public static final Set<String> HANDLINGS = Set.of("RECEIVED", "UNMATCHED", "FAILED", "CONTRADICTORY", "DONE", "IGNORED");
     public static final Set<String> NEEDS_ATTENTION = Set.of("UNMATCHED", "FAILED", "CONTRADICTORY");
@@ -141,6 +142,13 @@ public final class PaymentEventRules {
         if (n.length() < MIN_NOTE) return "Say what was done, in at least " + MIN_NOTE + " characters.";
         if (n.length() > MAX_NOTE) return "The note can be at most " + MAX_NOTE + " characters.";
         if (n.matches(".*[0-9]{13}.*")) return "Do not type ID, card or account numbers in the note.";
+        return null;
+    }
+
+    /** The approver must be someone other than the person who asked for the endpoint or the new secret. */
+    public static String approvalProblem(java.util.UUID requester, java.util.UUID approver) {
+        if (approver == null) return "Your user could not be identified.";
+        if (requester != null && requester.equals(approver)) return "A second person must approve this; you asked for it.";
         return null;
     }
 

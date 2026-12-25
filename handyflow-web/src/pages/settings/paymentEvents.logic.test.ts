@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { BODY, EMPTY_FORM, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, type EndpointForm } from "./paymentEvents.logic"
+import { BODY, EMPTY_FORM, canApprove, canRevoke, endpointState, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, type EndpointForm } from "./paymentEvents.logic"
 
 const ok = (o: Partial<EndpointForm> = {}): EndpointForm => ({ ...EMPTY_FORM, provider: "PAYFAST", label: "Live", signatureHeader: "X-Signature", eventIdPath: "data.id", ...o })
 
@@ -41,6 +41,13 @@ describe("words and states", () => {
   })
   it("knows what can still change", () => {
     expect(canChange({ status: "ACTIVE" })).toBe(true); expect(canChange({ status: "REVOKED" })).toBe(false)
+    expect(canChange({ status: "PENDING_APPROVAL" })).toBe(false); expect(canChange({ status: "ACTIVE", newSecretWaiting: true })).toBe(false)
+    expect(canRevoke({ status: "PENDING_APPROVAL" })).toBe(true); expect(canRevoke({ status: "ACTIVE" })).toBe(true); expect(canRevoke({ status: "REVOKED" })).toBe(false)
+    expect(canApprove({ status: "PENDING_APPROVAL" })).toBe(true); expect(canApprove({ status: "ACTIVE", newSecretWaiting: true })).toBe(true)
+    expect(canApprove({ status: "ACTIVE" })).toBe(false); expect(canApprove({ status: "REVOKED", newSecretWaiting: true })).toBe(false)
+    expect(endpointState({ status: "PENDING_APPROVAL" })).toEqual({ label: "Waiting for a second person", tone: "warn" })
+    expect(endpointState({ status: "ACTIVE", newSecretWaiting: true }).label).toBe("Active · new secret waiting for a second person")
+    expect(endpointState({ status: "ACTIVE" })).toEqual({ label: "Active", tone: "ok" }); expect(endpointState({ status: "REVOKED" }).tone).toBe("muted")
     expect(isOpen("FAILED")).toBe(true); expect(isOpen("RECEIVED")).toBe(true); expect(isOpen("DONE")).toBe(false); expect(isOpen("IGNORED")).toBe(false)
   })
   it("asks the server for the chosen view", () => {

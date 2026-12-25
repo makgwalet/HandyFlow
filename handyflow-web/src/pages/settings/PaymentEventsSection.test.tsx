@@ -83,14 +83,39 @@ describe("payment notifications screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add the endpoint" }))
     expect((await screen.findByRole("alert")).textContent).toMatch(/at most 20/)
   })
-  it("replaces a secret after a warning and shows only the new secret, no token", async () => {
+  it("asks for a new secret after a warning and shows only the new secret, no token, saying it does not work yet", async () => {
     post.mockResolvedValue({ data: { data: { endpoint: ep(), callbackToken: null, signingSecret: "hfps_NEWNEW" } } })
     show(); fireEvent.click(await screen.findByRole("button", { name: "Replace the secret of Live" }))
-    expect(screen.getByText(/refused until it is given the new secret/)).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Replace the secret" }))
+    expect(screen.getByText(/works only after a second person approves it/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Ask for a new secret" }))
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/platform/payment-events/endpoints/e1/rotate-secret"))
     expect((await screen.findByLabelText("Signing secret") as HTMLInputElement).value).toBe("hfps_NEWNEW")
     expect(screen.queryByLabelText("Token")).toBeNull()
+    expect(screen.getByText(/a second person must approve it first/)).toBeTruthy()
+  })
+  it("shows what waits for a second person, and offers Approve only to someone who may approve", async () => {
+    endpoints = [ep({ status: "PENDING_APPROVAL" }), ep({ id: "e2", label: "Busy", newSecretWaiting: true }), ep({ id: "e3", label: "Plain" }), ep({ id: "e4", label: "Gone", status: "REVOKED" })]
+    show(); await screen.findByText("Busy")
+    expect(screen.getByText("Waiting for a second person")).toBeTruthy()
+    expect((screen.getByText("Waiting for a second person") as HTMLElement).style.color).toBe("var(--hf-warning-text)")
+    expect((screen.getByText("Active") as HTMLElement).style.color).toBe("var(--hf-success-text-strong)")
+    expect(screen.getByText("Active · new secret waiting for a second person")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull()
+    // a pending endpoint can be revoked but not given a new secret; one with a secret waiting cannot ask again
+    expect(screen.getByRole("button", { name: "Revoke Live" })).toBeTruthy(); expect(screen.queryByRole("button", { name: "Replace the secret of Live" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Revoke Busy" })).toBeTruthy(); expect(screen.queryByRole("button", { name: "Replace the secret of Busy" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Replace the secret of Plain" })).toBeTruthy()
+    cleanup(); perms.PAYMENT_EVENTS_APPROVE = true; post.mockResolvedValue({ data: {} }); show()
+    expect(await screen.findByRole("button", { name: "Approve Live" })).toBeTruthy(); expect(screen.getByRole("button", { name: "Approve Busy" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Approve Plain" })).toBeNull(); expect(screen.queryByRole("button", { name: "Approve Gone" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Approve Live" }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/platform/payment-events/endpoints/e1/approve"))
+  })
+  it("shows the server's refusal when the same person tries to approve", async () => {
+    endpoints = [ep({ status: "PENDING_APPROVAL" })]; perms.PAYMENT_EVENTS_APPROVE = true
+    post.mockRejectedValue({ response: { data: { message: "A second person must approve this; you asked for it." } } })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Approve Live" }))
+    expect((await screen.findByRole("alert")).textContent).toMatch(/second person must approve this/)
   })
   it("revokes an endpoint after a warning, and Cancel changes nothing", async () => {
     post.mockResolvedValue({ data: {} })

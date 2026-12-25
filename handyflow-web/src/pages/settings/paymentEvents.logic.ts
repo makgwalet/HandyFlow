@@ -8,6 +8,7 @@ export interface EndpointView {
   id: string; provider: string; label: string; tokenPrefix: string; scheme: string; signatureHeader: string; timestampHeader?: string | null
   eventIdPath: string; typePath?: string | null; referencePath?: string | null; status: string; createdAt?: string | null; revokedAt?: string | null
   lastReceivedAt?: string | null; rejectedCount: number; lastRejectedAt?: string | null
+  approvedAt?: string | null; newSecretWaiting?: boolean; newSecretAskedBy?: string | null; createdBy?: string | null
 }
 export interface CreatedEndpoint { endpoint: EndpointView; callbackToken?: string | null; signingSecret: string }
 export interface EventRow {
@@ -21,7 +22,8 @@ export const NOTE_MIN = 10, NOTE_MAX = 500, LABEL_MAX = 100
 
 export const INTAKE_NOTE = "No payment provider can send to HandyFlow yet: the public address that receives notifications is not open. You can set up endpoints and read the queue ahead of time. Nothing here pays, refunds or posts anything."
 export const SECRET_NOTE = "Copy these now. They are not shown again. Give the token and the secret only to the payment provider."
-export const ROTATE_NOTE = "The new secret takes effect at once. The provider's calls are refused until it is given the new secret."
+export const APPROVAL_NOTE = "This does not work yet: a second person must approve it first. Whoever asked for it cannot approve it."
+export const ROTATE_NOTE = "The new secret works only after a second person approves it. The old secret keeps working until then. Give the provider the new secret once it is approved."
 export const CLOSE_NOTE = "Closing an event only records what a person did. It does not pay, refund or post anything."
 
 const PROVIDER = /^[A-Z][A-Z0-9_]{1,29}$/
@@ -53,7 +55,17 @@ export function endpointBody(f: EndpointForm) {
 }
 
 export const schemeLabel = (s: string) => s === TIMESTAMPED ? "Signed with a time" : s === BODY ? "Signed body" : s
-export const canChange = (e: Pick<EndpointView, "status">) => e.status === "ACTIVE"
+export const canChange = (e: Pick<EndpointView, "status" | "newSecretWaiting">) => e.status === "ACTIVE" && !e.newSecretWaiting
+export const canRevoke = (e: Pick<EndpointView, "status">) => e.status !== "REVOKED"
+export const canApprove = (e: Pick<EndpointView, "status" | "newSecretWaiting">) => e.status === "PENDING_APPROVAL" || (e.status === "ACTIVE" && !!e.newSecretWaiting)
+
+/** What an endpoint is shown as: waiting for a second person, with a waiting new secret, active or revoked. */
+export function endpointState(e: Pick<EndpointView, "status" | "newSecretWaiting">): { label: string; tone: "ok" | "warn" | "bad" | "muted" } {
+  if (e.status === "REVOKED") return { label: "Revoked", tone: "muted" }
+  if (e.status === "PENDING_APPROVAL") return { label: "Waiting for a second person", tone: "warn" }
+  if (e.newSecretWaiting) return { label: "Active · new secret waiting for a second person", tone: "warn" }
+  return { label: "Active", tone: "ok" }
+}
 
 export const HANDLING: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "muted" }> = {
   RECEIVED: { label: "Received", tone: "muted" }, UNMATCHED: { label: "Not matched", tone: "warn" }, FAILED: { label: "Failed", tone: "bad" },

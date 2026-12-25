@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Payment notification endpoints and the received-events queue for a company (patch 1014). Needs PAYMENT_EVENTS_MANAGE. The token and signing secret
+ * Payment notification endpoints and the received-events queue for a company (patch 1014). Needs PAYMENT_EVENTS_MANAGE (approving needs PAYMENT_EVENTS_APPROVE, from a second person). The token and signing secret
  * are in the response of create and rotate only, once, and those responses are never cached. No public path receives events yet.
  */
 @RestController
@@ -24,6 +24,7 @@ import java.util.UUID;
 public class PaymentEventController {
 
     private static final String MANAGE = "hasAuthority('PAYMENT_EVENTS_MANAGE')";
+    private static final String APPROVE = "hasAuthority('PAYMENT_EVENTS_APPROVE')";
 
     private final PaymentEventAdminService service;
 
@@ -45,15 +46,22 @@ public class PaymentEventController {
     @PreAuthorize(MANAGE)
     @Operation(summary = "Make an endpoint. The callback token and signing secret are returned once")
     public ResponseEntity<ApiResponse<PaymentEventAdminService.Created>> create(@RequestBody CreateBody b) {
-        return noStore("Endpoint created. Copy the token and the secret now: they are not shown again.", service.create(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(),
+        return noStore("Endpoint made. Copy the token and the secret now: they are not shown again. It works once a second person approves it.", service.create(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(),
                 new PaymentEventAdminService.Settings(b.provider(), b.label(), b.scheme(), b.signatureHeader(), b.timestampHeader(), b.eventIdPath(), b.typePath(), b.referencePath())));
     }
 
     @PostMapping("/endpoints/{id}/rotate-secret")
     @PreAuthorize(MANAGE)
-    @Operation(summary = "Replace the signing secret at once (returned once). The provider must be given the new one; until then its calls are refused")
+    @Operation(summary = "Ask for a new signing secret (returned once). It works only when a second person approves it; the old one keeps working until then")
     public ResponseEntity<ApiResponse<PaymentEventAdminService.Created>> rotate(@PathVariable UUID id) {
-        return noStore("Secret replaced. Copy it now: it is not shown again.", service.rotateSecret(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()));
+        return noStore("New secret made. Copy it now: it is not shown again. It works once a second person approves it.", service.rotateSecret(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()));
+    }
+
+    @PostMapping("/endpoints/{id}/approve")
+    @PreAuthorize(APPROVE)
+    @Operation(summary = "Approve a new endpoint, or a new secret, that someone else asked for. Not the person who asked")
+    public ResponseEntity<ApiResponse<PaymentEventAdminService.EndpointView>> approve(@PathVariable UUID id) {
+        return noStore("Approved", service.approve(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()));
     }
 
     @PostMapping("/endpoints/{id}/revoke")

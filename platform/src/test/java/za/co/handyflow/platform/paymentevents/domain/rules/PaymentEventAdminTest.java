@@ -102,12 +102,13 @@ class PaymentEventAdminTest {
         assertThat(s.contains("new Created(one(t, id), token, secret)") && s.contains("new Created(one(t, id), null, secret)")).isTrue();
         assertThat(s.contains("if (active != null && active >= PaymentEventRules.MAX_ACTIVE_ENDPOINTS)")).isTrue();
         assertThat(count(s, "encryption.encrypt(secret)")).isEqualTo(2);
-        assertThat(s.contains("UPDATE payment_event_endpoints SET secret_enc = ? WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE'")).isTrue();
+        assertThat(s.contains("SET pending_secret_enc = ?, rotation_requested_by = ?, rotation_requested_at = now() WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE' AND pending_secret_enc IS NULL")).isTrue();
         assertThat(s.contains("new Created(one(t, id), null, secret)")).isTrue();
         for (String line : s.split("\n")) if (line.contains("log.") || line.contains("audit(")) assertThat(line.contains("token") || line.contains("secret(") || line.contains("Secret()") || line.contains("redacted")).isFalse();
         for (String line : s.split("\n")) if ((line.contains("FROM payment_event") || line.contains("UPDATE payment_event")) && !line.contains("INSERT")) assertThat(line.contains("tenant_id = ?")).isTrue();
-        assertThat(s.contains("PAYMENT_ENDPOINT_CREATED") && s.contains("PAYMENT_ENDPOINT_SECRET_ROTATED") && s.contains("PAYMENT_ENDPOINT_REVOKED") && s.contains("PAYMENT_EVENT_CLOSED")).isTrue();
+        assertThat(s.contains("PAYMENT_ENDPOINT_CREATED") && s.contains("PAYMENT_ENDPOINT_SECRET_REQUESTED") && s.contains("PAYMENT_ENDPOINT_REVOKED") && s.contains("PAYMENT_EVENT_CLOSED")).isTrue();
         assertThat(count(s, "need(actor)")).isEqualTo(4);
+        assertThat(count(s, "need(approver)")).isEqualTo(1);
         assertThat(s.contains("FOR UPDATE") && s.contains("PaymentEventRules.resolveProblem(cur.get(0), outcome, note)")).isTrue();
         assertThat(s.contains("DELETE FROM")).isFalse();
         assertThat(s.contains("handled_by = ?, handled_at = now(), handled_note = ?")).isTrue();
@@ -124,13 +125,15 @@ class PaymentEventAdminTest {
         String c = strip(read(ROOT + "api/PaymentEventController.java"));
         assertThat(c.contains("MANAGE = \"hasAuthority('PAYMENT_EVENTS_MANAGE')\"")).isTrue();
         int mappings = count(c, "@GetMapping(") + count(c, "@PostMapping(");
-        assertThat(mappings).isEqualTo(7);
+        assertThat(mappings).isEqualTo(8);
         assertThat(count(c, "@PreAuthorize(MANAGE)")).isEqualTo(7);
+        assertThat(count(c, "@PreAuthorize(APPROVE)")).isEqualTo(1);
+        assertThat(c.contains("APPROVE = \"hasAuthority('PAYMENT_EVENTS_APPROVE')\"")).isTrue();
         assertThat(c.contains("@RequestMapping(\"/api/v1/platform/payment-events\")")).isTrue();
         assertThat(c.contains("\"Cache-Control\", \"no-store\"")).isTrue();
-        assertThat(count(c, "return noStore(")).isEqualTo(7);
-        assertThat(count(c, "TenantContext.getCurrentUserId()")).isEqualTo(4);
-        assertThat(count(c, "TenantContext.getTenantIdAsObject()")).isEqualTo(7);
+        assertThat(count(c, "return noStore(")).isEqualTo(8);
+        assertThat(count(c, "TenantContext.getCurrentUserId()")).isEqualTo(5);
+        assertThat(count(c, "TenantContext.getTenantIdAsObject()")).isEqualTo(8);
         assertThat(c.contains("@DeleteMapping") || c.contains("@PutMapping")).isFalse();
     }
 
@@ -139,5 +142,58 @@ class PaymentEventAdminTest {
         String sec = read("src/main/java/za/co/handyflow/platform/config/SecurityConfig.java");
         assertThat(sec.contains("payment-events") || sec.contains("paymentevents")).isFalse();
         assertThat(Files.exists(Path.of(ROOT + "api/PaymentEventPublicController.java"))).isFalse();
+    }
+
+    // ── patch 1016: a second person approves ─────────────────────────────────────────────────────────────────
+
+    @Test
+    void theApproverMustBeSomeoneElse() {
+        java.util.UUID a = java.util.UUID.randomUUID(), b = java.util.UUID.randomUUID();
+        assertThat(PaymentEventRules.approvalProblem(a, b)).isNull();
+        assertThat(PaymentEventRules.approvalProblem(a, a)).isEqualTo("A second person must approve this; you asked for it.");
+        assertThat(PaymentEventRules.approvalProblem(a, null)).isEqualTo("Your user could not be identified.");
+        assertThat(PaymentEventRules.approvalProblem(null, b)).isNull();
+    }
+
+    @Test
+    void theApprovalMigrationKeepsOldEndpointsAndAddsASecondPersonRight() throws Exception {
+        String m = strip(read("src/main/resources/db/migration/V1506__payment_event_endpoint_approval.sql"));
+        assertThat(m.contains("CHECK (status IN ('PENDING_APPROVAL', 'ACTIVE', 'REVOKED'))")).isTrue();
+        assertThat(m.contains("ALTER COLUMN status TYPE VARCHAR(20)")).isTrue();
+        assertThat(m.contains("ADD CONSTRAINT chk_pee_revoked CHECK (status <> 'REVOKED' OR revoked_at IS NOT NULL)")).isTrue();
+        assertThat(m.contains("CHECK ((pending_secret_enc IS NULL) = (rotation_requested_by IS NULL))")).isTrue();
+        assertThat(m.contains("CHECK (approved_by IS NULL OR approved_by IS DISTINCT FROM created_by)")).isTrue();
+        assertThat(m.contains("'PAYMENT_EVENTS_APPROVE'") && m.contains("requires_second_person = true") && m.contains("sensitivity = 'SENSITIVE'")).isTrue();
+        assertThat(m.contains("r.name = 'ADMIN'") && m.contains("SET token_version = t.token_version + 1")).isTrue();
+        assertThat(m.contains("UPDATE payment_event_endpoints")).isFalse();
+        assertThat(m.contains("SET status")).isFalse();
+    }
+
+    @Test
+    void theServiceMakesNothingLiveUntilASecondPersonApproves() throws Exception {
+        String s = strip(read(ROOT + "application/internal/PaymentEventAdminService.java"));
+        assertThat(s.contains("?, ?, 'PENDING_APPROVAL')")).isTrue();
+        assertThat(s.contains("status IN ('ACTIVE', 'PENDING_APPROVAL')")).isTrue();
+        String ap = s.substring(s.indexOf("public EndpointView approve("), s.indexOf("public EndpointView revoke("));
+        assertThat(count(ap, "PaymentEventRules.approvalProblem(")).isEqualTo(2);
+        assertThat(ap.contains("approvalProblem((UUID) r.get(0)[1], approver)")).isTrue();
+        assertThat(ap.contains("approvalProblem((UUID) r.get(0)[2], approver)")).isTrue();
+        assertThat(ap.contains("FOR UPDATE")).isTrue();
+        assertThat(ap.contains("SET secret_enc = pending_secret_enc, pending_secret_enc = NULL, rotation_requested_by = NULL, rotation_requested_at = NULL")).isTrue();
+        assertThat(ap.contains("status = 'ACTIVE', approved_by = ?, approved_at = now()")).isTrue();
+        assertThat(ap.contains("AND status = 'PENDING_APPROVAL'")).isTrue();
+        assertThat(ap.contains("HttpStatus.FORBIDDEN")).isTrue();
+        assertThat(ap.contains("Nothing is waiting for approval")).isTrue();
+        String rot = s.substring(s.indexOf("public Created rotateSecret("), s.indexOf("public EndpointView approve("));
+        assertThat(rot.contains("SET secret_enc")).isFalse();
+        assertThat(rot.contains("pending_secret_enc = ?")).isTrue();
+        assertThat(rot.contains("if (e.newSecretWaiting())")).isTrue();
+        String rev = s.substring(s.indexOf("public EndpointView revoke("), s.indexOf("public List<EventRow> events("));
+        assertThat(rev.contains("pending_secret_enc = NULL, rotation_requested_by = NULL, rotation_requested_at = NULL")).isTrue();
+        assertThat(rev.contains("if (\"REVOKED\".equals(e.status()))")).isTrue();
+        assertThat(s.contains("audit(t, approver, \"PAYMENT_ENDPOINT_APPROVED\"") && s.contains("audit(t, approver, \"PAYMENT_ENDPOINT_SECRET_APPROVED\"") && s.contains("PAYMENT_ENDPOINT_SECRET_REQUESTED")).isTrue();
+        // the intake still only uses an active endpoint and its live secret
+        String in = strip(read(ROOT + "application/internal/PaymentEventIntakeService.java"));
+        assertThat(in.contains("status = 'ACTIVE'") && in.contains("secret_enc") && !in.contains("pending_secret_enc")).isTrue();
     }
 }

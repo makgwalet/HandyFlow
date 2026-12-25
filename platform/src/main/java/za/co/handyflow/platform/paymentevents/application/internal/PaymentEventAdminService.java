@@ -35,7 +35,7 @@ public class PaymentEventAdminService {
     public record Settings(String provider, String label, String scheme, String signatureHeader, String timestampHeader, String eventIdPath, String typePath, String referencePath) {}
     public record EndpointView(UUID id, String provider, String label, String tokenPrefix, String scheme, String signatureHeader, String timestampHeader,
                                String eventIdPath, String typePath, String referencePath, String status, Instant createdAt, UUID createdBy, Instant revokedAt,
-                               Instant lastReceivedAt, int rejectedCount, Instant lastRejectedAt) {}
+                               Instant lastReceivedAt, int rejectedCount, Instant lastRejectedAt, Instant approvedAt, boolean newSecretWaiting, UUID newSecretAskedBy) {}
     /** The token and the secret appear here and nowhere else, once. */
     public record Created(EndpointView endpoint, String callbackToken, String signingSecret) {}
     public record EventRow(UUID id, UUID endpointId, String provider, String providerEventId, String eventType, String paymentReference, String bodySha256,
@@ -43,13 +43,14 @@ public class PaymentEventAdminService {
     public record EventDetail(EventRow event, String redactedBody, String lastConflictSha256) {}
 
     private static final String ENDPOINT_COLUMNS = "id, provider, label, token_prefix, scheme, signature_header, timestamp_header, event_id_path, type_path, reference_path, "
-            + "status, created_at, created_by, revoked_at, last_received_at, rejected_count, last_rejected_at";
+            + "status, created_at, created_by, revoked_at, last_received_at, rejected_count, last_rejected_at, approved_at, (pending_secret_enc IS NOT NULL) AS new_secret_waiting, rotation_requested_by";
     private static Instant ts(java.sql.Timestamp t) { return t == null ? null : t.toInstant(); }
     private static EndpointView endpoint(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new EndpointView(rs.getObject("id", UUID.class), rs.getString("provider"), rs.getString("label"), rs.getString("token_prefix"), rs.getString("scheme"),
                 rs.getString("signature_header"), rs.getString("timestamp_header"), rs.getString("event_id_path"), rs.getString("type_path"), rs.getString("reference_path"),
                 rs.getString("status"), ts(rs.getTimestamp("created_at")), rs.getObject("created_by", UUID.class), ts(rs.getTimestamp("revoked_at")),
-                ts(rs.getTimestamp("last_received_at")), rs.getInt("rejected_count"), ts(rs.getTimestamp("last_rejected_at")));
+                ts(rs.getTimestamp("last_received_at")), rs.getInt("rejected_count"), ts(rs.getTimestamp("last_rejected_at")), ts(rs.getTimestamp("approved_at")),
+                rs.getBoolean("new_secret_waiting"), rs.getObject("rotation_requested_by", UUID.class));
     }
     private static final String EVENT_COLUMNS = "id, endpoint_id, provider, provider_event_id, event_type, payment_reference, body_sha256, received_at, handling, "
             + "conflict_count, handled_by, handled_at, handled_note";
@@ -80,15 +81,15 @@ public class PaymentEventAdminService {
         UUID t = tenantId.getValue();
         String problem = PaymentEventRules.endpointProblem(s.provider(), s.label(), s.scheme(), s.signatureHeader(), s.timestampHeader(), s.eventIdPath(), s.typePath(), s.referencePath());
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "PAYMENT_ENDPOINT_INVALID");
-        Integer active = jdbc.queryForObject("SELECT count(*) FROM payment_event_endpoints WHERE tenant_id = ? AND status = 'ACTIVE'", Integer.class, t);
+        Integer active = jdbc.queryForObject("SELECT count(*) FROM payment_event_endpoints WHERE tenant_id = ? AND status IN ('ACTIVE', 'PENDING_APPROVAL')", Integer.class, t);
         if (active != null && active >= PaymentEventRules.MAX_ACTIVE_ENDPOINTS)
             throw new HandyFlowException("A company can have at most " + PaymentEventRules.MAX_ACTIVE_ENDPOINTS + " active endpoints. Revoke one first.", HttpStatus.CONFLICT, "PAYMENT_ENDPOINT_LIMIT");
         String token = PaymentEventRules.newToken(RANDOM), secret = PaymentEventRules.newSecret(RANDOM);
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO payment_event_endpoints (id, tenant_id, provider, label, token_hash, token_prefix, secret_enc, scheme, signature_header, timestamp_header,
-                                                     event_id_path, type_path, reference_path, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                                     event_id_path, type_path, reference_path, created_by, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL')""",
                 id, t, s.provider(), s.label().strip(), PaymentEventRules.sha256Hex(token), token.substring(0, 12), encryption.encrypt(secret), s.scheme(), s.signatureHeader().strip(),
                 PaymentEventRules.blankToNull(s.timestampHeader()), s.eventIdPath().strip(), PaymentEventRules.blankToNull(s.typePath()), PaymentEventRules.blankToNull(s.referencePath()), actor);
         audit(t, actor, "PAYMENT_ENDPOINT_CREATED", id, "{\"provider\":\"" + s.provider() + "\",\"scheme\":\"" + s.scheme() + "\"}");
@@ -102,19 +103,51 @@ public class PaymentEventAdminService {
         return r.get(0);
     }
 
-    /** A new signing secret, replacing the old one at once. The provider must be given the new secret; until then its calls are refused (and counted). */
+    /**
+     * Asks for a new signing secret. It is returned once but does not work until a second person approves it; the old secret keeps working until then.
+     * Only one request can wait at a time.
+     */
     @Transactional
     public Created rotateSecret(TenantId tenantId, UUID id, UUID actor) {
         need(actor);
         UUID t = tenantId.getValue();
         EndpointView e = one(t, id);
-        if (!"ACTIVE".equals(e.status())) throw new HandyFlowException("A revoked endpoint cannot be changed.", HttpStatus.CONFLICT, "PAYMENT_ENDPOINT_STATE");
+        if (!"ACTIVE".equals(e.status())) throw new HandyFlowException("Only an active endpoint can have its secret replaced.", HttpStatus.CONFLICT, "PAYMENT_ENDPOINT_STATE");
+        if (e.newSecretWaiting()) throw new HandyFlowException("A new secret is already waiting for approval. Revoke the endpoint or have it approved first.", HttpStatus.CONFLICT, "PAYMENT_ENDPOINT_STATE");
         String secret = PaymentEventRules.newSecret(RANDOM);
-        int n = jdbc.update("UPDATE payment_event_endpoints SET secret_enc = ? WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE'", encryption.encrypt(secret), id, t);
-        if (n == 0) throw new HandyFlowException("A revoked endpoint cannot be changed.", HttpStatus.CONFLICT, "PAYMENT_ENDPOINT_STATE");
-        audit(t, actor, "PAYMENT_ENDPOINT_SECRET_ROTATED", id, "{}");
-        log.info("[PaymentEvents] PAYMENT_ENDPOINT_SECRET_ROTATED tenant={} by={} endpoint={}", t, actor, id);
+        int n = jdbc.update("UPDATE payment_event_endpoints SET pending_secret_enc = ?, rotation_requested_by = ?, rotation_requested_at = now() WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE' AND pending_secret_enc IS NULL",
+                encryption.encrypt(secret), actor, id, t);
+        if (n == 0) throw new HandyFlowException("A new secret is already waiting for approval.", HttpStatus.CONFLICT, "PAYMENT_ENDPOINT_STATE");
+        audit(t, actor, "PAYMENT_ENDPOINT_SECRET_REQUESTED", id, "{}");
+        log.info("[PaymentEvents] PAYMENT_ENDPOINT_SECRET_REQUESTED tenant={} by={} endpoint={}", t, actor, id);
         return new Created(one(t, id), null, secret);
+    }
+
+    /** A second person approves a new endpoint, or a new secret that someone else asked for. Not the person who asked. */
+    @Transactional
+    public EndpointView approve(TenantId tenantId, UUID id, UUID approver) {
+        need(approver);
+        UUID t = tenantId.getValue();
+        List<Object[]> r = jdbc.query("SELECT status, created_by, rotation_requested_by, pending_secret_enc IS NOT NULL FROM payment_event_endpoints WHERE id = ? AND tenant_id = ? FOR UPDATE",
+                (rs, i) -> new Object[]{rs.getString(1), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getBoolean(4)}, id, t);
+        if (r.isEmpty()) throw new HandyFlowException("That endpoint was not found.", HttpStatus.NOT_FOUND, "PAYMENT_ENDPOINT_NOT_FOUND");
+        String status = (String) r.get(0)[0];
+        boolean secretWaiting = (Boolean) r.get(0)[3];
+        if (PaymentEventRules.PENDING.equals(status)) {
+            String problem = PaymentEventRules.approvalProblem((UUID) r.get(0)[1], approver);
+            if (problem != null) throw new HandyFlowException(problem, HttpStatus.FORBIDDEN, "PAYMENT_ENDPOINT_SECOND_PERSON");
+            jdbc.update("UPDATE payment_event_endpoints SET status = 'ACTIVE', approved_by = ?, approved_at = now() WHERE id = ? AND tenant_id = ? AND status = 'PENDING_APPROVAL'", approver, id, t);
+            audit(t, approver, "PAYMENT_ENDPOINT_APPROVED", id, "{}");
+        } else if ("ACTIVE".equals(status) && secretWaiting) {
+            String problem = PaymentEventRules.approvalProblem((UUID) r.get(0)[2], approver);
+            if (problem != null) throw new HandyFlowException(problem, HttpStatus.FORBIDDEN, "PAYMENT_ENDPOINT_SECOND_PERSON");
+            jdbc.update("UPDATE payment_event_endpoints SET secret_enc = pending_secret_enc, pending_secret_enc = NULL, rotation_requested_by = NULL, rotation_requested_at = NULL WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE' AND pending_secret_enc IS NOT NULL", id, t);
+            audit(t, approver, "PAYMENT_ENDPOINT_SECRET_APPROVED", id, "{}");
+        } else {
+            throw new HandyFlowException("Nothing is waiting for approval on this endpoint.", HttpStatus.CONFLICT, "PAYMENT_ENDPOINT_STATE");
+        }
+        log.info("[PaymentEvents] PAYMENT_ENDPOINT_APPROVED tenant={} by={} endpoint={}", t, approver, id);
+        return one(t, id);
     }
 
     @Transactional
@@ -122,8 +155,8 @@ public class PaymentEventAdminService {
         need(actor);
         UUID t = tenantId.getValue();
         EndpointView e = one(t, id);
-        if (!"ACTIVE".equals(e.status())) throw new HandyFlowException("This endpoint is already revoked.", HttpStatus.CONFLICT, "PAYMENT_ENDPOINT_STATE");
-        jdbc.update("UPDATE payment_event_endpoints SET status = 'REVOKED', revoked_by = ?, revoked_at = now() WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE'", actor, id, t);
+        if ("REVOKED".equals(e.status())) throw new HandyFlowException("This endpoint is already revoked.", HttpStatus.CONFLICT, "PAYMENT_ENDPOINT_STATE");
+        jdbc.update("UPDATE payment_event_endpoints SET status = 'REVOKED', revoked_by = ?, revoked_at = now(), pending_secret_enc = NULL, rotation_requested_by = NULL, rotation_requested_at = NULL WHERE id = ? AND tenant_id = ? AND status <> 'REVOKED'", actor, id, t);
         audit(t, actor, "PAYMENT_ENDPOINT_REVOKED", id, "{}");
         log.info("[PaymentEvents] PAYMENT_ENDPOINT_REVOKED tenant={} by={} endpoint={}", t, actor, id);
         return one(t, id);

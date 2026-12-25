@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import {
-  CLOSE_NOTE, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem,
+  APPROVAL_NOTE, CLOSE_NOTE, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
   eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, type CreatedEndpoint, type EndpointForm, type EndpointView, type EventDetail, type EventRow,
 } from "./paymentEvents.logic"
 
@@ -21,6 +21,7 @@ type Panel = { kind: "rotate" | "revoke"; ep: EndpointView } | null
 
 export default function PaymentEventsSection() {
   const canManage = usePermission("PAYMENT_EVENTS_MANAGE")
+  const canApproveRight = usePermission("PAYMENT_EVENTS_APPROVE")
   const qc = useQueryClient()
   const epKey = ["payment-event-endpoints"]
   const [view, setView] = useState("")
@@ -39,7 +40,11 @@ export default function PaymentEventsSection() {
   })
   const rotate = useMutation({
     mutationFn: async (ep: EndpointView) => unwrap<CreatedEndpoint>(await apiClient.post(`${PAYMENT_EVENTS_URL}/endpoints/${ep.id}/rotate-secret`)),
-    onSuccess: c => { setError(""); setPanel(null); setSecret(c); refresh() }, onError: e => setError(errText(e, "The secret could not be replaced.")),
+    onSuccess: c => { setError(""); setPanel(null); setSecret(c); refresh() }, onError: e => setError(errText(e, "The new secret could not be asked for.")),
+  })
+  const approve = useMutation({
+    mutationFn: async (ep: EndpointView) => apiClient.post(`${PAYMENT_EVENTS_URL}/endpoints/${ep.id}/approve`),
+    onSuccess: () => { setError(""); refresh() }, onError: e => setError(errText(e, "It could not be approved.")),
   })
   const revoke = useMutation({
     mutationFn: async (ep: EndpointView) => apiClient.post(`${PAYMENT_EVENTS_URL}/endpoints/${ep.id}/revoke`),
@@ -64,18 +69,18 @@ export default function PaymentEventsSection() {
           <div key={ep.id} style={{ border: "1px solid var(--hf-border)", borderRadius: 8, padding: "8px 12px", fontSize: 13 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               <span><strong>{ep.label}</strong> · {ep.provider} · <code>{ep.tokenPrefix}</code></span>
-              <span style={{ color: ep.status === "ACTIVE" ? TONE.ok : TONE.muted, fontWeight: 600 }}>{ep.status === "ACTIVE" ? "Active" : "Revoked"}</span>
+              <span style={{ color: TONE[endpointState(ep).tone], fontWeight: 600 }}>{endpointState(ep).label}</span>
             </div>
             <div style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "4px 0" }}>
               {schemeLabel(ep.scheme)} · signature in {ep.signatureHeader}{ep.timestampHeader ? `, time in ${ep.timestampHeader}` : ""} · event ID at {ep.eventIdPath}
               {" · "}Last received: {ep.lastReceivedAt ? day(ep.lastReceivedAt) : "never"}
               {" · "}Refused calls: {ep.rejectedCount}{ep.rejectedCount > 0 && ep.lastRejectedAt ? ` (last ${day(ep.lastRejectedAt)})` : ""}
             </div>
-            {canChange(ep) && (
-              <div style={{ display: "flex", gap: 6 }}>
-                <button type="button" style={btn} aria-label={`Replace the secret of ${ep.label}`} onClick={() => { setError(""); setPanel({ kind: "rotate", ep }) }}>Replace secret</button>
-                <button type="button" style={btn} aria-label={`Revoke ${ep.label}`} onClick={() => { setError(""); setPanel({ kind: "revoke", ep }) }}>Revoke</button>
-              </div>)}
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {canApproveRight && canApprove(ep) && <button type="button" style={btn} disabled={approve.isPending} aria-label={`Approve ${ep.label}`} onClick={() => approve.mutate(ep)}>Approve</button>}
+              {canChange(ep) && <button type="button" style={btn} aria-label={`Replace the secret of ${ep.label}`} onClick={() => { setError(""); setPanel({ kind: "rotate", ep }) }}>New secret</button>}
+              {canRevoke(ep) && <button type="button" style={btn} aria-label={`Revoke ${ep.label}`} onClick={() => { setError(""); setPanel({ kind: "revoke", ep }) }}>Revoke</button>}
+            </div>
           </div>))}
       </div>
       <div style={{ marginTop: 10 }}><button type="button" style={primary} onClick={() => { setError(""); setForm({ ...EMPTY_FORM }) }}>Add an endpoint</button></div>
@@ -108,12 +113,12 @@ export default function PaymentEventsSection() {
         </div>)}
 
       {panel && (
-        <div role="dialog" aria-label={panel.kind === "rotate" ? "Replace a secret" : "Revoke an endpoint"} style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 12, marginTop: 10 }}>
-          <div style={{ fontSize: 13, marginBottom: 6 }}>{panel.kind === "rotate" ? `Replace the signing secret of ${panel.ep.label}. ${ROTATE_NOTE}` : `Revoke ${panel.ep.label} for good. Its token stops working at once.`}</div>
+        <div role="dialog" aria-label={panel.kind === "rotate" ? "Ask for a new secret" : "Revoke an endpoint"} style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 12, marginTop: 10 }}>
+          <div style={{ fontSize: 13, marginBottom: 6 }}>{panel.kind === "rotate" ? `Ask for a new signing secret for ${panel.ep.label}. ${ROTATE_NOTE}` : `Revoke ${panel.ep.label} for good. Its token stops working at once.`}</div>
           <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
             <button type="button" style={btn} onClick={() => setPanel(null)}>Cancel</button>
             {panel.kind === "rotate"
-              ? <button type="button" style={primary} disabled={rotate.isPending} onClick={() => rotate.mutate(panel.ep)}>Replace the secret</button>
+              ? <button type="button" style={primary} disabled={rotate.isPending} onClick={() => rotate.mutate(panel.ep)}>Ask for a new secret</button>
               : <button type="button" style={primary} disabled={revoke.isPending} onClick={() => revoke.mutate(panel.ep)}>Revoke the endpoint</button>}
           </div>
         </div>)}
@@ -122,6 +127,7 @@ export default function PaymentEventsSection() {
         <div role="dialog" aria-label="Your endpoint details" style={{ border: "2px solid var(--hf-warning-text)", borderRadius: 10, padding: 12, marginTop: 10 }}>
           <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>{secret.endpoint.label}: copy these now</div>
           <div style={{ fontSize: 12, marginBottom: 6 }}>{SECRET_NOTE}</div>
+          <div style={{ fontSize: 12, marginBottom: 6, color: TONE.warn }}>{APPROVAL_NOTE}</div>
           {secret.callbackToken && <><label htmlFor="pe-token" style={{ fontSize: 12 }}>Token</label>
             <input id="pe-token" readOnly style={{ ...field, fontFamily: "monospace" }} value={secret.callbackToken} onFocus={e => e.currentTarget.select()} /></>}
           <label htmlFor="pe-secret" style={{ fontSize: 12, display: "block", marginTop: 6 }}>Signing secret</label>
