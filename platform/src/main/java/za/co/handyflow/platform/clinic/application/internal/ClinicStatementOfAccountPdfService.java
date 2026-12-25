@@ -29,6 +29,7 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -41,6 +42,7 @@ public class ClinicStatementOfAccountPdfService {
     private final ClinicStatementOfAccountService statementService;
     private final TenantFacade tenantFacade;
     private final EmailService emailService;
+    private final ClinicPatientRefundService refundService;
 
     private static final DeviceRgb BRAND_DARK = new DeviceRgb(15, 76, 92);
     private static final DeviceRgb TEAL       = new DeviceRgb(13, 148, 136);
@@ -90,6 +92,7 @@ public class ClinicStatementOfAccountPdfService {
             addHeader(document, companyName, logoUrl, statement, bold, regular);
             addClaimsTable(document, statement, bold, regular);
             addPaymentsTable(document, statement, bold, regular);
+            addHandedBack(document, StatementRefundRules.inPeriod(refundService.forPatient(tenantId, patientId), from, to), bold, regular);
             addFooter(document, regular);
 
             document.close();
@@ -190,6 +193,22 @@ public class ClinicStatementOfAccountPdfService {
         addTotalRow(totals, "Total paid", zar(s.totalPaid()), regular);
         addTotalRow(totals, "Balance owing", zar(s.balance()), bold);
         doc.add(totals);
+    }
+
+    /** Money handed back to the patient in the period: for information, not part of the totals above. No reason is printed. */
+    private void addHandedBack(Document doc, List<StatementRefundRules.Line> lines, PdfFont bold, PdfFont regular) {
+        if (lines.isEmpty()) return;
+        doc.add(new Paragraph("HANDED BACK TO YOU").setFont(bold).setFontSize(10).setFontColor(TEXT_MUTED).setMarginTop(16).setMarginBottom(6));
+        Table table = new Table(UnitValue.createPercentArray(new float[]{1.5f, 1})).useAllAvailableWidth();
+        table.addHeaderCell(headerCell("Date", bold));
+        table.addHeaderCell(headerCell("Amount", bold));
+        for (var l : lines) {
+            table.addCell(cellOf(new Paragraph(l.date() != null ? l.date().format(SHORT_FMT) : "—").setFont(regular).setFontSize(9)));
+            table.addCell(cellOf(new Paragraph(zar(l.amount())).setFont(bold).setFontSize(9)));
+        }
+        doc.add(table);
+        doc.add(new Paragraph("Total handed back: " + zar(StatementRefundRules.total(lines)) + ". Shown for information; it is not included in the totals above.")
+                .setFont(regular).setFontSize(8).setFontColor(TEXT_MUTED).setMarginTop(4));
     }
 
     private void addTotalRow(Table t, String label, String value, PdfFont font) {

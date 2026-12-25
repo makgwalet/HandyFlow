@@ -2,6 +2,17 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 1002 — Patient statement lists money handed back (server only, no migration)
+
+**What changed**
+- The patient statement PDF (download, and the emailed copy, which is the same file) now has a **HANDED BACK TO YOU** section after the payments: each refund made in the statement's period, by South African date, with its amount, and a total. The section is left out when nothing was handed back in the period.
+- It is shown for information only. "Total paid" and "Balance owing" on the statement are **not** changed by refunds (the owner's decision in 1001), and the section says so.
+- The reason a refund was given is internal and is never printed on the statement.
+
+**What this does not do**
+- Balances, the Outstanding list and the account screen's figures are unchanged.
+- The PDF itself was not rendered here (the PDF library is not available to me); the period rules are tested on their own and the layout code is checked from source text. Please open one statement with a refund in it after you build.
+
 ## 1001 — Patient refunds: the screen, and a "Handed back" list on the account (server and web, no migration)
 
 **What changed**
