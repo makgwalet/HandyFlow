@@ -9,6 +9,7 @@ import za.co.handyflow.platform.identity.application.internal.AccessAuditService
 import za.co.handyflow.platform.identity.application.internal.GrantCeiling;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.MembershipVersions;
+import za.co.handyflow.platform.shared.ScopeFilter;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.TierLimitGate;
 import za.co.handyflow.platform.shared.TokenVersions;
@@ -39,10 +40,15 @@ public class RoleAssignments {
     public enum State { LIVE, PLANNED, ENDED, TAKEN }
 
     public record Assignment(UUID id, UUID roleId, String role, String systemKey, String moduleKey, State state, UUID givenBy, String givenByName, Instant givenAt, String reason,
-                             Instant from, Instant until, BigDecimal approvalLimit, Instant takenAt, String takenByName, String takenReason) {}
+                             Instant from, Instant until, BigDecimal approvalLimit, Instant takenAt, String takenByName, String takenReason, List<Place> units) {}
 
-    /** @param from null: now @param until null: no end @param approvalLimit null: no limit */
-    public record Give(UUID roleId, String reason, Instant from, Instant until, BigDecimal approvalLimit) {}
+    /** A branch, department, team or site that a role is limited to. */
+    public record Place(UUID id, String name) {}
+
+    /** @param from null: now @param until null: no end @param approvalLimit null: no limit @param unitIds null or empty: the whole company */
+    public record Give(UUID roleId, String reason, Instant from, Instant until, BigDecimal approvalLimit, List<UUID> unitIds) {
+        public Give(UUID roleId, String reason, Instant from, Instant until, BigDecimal approvalLimit) { this(roleId, reason, from, until, approvalLimit, null); }
+    }
 
     private record Role(UUID id, String name, String systemKey, Set<String> permissions) {}
 
@@ -50,12 +56,13 @@ public class RoleAssignments {
     private final AccessAuditService audit;
     private final MembershipVersions versions;
     private final TokenVersions tokens;
+    private final ScopeFilter scopes;
     private final Clock clock;
     private final org.springframework.beans.factory.ObjectProvider<TierLimitGate> tiers;
 
     private static final String LINES = """
             SELECT a.id, a.role_id, r.name, r.system_key, r.module_key, a.granted_by, trim(g.first_name || ' ' || g.last_name) AS giver, a.granted_at, a.reason, a.starts_at, a.ends_at, a.approval_limit,
-                   a.revoked_at, trim(t.first_name || ' ' || t.last_name) AS taker, a.revoke_reason
+                   a.scope, a.revoked_at, trim(t.first_name || ' ' || t.last_name) AS taker, a.revoke_reason
               FROM role_assignments a JOIN roles r ON r.id = a.role_id LEFT JOIN users g ON g.id = a.granted_by AND g.tenant_id = a.tenant_id LEFT JOIN users t ON t.id = a.revoked_by AND t.tenant_id = a.tenant_id
              WHERE a.tenant_id = ? AND a.membership_id = ?""";
 
@@ -74,6 +81,7 @@ public class RoleAssignments {
         Instant now = clock.instant(), from = g.from() == null || g.from().isBefore(now) ? now : g.from();
         dates(role, from, g.until(), now);
         limit(g.approvalLimit());
+        Set<UUID> units = places(tenant, by, role, g.unitIds());
         Assignment open = jdbc.query(LINES + " AND a.role_id = ? AND a.revoked_at IS NULL", (rs, i) -> read(rs), tenant.getValue(), person, role.id()).stream().findFirst().orElse(null);
         if (open != null && open.state() != State.ENDED) throw refuse(HttpStatus.CONFLICT, "ROLE_HELD_ALREADY", "They hold " + role.name() + " already. Change its dates or its limit instead.");
         TierLimitGate gate = tiers == null ? null : tiers.getIfAvailable();
@@ -81,23 +89,29 @@ public class RoleAssignments {
         if (open != null) jdbc.update("UPDATE role_assignments SET revoked_at = ends_at, revoke_reason = 'Ran out' WHERE id = ?", open.id());
         UUID id = UUID.randomUUID();
         // An immediate start is the database's own moment, so that a token made from now on is newer than it.
-        jdbc.update("INSERT INTO role_assignments (id, tenant_id, membership_id, role_id, granted_by, reason, starts_at, ends_at, approval_limit) VALUES (?, ?, ?, ?, ?, ?, COALESCE(?::timestamptz, now()), ?, ?)",
-                id, tenant.getValue(), person, role.id(), by, reason, from.equals(now) ? null : Timestamp.from(from), g.until() == null ? null : Timestamp.from(g.until()), g.approvalLimit());
-        changed(tenant, person, "ROLE_GIVEN", null, facts(role.name(), from, g.until(), g.approvalLimit(), reason));
+        jdbc.update("INSERT INTO role_assignments (id, tenant_id, membership_id, role_id, granted_by, reason, starts_at, ends_at, approval_limit, scope) VALUES (?, ?, ?, ?, ?, ?, COALESCE(?::timestamptz, now()), ?, ?, ?)",
+                id, tenant.getValue(), person, role.id(), by, reason, from.equals(now) ? null : Timestamp.from(from), g.until() == null ? null : Timestamp.from(g.until()), g.approvalLimit(), units.isEmpty() ? "ALL" : "UNITS");
+        limitTo(tenant, id, units);
+        changed(tenant, person, "ROLE_GIVEN", null, facts(role.name(), from, g.until(), g.approvalLimit(), reason, one(tenant, person, id).units()));
         return one(tenant, person, id);
     }
 
-    /** New end date and limit; both as given, so null takes one away. */
     @Transactional
-    public Assignment change(TenantId tenant, UUID by, UUID person, UUID assignment, Instant until, BigDecimal approvalLimit, String why) {
+    public Assignment change(TenantId tenant, UUID by, UUID person, UUID assignment, Instant until, BigDecimal approvalLimit, String why) { return change(tenant, by, person, assignment, until, approvalLimit, null, why); }
+
+    /** New end date, limit and places; all as given, so null takes one away. */
+    @Transactional
+    public Assignment change(TenantId tenant, UUID by, UUID person, UUID assignment, Instant until, BigDecimal approvalLimit, List<UUID> unitIds, String why) {
         String reason = reason(why);
         Assignment a = open(tenant, person, assignment);
         Role role = role(tenant, a.roleId());
         mayChange(tenant, by, person, role);
         dates(role, a.from(), until, clock.instant());
         limit(approvalLimit);
-        jdbc.update("UPDATE role_assignments SET ends_at = ?, approval_limit = ? WHERE id = ? AND tenant_id = ?", until == null ? null : Timestamp.from(until), approvalLimit, assignment, tenant.getValue());
-        changed(tenant, person, "ROLE_TERMS_CHANGED", facts(role.name(), a.from(), a.until(), a.approvalLimit(), a.reason()), facts(role.name(), a.from(), until, approvalLimit, reason));
+        Set<UUID> units = places(tenant, by, role, unitIds);
+        jdbc.update("UPDATE role_assignments SET ends_at = ?, approval_limit = ?, scope = ? WHERE id = ? AND tenant_id = ?", until == null ? null : Timestamp.from(until), approvalLimit, units.isEmpty() ? "ALL" : "UNITS", assignment, tenant.getValue());
+        limitTo(tenant, assignment, units);
+        changed(tenant, person, "ROLE_TERMS_CHANGED", facts(role.name(), a.from(), a.until(), a.approvalLimit(), a.reason(), a.units()), facts(role.name(), a.from(), until, approvalLimit, reason, one(tenant, person, assignment).units()));
         return one(tenant, person, assignment);
     }
 
@@ -109,7 +123,7 @@ public class RoleAssignments {
         mayChange(tenant, by, person, role);
         if (SystemRoles.OWNER.equals(role.systemKey())) requireAnotherOwner(tenant, person);
         jdbc.update("UPDATE role_assignments SET revoked_at = now(), revoked_by = ?, revoke_reason = ? WHERE id = ? AND tenant_id = ?", by, reason, assignment, tenant.getValue());
-        changed(tenant, person, "ROLE_TAKEN", facts(role.name(), a.from(), a.until(), a.approvalLimit(), a.reason()), Map.of("reason", reason));
+        changed(tenant, person, "ROLE_TAKEN", facts(role.name(), a.from(), a.until(), a.approvalLimit(), a.reason(), a.units()), Map.of("reason", reason));
     }
 
     // ── Owners ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -165,6 +179,24 @@ public class RoleAssignments {
         if (!until.isAfter(from) || !until.isAfter(now)) throw refuse(HttpStatus.UNPROCESSABLE_ENTITY, "DATES_WRONG", "The end must be later than the start and later than now.");
     }
 
+    /** Empty for the whole company. Whoever gives a role covers what they give: somebody limited to Durban gives roles in Durban only. */
+    private Set<UUID> places(TenantId tenant, UUID by, Role role, List<UUID> asked) {
+        Set<UUID> units = asked == null ? Set.of() : new java.util.LinkedHashSet<>(asked);
+        if (!units.isEmpty()) {
+            if (SystemRoles.OWNER.equals(role.systemKey())) throw refuse(HttpStatus.UNPROCESSABLE_ENTITY, "OWNER_HAS_NO_LIMIT", "The Owner role covers the whole company.");
+            Set<UUID> known = Set.copyOf(jdbc.queryForList("SELECT id FROM org_units WHERE tenant_id = ?", UUID.class, tenant.getValue()));
+            if (!known.containsAll(units)) throw refuse(HttpStatus.NOT_FOUND, "NOT_FOUND", "Branch or site not found");
+        }
+        Set<UUID> mine = scopes.units(tenant, by, "core");
+        if (mine != null && (units.isEmpty() || !mine.containsAll(units))) throw refuse(HttpStatus.FORBIDDEN, GrantCeiling.CODE, "Your own access is limited to some branches or sites, so you can only give roles there.");
+        return units;
+    }
+
+    private void limitTo(TenantId tenant, UUID assignment, Set<UUID> units) {
+        jdbc.update("DELETE FROM assignment_scopes WHERE assignment_id = ?", assignment);
+        for (UUID u : units) jdbc.update("INSERT INTO assignment_scopes (assignment_id, tenant_id, org_unit_id) VALUES (?, ?, ?)", assignment, tenant.getValue(), u);
+    }
+
     private static void limit(BigDecimal l) {
         if (l != null && (l.signum() < 0 || l.precision() - l.scale() > 12)) throw refuse(HttpStatus.UNPROCESSABLE_ENTITY, "LIMIT_WRONG", "Enter the approval limit in rand, zero or more.");
     }
@@ -202,7 +234,11 @@ public class RoleAssignments {
         State state = taken != null ? State.TAKEN : until != null && !until.isAfter(now) ? State.ENDED : from.isAfter(now.plusSeconds(5)) ? State.PLANNED : State.LIVE;
         return new Assignment(rs.getObject("id", UUID.class), rs.getObject("role_id", UUID.class), rs.getString("name"), rs.getString("system_key"), rs.getString("module_key"), state,
                 rs.getObject("granted_by", UUID.class), rs.getString("giver"), rs.getTimestamp("granted_at").toInstant(), rs.getString("reason"), from, until, rs.getBigDecimal("approval_limit"),
-                taken, rs.getString("taker"), rs.getString("revoke_reason"));
+                taken, rs.getString("taker"), rs.getString("revoke_reason"), "ALL".equals(rs.getString("scope")) ? null : placesOf(rs.getObject("id", UUID.class)));
+    }
+
+    private List<Place> placesOf(UUID assignment) {
+        return jdbc.query("SELECT o.id, o.name FROM assignment_scopes s JOIN org_units o ON o.id = s.org_unit_id WHERE s.assignment_id = ? ORDER BY lower(o.name)", (rs, i) -> new Place(rs.getObject(1, UUID.class), rs.getString(2)), assignment);
     }
 
     private void changed(TenantId tenant, UUID person, String action, Map<String, Object> before, Map<String, ?> after) {
@@ -212,12 +248,13 @@ public class RoleAssignments {
         audit.record(tenant, action, "USER", person, who, before, after);
     }
 
-    private static Map<String, Object> facts(String role, Instant from, Instant until, BigDecimal limit, String reason) {
+    private static Map<String, Object> facts(String role, Instant from, Instant until, BigDecimal limit, String reason, List<Place> units) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("role", role);
         m.put("from", from.toString());
         if (until != null) m.put("until", until.toString());
         if (limit != null) m.put("approvalLimit", limit.toPlainString());
+        if (units != null) m.put("onlyIn", units.stream().map(Place::name).toList());
         if (reason != null) m.put("reason", reason);
         return m;
     }

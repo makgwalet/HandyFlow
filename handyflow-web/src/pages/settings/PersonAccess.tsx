@@ -14,14 +14,16 @@ import { usePermission } from '../../hooks/usePermission'
 import { useAuthStore } from '../../store/auth.store'
 import { toast } from '../../store/toast.store'
 import { accessApi, amountOf, endOf, lastDay, startOf, type Assignment, type AssignmentState, type Check } from './access.api'
+import { packPlaces, placesWrong, unpackPlaces } from './orgUnits.api'
+import { PlacesField } from './TeamPlaces'
 import { dateText, fullName, useRefreshTeam, useRoles, type TeamUser } from './team.shared'
 
 const STATE: Record<AssignmentState, [string, ChipTone]> = { LIVE: ['Now', 'ok'], PLANNED: ['Planned', 'info'], ENDED: ['Ran out', 'neutral'], TAKEN: ['Taken away', 'neutral'] }
 const QUESTION: Record<Check['question'], string> = { ACCOUNT: 'Can they sign in?', MEMBERSHIP: 'Do they work here?', APPLICATION: 'Is it on the plan?', ASSIGNMENT: 'Does a role give it?', SCOPE: 'For which records?', MODULE_RULE: 'Any other rule?' }
 const rand = (n: number) => `R ${n.toLocaleString('en-ZA')}`
-/** What comes after the names of the roles: who, why, until when, up to how much. */
-const terms = (a: Pick<Assignment, 'givenByName' | 'reason' | 'until' | 'approvalLimit'>) =>
-  [a.givenByName && `Given by ${a.givenByName}`, a.reason, a.until && `until ${dateText(new Date(new Date(a.until).getTime() - 1).toISOString())}`, a.approvalLimit != null && `approves up to ${rand(a.approvalLimit)}`].filter(Boolean).join(' · ')
+/** What comes after the names of the roles: where, who, why, until when, up to how much. */
+const terms = (a: Pick<Assignment, 'givenByName' | 'reason' | 'until' | 'approvalLimit' | 'units'>) =>
+  [a.units && (a.units.length ? `only in ${a.units.map(u => u.name).join(', ')}` : 'nowhere: no place is left'), a.givenByName && `Given by ${a.givenByName}`, a.reason, a.until && `until ${dateText(new Date(new Date(a.until).getTime() - 1).toISOString())}`, a.approvalLimit != null && `approves up to ${rand(a.approvalLimit)}`].filter(Boolean).join(' · ')
 
 type Doing = { what: 'give' } | { what: 'change' | 'take'; a: Assignment } | null
 const listKey = (person: string) => ['person-access', person] as const
@@ -53,7 +55,7 @@ function Roles({ user }: { user: TeamUser }) {
           <span className="sub">{terms(a)}</span>
           {a.takenAt && <span className="sub">Ended {dateText(a.takenAt)}{a.takenByName && ` by ${a.takenByName}`}{a.takenReason && `: ${a.takenReason}`}</span>}</span>
         {change && open.includes(a) && <>
-          <button type="button" className="hf-btn secondary" aria-label={`Change the end date or limit of ${a.role}`} onClick={() => setDoing({ what: 'change', a })}>Change</button>
+          <button type="button" className="hf-btn secondary" aria-label={`Change the end date, limit or places of ${a.role}`} onClick={() => setDoing({ what: 'change', a })}>Change</button>
           <button type="button" className="hf-btn secondary" aria-label={`Take away ${a.role}`} onClick={() => setDoing({ what: 'take', a })}>Take away</button>
         </>}
       </li>
@@ -86,10 +88,10 @@ function Give({ user, held, onClose }: { user: TeamUser; held: Assignment[]; onC
   const roles = useRoles(), done = useDone(user, onClose)
   const free = (roles.data ?? []).filter(r => !held.some(a => a.roleId === r.id))
   const form = useForm({
-    initial: { roleId: '', reason: '', from: '', until: '', limit: '' },
-    check: v => ({ roleId: !v.roleId && 'Choose a role.', reason: why(v), until: !!v.until && v.until < (v.from || lastDay(new Date().toISOString())) && 'The last day cannot be before the first.', limit: limitWrong(v.limit) }),
+    initial: { roleId: '', reason: '', from: '', until: '', limit: '', limited: false as boolean, places: '' },
+    check: v => ({ roleId: !v.roleId && 'Choose a role.', reason: why(v), until: !!v.until && v.until < (v.from || lastDay(new Date().toISOString())) && 'The last day cannot be before the first.', limit: limitWrong(v.limit), limited: placesWrong(v) }),
     save: async v => {
-      await accessApi.give(user.id, { roleId: v.roleId, reason: v.reason.trim(), from: startOf(v.from), until: endOf(v.until), approvalLimit: amountOf(v.limit) })
+      await accessApi.give(user.id, { roleId: v.roleId, reason: v.reason.trim(), from: startOf(v.from), until: endOf(v.until), approvalLimit: amountOf(v.limit), unitIds: v.limited ? unpackPlaces(v.places) : [] })
       done(`${user.firstName} has the role ${free.find(r => r.id === v.roleId)?.name}.`)
     },
   })
@@ -103,6 +105,7 @@ function Give({ user, held, onClose }: { user: TeamUser; held: Assignment[]; onC
           <TextField label="Last day (empty: no end)" type="date" {...form.field('until')} />
           <TextField label="May approve up to, in rand (empty: no limit)" full inputMode="decimal" {...form.field('limit')} />
         </Fields>
+        {free.find(r => r.id === form.values.roleId)?.systemKey !== 'OWNER' && <PlacesField limit={form.tick('limited')} places={form.values.places} onPlaces={p => { form.set('places', p); form.set('limited', true) }} />}
         <FormActions form={form} always save="Give the role" saving="Saving…" onCancel={onClose} />
       </Form>
     </Dialog>
@@ -112,8 +115,8 @@ function Give({ user, held, onClose }: { user: TeamUser; held: Assignment[]; onC
 function Change({ user, a, onClose }: { user: TeamUser; a: Assignment; onClose: () => void }) {
   const done = useDone(user, onClose)
   const form = useForm({
-    initial: { reason: '', until: lastDay(a.until), limit: a.approvalLimit == null ? '' : String(a.approvalLimit) }, check: v => ({ reason: why(v), limit: limitWrong(v.limit) }),
-    save: async v => { await accessApi.change(user.id, a.id, { reason: v.reason.trim(), until: endOf(v.until), approvalLimit: amountOf(v.limit) }); done('Saved.') },
+    initial: { reason: '', until: lastDay(a.until), limit: a.approvalLimit == null ? '' : String(a.approvalLimit), limited: !!a.units, places: packPlaces((a.units ?? []).map(u => u.id)) }, check: v => ({ reason: why(v), limit: limitWrong(v.limit), limited: placesWrong(v) }),
+    save: async v => { await accessApi.change(user.id, a.id, { reason: v.reason.trim(), until: endOf(v.until), approvalLimit: amountOf(v.limit), unitIds: v.limited ? unpackPlaces(v.places) : [] }); done('Saved.') },
   })
   return (
     <Dialog title={`${a.role} of ${fullName(user)}`} onClose={onClose} busy={form.saving}>
@@ -123,6 +126,7 @@ function Change({ user, a, onClose }: { user: TeamUser; a: Assignment; onClose: 
           <TextField label="May approve up to, in rand (empty: no limit)" full inputMode="decimal" {...form.field('limit')} />
           <TextField label="Why" full required {...form.field('reason')} />
         </Fields>
+        {a.systemKey !== 'OWNER' && <PlacesField limit={form.tick('limited')} places={form.values.places} onPlaces={p => { form.set('places', p); form.set('limited', true) }} />}
         <FormActions form={form} save="Save changes" onCancel={onClose} />
       </Form>
     </Dialog>
@@ -169,7 +173,7 @@ function Rights({ user }: { user: TeamUser }) {
         : q.data.applications.map(a => (
           <details key={a.key} className="hf-app-rights">
             <summary>{a.name} ({a.rights.length}){!a.onPlan && <> <Chip tone="neutral">Not on the plan</Chip></>}</summary>
-            <ul className="hf-lines">{a.rights.map(r => <li key={r.permission}><span>{r.description || r.permission} {r.sensitive && <Chip tone="warn">Sensitive</Chip>}<span className="sub"><code>{r.permission}</code> from {r.because.map(b => b.role).join(', ')}</span></span></li>)}</ul>
+            <ul className="hf-lines">{a.rights.map(r => <li key={r.permission}><span>{r.description || r.permission} {r.sensitive && <Chip tone="warn">Sensitive</Chip>}<span className="sub"><code>{r.permission}</code> from {r.because.map(b => b.units ? `${b.role} (only in ${b.units.map(u => u.name).join(', ') || 'no place'})` : b.role).join(', ')}</span></span></li>)}</ul>
           </details>
         ))}
     </>

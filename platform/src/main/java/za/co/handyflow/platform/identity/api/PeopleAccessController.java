@@ -37,8 +37,8 @@ import java.util.UUID;
 @Tag(name = "People and access", description = "Who holds which role, why, until when")
 public class PeopleAccessController {
 
-    public record GiveBody(@NotNull(message = "Choose a role") UUID roleId, @NotBlank(message = "Say why") @Size(max = 500) String reason, Instant from, Instant until, BigDecimal approvalLimit) {}
-    public record ChangeBody(@NotBlank(message = "Say why") @Size(max = 500) String reason, Instant until, BigDecimal approvalLimit) {}
+    public record GiveBody(@NotNull(message = "Choose a role") UUID roleId, @NotBlank(message = "Say why") @Size(max = 500) String reason, Instant from, Instant until, BigDecimal approvalLimit, @Size(max = 200) List<UUID> unitIds) {}
+    public record ChangeBody(@NotBlank(message = "Say why") @Size(max = 500) String reason, Instant until, BigDecimal approvalLimit, @Size(max = 200) List<UUID> unitIds) {}
     public record ReasonBody(@NotBlank(message = "Say why") @Size(max = 500) String reason) {}
     public record EndBody(@NotBlank(message = "Say why") @Size(max = 500) String reason, Instant at) {}
 
@@ -58,15 +58,15 @@ public class PeopleAccessController {
 
     @PostMapping("/assignments")
     @PreAuthorize("hasAuthority('USER_UPDATE')")
-    @Operation(summary = "Give a role, with a reason, and if wanted a start, an end and an approval limit")
+    @Operation(summary = "Give a role, with a reason, and if wanted a start, an end, an approval limit and the branches or sites it is for")
     public ResponseEntity<ApiResponse<RoleAssignments.Assignment>> give(@PathVariable UUID id, @Valid @RequestBody GiveBody b) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(assignments.give(tenant(), me(), id, new RoleAssignments.Give(b.roleId(), b.reason(), b.from(), b.until(), b.approvalLimit()))));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(assignments.give(tenant(), me(), id, new RoleAssignments.Give(b.roleId(), b.reason(), b.from(), b.until(), b.approvalLimit(), b.unitIds()))));
     }
 
     @PutMapping("/assignments/{assignmentId}")
     @PreAuthorize("hasAuthority('USER_UPDATE')")
-    @Operation(summary = "Another end date or approval limit; an empty one takes it away")
-    public ResponseEntity<ApiResponse<RoleAssignments.Assignment>> change(@PathVariable UUID id, @PathVariable UUID assignmentId, @Valid @RequestBody ChangeBody b) { return ok(assignments.change(tenant(), me(), id, assignmentId, b.until(), b.approvalLimit(), b.reason())); }
+    @Operation(summary = "Another end date, approval limit or places; an empty one takes it away")
+    public ResponseEntity<ApiResponse<RoleAssignments.Assignment>> change(@PathVariable UUID id, @PathVariable UUID assignmentId, @Valid @RequestBody ChangeBody b) { return ok(assignments.change(tenant(), me(), id, assignmentId, b.until(), b.approvalLimit(), b.unitIds(), b.reason())); }
 
     @PostMapping("/assignments/{assignmentId}/take-away")
     @PreAuthorize("hasAuthority('USER_UPDATE')")

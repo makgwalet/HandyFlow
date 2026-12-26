@@ -45,6 +45,10 @@ public class FuelScopeService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.fuel.domain.repository.FuelReceiptRepository receiptRepo;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.ScopeFilter roleScopes;
+
     /**
      * A user's scope is read on every Fuel request, so it is kept for a few seconds. Saving a user's limits evicts that user at once on this node;
      * on another node a change can take up to {@link #CACHE_NANOS} to be seen. Kept short because a limit that is added should bite quickly.
@@ -61,8 +65,14 @@ public class FuelScopeService {
         try { return UUID.fromString(id); } catch (IllegalArgumentException e) { return null; }
     }
 
-    /** What a user may reach. Empty sets mean no limit of that kind. */
-    public record Scope(Set<FuelDivision> divisions, Set<UUID> depotIds) {
+    /**
+     * What a user may reach. Empty sets mean no limit of that kind.
+     *
+     * @param byRole the depots are (also) limited by the places the user's roles are for; what is outside is then "not found", as everywhere else
+     */
+    public record Scope(Set<FuelDivision> divisions, Set<UUID> depotIds, boolean byRole) {
+        public Scope(Set<FuelDivision> divisions, Set<UUID> depotIds) { this(divisions, depotIds, false); }
+
         public static final Scope UNRESTRICTED = new Scope(Set.of(), Set.of());
 
         public boolean restricted() { return !divisions.isEmpty() || !depotIds.isEmpty(); }
@@ -124,8 +134,9 @@ public class FuelScopeService {
             if (s.getDivision() != null) divisions.add(s.getDivision());
             if (s.getDepotId() != null) depotIds.add(s.getDepotId());
         }
-        if (divisions.isEmpty() && depotIds.isEmpty()) return Scope.UNRESTRICTED;
-        return new Scope(divisions, depotIds);
+        Set<UUID> places = roleScopes == null ? null : roleScopes.records(tenantId, userId, "fuel", za.co.handyflow.platform.shared.ScopeFilter.Source.FUEL_DEPOT);
+        if (divisions.isEmpty() && depotIds.isEmpty() && places == null) return Scope.UNRESTRICTED;
+        return new Scope(divisions, za.co.handyflow.platform.shared.ScopeFilter.both(depotIds, places), places != null);
     }
 
     /** Throws 403 when the user's limits exclude every division the route belongs to. */
@@ -155,8 +166,7 @@ public class FuelScopeService {
             depotId = t.get().getDepotId();
         }
         if (!s.allowsDepot(depotId)) {
-            throw new HandyFlowException("Your access is limited to other depots, so you cannot use this one. An administrator can change this under Fuel > Setup > Access limits.",
-                    HttpStatus.FORBIDDEN, "FUEL_SCOPE_DEPOT");
+            throw otherDepot(s);
         }
     }
 
@@ -169,7 +179,12 @@ public class FuelScopeService {
     public void requireDepotAccess(TenantId tenantId, UUID userId, UUID depotId) {
         Scope s = scopeOf(tenantId, userId);
         if (s.depotIds().isEmpty() || s.allowsDepot(depotId)) return;
-        throw new HandyFlowException("Your access is limited to other depots, so you cannot use this one. An administrator can change this under Fuel > Setup > Access limits.",
+        throw otherDepot(s);
+    }
+
+    private static HandyFlowException otherDepot(Scope s) {
+        if (s.byRole()) return new HandyFlowException("Not found", HttpStatus.NOT_FOUND, "NOT_FOUND");
+        return new HandyFlowException("Your access is limited to other depots, so you cannot use this one. An administrator can change this under Fuel > Setup > Access limits.",
                 HttpStatus.FORBIDDEN, "FUEL_SCOPE_DEPOT");
     }
 
@@ -248,8 +263,7 @@ public class FuelScopeService {
     @Transactional(readOnly = true)
     public void requireLinked(TenantId tenantId, Collection<UUID> tankIds) {
         if (linkedVisible(allowedTankIdsForCurrentUser(tenantId), tankIds)) return;
-        throw new HandyFlowException("Your access is limited to other depots, so you cannot use this one. An administrator can change this under Fuel > Setup > Access limits.",
-                HttpStatus.FORBIDDEN, "FUEL_SCOPE_DEPOT");
+        throw otherDepot(scopeOf(tenantId, currentUserOrNull()));
     }
 
     /** The depot ids the user may see, or null when the user has no depot limit. */

@@ -6,13 +6,15 @@ export interface Assignment {
   id: string; roleId: string; role: string; systemKey: string | null; moduleKey: string | null; state: AssignmentState
   givenByName: string | null; givenAt: string; reason: string | null; from: string; until: string | null; approvalLimit: number | null
   takenAt: string | null; takenByName: string | null; takenReason: string | null
+  /** Only there; null for the whole company */
+  units?: { id: string; name: string }[] | null
 }
-export interface Source { assignmentId: string; role: string; givenBy: string | null; reason: string | null; until: string | null; approvalLimit: number | null }
+export interface Source { assignmentId: string; role: string; givenBy: string | null; reason: string | null; until: string | null; approvalLimit: number | null; units?: { id: string; name: string }[] | null }
 export interface Right { permission: string; description: string | null; sensitive: boolean; because: Source[] }
 export interface Application { key: string; name: string; onPlan: boolean; rights: Right[] }
 export interface Check { question: 'ACCOUNT' | 'MEMBERSHIP' | 'APPLICATION' | 'ASSIGNMENT' | 'SCOPE' | 'MODULE_RULE'; ok: boolean | null; detail: string }
 export interface Explanation { person: string; permission: string | null; allowed: boolean | null; checks: Check[]; applications: Application[] }
-export interface Terms { reason: string; until: string | null; approvalLimit: number | null }
+export interface Terms { reason: string; until: string | null; approvalLimit: number | null; /** Empty: the whole company */ unitIds: string[] }
 
 const at = (person: string) => `/api/v1/people/${person}`
 export const accessApi = {

@@ -32,6 +32,10 @@ public class SiteScopeService {
 
     private final JdbcTemplate jdbc;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.ScopeFilter scopes;
+
     static final String HAS_SCOPE = """
             SELECT (EXISTS (SELECT 1 FROM security_branch_assignments WHERE tenant_id = ? AND entity_type = 'USER' AND entity_id = ? AND active
                             AND role IN ('MANAGER', 'VIEWER'))
@@ -48,10 +52,21 @@ public class SiteScopeService {
                OR s.branch_id IN (SELECT b.id FROM security_branches b WHERE b.tenant_id = ? AND b.region_id IN
                                   (SELECT r.region_id FROM security_user_regions r WHERE r.tenant_id = b.tenant_id AND r.user_id = ?)))""";
 
-    /** The sites the user may see, or null when the user may see the whole company. */
+    /** The sites the user may see, or null when the user may see the whole company. Limits here and the places their roles are for: both have to be passed. */
     @Transactional(readOnly = true)
     public Set<UUID> allowedSites(TenantId tenantId, UUID userId) {
         if (userId == null) return null;
+        Set<UUID> own = ownSites(tenantId, userId);
+        Set<UUID> branches = scopes == null ? null : scopes.records(tenantId, userId, "security", za.co.handyflow.platform.shared.ScopeFilter.Source.SECURITY_BRANCH);
+        if (branches == null) return own;
+        // A site without a branch belongs to the whole company, so somebody who is limited to branches does not see it.
+        Set<UUID> sites = new HashSet<>();
+        for (UUID b : branches) sites.addAll(jdbc.queryForList("SELECT id FROM security_sites WHERE tenant_id = ? AND branch_id = ? AND deleted_at IS NULL", UUID.class, tenantId.getValue(), b));
+        if (own != null) sites.retainAll(own);
+        return sites;
+    }
+
+    private Set<UUID> ownSites(TenantId tenantId, UUID userId) {
         UUID t = tenantId.getValue();
         Boolean scoped = jdbc.queryForObject(HAS_SCOPE, Boolean.class, t, userId, t, userId, t, userId);
         if (scoped == null || !scoped) return null;

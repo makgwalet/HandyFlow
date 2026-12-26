@@ -38,7 +38,7 @@ public class AccessExplanation {
     public record Check(Question question, Boolean ok, String detail) {}
 
     /** One reason why: the role, who gave it, until when, up to which amount. */
-    public record Source(UUID assignmentId, UUID roleId, String role, String givenBy, String reason, Instant from, Instant until, BigDecimal approvalLimit) {}
+    public record Source(UUID assignmentId, UUID roleId, String role, String givenBy, String reason, Instant from, Instant until, BigDecimal approvalLimit, List<RoleAssignments.Place> units) {}
 
     public record Right(String permission, String description, boolean sensitive, List<Source> because) {}
 
@@ -96,7 +96,7 @@ public class AccessExplanation {
         checks.add(new Check(Question.MEMBERSHIP, open(m), open(m) ? m.endsAt() == null ? "Active" : "Active until " + when(m.endsAt()) : m.endedReason() != null ? "Ended: " + m.endedReason() : "Not active"));
         checks.add(new Check(Question.APPLICATION, passes, name(names, f.module()) + (plan ? " is on the plan" : passes ? " is not on the plan. It still opens, because the plan is not enforced for it" : " is not on the plan")));
         checks.add(new Check(Question.ASSIGNMENT, !live.isEmpty(), live.isEmpty() ? nobodyGives(matching, facts) : String.join("; ", live.stream().map(AccessExplanation::line).toList())));
-        checks.add(scope(tenant, person, f.module(), live));
+        checks.add(scope(live));
         BigDecimal limit = live.isEmpty() || live.stream().anyMatch(a -> a.approvalLimit() == null) ? null : live.stream().map(Assignment::approvalLimit).max(BigDecimal::compareTo).orElse(null);
         List<String> rules = new ArrayList<>();
         if (limit != null) rules.add("Up to R " + limit.toPlainString() + " where the application checks limits");
@@ -109,9 +109,12 @@ public class AccessExplanation {
         return new View(person, m.name(), permission, allowed, checks, why);
     }
 
-    /** Until roles can be limited to branches, every assignment covers the whole company. */
-    private Check scope(TenantId tenant, UUID person, String module, List<Assignment> live) {
-        return new Check(Question.SCOPE, live.isEmpty() ? null : Boolean.TRUE, live.isEmpty() ? "Depends on the role" : "The whole company");
+    /** One role for the whole company is enough; otherwise the places of all roles together. The application's own limits, such as Fuel's depots, come on top. */
+    private static Check scope(List<Assignment> live) {
+        if (live.isEmpty()) return new Check(Question.SCOPE, null, "Depends on the role");
+        if (live.stream().anyMatch(a -> a.units() == null)) return new Check(Question.SCOPE, true, "The whole company, unless the application limits them itself");
+        List<String> places = live.stream().flatMap(a -> a.units().stream()).map(RoleAssignments.Place::name).distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+        return places.isEmpty() ? new Check(Question.SCOPE, false, "Nowhere: the role is limited to places, and none is left") : new Check(Question.SCOPE, null, "Only in " + String.join(", ", places) + " and what belongs to it");
     }
 
     /** Says what would give it, or what gave it once: that is usually the next question. */
@@ -127,7 +130,7 @@ public class AccessExplanation {
         return a.role() + (a.givenByName() == null ? "" : ", given by " + a.givenByName()) + " on " + when(a.givenAt()) + (a.until() == null ? "" : ", until " + when(a.until())) + (a.reason() == null ? "" : " (" + a.reason() + ")");
     }
 
-    private static Source source(Assignment a) { return new Source(a.id(), a.roleId(), a.role(), a.givenByName(), a.reason(), a.from(), a.until(), a.approvalLimit()); }
+    private static Source source(Assignment a) { return new Source(a.id(), a.roleId(), a.role(), a.givenByName(), a.reason(), a.from(), a.until(), a.approvalLimit(), a.units()); }
 
     private static String when(Instant i) { return BusinessTime.businessDateOf(BusinessTime.DEFAULT_ZONE, i).toString(); }
 

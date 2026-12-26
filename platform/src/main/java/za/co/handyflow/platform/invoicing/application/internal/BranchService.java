@@ -18,6 +18,10 @@ public class BranchService {
 
     private final JdbcTemplate jdbc;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.ScopeFilter scopes;
+
     public record Branch(UUID id, String code, String name, boolean active, List<UUID> userIds) {}
 
     public record Picked(UUID id, String code) {}
@@ -64,11 +68,16 @@ public class BranchService {
             jdbc.update("INSERT INTO inv_branch_user (tenant_id, branch_id, user_id) VALUES (?, ?, ?)", tenantId.getValue(), id, u);
     }
 
-    /** The branches a person is limited to; empty means they are not limited (also when there is no person, such as a scheduler). */
+    /**
+     * The branches a person is limited to, by the list of the branch and by the places their roles are for; they have to pass both. Empty means they are not limited (also
+     * when there is no person, such as a scheduler). Limited to nothing is one ID that no branch has.
+     */
     @Transactional(readOnly = true)
     public List<UUID> allowedBranchIds(TenantId tenantId, UUID userId) {
         if (userId == null) return List.of();
-        return jdbc.queryForList("SELECT branch_id FROM inv_branch_user WHERE tenant_id = ? AND user_id = ?", UUID.class, tenantId.getValue(), userId);
+        List<UUID> own = jdbc.queryForList("SELECT branch_id FROM inv_branch_user WHERE tenant_id = ? AND user_id = ?", UUID.class, tenantId.getValue(), userId);
+        if (scopes == null) return own;
+        return List.copyOf(za.co.handyflow.platform.shared.ScopeFilter.both(java.util.Set.copyOf(own), scopes.records(tenantId, userId, "invoicing", za.co.handyflow.platform.shared.ScopeFilter.Source.INVOICE_BRANCH)));
     }
 
     /**

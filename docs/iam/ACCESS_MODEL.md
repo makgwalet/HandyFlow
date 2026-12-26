@@ -1,6 +1,6 @@
 # Who may do what
 
-Built on 26 December 2026 (V1529, V1530). The design is in `IAM_TARGET_ARCHITECTURE.md`; this page says how it works now. Accounts and switching company: `SIGN_UP_AND_SIGN_IN.md`.
+Built on 26 December 2026 (V1529 to V1531). The design is in `IAM_TARGET_ARCHITECTURE.md`; this page says how it works now. Accounts and switching company: `SIGN_UP_AND_SIGN_IN.md`.
 
 ## Role assignments (V1529)
 
@@ -34,6 +34,31 @@ ADMIN became two roles, found by `roles.system_key`, never by name:
 **Before the upgrade** run `E6_CONVERSION_PREVIEW.sql`. A company with active people and no active ADMIN stops the migration, with its name in the message.
 **After it**, `SELECT * FROM access_conversion_checks` has two lines for every person, with what was lost and gained: always empty, or the migration would have stopped.
 
+## Branches, sites and scopes (V1531)
+
+`org_units` is one tree of branches, departments, teams and sites. It is filled from `security_branches`, `inv_branch` and `acc_branches`, and from `fuel_depots` as sites, because
+Fuel knows places only as depots. `org_unit_sources` maps each record to its unit; branches of different modules with the same name became one unit. The modules keep their own
+tables, and triggers carry a new, renamed or closed record over. A unit that stands for several modules is renamed in the tree only. Settings, Team, Branches and sites shows the tree.
+
+An assignment covers the whole company (`role_assignments.scope = 'ALL'`) or only some units (`UNITS`, with lines in `assignment_scopes`) and everything under them. After the
+migration everybody has `ALL`. `UNITS` without a line is nothing, never everything. `OWN` is allowed in the table and not offered yet: no module can say whose record is whose.
+
+`shared.ScopeFilter` is the only reader. `records(tenant, person, module, source)` gives the records of a module that a person's roles cover: null is no limit, empty is none.
+
+- Roles add up within an application. Only roles that give something in it count, so a limit in Fuel does not limit Invoicing.
+- A module's own limits (`inv_branch_user`, `fuel_user_scopes`, the site access of Security) go on working. A person passes both.
+- What is outside is 404. Fuel's own depot limits keep their 403 with the words that say where to change them.
+- Somebody limited to places gives roles only there. The Owner role covers the whole company.
+
+| Module | Units used | Where |
+|---|---|---|
+| Invoicing | Invoicing branches | `BranchService`, and for every address about one invoice or quote `BranchAccessWebConfig` |
+| Security | Security branches; a site without a branch is outside | `SiteScopeService` |
+| Fuel | depots | `FuelScopeService` |
+
+**In every other application a limited role still covers the whole company.** The screen says so where a role is limited. To join: ask `ScopeFilter` for the module's records, filter
+lists and totals, answer 404 for the rest, and add a line to this table. Lists and reports in Fuel that are not about one tank or depot are not filtered, as before.
+
 ## How fast a change works
 
 `users.access_version` is raised by triggers when an assignment, the rights of a role, the status or the end of a membership changes. A token carries the version
@@ -57,5 +82,5 @@ everybody can ask about themselves. On screen: Settings, Team, Access.
 
 ## Not built yet
 
-Delegation, warnings when one person gets both sides of a payment, access reviews, devices, a list of field workers and external people, and an accepted handover of ownership.
+Scopes in the other applications, roles for a person's own records only, delegation, warnings when one person gets both sides of a payment, access reviews, devices, a list of field workers and external people, and an accepted handover of ownership.
 E6 also proposed splitting `EXPENSES_ADMIN` into payout and policy; it still covers both and belongs to the Owner.

@@ -23,6 +23,9 @@ const ANSWERS: Record<string, Answer> = {
   'identity/roles': [{ id: 'r1', name: 'ADMIN', description: null, permissions: ['USER_READ'], userCount: 1 }, { id: 'r2', name: 'MANAGER', description: 'Runs a branch', permissions: ['USER_READ'], userCount: 2 }],
   'identity/permissions': [{ id: 'p1', name: 'USER_READ', description: 'See people', group: 'Team' }], 'identity/invitations': [{ id: 'i1', email: 'new@zeta.co.za', firstName: 'New', lastName: 'Person', jobTitle: null, roleName: 'EMPLOYEE', status: 'PENDING', expiresAt: '2027-01-01T00:00:00Z', createdAt: '2026-12-20T00:00:00Z' }],
   'hr/employees': (u: URL) => { const status = u.searchParams.get('status'), q = (u.searchParams.get('search') ?? '').toLowerCase(), size = Number(u.searchParams.get('size') ?? 25), page = Number(u.searchParams.get('page') ?? 0); const all = people.filter(p => (!status || p.status === status) && p.fullName.toLowerCase().includes(q)); return { content: all.slice(page * size, (page + 1) * size), totalElements: all.length } },
+  'org-units': [{ id: 'd', parentId: null, entityId: null, type: 'BRANCH', name: 'Durban', code: 'DBN', active: true, sources: ['INVOICE_BRANCH', 'SECURITY_BRANCH'], people: 1 }, { id: 'h', parentId: 'd', entityId: null, type: 'SITE', name: 'Harbour depot', code: null, active: true, sources: ['FUEL_DEPOT'], people: 1 }],
+  'identity/me/companies': [{ membershipId: 'u1', tenantId: 't', company: 'Zeta Fuels', current: true }, { membershipId: 'x1', tenantId: 'o', company: 'Omega Farming', current: false }],
+  'people/u2/access': [{ id: 'a1', roleId: 'r1', role: 'DISPATCHER', systemKey: null, moduleKey: 'fuel', state: 'LIVE', givenByName: 'Thandi M', givenAt: '2026-12-01T00:00:00Z', reason: 'covers for Anele', from: '2026-12-01T00:00:00Z', until: '2027-01-31T22:00:00Z', approvalLimit: 5000, takenAt: null, takenByName: null, takenReason: null, units: [{ id: 'h', name: 'Harbour depot' }] }],
   'invoicing/sms-reminders': { enabled: false, providerLive: true },
   'hr/leave-requests': [{ id: 'l1', status: 'PENDING', employeeName: 'Sipho Nkosi', leaveType: 'ANNUAL', startDate: '2027-01-04', endDate: '2027-01-08', daysRequested: 5 }],
   'hr/pay-runs': [{ id: 'r', payRunNumber: 'PR-2026-11', status: 'APPROVED', payDate: '2026-11-25', totalGross: 540000, totalPaye: 81000, totalUif: 5400, totalNet: 441000, employeeCount: 53 }],
@@ -77,6 +80,22 @@ for (const theme of ['light', 'dark'] as const) test(`a dialog over a page fits 
   for (let i = 0; i < 30; i++) { await page.keyboard.press('Tab'); expect(await dialog.evaluate(d => d.contains(document.activeElement))).toBe(true) }
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0); await expect(opener).toBeFocused()
+})
+
+for (const theme of ['light', 'dark'] as const) test(`branches and sites, and the places of a role, fit and pass the accessibility checks (${theme})`, async ({ page }, info) => {
+  const check = async (shot: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}-${theme}-${shot}.png` })
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations.map(v => `${v.id}: ${v.nodes[0].html}`)).toEqual([])
+  }
+  await world(page, { 'identity/ui-preferences': look(theme) }); await page.goto('/settings?tab=team')
+  await page.getByRole('button', { name: 'Branches and sites' }).click()
+  await expect(page.getByText('Under Durban · Fuel depot · 1 role is limited to it')).toBeVisible(); await check('places')
+  await page.getByRole('button', { name: /^Team/ }).last().click()
+  await page.getByRole('button', { name: 'Access of Sipho Nkosi' }).click()
+  await expect(page.getByText('only in Harbour depot')).toBeVisible(); await check('access')
+  await page.getByRole('button', { name: /^Change the end date/ }).click()
+  await expect(page.getByLabel('Harbour depot')).toBeChecked(); await check('role-places')
 })
 
 test('a reload keeps the session, and no token is ever in storage', async ({ page }) => {

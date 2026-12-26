@@ -19,7 +19,7 @@ import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** V1528 to V1530 on companies that existed before: nobody gains or loses one right, and what is not safe stops everything. Needs Docker; skipped without it. */
+/** V1528 to V1531 on companies that existed before: nobody gains or loses one right, and what is not safe stops everything. Needs Docker; skipped without it. */
 @Testcontainers(disabledWithoutDocker = true)
 class AccessConversionMigrationTest {
 
@@ -88,5 +88,19 @@ class AccessConversionMigrationTest {
         assertTrue(assertThrows(FlywayException.class, () -> to("1530")).getMessage().contains("no active ADMIN in q3"));
         assertEquals(before, rights());
         assertEquals(1, jdbc.queryForObject("SELECT count(DISTINCT name)::int FROM roles WHERE name = 'ADMIN'", Integer.class));
+    }
+
+    @Test @DisplayName("V1531 fills the tree from the four tables, one unit for one name, and limits nobody")
+    void tree() {
+        java.util.UUID t = jdbc.queryForObject("SELECT id FROM tenants WHERE slug = 'q2'", java.util.UUID.class);
+        jdbc.update("INSERT INTO security_branches (tenant_id, name) VALUES (?, 'Durban ')", t);
+        jdbc.update("INSERT INTO inv_branch (id, tenant_id, code, name) VALUES (gen_random_uuid(), ?, 'DBN', 'DURBAN')", t);
+        jdbc.update("INSERT INTO acc_branches (id, tenant_id, name, code) VALUES (gen_random_uuid(), ?, 'Durban', 'D')", t);
+        jdbc.update("INSERT INTO fuel_depots (id, tenant_id, name, code) VALUES (gen_random_uuid(), ?, 'Durban', 'D1')", t);
+        var before = rights();
+        to("1531");
+        assertEquals(before, rights());
+        assertEquals("BRANCH 3,SITE 1", jdbc.queryForObject("SELECT string_agg(type || ' ' || n, ',' ORDER BY type) FROM (SELECT o.type, count(*) n FROM org_units o JOIN org_unit_sources s ON s.org_unit_id = o.id WHERE o.tenant_id = ? GROUP BY o.id, o.type) x", String.class, t));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*)::int FROM role_assignments WHERE scope <> 'ALL'", Integer.class));
     }
 }

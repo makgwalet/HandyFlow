@@ -18,6 +18,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static za.co.handyflow.platform.fuel.domain.model.FuelDivision.*;
 
@@ -200,5 +201,21 @@ class FuelScopeServiceTest {
         assertFalse(FuelScopeService.shiftVisible(Set.of(mine), List.of(mine, theirs)));
         assertFalse(FuelScopeService.shiftVisible(Set.of(mine), List.of()));      // nothing to place it by
         assertFalse(FuelScopeService.shiftVisible(Set.of(), List.of(mine)));
+    }
+
+    @Test @DisplayName("a role for some places limits the depots too: both limits count, and what is outside is not found")
+    void rolePlaces() {
+        za.co.handyflow.platform.shared.ScopeFilter places = mock(za.co.handyflow.platform.shared.ScopeFilter.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(svc, "roleScopes", places);
+        when(places.records(any(), any(), eq("fuel"), any())).thenReturn(Set.of(DEPOT_A));
+        rows();
+        assertEquals(Set.of(DEPOT_A), svc.allowedDepotIds(T, USER));
+        assertEquals("NOT_FOUND", assertThrows(HandyFlowException.class, () -> svc.requireDepotAccess(T, USER, DEPOT_B)).getErrorCode());
+        FuelScopeService other = new FuelScopeService(scopes, tanks, depots);
+        org.springframework.test.util.ReflectionTestUtils.setField(other, "roleScopes", places);
+        rows(FuelUserScope.depot(T, USER, DEPOT_B, null));
+        assertThrows(HandyFlowException.class, () -> other.requireDepotAccess(T, USER, DEPOT_A));
+        assertThrows(HandyFlowException.class, () -> other.requireDepotAccess(T, USER, DEPOT_B));
+        assertTrue(other.scopeOf(T, USER).restricted());   // limited to nothing is not the same as no limit
     }
 }
