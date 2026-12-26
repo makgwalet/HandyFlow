@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react"
+import { useSearchParams } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Building2, Upload, Save, CreditCard, MapPin, Phone, X, Check, Users, Receipt, Archive } from "lucide-react"
@@ -50,7 +51,10 @@ type Tab = "company" | "team" | "records"
 export function SettingsPage() {
   const qc = useQueryClient()
   const fileRef = useRef<HTMLInputElement>(null)
-  const [activeTab, setActiveTab] = useState<Tab>("company")
+  const [params, setParams] = useSearchParams()
+  // In the address, so that a link can open a tab.
+  const activeTab: Tab = params.get("tab") === "team" ? "team" : params.get("tab") === "records" ? "records" : "company"
+  const setActiveTab = (tab: Tab) => setParams(tab === "company" ? {} : { tab }, { replace: true })
   const canSeeRecords = usePermission("RECORDS_READ")
   const canManageSettings = usePermission("SETTINGS_MANAGE")
   const canSeeEntities = usePermission("ENTITY_READ")

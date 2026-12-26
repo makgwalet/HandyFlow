@@ -5,12 +5,15 @@ export interface ApiEnvelope<T> {
   success: boolean;
   message?: string;
   data?: T;
+  errorCode?: string;
 }
 
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** The server's own name for the problem, such as MFA_REQUIRED. */
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -109,7 +112,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   if (response.status === 402) onPaymentRequired();
   if (!response.ok || envelope?.success === false) {
     if (response.status === 401 && !opts.anonymous) onUnauthorized();
-    throw new ApiError(envelope?.message ?? `Request failed (${response.status})`, response.status);
+    throw new ApiError(envelope?.message ?? `Request failed (${response.status})`, response.status, envelope?.errorCode);
   }
   return envelope?.data as T;
 }

@@ -29,27 +29,14 @@ class LoginLockoutWiringTest {
         assertThat(s.contains("FOR UPDATE")).isTrue();
     }
 
+    /** What it does is tested against a database in SignUpIntegrationTest (pause); this keeps the order. */
     @Test
-    void theLoginChecksTheLockBeforeThePasswordAndCountsUnknownAddressesToo() throws Exception {
+    void theLockIsCheckedBeforeThePasswordAndTheAnswerIsTheSameForEveryone() throws Exception {
         String a = id("application/internal/AuthService.java");
-        int lockCheck = a.indexOf("lockout.minutesLeft(tenant.getTenantId(), request.email())");
-        int lookup = a.indexOf(".findByEmailAndTenantId(request.email(), tenant.getTenantId())");
-        int matches = a.indexOf("passwordEncoder.matches(request.password(), user.getPasswordHash())");
-        assertThat(lockCheck > 0 && lockCheck < lookup && lookup < matches).isTrue();
-        assertThat(a.contains("if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {")).isTrue();
-        assertThat(a.contains("lockout.failed(tenant.getTenantId(), request.email())")).isTrue();
-        assertThat(a.contains("if (lockoutOn) lockout.succeeded(tenant.getTenantId(), request.email());")).isTrue();
-        assertThat(count(a, "if (wait > 0) throw loginLocked(wait);") == 2).isTrue();
-        assertThat(a.contains("boolean lockoutOn = lockout != null && lockout.enabled(tenant.getTenantId());")).isTrue();
+        int lock = a.indexOf("lockout.minutesLeft(c.lockKey(), email)"), matches = a.indexOf("passwordEncoder.matches(password, c.user().getPasswordHash())"), failed = a.indexOf("lockout.failed(c.lockKey(), email)");
+        assertThat(lock > 0 && lock < matches && matches < failed).isTrue();
         assertThat(a.contains("HttpStatus.TOO_MANY_REQUESTS, \"LOGIN_LOCKED\"")).isTrue();
         assertThat(count(a, "\"Invalid email or password\"") == 1).isTrue();
-    }
-
-    @Test
-    void theLockedAnswerIsTheSameForKnownAndUnknownAddresses() throws Exception {
-        String a = id("application/internal/AuthService.java");
-        // The lock check does not look at whether the user exists: it comes before the user lookup.
-        assertThat(a.indexOf("lockout.minutesLeft(") < a.indexOf(".findByEmailAndTenantId(request.email()")).isTrue();
     }
 
     @Test

@@ -34,6 +34,7 @@ public enum AdminAuthority {
     ADMIN_AUDIT_READ("staff", Sensitivity.SENSITIVE, "Read the admin audit trail"),
     ADMIN_SYSTEM_READ("system", Sensitivity.NORMAL, "See storage, encryption and row-level security status"),
     ADMIN_SYSTEM_MANAGE("system", Sensitivity.SENSITIVE, "Run storage checks and encryption jobs"),
+    ADMIN_LEGAL_PUBLISH("system", Sensitivity.SENSITIVE, "Publish a new version of the terms or the privacy policy"),
 
     // Steps of an unfinished sign-in. No role holds them.
     ADMIN_TWO_FACTOR_PENDING("sign-in", Sensitivity.NORMAL, "Password accepted: may only set up two-factor"),

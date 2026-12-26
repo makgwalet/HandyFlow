@@ -8,6 +8,11 @@ import jakarta.validation.constraints.Size;
 public record MobileLoginRequest(
         @NotBlank(message = "Email is required") @Email(message = "Invalid email format") String email,
         @NotBlank(message = "Password is required") String password,
-        @NotBlank(message = "Tenant slug is required") String tenantSlug,
-        @Size(max = 100) String deviceId
-) {}
+        /** Only needed when the address is used in more than one company. */
+        String tenantSlug,
+        @Size(max = 100) String deviceId,
+        /** Code of the authenticator app or a recovery code. The answer MFA_REQUIRED asks for it. */
+        @Size(max = 20) String code
+) {
+    public MobileLoginRequest(String email, String password, String tenantSlug, String deviceId) { this(email, password, tenantSlug, deviceId, null); }
+}

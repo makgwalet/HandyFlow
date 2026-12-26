@@ -7,6 +7,7 @@ import za.co.handyflow.platform.identity.domain.model.User;
 import za.co.handyflow.platform.identity.domain.repository.UserRepository;
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.EmailTemplates;
+import za.co.handyflow.platform.shared.FrontendLinks;
 import za.co.handyflow.platform.shared.SupportAction;
 import za.co.handyflow.platform.shared.SupportActionResult;
 import za.co.handyflow.platform.shared.TenantId;
@@ -31,7 +32,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ResendVerificationEmailAction implements SupportAction {
 
-    private static final String VERIFY_LINK_BASE = "https://app.handyflow.co.za/verify-email?token=";
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:" + FrontendLinks.DEFAULT + "}")
+    private String frontendUrl = FrontendLinks.DEFAULT;
 
     private final UserRepository userRepository;
     private final EmailVerificationService emailVerificationService;
@@ -66,7 +68,7 @@ public class ResendVerificationEmailAction implements SupportAction {
         }
 
         String token = emailVerificationService.createToken(user.getId(), tenantId.getValue());
-        String verifyLink = VERIFY_LINK_BASE + token;
+        String verifyLink = FrontendLinks.to(frontendUrl, "/verify-email?token=" + token);
 
         emailService.send(user.getEmail(), "Verify your email address",
                 EmailTemplates.resendVerificationEmail(user.getFirstName(), verifyLink));

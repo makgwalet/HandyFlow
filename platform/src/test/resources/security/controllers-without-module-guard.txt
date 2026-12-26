@@ -267,3 +267,9 @@ za/co/handyflow/platform/supplychain/api/SupplierPortalAuthController.java
 za/co/handyflow/platform/supplychain/api/SupplierPortalController.java
 feat(scm-web): approval limits, budget sub-budgets, supplier portal access and supplier portal pages
 za/co/handyflow/platform/payments/api/PaymentEventsPublicController.java
+# Signing up, signing in and one's own account: every company, whatever it bought.
+za/co/handyflow/platform/identity/api/LegalController.java
+za/co/handyflow/platform/identity/api/MyAccountController.java
+za/co/handyflow/platform/identity/api/CompanySetupController.java
+za/co/handyflow/platform/identity/api/PeopleImportController.java
+za/co/handyflow/platform/identity/api/SessionController.java

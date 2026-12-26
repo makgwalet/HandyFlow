@@ -1,4 +1,4 @@
-package za.co.handyflow.platform.admin.application.internal;
+package za.co.handyflow.platform.shared;
 
 import org.junit.jupiter.api.Test;
 

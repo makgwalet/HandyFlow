@@ -1,4 +1,4 @@
-package za.co.handyflow.platform.admin.application.internal;
+package za.co.handyflow.platform.shared;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -8,32 +8,42 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 
-/** Six-digit time-based codes (RFC 6238: HMAC-SHA1, 30-second steps), as authenticator apps make them. Pure; moved unchanged out of AdminAuthService. */
-final class Totp {
+/** Six-digit time-based codes (RFC 6238: HMAC-SHA1, 30-second steps), as authenticator apps make them. Pure. Used for HandyFlow staff and for customers. */
+public final class Totp {
 
     private static final String BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private Totp() {}
 
-    static String newSecret() {
+    public static String newSecret() {
         byte[] bytes = new byte[20];
         RANDOM.nextBytes(bytes);
         return encode(bytes);
     }
 
     /** True for the code of this moment, or of the step before or after it (clock drift). */
-    static boolean matches(String secret, String code, Instant now) {
-        if (secret == null || secret.isBlank() || code == null) return false;
+    public static boolean matches(String secret, String code, Instant now) { return step(secret, code, now) >= 0; }
+
+    /** Which 30-second step the code belongs to, or -1 when it does not match. Keep the last one that was accepted and refuse it and older ones, so that a code works once. */
+    public static long step(String secret, String code, Instant now) {
+        if (secret == null || secret.isBlank() || code == null) return -1;
         byte[] given = code.trim().getBytes(StandardCharsets.UTF_8);
-        boolean ok = false;
+        long found = -1;
         for (int i = -1; i <= 1; i++) {
-            ok |= MessageDigest.isEqual(code(secret, now.plusSeconds(30L * i)).getBytes(StandardCharsets.UTF_8), given);
+            Instant at = now.plusSeconds(30L * i);
+            if (MessageDigest.isEqual(code(secret, at).getBytes(StandardCharsets.UTF_8), given)) found = Math.floorDiv(at.getEpochSecond(), 30L);
         }
-        return ok;
+        return found;
     }
 
-    static String code(String secret, Instant at) {
+    /** What the QR code holds. */
+    public static String uri(String issuer, String account, String secret) {
+        java.util.function.UnaryOperator<String> enc = v -> java.net.URLEncoder.encode(v, StandardCharsets.UTF_8).replace("+", "%20");
+        return "otpauth://totp/" + enc.apply(issuer) + ":" + enc.apply(account) + "?secret=" + secret + "&issuer=" + enc.apply(issuer);
+    }
+
+    public static String code(String secret, Instant at) {
         long step = Math.floorDiv(at.getEpochSecond(), 30L);
         byte[] data = new byte[8];
         for (int i = 7; i >= 0; i--) {
@@ -52,7 +62,7 @@ final class Totp {
         }
     }
 
-    static String encode(byte[] data) {
+    public static String encode(byte[] data) {
         StringBuilder sb = new StringBuilder();
         int buffer = 0, bits = 0;
         for (byte b : data) {

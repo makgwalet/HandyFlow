@@ -77,6 +77,12 @@ public class Tenant extends AggregateRoot<Tenant> {
     @Column(name = "business_type")
     private String businessType;
 
+    /** "How many people work here?" as answered at sign-up (V1527); null for companies from before that. */
+    @Column(name = "size_band")
+    private String sizeBand;
+
+    public void recordSizeBand(String sizeBand) { this.sizeBand = sizeBand; }
+
     @Column(name = "promo_code")
     private String promoCode;
 

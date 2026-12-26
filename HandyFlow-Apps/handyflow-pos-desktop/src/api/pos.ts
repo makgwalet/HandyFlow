@@ -6,9 +6,14 @@ const till = (tillId: string) => (tillId ? { headers: { 'X-Pos-Till': tillId } }
 
 export interface LoginResult { userId: string; email: string; firstName: string; lastName: string; permissions: string[]; accessToken: string }
 
-export async function login(email: string, password: string, tenantSlug: string): Promise<LoginResult> {
-  return unwrap<LoginResult>(await api.post('/api/v1/auth/login', { email, password, tenantSlug }))
+/** The business code is only needed by someone who works for more than one company; the code of the authenticator app only when the server asks for it. */
+export async function login(email: string, password: string, tenantSlug: string, code?: string): Promise<LoginResult> {
+  return unwrap<LoginResult>(await api.post('/api/v1/auth/login', { email, password, tenantSlug: tenantSlug || undefined, code: code || undefined }))
 }
+
+/** The password was right and the person has two-step sign-in. */
+export const needsCode = (e: unknown) => (e as { response?: { data?: { errorCode?: string } } })?.response?.data?.errorCode === 'MFA_REQUIRED'
+
 
 export interface CashSession {
   id: string; sessionNumber: string; openedByName: string; openingFloat: number; expectedCash: number | null

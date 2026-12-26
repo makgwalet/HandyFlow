@@ -263,6 +263,10 @@ public class SecurityConfig {
                         ).permitAll()
                         // Module names and list prices, read by the sign-up page before anyone has an account. These exact GETs only.
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/billing/modules", "/api/v1/billing/catalogue").permitAll()
+                        // The sign-up page: what it offers, and signing up. Reading the current terms and privacy policy. These exact calls only; the setup
+                        // checklist and accepting a document need a signed-in person. Signing up is limited to 5 an hour in RateLimitFilter.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/onboarding/options", "/api/v1/legal/documents").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/onboarding/registrations").permitAll()
                         // Everything else requires authentication
                         .anyRequest().authenticated()
                 )

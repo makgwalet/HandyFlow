@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import SeatUsage from './SeatUsage'
@@ -6,7 +7,7 @@ import SiteAccessPanel from '../security/SiteAccessPanel'
 import { usePermission } from '../../hooks/usePermission'
 import { useAuthStore } from '../../store/auth.store'
 import {
-  Plus, X, Mail, Shield, UserCheck, UserX,
+  Plus, Upload, X, Mail, Shield, UserCheck, UserX,
   ChevronDown, ChevronUp, Check, Pencil, Clock, AlertTriangle,
 } from 'lucide-react'
 
@@ -70,6 +71,7 @@ export default function TeamTab() {
   const [editUser, setEditUser]       = useState<User | null>(null)
   const [accessUser, setAccessUser]   = useState<User | null>(null)
   const canSiteAccess = usePermission('SECURITY_ADMIN')
+  const canInvite = usePermission('USER_INVITE'), canUpdate = usePermission('USER_UPDATE')
   const myUserId = useAuthStore(s => s.user?.userId)
   const [editRole, setEditRole]       = useState<Role | null>(null)
   const [renameRole, setRenameRole]   = useState<Role | null>(null)
@@ -171,6 +173,11 @@ export default function TeamTab() {
     onSuccess: (res: any) => setNotice(res?.data?.data > 0 ? 'Sign-in unlocked. They can try again now.' : 'They were not paused. Nothing changed.'),
     onError: (e: any) => setNotice(e.response?.data?.message || 'Could not unlock sign-in'),
   })
+  const resetTwoStepMutation = useMutation({
+    mutationFn: (id: string) => apiClient.post(`/api/v1/identity/users/${id}/two-step/reset`),
+    onSuccess: () => { setConfirmAction(null); setNotice('Two-step sign-in was reset. They can sign in with their password and set it up again.') },
+    onError: (e: any) => setConfirmError(e.response?.data?.message || 'Could not reset two-step sign-in'),
+  })
   const reactivateMutation = useMutation({
     mutationFn: (id: string) => apiClient.post(`/api/v1/identity/users/${id}/reactivate`),
     onSuccess: () => invalidate(),
@@ -263,6 +270,9 @@ export default function TeamTab() {
               style={{ display: 'flex', alignItems: 'center', gap: 7, background: 'var(--hf-primary)', color: 'var(--hf-text-on-solid)', border: 'none', borderRadius: 9, padding: '10px 18px', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
               <Plus size={15} /> Invite user
             </button>
+            {canInvite && <Link to="/settings/people-import" style={{ marginLeft: 10, display: 'flex', alignItems: 'center', gap: 7, border: '1px solid var(--hf-border-strong)', color: 'var(--hf-text-secondary)', borderRadius: 9, padding: '10px 18px', fontSize: 14, fontWeight: 600, textDecoration: 'none' }}>
+              <Upload size={15} aria-hidden="true" /> Import from a file
+            </Link>}
           </div>
 
           {loadingUsers ? (
@@ -326,6 +336,16 @@ export default function TeamTab() {
                               <button onClick={() => unlockMutation.mutate(u.id)} title="Lift a temporary sign-in pause after repeated wrong passwords"
                                 style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 7, fontSize: 12, color: 'var(--hf-text-secondary)', cursor: 'pointer' }}>
                                 Unlock sign-in
+                              </button>
+                            )}
+                            {u.status === 'ACTIVE' && canUpdate && u.id !== myUserId && (
+                              <button onClick={() => { setConfirmError(''); setConfirmAction({
+                                title: 'Reset two-step sign-in',
+                                message: `Only do this when ${u.firstName} lost their phone and their recovery codes. They are signed out everywhere, sign in with their password and set it up again. We tell them by email.`,
+                                confirmLabel: 'Reset', onConfirm: () => resetTwoStepMutation.mutate(u.id),
+                              }) }}
+                                style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 7, fontSize: 12, color: 'var(--hf-text-secondary)', cursor: 'pointer' }}>
+                                Reset two-step
                               </button>
                             )}
                             {u.status === 'ACTIVE' ? (
@@ -700,7 +720,7 @@ export default function TeamTab() {
           confirmLabel={confirmAction.confirmLabel}
           onConfirm={confirmAction.onConfirm}
           onCancel={() => { setConfirmAction(null); setConfirmError('') }}
-          loading={deactivateMutation.isPending || cancelInviteMutation.isPending || deleteRoleMutation.isPending}
+          loading={deactivateMutation.isPending || cancelInviteMutation.isPending || deleteRoleMutation.isPending || resetTwoStepMutation.isPending}
           error={confirmError}
         />
       )}

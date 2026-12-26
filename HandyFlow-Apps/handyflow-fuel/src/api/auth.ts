@@ -27,7 +27,10 @@ export type FuelSession = z.infer<typeof fuelSessionSchema>;
 export interface LoginInput {
   email: string;
   password: string;
+  /** Empty unless the person works for more than one company. */
   tenantSlug: string;
+  /** Code of the authenticator app, when the server asked for it (MFA_REQUIRED). */
+  code?: string;
 }
 
 const withExpiry = (s: z.infer<typeof mobileSessionSchema>, now: number): FuelSession => ({ ...s, expiresAt: new Date(now + s.expiresIn * 1000).toISOString() });
@@ -36,7 +39,7 @@ export async function loginFuel(input: LoginInput, deviceId: string, now: () => 
   const raw = await api<unknown>("/api/v1/auth/mobile/login", {
     method: "POST",
     anonymous: true,
-    body: { email: input.email.trim(), password: input.password, tenantSlug: input.tenantSlug.trim().toLowerCase(), deviceId },
+    body: { email: input.email.trim(), password: input.password, tenantSlug: input.tenantSlug.trim().toLowerCase() || undefined, deviceId, code: input.code?.trim() || undefined },
   });
   return withExpiry(mobileSessionSchema.parse(raw), now());
 }

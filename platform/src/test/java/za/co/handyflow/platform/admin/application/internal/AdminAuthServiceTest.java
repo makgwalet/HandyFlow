@@ -14,6 +14,7 @@ import za.co.handyflow.platform.admin.dto.AdminLoginRequest;
 import za.co.handyflow.platform.admin.dto.AdminLoginResponse;
 import za.co.handyflow.platform.admin.dto.AdminTotpRequest;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.Totp;
 
 import java.time.Instant;
 import java.util.Optional;

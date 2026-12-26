@@ -10,7 +10,7 @@ public record RegisterRequest(
         @NotBlank(message = "Company name is required")
         @Size(min = 2, max = 255, message = "Company name must be 2-255 characters")
         String companyName,
-        @NotBlank(message = "Slug is required")
+        // Made by the server when it is left out. Older callers may still send one.
         @Pattern(regexp = "^[a-z0-9-]{3,100}$",
                 message = "Slug must be lowercase letters, numbers and hyphens only")
         String slug,

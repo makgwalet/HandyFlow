@@ -36,7 +36,7 @@ public class MobileAuthController {
     @PostMapping("/login")
     @Operation(summary = "Native app login: returns the access token and a refresh token in the body")
     public ResponseEntity<ApiResponse<MobileSession>> login(@Valid @RequestBody MobileLoginRequest req, HttpServletRequest http) {
-        AuthResponse a = identityFacade.login(new LoginRequest(req.email(), req.password(), req.tenantSlug()));
+        AuthResponse a = identityFacade.login(new LoginRequest(req.email(), req.password(), req.tenantSlug(), req.code()));
         RefreshTokenService.IssuedToken t = refreshTokenService.issue(a.userId(), a.tenantId(), req.deviceId(), ip(http), http.getHeader("User-Agent"));
         return ResponseEntity.ok(ApiResponse.success("Login successful", new MobileSession(
                 a.accessToken(), a.tokenType(), a.expiresIn(), a.userId(), a.tenantId(), a.email(), a.firstName(), a.lastName(),

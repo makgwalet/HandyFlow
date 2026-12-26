@@ -24,22 +24,6 @@ export interface AuthResponse {
   subscriptionStatus?: string | null
 }
 
-export interface RegisterRequest {
-  companyName: string
-  slug: string
-  firstName: string
-  lastName: string
-  email: string
-  password: string
-  moduleKeys?: string[]
-}
-
-export interface LoginRequest {
-  email: string
-  password: string
-  tenantSlug: string
-}
-
 export interface User {
   userId: string
   tenantId: string

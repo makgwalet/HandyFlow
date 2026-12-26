@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-vi.mock('../api/pos', () => ({ login: vi.fn() }))
+vi.mock('../api/pos', async (real) => ({ ...(await real<typeof import('../api/pos')>()), login: vi.fn() }))
 import { login } from '../api/pos'
 import { LockScreen } from './LockScreen'
 import { useSession } from '../store/session'
@@ -52,5 +52,15 @@ describe('LockScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: /Clear and sign in as someone else/ }))
     expect(useSession.getState().user).toBeNull()
     expect(useSession.getState().locked).toBe(false)
+  })
+
+  it('asks for the code of the authenticator app, keeps the password and does not count it as a wrong try', async () => {
+    loginMock.mockRejectedValueOnce({ response: { data: { message: 'Enter the code', errorCode: 'MFA_REQUIRED' } } }).mockResolvedValue({ userId: 'u1', accessToken: 'new' })
+    render(<LockScreen />); type('pw'); press()
+    fireEvent.change(await screen.findByLabelText('Code from your authenticator app'), { target: { value: ' 123456 ' } })
+    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('pw')
+    press()
+    await waitFor(() => expect(useSession.getState().locked).toBe(false))
+    expect(loginMock.mock.calls[1][3]).toBe('123456')
   })
 })

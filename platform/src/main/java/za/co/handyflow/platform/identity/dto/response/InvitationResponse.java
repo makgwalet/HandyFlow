@@ -14,5 +14,10 @@ public record InvitationResponse(
         String  status,       // PENDING | ACCEPTED | EXPIRED | CANCELLED
         Instant expiresAt,
         Instant createdAt,
-        Boolean emailSent     // set on invite and resend; null elsewhere. false = email failed, share the link another way
-) {}
+        Boolean emailSent,    // set on invite and resend; null elsewhere. false = email failed, share the link another way
+        Boolean hasAccount    // only when the link is opened: this address already signs in to another company
+) {
+    public InvitationResponse withAccount(boolean has) {
+        return new InvitationResponse(id, email, firstName, lastName, jobTitle, department, roleName, status, expiresAt, createdAt, emailSent, has);
+    }
+}

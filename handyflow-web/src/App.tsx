@@ -4,7 +4,6 @@ import { ThemeProvider } from "./theme/ThemeProvider"
 import { LoginPage }                    from "./pages/auth/LoginPage"
 import { RegisterPage }                 from "./pages/auth/RegisterPage"
 import { LegalPage }                    from "./pages/legal/LegalPage"
-import { PRIVACY, TERMS }               from "./pages/legal/legalText"
 import { DashboardPage }                from "./pages/dashboard/DashboardPage"
 import { CrmPage }                      from "./pages/customers/CrmPage"
 import CustomerRecordPage            from "./pages/customers/CustomerRecordPage"
@@ -45,6 +44,7 @@ import { PropertyPage }                 from "./pages/property/PropertyPage"
 import { FleetPage }                    from "./pages/fleet/FleetPage"
 import VehicleProfilePage from "./pages/fleet/VehicleProfilePage"
 import { SettingsPage }                 from './pages/settings/SettingsPage'
+import { PeopleImportPage } from './pages/settings/PeopleImportPage'
 import { AccountingPage }               from './pages/accounting/AccountingPage'
 import { BookkeepingPage }              from "./pages/bookkeeping/BookkeepingPage"
 import { BkPortalLoginPage } from "./pages/bookkeeping-portal/BkPortalLoginPage"
@@ -338,9 +338,11 @@ export default function App() {
 {/* Public routes */}
           <Route path="/login"    element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/terms"    element={<LegalPage text={TERMS} />} />
-          <Route path="/privacy"  element={<LegalPage text={PRIVACY} />} />
+          <Route path="/terms"    element={<LegalPage type="TERMS" />} />
+          <Route path="/privacy"  element={<LegalPage type="PRIVACY" />} />
           <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+          {/* Someone who was invited has no account yet, so this cannot be behind the sign-in */}
+          <Route path="/invite/accept"             element={<AcceptInvitePage />} />
           <Route path="/forgot-password"           element={<ForgotPasswordPage />} />
           <Route path="/reset-password"            element={<ResetPasswordPage />} />
           <Route path="/verify-email"              element={<VerifyEmailPage />} />
@@ -528,6 +530,7 @@ export default function App() {
             <Route path="/insurance/:section?" element={<InsurancePage />} />
             <Route path="/insurance-brokerage/:section?" element={<InsuranceBrokeragePage />} />
             <Route path="/settings"    element={<SettingsPage />} />
+            <Route path="/settings/people-import" element={<PeopleImportPage />} />
             <Route path="/hr/employees/new" element={<EmployeeRegistrationPage />} />
             <Route path="/hr/:section?" element={<HrPage />} />
             <Route path="/clinic/consult/:appointmentId" element={<ConsultationWorkspacePage />} />
@@ -535,7 +538,6 @@ export default function App() {
             <Route path="/events/:section?" element={<EventsPage />} />
             <Route path="/contracts/:section?" element={<ContractingPage />} />
             <Route path="/expenses/:section?" element={<ExpensesPage />} />
-            <Route path="/invite/accept"          element={<AcceptInvitePage />} />
             <Route path="/creative/:section?" element={<CreativePage />} />
             <Route path="/creative/:section/:jobId" element={<CreativePage />} />
             <Route path="/desk/tickets/:ticketId" element={<DeskPage />} />

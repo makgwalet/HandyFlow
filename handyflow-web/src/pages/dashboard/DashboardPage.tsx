@@ -6,6 +6,8 @@ import { apiClient } from '../../api/client'
 import { useAuthStore } from '../../store/auth.store'
 import type { Subscription } from '../../types/billing.types'
 import { NotificationDrawer } from '../../components/layout/NotificationDrawer'
+import { AccountNotices } from '../../components/account/AccountNotices'
+import { SetupChecklist } from '../../components/account/SetupChecklist'
 import { useSubscribedModules, type ModuleNavItem } from '../../navigation/modules'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -272,6 +274,9 @@ export function DashboardPage() {
             </div>
           )}
         </div>
+
+        <AccountNotices />
+        <SetupChecklist />
 
         {/* Stats */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 36 }}>

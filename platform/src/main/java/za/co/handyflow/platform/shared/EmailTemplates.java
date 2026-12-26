@@ -227,12 +227,13 @@ public class EmailTemplates {
             <p>Hi %s,</p>
             <p>Welcome to HandyFlow! Your account for <strong>%s</strong> is ready.</p>
             <div class="highlight-green">
-              <p>Your company slug: <strong>%s</strong><br/>
-                 You'll need this every time you sign in — worth bookmarking your login page now.</p>
+              <p>Sign in with your email address and password.<br/>
+                 Your company's name in web addresses is <strong>%s</strong>; you do not need it to sign in.</p>
             </div>
             <p>Modules on your account:<br/>%s</p>
             <p>Your %d-day free trial has started — no charges until it ends.</p>
             <p><a href="%s" class="btn">Verify your email address</a></p>
+            <p>You need this before you invite people, send documents to customers or pay.</p>
             <p>Getting started:<br/>
                &bull; Add your team under Settings &rarr; Users<br/>
                &bull; Add your first customer<br/>
@@ -269,6 +270,15 @@ public class EmailTemplates {
             <p><a href="%s" class="btn">Verify your email address</a></p>
             <p style="color:#94A3B8;font-size:12px;">If you didn't request this, you can safely ignore this email.</p>
             """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(firstName), verifyLink));
+    }
+
+    /** To the person whose sign-in changed. @param what a whole sentence, written by us */
+    public static String twoStepChanged(String firstName, String what) {
+        return wrap("""
+            <p>Hi %s,</p>
+            <p>%s</p>
+            <p>If this was not you, change your password now and tell your administrator or support@handyflow.co.za.</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(firstName), org.springframework.web.util.HtmlUtils.htmlEscape(what)));
     }
 
     // NEW: replaces UserManagementService.inviteUser()'s previous bare

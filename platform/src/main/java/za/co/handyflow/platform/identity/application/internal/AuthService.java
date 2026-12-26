@@ -2,6 +2,7 @@ package za.co.handyflow.platform.identity.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,10 +14,20 @@ import za.co.handyflow.platform.identity.domain.repository.UserRepository;
 import za.co.handyflow.platform.identity.dto.request.LoginRequest;
 import za.co.handyflow.platform.identity.dto.request.RegisterRequest;
 import za.co.handyflow.platform.identity.dto.response.AuthResponse;
+import za.co.handyflow.platform.identity.mfa.MfaService;
+import za.co.handyflow.platform.identity.onboarding.SlugRules;
 import za.co.handyflow.platform.billing.application.SubscriptionQueryFacade;
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.EmailTemplates;
+import za.co.handyflow.platform.shared.FrontendLinks;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.JwtService;
+import za.co.handyflow.platform.shared.TenantId;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -64,6 +75,14 @@ public class AuthService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LoginLockoutService lockout;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MfaService mfa;
+
+    /** Address of the web app, for links in emails. */
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:" + FrontendLinks.DEFAULT + "}")
+    private String frontendUrl = FrontendLinks.DEFAULT;
+
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         // FIX: registration previously validated only email format, with
@@ -78,9 +97,11 @@ public class AuthService {
             );
         }
 
-        if (tenantRepository.existsBySlug(request.slug())) {
+        // Nobody chooses the slug any more; the older sign-up call may still send one.
+        String slug = request.slug() == null || request.slug().isBlank() ? SlugRules.free(request.companyName(), tenantRepository::existsBySlug) : request.slug();
+        if (request.slug() != null && tenantRepository.existsBySlug(slug)) {
             throw new IllegalArgumentException(
-                    "Slug '" + request.slug() + "' is already taken"
+                    "Slug '" + slug + "' is already taken"
             );
         }
 
@@ -93,7 +114,7 @@ public class AuthService {
         // moduleKeys passed via event — billing listens and activates modules
         Tenant tenant = Tenant.register(
                 request.companyName(),
-                request.slug(),
+                slug,
                 request.email(),
                 request.phone(),
                 request.businessType(),
@@ -129,7 +150,7 @@ public class AuthService {
         // registrationConfirmation()'s own comment for why).
         try {
             String verifyToken = emailVerificationService.createToken(owner.getId(), tenant.getId());
-            String verifyLink = "https://app.handyflow.co.za/verify-email?token=" + verifyToken;
+            String verifyLink = FrontendLinks.to(frontendUrl, "/verify-email?token=" + verifyToken);
             emailService.send(owner.getEmail(),
                     "Welcome to HandyFlow — your account is ready",
                     EmailTemplates.registrationConfirmation(
@@ -142,58 +163,169 @@ public class AuthService {
         return buildAuthResponse(owner, tenant);
     }
 
+    /** A company to choose from when one email address and password fit more than one. */
+    public record Company(String slug, String name) {}
+
+    /**
+     * How far a sign-in got.
+     *
+     * @param session   there is a session, and nothing else to do
+     * @param challenge to send back with the code (needs CODE) or while setting up the app (needs SETUP)
+     * @param companies to choose from; then sign in again with the slug
+     */
+    public record SignIn(AuthResponse session, MfaService.Kind needs, String challenge, List<Company> companies) {
+        static SignIn of(AuthResponse session) { return new SignIn(session, null, null, List.of()); }
+    }
+
+    /** For a caller that can only show a session or an error: the older web call and the phone apps. They may send the code along with the password. */
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
+        Candidate who = authenticate(request.email(), request.password(), request.tenantSlug(), null);
+        User user = who.user();
+        Tenant tenant = who.tenant();
+        MfaService.Kind needs = needs(user, tenant);
+        if (needs == MfaService.Kind.SETUP) throw new HandyFlowException("Your role needs two-step sign-in. Sign in on the web first to set it up.", HttpStatus.FORBIDDEN, "MFA_SETUP_REQUIRED");
+        if (needs == MfaService.Kind.CODE) {
+            if (request.code() == null || request.code().isBlank()) throw new HandyFlowException("Enter the code from your authenticator app.", HttpStatus.FORBIDDEN, "MFA_REQUIRED");
+            mfa.check(user.getId(), request.code(), Instant.now());
+        }
+        return session(user, tenant);
+    }
 
-        Tenant tenant = tenantRepository.findBySlug(request.tenantSlug())
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "No company found with slug: " + request.tenantSlug()
-                ));
+    /** The first step of signing in on the web. The company is only asked for when it is not clear which one is meant. */
+    @Transactional(readOnly = true)
+    public SignIn signIn(String email, String password, String slug) {
+        List<Company> choose = new ArrayList<>();
+        Candidate who = authenticate(email, password, slug, choose);
+        if (who == null) return new SignIn(null, null, null, choose);
+        User user = who.user();
+        Tenant tenant = who.tenant();
+        MfaService.Kind needs = needs(user, tenant);
+        return needs == null ? SignIn.of(session(user, tenant)) : new SignIn(null, needs, mfa.challenge(tenant.getId(), user.getId(), needs, Instant.now()), List.of());
+    }
 
-        if (!tenant.isActive()) {
-            throw new IllegalStateException("This account is suspended or cancelled");
+    /** The second step: the code of the app, or a recovery code. */
+    @Transactional(readOnly = true)
+    public AuthResponse signInWithCode(String challenge, String code) {
+        MfaService.Challenge c = mfa.open(challenge, MfaService.Kind.CODE, Instant.now());
+        mfa.check(c.userId(), code, Instant.now());
+        return finish(challenge, c);
+    }
+
+    /** For someone whose grace period is over: the secret to scan before the first session. */
+    @Transactional(readOnly = true)
+    public MfaService.Setup beginSetup(String challenge) {
+        MfaService.Challenge c = mfa.open(challenge, MfaService.Kind.SETUP, Instant.now());
+        return mfa.begin(c.tenantId(), c.userId(), userOf(c).getEmail(), false);
+    }
+
+    public record SetUp(AuthResponse session, List<String> recoveryCodes) {}
+
+    @Transactional(readOnly = true)
+    public SetUp confirmSetup(String challenge, String code) {
+        MfaService.Challenge c = mfa.open(challenge, MfaService.Kind.SETUP, Instant.now());
+        List<String> codes = mfa.confirm(c.userId(), code, Instant.now());
+        return new SetUp(finish(challenge, c), codes);
+    }
+
+    private AuthResponse finish(String challenge, MfaService.Challenge c) {
+        User user = userOf(c);
+        Tenant tenant = tenantOf(user);
+        // Ten minutes may have passed since the password.
+        if (!tenant.isActive() || !user.isActive()) throw new HandyFlowException("Your account has been deactivated", HttpStatus.CONFLICT, "ACCOUNT_INACTIVE");
+        mfa.close(challenge, Instant.now());
+        return session(user, tenant);
+    }
+
+    private User userOf(MfaService.Challenge c) {
+        return userRepository.findByIdAndTenantId(c.userId(), TenantId.of(c.tenantId())).orElseThrow(() -> new HandyFlowException("User not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
+    }
+
+    private Tenant tenantOf(User user) {
+        return tenantRepository.findById(user.getTenantId().getValue()).orElseThrow(() -> new HandyFlowException("Company not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
+    }
+
+    private MfaService.Kind needs(User user, Tenant tenant) { return mfa == null ? null : mfa.needed(tenant.getId(), user.getId(), user.getPermissionNames(), Instant.now()); }
+
+    private AuthResponse session(User user, Tenant tenant) {
+        log.info("User logged in: userId={} tenantId={}", user.getId(), tenant.getId());
+        return buildAuthResponse(user, tenant);
+    }
+
+    /**
+     * The person behind an address and a password. Without a slug every company that has the address is tried. When the password fits more than one, the
+     * choices go into {@code choose} and the answer is null; a caller that cannot show choices passes null and gets an error instead.
+     */
+    private Candidate authenticate(String typedEmail, String password, String slug, List<Company> choose) {
+        String email = typedEmail.trim();
+        List<Candidate> candidates;
+        if (slug == null || slug.isBlank()) candidates = everywhere(email);
+        else {
+            Tenant tenant = tenantRepository.findBySlug(slug).orElseThrow(() -> new IllegalArgumentException("No company found with slug: " + slug));
+            if (!tenant.isActive()) throw new IllegalStateException("This account is suspended or cancelled");
+            candidates = List.of(new Candidate(tenant, userRepository.findByEmailAndTenantId(email, tenant.getTenantId()).orElse(null)));
         }
 
         // Temporary lockout after repeated wrong passwords (off unless configured). Checked before the password, whatever is typed, and kept
         // for unknown addresses too, so the answer never shows whether an account exists.
-        boolean lockoutOn = lockout != null && lockout.enabled(tenant.getTenantId().getValue());
-        if (lockoutOn) {
-            int wait = lockout.minutesLeft(tenant.getTenantId().getValue(), request.email());
-            if (wait > 0) throw loginLocked(wait);
+        List<Candidate> open = new ArrayList<>();
+        int shortest = 0;
+        for (Candidate c : candidates) {
+            int wait = locks(c) ? lockout.minutesLeft(c.lockKey(), email) : 0;
+            if (wait == 0) open.add(c); else shortest = shortest == 0 ? wait : Math.min(shortest, wait);
         }
+        if (open.isEmpty() && shortest > 0) throw loginLocked(shortest);
 
-        User user = userRepository
-                .findByEmailAndTenantId(request.email(), tenant.getTenantId())
-                .orElse(null);
-
-        if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            if (lockoutOn) {
-                int wait = lockout.failed(tenant.getTenantId().getValue(), request.email());
-                if (wait > 0) throw loginLocked(wait);
-            }
+        List<Candidate> right = open.stream().filter(c -> c.user() != null && passwordEncoder.matches(password, c.user().getPasswordHash())).toList();
+        if (right.isEmpty()) {
+            if (open.stream().allMatch(c -> c.user() == null)) passwordEncoder.matches(password, NOBODY);   // takes as long as for an address that exists
+            int wait = 0;
+            for (Candidate c : open) if (locks(c)) wait = Math.max(wait, lockout.failed(c.lockKey(), email));
+            if (wait > 0) throw loginLocked(wait);
             throw new IllegalArgumentException("Invalid email or password");
         }
-        if (lockoutOn) lockout.succeeded(tenant.getTenantId().getValue(), request.email());
+        for (Candidate c : right) if (locks(c)) lockout.succeeded(c.lockKey(), email);
 
-        if (!user.isActive()) {
-            throw new IllegalStateException("Your account has been deactivated");
+        List<Candidate> usable = right.stream().filter(c -> c.user().isActive() && c.tenant().isActive()).toList();
+        if (usable.isEmpty()) throw new IllegalStateException(right.stream().anyMatch(c -> c.tenant().isActive()) ? "Your account has been deactivated" : "This account is suspended or cancelled");
+        if (usable.size() > 1) {
+            if (choose == null) throw new HandyFlowException("You work for more than one company. Fill in the company as well.", HttpStatus.CONFLICT, "COMPANY_REQUIRED");
+            usable.stream().map(c -> new Company(c.tenant().getSlug(), c.tenant().getName())).sorted(java.util.Comparator.comparing(Company::name, String.CASE_INSENSITIVE_ORDER)).forEach(choose::add);
+            return null;
         }
+        Candidate one = usable.get(0);
 
         // Single sign-on: where a company enforces it, a correct password is not enough. Checked after the password so that only
         // someone who knows it learns that SSO is required.
         if (ssoPolicy != null) {
-            ssoPolicy.requirePasswordAllowed(tenant.getTenantId(), user.getId(), user.getEmail());
+            ssoPolicy.requirePasswordAllowed(one.tenant().getTenantId(), one.user().getId(), one.user().getEmail());
         }
-
-        log.info("User logged in: userId={} tenantId={}", user.getId(), tenant.getId());
-
-        return buildAuthResponse(user, tenant);
+        return one;
     }
 
-    private static za.co.handyflow.platform.shared.HandyFlowException loginLocked(int minutes) {
-        return new za.co.handyflow.platform.shared.HandyFlowException(
+    /** @param tenant null for an address that no company has; the pause is then kept under a company that does not exist, so that it looks the same from outside */
+    private record Candidate(Tenant tenant, User user) {
+        UUID lockKey() { return tenant == null ? new UUID(0, 0) : tenant.getTenantId().getValue(); }
+    }
+
+    /** More than anyone has; it keeps one request from costing much time. */
+    private static final int MOST_COMPANIES = 10;
+    /** BCrypt of a random word nobody has. */
+    private static final String NOBODY = "$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW";
+
+    private List<Candidate> everywhere(String email) {
+        List<Candidate> out = new ArrayList<>();
+        for (User u : userRepository.findSignInsByEmail(email.toLowerCase(java.util.Locale.ROOT)))
+            if (out.size() < MOST_COMPANIES) tenantRepository.findById(u.getTenantId().getValue()).ifPresent(t -> out.add(new Candidate(t, u)));
+        return out.isEmpty() ? List.of(new Candidate(null, null)) : out;
+    }
+
+    private boolean locks(Candidate c) { return lockout != null && lockout.enabled(c.lockKey()); }
+
+    private static HandyFlowException loginLocked(int minutes) {
+        return new HandyFlowException(
                 za.co.handyflow.platform.identity.domain.model.LoginLockoutRules.lockedMessage(minutes),
-                org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "LOGIN_LOCKED");
+                HttpStatus.TOO_MANY_REQUESTS, "LOGIN_LOCKED");
     }
 
     private AuthResponse buildAuthResponse(User user, Tenant tenant) {

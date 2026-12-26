@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { MemoryRouter } from "react-router-dom"
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }))
 vi.mock("../../api/client", () => ({ apiClient: api }))
@@ -17,7 +18,7 @@ const users = [
 ]
 function show() {
   api.get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("/users") ? users : [] }))
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TeamTab /></QueryClientProvider>)
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><TeamTab /></MemoryRouter></QueryClientProvider>)
 }
 const as = (permissions: string[]) => useAuthStore.setState({ user: { userId: "u1", tenantId: "t", email: "me@x.co", firstName: "Me", lastName: "Admin", permissions } } as never)
 

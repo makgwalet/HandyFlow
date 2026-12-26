@@ -41,6 +41,30 @@ class ModuleRecordsCoverageTest {
         assertEquals(41, n);
     }
 
+    private static final Pattern TASK = Pattern.compile("new Task\\(\"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\"\\)"), ROUTE = Pattern.compile("(?m)^ {2}'?([\\w-]+)'?:\\s+\\{ route: '([^']+)'");
+
+    @Test @DisplayName("Each of them also says what to do first, on a page and with a right that exist")
+    void everySoldModuleHasAFirstTask() throws IOException {
+        Map<String, String> routes = new TreeMap<>();
+        Matcher r = ROUTE.matcher(Files.readString(Path.of("../handyflow-web/src/navigation/modules.ts")));
+        while (r.find()) routes.put(r.group(1), r.group(2));
+        StringBuilder sql = new StringBuilder();
+        try (Stream<Path> files = Files.walk(Path.of("src/main/resources/db/migration"))) { for (Path f : files.filter(p -> p.toString().endsWith(".sql")).toList()) sql.append(Files.readString(f)); }
+        int n = 0;
+        try (Stream<Path> files = Files.walk(MAIN)) {
+            for (Path f : files.filter(p -> p.toString().endsWith("ModuleRecords.java") && !p.toString().contains("shared")).toList()) {
+                String s = Files.readString(f);
+                Matcher key = KEY.matcher(s), task = TASK.matcher(s);
+                assertTrue(key.find() && task.find(), "no first task in " + f);
+                String route = routes.get(key.group(1));
+                assertTrue(route != null && (task.group(2).equals(route) || task.group(2).startsWith(route + "/")), key.group(1) + " goes to " + task.group(2));
+                assertTrue(sql.indexOf("'" + task.group(3) + "'") > 0, key.group(1) + " asks for " + task.group(3));
+                n++;
+            }
+        }
+        assertEquals(42, n);
+    }
+
     @Test @DisplayName("Billing names no table of another module and never says that no data is affected")
     void billingKnowsNoTables() throws IOException {
         for (String f : List.of("billing/application/internal/ModuleService.java", "billing/application/internal/ModuleImpact.java")) {

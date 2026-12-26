@@ -7,6 +7,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.identity.domain.model.PasswordResetToken;
+import za.co.handyflow.platform.identity.domain.model.Tenant;
 import za.co.handyflow.platform.identity.domain.model.User;
 import za.co.handyflow.platform.identity.domain.repository.PasswordResetTokenRepository;
 import za.co.handyflow.platform.identity.domain.repository.TenantRepository;
@@ -15,8 +16,11 @@ import za.co.handyflow.platform.identity.dto.request.ForgotPasswordRequest;
 import za.co.handyflow.platform.identity.dto.request.ResetPasswordRequest;
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.EmailTemplates;
+import za.co.handyflow.platform.shared.FrontendLinks;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
+
+import java.util.List;
 
 @Slf4j
 @Service
@@ -34,6 +38,9 @@ public class PasswordResetService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LoginLockoutService               lockout;
 
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:" + FrontendLinks.DEFAULT + "}")
+    private String frontendUrl = FrontendLinks.DEFAULT;
+
     // ── Step 1: Request reset ─────────────────────────────────────────────────
 
     @Transactional
@@ -41,19 +48,23 @@ public class PasswordResetService {
         // WHY always return success even if email not found?
         // Prevents user enumeration attacks — attacker can't tell if an
         // email is registered by observing different responses.
+        String email = req.email().toLowerCase().trim();
+        // Without a company name every company that has the address gets its own link, because a password belongs to one of them.
+        if (req.tenantSlug() == null || req.tenantSlug().isBlank()) {
+            List<User> users = userRepository.findSignInsByEmail(email).stream().filter(User::isActive).limit(10).toList();
+            if (users.isEmpty()) log.warn("Forgot password: unknown address");
+            for (User u : users) tenantRepository.findById(u.getTenantId().getValue()).ifPresent(t -> send(t, u, users.size() > 1));
+            return;
+        }
         var tenant = tenantRepository.findBySlug(req.tenantSlug()).orElse(null);
         if (tenant == null) {
             log.warn("Forgot password: unknown slug={}", req.tenantSlug());
             return; // silently return — don't reveal slug doesn't exist
         }
 
-        TenantId tenantId = tenant.getTenantId();
-        User user = userRepository
-                .findByEmailAndTenantId(req.email().toLowerCase().trim(), tenantId)
-                .orElse(null);
-
+        User user = userRepository.findByEmailAndTenantId(email, tenant.getTenantId()).orElse(null);
         if (user == null) {
-            log.warn("Forgot password: unknown email={} in tenant={}", req.email(), tenant.getSlug());
+            log.warn("Forgot password: unknown address in tenant={}", tenant.getSlug());
             return; // silently return — don't reveal email doesn't exist
         }
 
@@ -61,7 +72,10 @@ public class PasswordResetService {
             log.warn("Forgot password: inactive user={}", user.getId());
             return; // don't allow reset for deactivated accounts
         }
+        send(tenant, user, false);
+    }
 
+    private void send(Tenant tenant, User user, boolean nameCompany) {
         // Invalidate any existing unused tokens for this user
         resetTokenRepository.invalidateAllForUser(user.getId());
 
@@ -78,15 +92,15 @@ public class PasswordResetService {
         // was found alongside (this email's "1 hour" was already correct
         // — confirmed directly against PasswordResetToken.create()'s
         // actual 3600-second expiry; the frontend copy was wrong instead).
-        String link    = "https://app.handyflow.co.za/reset-password?token=" + prt.getToken();
-        String subject = "Reset your HandyFlow password";
+        String link    = FrontendLinks.to(frontendUrl, "/reset-password?token=" + prt.getToken());
+        String subject = "Reset your HandyFlow password" + (nameCompany ? " for " + tenant.getName() : "");
         String html    = EmailTemplates.passwordReset(user.getFirstName(), link);
 
         try {
-            emailService.send(req.email(), subject, html);
-            log.info("Password reset email sent to={} tenant={}", req.email(), tenant.getSlug());
+            emailService.send(user.getEmail(), subject, html);
+            log.info("Password reset email sent user={} tenant={}", user.getId(), tenant.getSlug());
         } catch (Exception e) {
-            log.error("Failed to send reset email to={}: {}", req.email(), e.getMessage());
+            log.error("Failed to send reset email user={}: {}", user.getId(), e.getMessage());
         }
     }
 

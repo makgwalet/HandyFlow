@@ -49,6 +49,10 @@ public class RefreshTokenService {
     private final RefreshTokenSecuritySweep securitySweep;
     private final TokenPermissions tokenPermissions;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.mfa.MfaService mfa;
+
     // FIX: was reading app.security.refresh-token.expiration-days (a key
     // that doesn't exist anywhere in application.yaml, silently falling
     // back to a default of 30) instead of the actual
@@ -151,6 +155,12 @@ public class RefreshTokenService {
             securitySweep.revokeAllActiveSessionsForUser(user.getId());
             throw new HandyFlowException("This account has been deactivated",
                     HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE");
+        }
+
+        // A session that is only ever renewed would never meet the second factor. It ends when the grace period does, and the next sign-in sets it up.
+        if (mfa != null && mfa.needed(existing.getTenantId(), user.getId(), user.getPermissionNames(), Instant.now()) == za.co.handyflow.platform.identity.mfa.MfaService.Kind.SETUP) {
+            securitySweep.revokeAllActiveSessionsForUser(user.getId());
+            throw new HandyFlowException("Your role now needs two-step sign-in. Please sign in again to set it up.", HttpStatus.UNAUTHORIZED, "MFA_SETUP_REQUIRED");
         }
 
         existing.recordUse();

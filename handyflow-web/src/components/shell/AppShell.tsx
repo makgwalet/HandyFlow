@@ -19,6 +19,7 @@ import { ProfileMenu } from './ProfileMenu'
 import { CustomizerDrawer } from './CustomizerDrawer'
 import { ModuleRouteGuard, ReadOnlyBanner } from './ModuleRouteGuard'
 import { Toaster } from '../ui/Toaster'
+import { AccountNotices } from '../account/AccountNotices'
 import './shell.css'
 
 const LEGACY_PINNED_KEY = 'handyflow-pinned-modules'
@@ -110,6 +111,7 @@ export function AppShell() {
 
         <main className="hf-content" id="main-content">
           <div className="hf-content-inner">
+            {!isSupportSession && <AccountNotices />}
             <ModuleRouteGuard><Outlet /></ModuleRouteGuard>
           </div>
         </main>

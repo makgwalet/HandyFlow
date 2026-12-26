@@ -2,24 +2,21 @@
 // (GET /api/v1/billing/modules). Never put one here: that is how the page came to show old prices (C8).
 import type { CatalogueModule } from '../../navigation/moduleCatalogue'
 
-/** The free modules first, then the ones the server offers at sign-up. */
-export const signupModules = (catalogue: CatalogueModule[] | undefined): CatalogueModule[] => {
-  const offered = (catalogue ?? []).filter(m => m.atSignup && m.kind !== 'SERVICE')
-  return [...offered.filter(isFree), ...offered.filter(m => !isFree(m))]
-}
+export const soldModules = (catalogue: CatalogueModule[]) => catalogue.filter(m => m.kind === 'SOLD')
 
-export const isFree = (m: Pick<CatalogueModule, 'kind'>) => m.kind === 'CORE'
+/** The suggested ones in the server's order, and the others as they came. A suggestion that is not sold any more is left out. */
+export function sortForBusiness(sold: CatalogueModule[], suggested: string[]) {
+  return { fits: suggested.flatMap(k => sold.filter(m => m.key === k)), others: sold.filter(m => !suggested.includes(m.key)) }
+}
 
 /** "Customers, Catalogue and Invoices" */
-export function names(modules: CatalogueModule[]): string {
-  const n = modules.map(m => m.shortName)
-  return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`
+export function coreNames(catalogue: CatalogueModule[] | undefined): string {
+  const n = (catalogue ?? []).filter(m => m.kind === 'CORE').map(m => m.shortName)
+  return n.length === 0 ? 'The basics' : n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`
 }
 
-/** "30-day " in front of a noun, or nothing while the length is not known. */
-export function trialPrefix(catalogue: CatalogueModule[] | undefined): string {
-  const days = catalogue?.[0]?.trialDays
-  return days ? `${days}-day ` : ''
-}
+export const priceLabel = (price: number | string) => Number(price) > 0 ? `R ${Number(price).toLocaleString('en-ZA')} a month excl. VAT after the trial` : 'Price to be confirmed'
 
-export const priceLabel = (price: number | string) => Number(price) > 0 ? `R ${Number(price).toLocaleString('en-ZA')}/mo excl. VAT after trial` : 'Price to be confirmed'
+export const sizeLabel = (band: string) => band === '1' ? 'Only me' : band.endsWith('+') ? `More than ${band.slice(0, -1)}` : band.replace('-', '–')
+
+export const emailLooksRight = (s: string) => /^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$/.test(s.trim())

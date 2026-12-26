@@ -7,7 +7,7 @@ import {
   FileText, BarChart2, LogOut, Shield, ChevronDown,
   Package, ScrollText, Menu, X,
   Database,
-  UserPlus, Warehouse, Landmark, ShieldCheck,
+  UserPlus, Warehouse, Landmark, Scale, ShieldCheck,
 } from 'lucide-react'
 import { AdminNotificationBell } from './AdminNotificationBell'
 
@@ -25,6 +25,7 @@ const NAV = [
   { path: '/onboarding', label: 'Onboarding', icon: UserPlus, needs: 'ADMIN_TENANT_MANAGE' },
   { path: '/warehousing', label: 'Warehousing', icon: Warehouse, needs: 'ADMIN_TENANT_READ' },
   { path: '/tax-years', label: 'Payroll tax years', icon: Landmark, needs: 'ADMIN_CATALOGUE_READ' },
+  { path: '/legal', label: 'Terms and privacy', icon: Scale, needs: 'ADMIN_LEGAL_PUBLISH' },
   { path: '/hr-data-protection', label: 'HR data protection', icon: ShieldCheck, needs: 'ADMIN_SYSTEM_READ' },
 ]
 

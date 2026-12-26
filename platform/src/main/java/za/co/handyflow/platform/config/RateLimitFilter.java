@@ -70,6 +70,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // brute-forcing.
             new Limit("auth:login", "/api/v1/auth/login", 10, 10 * 60 * 1_000L),        // 10/10min
 
+            // Sign-up, and the two steps of signing in on the web. The second step has its own limit so that a mistyped code does not use up the first; the
+            // pause after five wrong codes is per person (MfaService).
+            new Limit("onboarding:register", "/api/v1/onboarding/registrations", 5, 60 * 60 * 1_000L),
+            new Limit("auth:sessions", "/api/v1/auth/sessions", 10, 10 * 60 * 1_000L),
+            new Limit("auth:sessions-mfa", "/api/v1/auth/sessions/mfa", 20, 10 * 60 * 1_000L),
+            new Limit("auth:sessions-mfa-setup", "/api/v1/auth/sessions/mfa/setup", 10, 10 * 60 * 1_000L),
+            new Limit("auth:sessions-mfa-confirm", "/api/v1/auth/sessions/mfa/confirm", 20, 10 * 60 * 1_000L),
+            new Limit("identity:verification-email", "/api/v1/identity/me/verification-email", 5, 60 * 60 * 1_000L),
+
             // Admin portal sign-in: on top of the per-account lockout (AdminLockoutService), so one address cannot work through many accounts.
             new Limit("admin:login", "/api/v1/admin/auth/login", 10, 10 * 60 * 1_000L),
             new Limit("admin:verify-totp", "/api/v1/admin/auth/verify-totp", 10, 10 * 60 * 1_000L),
@@ -152,13 +161,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
             new Limit("guard:activate-device", "/api/v1/auth/guard/activate-device", 5, 15 * 60 * 1_000L),
 
-            // NEW (identity module modernization): main-app invitation
-            // acceptance — just made reachable via SecurityConfig's
-            // permitAll() fix above. Same risk shape as
-            // "portal:register" (invite-only, a legitimate user only
-            // ever calls this once) rather than open registration, so
-            // the same 5/hour ceiling applies.
-            new Limit("identity:invitation-accept", "/api/v1/identity/invitations/accept", 5, 60 * 60 * 1_000L),
+            // Accepting an invitation. After a people import a whole office does this from one address, so it was 5 and is now 200. The link is a long random
+            // secret, and wrong passwords of an existing account are paused per person (LoginLockoutService).
+            new Limit("identity:invitation-accept", "/api/v1/identity/invitations/accept", 200, 60 * 60 * 1_000L),
 
             // Clinic document verification (patch 0193): public, and the code is the only secret, so guessing is slowed hard.
             // The code has about 80 bits, so this is a second layer, not the main defence.

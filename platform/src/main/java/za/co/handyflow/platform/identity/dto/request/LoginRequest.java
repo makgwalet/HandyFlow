@@ -11,10 +11,11 @@ public record LoginRequest (
         @NotBlank(message = "Password is required")
         String password,
 
-        // WHY require tenantSlug on login?
-        // In a multi-tenant system, the same email can exist in multiple tenants.
-        // The slug tells us WHICH tenant the user belongs to.
-        // Think of it like: email = username, slug = which company portal
-        @NotBlank(message = "Tenant slug is required")
-        String tenantSlug
-){}
+        /** Which company, when one address is used in more than one. May be left out otherwise. */
+        String tenantSlug,
+
+        /** Code of the authenticator app or a recovery code, for a person with two-step sign-in. */
+        String code
+){
+    public LoginRequest(String email, String password, String tenantSlug) { this(email, password, tenantSlug, null); }
+}

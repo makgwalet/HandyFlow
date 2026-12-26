@@ -26,6 +26,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("SELECT u FROM User u WHERE u.email = :email")
     Optional<User> findByEmailAcrossTenants(String email);
 
+    /** Everyone with this address, over all companies: only for signing in and resetting a password, before a company is known. Oldest first. */
+    @Query("SELECT u FROM User u WHERE u.email = :email ORDER BY u.createdAt")
+    List<User> findSignInsByEmail(String email);
+
     // ── User management queries ───────────────────────────────────────────────
 
     /** List all users in a tenant, sorted alphabetically. */

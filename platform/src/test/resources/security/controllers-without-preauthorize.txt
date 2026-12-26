@@ -38,3 +38,6 @@ feat(scm-web): approval limits, budget sub-budgets, supplier portal access and s
 
 # Notifications of HandyFlow's own payment provider: no signed-in user. The signature over the exact bytes proves the sender; 404 while no provider is chosen; rate limited.
 za/co/handyflow/platform/payments/api/PaymentEventsPublicController.java
+
+# Signing in: there is no signed-in user yet. The password, and then the code, prove who it is; rate limited, with a pause per person after five wrong ones.
+za/co/handyflow/platform/identity/api/SessionController.java

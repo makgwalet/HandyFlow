@@ -1,73 +1,94 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import * as sample from './account.fixtures'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn() }))
 vi.mock('../../api/client', () => ({ apiClient: api }))
 import { RegisterPage } from './RegisterPage'
 
-const entry = (key: string, monthlyPrice: number, more = {}) => ({ key, name: key, shortName: key.charAt(0).toUpperCase() + key.slice(1), summary: '', description: '', icon: 'Car', colour: 'SKY', category: 'INDUSTRY', kind: 'SOLD', atSignup: true, monthlyPrice, trialDays: 30, ...more })
-const free = { kind: 'CORE', category: 'OPERATIONS' }
-const show = () => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><RegisterPage /></MemoryRouter></QueryClientProvider>)
-const click = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }))
-const type = (placeholder: string, value: string) => fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } })
+const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><RegisterPage /></MemoryRouter></QueryClientProvider>)
+const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label, { selector: 'input,select' }), { target: { value } })
+const press = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+const you = () => { type(/name and surname/, 'Thandi Mokoena'); type(/Work email/, ' thandi@zeta.co.za '); type(/^Password/, 'long enough'); type(/Business name/, 'Zeta Fuels'); press(/^Continue/) }
+const business = async (size = 'Only me') => { type(await screen.findByLabelText(/kind of business/).then(() => /kind of business/), 'FUEL'); fireEvent.click(screen.getByLabelText(size)); type(/Phone number/, ' 011 555 0100 '); press(/^Continue/) }
+let optionsAnswer: () => Promise<unknown>
 
-function toModules(plan: RegExp) {
-  fireEvent.click(screen.getByText(plan)); click(/^Continue/)
-  type('Zeta Earthmoving (Pty) Ltd', 'Zeta Plant'); type('+27 11 555 0100', ' 011 555 0100 '); click(/^Continue/)
-}
-
-beforeEach(() => { api.get.mockReset(); api.post.mockReset(); api.get.mockResolvedValue({ data: [entry('crm', 0, { ...free, shortName: 'Customers' }), entry('catalogue', 0, free), entry('invoicing', 199, { ...free, shortName: 'Invoices' }), entry('fleet', 299), entry('security', 349), entry('warehousing', 699, { atSignup: false }), entry('ap', 0, { kind: 'SERVICE' })] }) })
+beforeEach(() => {
+  window.scrollTo = vi.fn() as never
+  api.get.mockReset(); api.post.mockReset()
+  optionsAnswer = async () => ({ data: sample.options })
+  api.get.mockImplementation((url: string) => url.includes('onboarding/options') ? optionsAnswer() : url.includes('billing/modules') ? Promise.resolve({ data: sample.modules }) : Promise.reject(new Error(url)))
+  api.post.mockReturnValue(new Promise(() => {}))
+})
 afterEach(cleanup)
 
 describe('RegisterPage', () => {
-  it('shows the prices and trial length the server gives, and only modules it still sells', async () => {
+  it('asks four things first and says what is missing', async () => {
     show()
-    expect(await screen.findByText(/Start a free 30-day pilot/)).toBeTruthy()
-    expect(api.get).toHaveBeenCalledWith('/api/v1/billing/modules')
-    toModules(/Start a free 30-day pilot/)
-    expect(screen.getByText('R 299/mo excl. VAT after trial')).toBeTruthy()   // Fleet; the page used to say 199
-    expect(screen.getByText('R 349/mo excl. VAT after trial')).toBeTruthy()   // Security; it used to say 299
-    expect(screen.queryByText('Clinic')).toBeNull(); expect(screen.queryByText('Warehousing')).toBeNull(); expect(screen.queryByText('Ap')).toBeNull()
-    expect(document.body.textContent).toMatch(/Customers, Catalogue and Invoices are always free/)   // the names come from the catalogue
-    expect(document.body.textContent).not.toMatch(/60/)
+    expect(await screen.findByText(/Free for 30 days/)).toBeTruthy()
+    expect(screen.getAllByRole('textbox')).toHaveLength(3)   // the password box is not a textbox to a screen reader
+    press(/^Continue/)
+    for (const words of ['Enter your name.', /Enter your email address/, 'Use at least 8 characters.', 'Enter the name of your business.']) expect(screen.getByText(words)).toBeTruthy()
+    expect(screen.queryByText(/slug/i)).toBeNull()
   })
 
-  it('keeps the core modules free whatever the price list says', async () => {
-    show(); await screen.findByText(/30-day pilot/)
-    toModules(/full module access/)
-    expect(screen.getAllByText('Included free')).toHaveLength(3)
-    expect(screen.queryByText(/R 199/)).toBeNull()
+  it('suggests by kind of business, ticks nothing, and allows three', async () => {
+    show(); you(); await business()
+    const often = within(screen.getByRole('group', { name: /Often used: fuel station/ }))
+    expect(often.getAllByRole('checkbox').map(c => c.closest('label')!.querySelector('strong')!.textContent)).toEqual(['Fuel', 'Fleet'])   // "gone" is not sold any more
+    expect(screen.getByText(/^R 599 a month excl. VAT after the trial$/)).toBeTruthy()
+    expect(screen.getByText(/Customers, Catalogue and Invoices come with every module/)).toBeTruthy()
+    for (const c of screen.getAllByRole('checkbox')) expect((c as HTMLInputElement).checked).toBe(false)
+
+    press(/Show all 3 other modules/)
+    expect(screen.queryByText('Payables')).toBeNull()
+    expect(screen.getByText('Price to be confirmed')).toBeTruthy()
+    for (const n of [/^Fuel/, /^Fleet/, /^HR/]) fireEvent.click(screen.getByRole('checkbox', { name: n }))
+    expect((screen.getByRole('checkbox', { name: /^POS/ }) as HTMLInputElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: /^HR/ }))
+    expect((screen.getByRole('checkbox', { name: /^POS/ }) as HTMLInputElement).disabled).toBe(false)
   })
 
-  it('does not let anyone go on without prices, and offers to try again', async () => {
-    api.get.mockRejectedValueOnce(new Error('down'))
-    show(); toModules(/full module access/)
-    expect(await screen.findByText(/could not be loaded/)).toBeTruthy()
-    expect((screen.getByRole('button', { name: /Continue with/ }) as HTMLButtonElement).disabled).toBe(true)
-    click(/Try again/)
-    await waitFor(() => expect((screen.getByRole('button', { name: /Continue with/ }) as HTMLButtonElement).disabled).toBe(false))
-  })
-
-  it('sends the phone number (M2)', async () => {
-    api.post.mockReturnValue(new Promise(() => {}))
-    show(); await screen.findByText(/30-day pilot/)
-    toModules(/Start a free 30-day pilot/)
-    fireEvent.click(screen.getByText('Fleet')); click(/^Continue/)
-    type('Jane', 'Thandi'); type('Dlamini', 'Mokoena'); type('jane@company.co.za', 't@zeta.co.za')
-    type('At least 8 characters', 'long enough'); type('Re-enter your password', 'long enough')
-    fireEvent.click(screen.getByText(/I agree to HandyFlow/)); click(/Start free pilot/)
+  it('sends what was asked, the versions that were shown and only the news that was ticked (M2, H13)', async () => {
+    show(); you(); await business('2–10')
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Fuel/ }))
+    press(/Start free trial/)
+    expect(await screen.findByText(/You need to accept both/)).toBeTruthy()
+    expect(api.post).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox', { name: /I accept the/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /offers by SMS/ }))
+    press(/Start free trial/)
     await waitFor(() => expect(api.post).toHaveBeenCalled())
-    expect(api.post.mock.calls[0][1]).toMatchObject({ phone: '011 555 0100', slug: 'zeta-plant', moduleKeys: ['crm', 'catalogue', 'invoicing', 'fleet'] })
+    expect(api.post.mock.calls[0]).toEqual(['/api/v1/onboarding/registrations', { fullName: 'Thandi Mokoena', email: 'thandi@zeta.co.za', password: 'long enough', businessName: 'Zeta Fuels', phone: '011 555 0100', businessType: 'FUEL', sizeBand: '2-10', moduleKeys: ['fuel'], acceptedDocuments: ['d-terms', 'd-privacy'], marketing: { SMS: true } }])
   })
 
-  it('modules are buttons that a keyboard can use, none is chosen beforehand, and the free ones cannot be unchosen', async () => {
-    show(); await screen.findByText(/30-day pilot/); toModules(/full module access/)
-    const fleet = screen.getByRole('button', { name: /^Fleet/ })
-    expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(2); expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
-    expect(screen.queryByRole('button', { name: /^Customers/ })).toBeNull()
-    fireEvent.click(fleet); expect(fleet.getAttribute('aria-pressed')).toBe('true'); expect(screen.getByText('R 299/mo')).toBeTruthy()
+  it('offers help to a large company and lets it carry on', async () => {
+    show(); you(); type(await screen.findByLabelText(/kind of business/).then(() => /kind of business/), 'FUEL')
+    fireEvent.click(screen.getByLabelText('More than 250'))
+    expect(screen.getByText(/we can help with the setup/)).toBeTruthy()
+    press(/^Continue/)
+    expect(screen.getByRole('heading', { name: /What do you want to try/ })).toBeTruthy()
+  })
+
+  it('points to signing in when the address is known, and asks again when the documents changed', async () => {
+    api.post.mockRejectedValueOnce({ response: { status: 409, data: { errorCode: 'ACCOUNT_EXISTS', message: 'There is already a company with this email address.' } } }).mockRejectedValueOnce({ response: { status: 409, data: { errorCode: 'VERSION_CONFLICT', message: 'The terms have changed.' } } })
+    show(); you(); await business()
+    fireEvent.click(screen.getByRole('checkbox', { name: /I accept the/ })); press(/Start free trial/)
+    expect(await screen.findByRole('link', { name: 'Go to sign in' })).toBeTruthy()
+    press(/Start free trial/)
+    expect(await screen.findByText('The terms have changed.')).toBeTruthy()
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: /I accept the/ }) as HTMLInputElement).checked).toBe(false))
+  })
+
+  it('does not go on without the questions, and offers to try again', async () => {
+    optionsAnswer = async () => { throw new Error('down') }
+    show(); you()
+    expect(await screen.findByText(/could not be loaded/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: /^Continue/ }) as HTMLButtonElement).disabled).toBe(true)
+    optionsAnswer = async () => ({ data: sample.options })
+    press(/Try again/)
+    expect(await screen.findByLabelText(/kind of business/)).toBeTruthy()
   })
 })

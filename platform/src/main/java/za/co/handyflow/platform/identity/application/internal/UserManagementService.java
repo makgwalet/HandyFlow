@@ -41,14 +41,17 @@ public class UserManagementService {
     /** Optional so a service built by hand in a test still works. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LoginLockoutService signInLockout;
+    /** Optional so a service built by hand in a test still works. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.onboarding.LegalDocuments legal;
     private final RefreshTokenSecuritySweep securitySweep;
     private final TokenPermissions tokenPermissions;
     private final za.co.handyflow.platform.shared.TokenVersions tokenVersions;
     private final org.springframework.beans.factory.ObjectProvider<za.co.handyflow.platform.shared.TierLimitGate> tierGate;
 
     /** Base URL of the web app used in emailed links (property app.frontend.url, same as the other modules). */
-    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:https://app.handyflow.co.za}")
-    private String frontendUrl = "https://app.handyflow.co.za";
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:" + FrontendLinks.DEFAULT + "}")
+    private String frontendUrl = FrontendLinks.DEFAULT;
 
     // ── Helper: throw with 400 BAD_REQUEST ───────────────────────────────────
     private static HandyFlowException bad(String message) {
@@ -306,8 +309,7 @@ public class UserManagementService {
      * administrator instead of leaving a pending invitation nobody received (audit F9).
      */
     private boolean sendInvitationEmail(UserInvitation inv, TenantId tenantId, UUID invitedBy) {
-        String base = frontendUrl == null ? "https://app.handyflow.co.za" : frontendUrl.replaceAll("/+$", "");
-        String link = base + "/invite/accept?token=" + inv.getRawToken();
+        String link = FrontendLinks.to(frontendUrl, "/invite/accept?token=" + inv.getRawToken());
         String invitedByName = userRepository.findByIdAndTenantId(invitedBy, tenantId)
                 .map(u -> u.getFirstName() + " " + u.getLastName())
                 .orElse("A team member");
@@ -386,7 +388,32 @@ public class UserManagementService {
             throw bad("This invitation has already been used or cancelled");
         if (inv.isExpired())
             throw bad("This invitation link has expired. Ask your admin to send a new one.");
-        return toInvitationResponse(inv);
+        return toInvitationResponse(inv).withAccount(!accounts(inv).isEmpty());
+    }
+
+    /** The same address in other companies: this person can join with the password they already have. */
+    private List<User> accounts(UserInvitation inv) {
+        return userRepository.findSignInsByEmail(inv.getEmail().toLowerCase(Locale.ROOT)).stream()
+                .filter(u -> u.isActive() && !u.getTenantId().equals(inv.getTenantId())).limit(10).toList();
+    }
+
+    /**
+     * The password for the new membership. With an existing account it is the one the person already has, checked first; the link in the mailbox alone is not
+     * enough for that, because it would tell whoever reads the mail that the guess was right.
+     */
+    private String passwordFor(UserInvitation inv, AcceptInvitationRequest req) {
+        if (!Boolean.TRUE.equals(req.existingAccount())) return passwordEncoder.encode(req.password());
+        UUID tenant = inv.getTenantId().getValue();
+        int wait = signInLockout == null ? 0 : signInLockout.minutesLeft(tenant, inv.getEmail());
+        if (wait == 0) {
+            for (User u : accounts(inv)) if (passwordEncoder.matches(req.password(), u.getPasswordHash())) {
+                if (signInLockout != null) signInLockout.succeeded(tenant, inv.getEmail());
+                return u.getPasswordHash();
+            }
+            wait = signInLockout == null ? 0 : signInLockout.failed(tenant, inv.getEmail());
+        }
+        if (wait > 0) throw new HandyFlowException(LoginLockoutRules.lockedMessage(wait), HttpStatus.TOO_MANY_REQUESTS, "LOGIN_LOCKED");
+        throw bad("That is not the password of your HandyFlow account.");
     }
 
     @Transactional
@@ -402,17 +429,22 @@ public class UserManagementService {
         User user = User.create(
                 inv.getTenantId(),
                 inv.getEmail(),
-                passwordEncoder.encode(req.password()),
+                passwordFor(inv, req),
                 inv.getFirstName(),
                 inv.getLastName()
         );
         if (inv.getJobTitle()   != null) user.setJobTitle(inv.getJobTitle());
         if (inv.getDepartment() != null) user.setDepartment(inv.getDepartment());
         user.assignRole(inv.getRole());
+        user.verifyEmail();   // the link was sent to this address and nowhere else
         userRepository.save(user);
 
         inv.accept();
         invitationRepository.save(inv);
+        if (legal != null && req.acceptedDocuments() != null && !req.acceptedDocuments().isEmpty()) {
+            userRepository.flush();   // the acceptance refers to the person
+            legal.accept(inv.getTenantId().getValue(), user.getId(), req.acceptedDocuments(), za.co.handyflow.platform.identity.onboarding.LegalDocuments.Source.INVITATION, null);
+        }
         auditService.recordAs(inv.getTenantId(), user.getId(), user.getFirstName() + " " + user.getLastName(),
                 "INVITATION_ACCEPTED", "USER", user.getId(), user.getEmail(),
                 null, Map.of("role", inv.getRole().getName()));
@@ -592,7 +624,7 @@ public class UserManagementService {
                 inv.getJobTitle(), inv.getDepartment(),
                 inv.getRole().getName(),
                 inv.getStatus().name(),
-                inv.getExpiresAt(), inv.getCreatedAt(), emailSent
+                inv.getExpiresAt(), inv.getCreatedAt(), emailSent, null
         );
     }
 

@@ -1,0 +1,49 @@
+# Addresses that look like sending, but send no document of the company to someone outside it, so an unverified email address does not hold them back.
+# VerifiedEmailPathsTest reads this file. If a new address does send something, put it in VerifiedEmailPaths instead.
+
+# HandyFlow staff
+/api/v1/admin/invoices/{}/send
+
+# Work inside the company: back to a colleague, stock given out, a posting or a job tried again, a report to one's own people
+/api/v1/accounting/posting-failures/{}/retry
+/api/v1/agriculture/inventory-items/{}/issue
+/api/v1/agriculture/job-cards/{}/send-back
+/api/v1/audit-practice/engagements/{}/client-requests/{}/send-back
+/api/v1/audit-practice/engagements/{}/quality-review/points/{}/send-back
+/api/v1/clinic/consultations/{}/send-to-doctor
+/api/v1/clinic/growth-reference/{}/send-back
+/api/v1/crm/integrations/webhooks/messages/{}/resend
+/api/v1/crm/report-schedules/{}/send
+/api/v1/facilities/stock/{}/issue
+/api/v1/facilitiesmanagement/billing/gl-exceptions/retry
+/api/v1/fuel/supplier-invoices/{}/send-to-ap
+/api/v1/hr/pay-runs/{}/send-back
+/api/v1/internal-audit/document-migration/items/{}/retry
+/api/v1/internal-audit/reports/{}/issue
+/api/v1/pos/cash-sessions/{}/z-report/pdf/email
+/api/v1/projects/{}/subcontracts/orders/{}/issue
+/api/v1/property/comms/digest/send
+/api/v1/property/owner-gl/statements/{}/retry
+/api/v1/security/armoury/{}/issue
+/api/v1/security/cp/details/{}/team/{}/firearms/{}/issue
+/api/v1/warehousing/labels/plates/issue
+/api/v1/warehousing/transfer-orders/{}/lines/{}/send-back
+
+# To the company's own staff
+/api/v1/hr/letters/bulk/issue
+/api/v1/hr/letters/{}/issue
+/api/v1/hr/pay-runs/{}/payslip-delivery/send
+/api/v1/hr/tax-certificates/issue
+
+# A reminder or an appointment, not a document
+/api/v1/clinic/appointments/{}/send-reminder
+/api/v1/compliance-services/reminders/send-now
+/api/v1/compliance-services/sms-reminders/send-now
+/api/v1/recruiter/outbox/{}/retry
+/api/v1/recruitment-agency/interviews/{}/invite
+
+# A link to a client or supplier portal, where they see only their own records
+/api/v1/booking-agency/clients/{}/portal-invites/{}/resend
+/api/v1/payroll-bureau/clients/{}/self-service/employees/{}/invite
+/api/v1/project-client/admin/grants/{}/resend
+/api/v1/supply-chain/supplier-portal-access/{}/resend
