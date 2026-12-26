@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import {
-  APPROVAL_NOTE, CLOSE_NOTE, BODY_CLEARED_NOTE, MAPPING_NOTE, PROPOSAL_NOTE, mappingBody, mappingForm, mappingProblem, proposalTone, type MappingForm, MATCH_NOTE, matchSummaryText, matchText, type MatchSummary, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
+  APPROVAL_NOTE, CLOSE_NOTE, BODY_CLEARED_NOTE, MAPPING_NOTE, PROPOSAL_NOTE, mappingBody, mappingForm, mappingProblem, proposalTone, APPLY_NOTE, canApplyEvent, type MappingForm, MATCH_NOTE, matchSummaryText, matchText, type MatchSummary, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
   eventsUrl, handlingLabel, handlingTone, isOpen, receivePath, schemeLabel, type CreatedEndpoint, type EndpointForm, type EndpointView, type EventDetail, type EventRow,
 } from "./paymentEvents.logic"
 
@@ -172,6 +172,13 @@ function EventPanel({ id, onClose, onClosed }: { id: string; onClose: () => void
   const qc = useQueryClient()
   const detail = useQuery<EventDetail>({ queryKey: ["payment-event", id], retry: false, queryFn: async () => unwrap<EventDetail>(await apiClient.get(`${PAYMENT_EVENTS_URL}/events/${id}`)) })
   const [outcome, setOutcome] = useState(""), [note, setNote] = useState(""), [error, setError] = useState("")
+  const canApplyRight = usePermission("PAYMENT_EVENTS_APPLY")
+  const [sure, setSure] = useState(false), [applyError, setApplyError] = useState("")
+  const apply = useMutation({
+    mutationFn: async () => apiClient.post(`${PAYMENT_EVENTS_URL}/events/${id}/apply`, {}),
+    onSuccess: () => { setApplyError(""); setSure(false); qc.invalidateQueries({ queryKey: ["payment-event", id] }); onClosed() },
+    onError: e => { setSure(false); setApplyError(errText(e, "The payment could not be applied.")) },
+  })
   const close = useMutation({
     mutationFn: async () => apiClient.post(`${PAYMENT_EVENTS_URL}/events/${id}/resolve`, { outcome, note: note.trim() }),
     onSuccess: () => { setError(""); setOutcome(""); setNote(""); qc.invalidateQueries({ queryKey: ["payment-event", id] }); onClosed() }, onError: e => setError(errText(e, "The event could not be closed.")),
@@ -188,6 +195,14 @@ function EventPanel({ id, onClose, onClosed }: { id: string; onClose: () => void
         {d.proposal && (<div role="note" style={{ fontSize: 12.5, margin: "6px 0", padding: "6px 10px", border: "1px solid var(--hf-border)", borderRadius: 8 }}>
           <span style={{ color: TONE[proposalTone(d.proposal.kind)], fontWeight: 700 }}>What this would mean: </span>{d.proposal.text}
           <div style={{ color: "var(--hf-text-muted)", marginTop: 2 }}>{PROPOSAL_NOTE}</div></div>)}
+        {canApplyEvent(ev, d.proposal, canApplyRight) && (<div style={{ margin: "6px 0" }}>
+          <div style={{ fontSize: 12, marginBottom: 4 }}>{APPLY_NOTE}</div>
+          {!sure
+            ? <button type="button" style={primary} onClick={() => { setApplyError(""); setSure(true) }}>Apply: mark the payment as paid</button>
+            : <span><button type="button" style={primary} disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? "Applying…" : "Yes, mark it as paid"}</button>
+              <button type="button" style={btn} disabled={apply.isPending} onClick={() => setSure(false)}>No, go back</button></span>}
+          {applyError && <div role="alert" style={{ fontSize: 12, color: TONE.bad, marginTop: 4 }}>{applyError}</div>}
+        </div>)}
         {d.lastConflictSha256 && <div style={{ fontSize: 12, color: TONE.bad }}>A later copy with the same event ID had different contents.</div>}
         {d.redactedBody == null
           ? <div role="note" style={{ fontSize: 12, marginTop: 6 }}>{BODY_CLEARED_NOTE}{ev.bodyClearedAt ? ` Cleared ${day(ev.bodyClearedAt)}.` : ""}</div>

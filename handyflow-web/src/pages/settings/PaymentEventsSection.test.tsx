@@ -243,3 +243,60 @@ describe("payment notifications screen", () => {
     expect(screen.queryByText(/stored body text was cleared/)).toBeNull()
   })
 })
+
+describe("applying a matched notification", () => {
+  const matched = (kind = "PAID") => {
+    events = [ev({ id: "v9", handling: "MATCHED", matchedModule: "EVENTS", conflictCount: 0 })]
+    detail = { event: ev({ id: "v9", handling: "MATCHED", matchedModule: "EVENTS", conflictCount: 0 }), redactedBody: "{}", lastConflictSha256: null,
+      proposal: { kind, text: "R150.00 received, as due. Once applied, the payment would be marked paid.", amount: 150 } }
+  }
+  const open = async () => fireEvent.click(await screen.findByRole("button", { name: "Open event evt_1" }))
+  it("offers nothing without the apply right", async () => {
+    matched(); show(); await open(); await screen.findByText(/What this would mean:/)
+    expect(screen.queryByRole("button", { name: /Apply: mark the payment as paid/ })).toBeNull()
+  })
+  it("offers nothing for a proposal that is not to mark paid", async () => {
+    perms.PAYMENT_EVENTS_APPLY = true; matched("REFUND"); show(); await open(); await screen.findByText(/What this would mean:/)
+    expect(screen.queryByRole("button", { name: /Apply: mark the payment as paid/ })).toBeNull()
+  })
+  it("asks again before applying, and goes back without sending anything", async () => {
+    perms.PAYMENT_EVENTS_APPLY = true; matched(); show(); await open()
+    fireEvent.click(await screen.findByRole("button", { name: /Apply: mark the payment as paid/ }))
+    expect(post).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "No, go back" }))
+    expect(post).not.toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: /Apply: mark the payment as paid/ })).toBeTruthy()
+  })
+  it("sends the apply only after the second click", async () => {
+    perms.PAYMENT_EVENTS_APPLY = true; matched(); post.mockResolvedValue({ data: { data: {} } }); show(); await open()
+    fireEvent.click(await screen.findByRole("button", { name: /Apply: mark the payment as paid/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Yes, mark it as paid" }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/platform/payment-events/events/v9/apply", {}))
+  })
+  it("shows the server's refusal and sends nothing more", async () => {
+    perms.PAYMENT_EVENTS_APPLY = true; matched(); show(); await open()
+    post.mockRejectedValue({ response: { data: { message: "There is no provider check for PAYFAST yet, so nothing was applied." } } })
+    fireEvent.click(await screen.findByRole("button", { name: /Apply: mark the payment as paid/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Yes, mark it as paid" }))
+    expect((await screen.findByText(/There is no provider check for PAYFAST yet/)).getAttribute("role")).toBe("alert")
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole("button", { name: /Apply: mark the payment as paid/ })).toBeTruthy()
+  })
+  it("shows what applying does, disables the button while it works, and reloads the event afterwards", async () => {
+    perms.PAYMENT_EVENTS_APPLY = true; matched(); show(); await open()
+    await screen.findByRole("button", { name: /Apply: mark the payment as paid/ })
+    expect(screen.getByText(/marks the waiting ticket payment as paid, once/)).toBeTruthy()
+    let done: (v: any) => void = () => {}
+    post.mockReturnValue(new Promise(r => { done = r }))
+    fireEvent.click(screen.getByRole("button", { name: /Apply: mark the payment as paid/ }))
+    const yes = screen.getByRole("button", { name: "Yes, mark it as paid" })
+    fireEvent.click(yes)
+    const busy = await screen.findByRole("button", { name: "Applying…" }) as HTMLButtonElement
+    expect(busy.disabled).toBe(true)
+    expect((screen.getByRole("button", { name: "No, go back" }) as HTMLButtonElement).disabled).toBe(true)
+    const before = get.mock.calls.filter(c => String(c[0]).includes("/events/v9")).length
+    done({ data: { data: {} } })
+    await waitFor(() => expect(get.mock.calls.filter(c => String(c[0]).includes("/events/v9")).length).toBeGreaterThan(before))
+  })
+})
+

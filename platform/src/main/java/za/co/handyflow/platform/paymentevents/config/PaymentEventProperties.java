@@ -21,4 +21,6 @@ public class PaymentEventProperties {
     private boolean retentionEnabled = false;
     /** Days after an event was closed before its stored body text is cleared (owner decision: 365). */
     private int retentionDays = 365;
+    /** False means applying a matched notification to a payment is refused. It also needs a provider check, and none exists yet. */
+    private boolean applyEnabled = false;
 }

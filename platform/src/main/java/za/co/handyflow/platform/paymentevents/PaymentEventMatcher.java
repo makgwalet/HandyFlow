@@ -27,4 +27,14 @@ public interface PaymentEventMatcher {
      * Read only, used to show a person what a matched notification WOULD mean (patch 1020). Empty when the module cannot say. It must not change anything.
      */
     default Optional<Expectation> expectation(UUID tenantId, String provider, String paymentReference) { return Optional.empty(); }
+
+    /** What the owning module did when told a payment was received (patch 1024): a short capital-letter code, such as APPLIED_PAID. */
+    record PaidResult(String outcome) {}
+
+    /**
+     * Applies "money was received" to the payment, only when a person has confirmed it and the provider has been asked (patch 1024). The module keeps its own rules:
+     * it may still refuse, or flag the payment for a refund decision, instead of paying it. {@code eventKey} is stable for this one stored event, so asking
+     * twice does nothing twice. Never called for a refund or reversal. Empty means the module cannot apply it, and nothing was changed.
+     */
+    default Optional<PaidResult> applyPaid(UUID tenantId, String provider, String paymentReference, String eventKey, BigDecimal amountReceived, String bodySha256) { return Optional.empty(); }
 }

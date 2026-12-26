@@ -238,6 +238,8 @@ handyflow:
     # Clearing the stored body text of events closed more than retention-days ago (patch 1021, owner decision: 365). Cannot be undone, so OFF until you switch it on. The event record, hash and history are always kept.
     retention-enabled: ${PAYMENT_EVENTS_RETENTION_ENABLED:false}
     retention-days: ${PAYMENT_EVENTS_RETENTION_DAYS:365}
+    # Applying a matched notification to the payment (patch 1024). OFF, and it also needs a provider check, which does not exist yet.
+    apply-enabled: ${PAYMENT_EVENTS_APPLY_ENABLED:false}
   auth:
     # Temporary sign-in lockout after repeated wrong passwords, per company and e-mail address. Always on since 0955; it cannot be switched off.
     # max-attempts: 3 to 10 wrong passwords within `minutes` lock the sign-in for `minutes` (5 to 1440). It ends by itself. Out of range or 0 = the platform's 5 and 15.

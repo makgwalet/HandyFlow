@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.paymentevents.application.internal.PaymentEventAdminService;
+import za.co.handyflow.platform.paymentevents.application.internal.PaymentEventApplyService;
 import za.co.handyflow.platform.paymentevents.application.internal.PaymentEventMatchService;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -25,9 +26,11 @@ import java.util.UUID;
 public class PaymentEventController {
 
     private static final String MANAGE = "hasAuthority('PAYMENT_EVENTS_MANAGE')";
+    private static final String APPLY = "hasAuthority('PAYMENT_EVENTS_APPLY')";
     private static final String APPROVE = "hasAuthority('PAYMENT_EVENTS_APPROVE')";
 
     private final PaymentEventAdminService service;
+    private final PaymentEventApplyService applyService;
 
     public record MappingBody(String statusPath, String amountPath, Boolean amountInCents, String paidValues, String failedValues, String refundValues) {}
     public record CreateBody(String provider, String label, String scheme, String signatureHeader, String timestampHeader, String eventIdPath, String typePath, String referencePath) {}
@@ -107,5 +110,12 @@ public class PaymentEventController {
     @Operation(summary = "Close an event as DONE (handled by hand) or IGNORED, with a note of at least 10 characters. Pays and posts nothing")
     public ResponseEntity<ApiResponse<PaymentEventAdminService.EventRow>> resolve(@PathVariable UUID id, @RequestBody ResolveBody b) {
         return noStore("Closed", service.resolve(TenantContext.getTenantIdAsObject(), id, b.outcome(), b.note(), TenantContext.getCurrentUserId()));
+    }
+
+    @PostMapping("/events/{id}/apply")
+    @PreAuthorize(APPLY)
+    @Operation(summary = "Confirm and apply a matched notification that would mark a waiting payment as paid. Off by default; needs a provider check; never a refund or reversal")
+    public ResponseEntity<ApiResponse<PaymentEventApplyService.Applied>> apply(@PathVariable UUID id) {
+        return noStore("Applied", applyService.apply(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()));
     }
 }

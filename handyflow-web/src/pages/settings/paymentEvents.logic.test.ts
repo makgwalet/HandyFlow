@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { BODY, EMPTY_FORM, canApprove, canRevoke, endpointState, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, receivePath, INTAKE_NOTE, matchSummaryText, matchText, handlingTone as tone, MATCH_NOTE, QUEUE_VIEWS, mappingForm, mappingProblem, mappingBody, proposalTone, type EndpointForm } from "./paymentEvents.logic"
+import { APPLY_NOTE, canApplyEvent, BODY, EMPTY_FORM, canApprove, canRevoke, endpointState, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, receivePath, INTAKE_NOTE, matchSummaryText, matchText, handlingTone as tone, MATCH_NOTE, QUEUE_VIEWS, mappingForm, mappingProblem, mappingBody, proposalTone, type EndpointForm } from "./paymentEvents.logic"
 
 const ok = (o: Partial<EndpointForm> = {}): EndpointForm => ({ ...EMPTY_FORM, provider: "PAYFAST", label: "Live", signatureHeader: "X-Signature", eventIdPath: "data.id", ...o })
 
@@ -139,5 +139,23 @@ describe("field mapping", () => {
   it("colours proposals by what they mean", () => {
     expect(proposalTone("PAID")).toBe("ok"); expect(proposalTone("REVIEW")).toBe("warn"); expect(proposalTone("REFUND")).toBe("warn")
     expect(proposalTone("FAILED")).toBe("bad"); expect(proposalTone("NONE")).toBe("muted"); expect(proposalTone("UNCLEAR")).toBe("muted")
+  })
+})
+
+describe("applying a matched notification", () => {
+  const paid = { kind: "PAID", text: "R150.00 received, as due.", amount: 150 }
+  it("is offered only to someone with the right, for a matched event whose proposal is to mark paid", () => {
+    expect(canApplyEvent({ handling: "MATCHED" }, paid, true)).toBe(true)
+    expect(canApplyEvent({ handling: "MATCHED" }, paid, false)).toBe(false)
+    expect(canApplyEvent({ handling: "RECEIVED" }, paid, true)).toBe(false)
+    expect(canApplyEvent({ handling: "DONE" }, paid, true)).toBe(false)
+    expect(canApplyEvent({ handling: "MATCHED" }, null, true)).toBe(false)
+    expect(canApplyEvent({ handling: "MATCHED" }, undefined, true)).toBe(false)
+    for (const kind of ["REFUND", "FAILED", "REVIEW", "NONE", "UNCLEAR"]) expect(canApplyEvent({ handling: "MATCHED" }, { kind, text: "x" }, true)).toBe(false)
+  })
+  it("says what applying does and what it never does", () => {
+    expect(APPLY_NOTE).toMatch(/marks the waiting ticket payment as paid, once/)
+    expect(APPLY_NOTE).toMatch(/provider is asked first/)
+    expect(APPLY_NOTE).toMatch(/refund or reversal is never applied here/)
   })
 })

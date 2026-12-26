@@ -215,7 +215,7 @@ public final class PaymentEventRules {
         return null;
     }
 
-    public record Proposal(String kind, String text) {}
+    public record Proposal(String kind, String text, java.math.BigDecimal amount) { public Proposal(String kind, String text) { this(kind, text, null); } }
 
     private static String rand(java.math.BigDecimal a) { return String.format(java.util.Locale.ENGLISH, "R%,.2f", a); }
 
@@ -241,7 +241,16 @@ public final class PaymentEventRules {
         if (!"PENDING".equals(state)) return new Proposal("REVIEW", "The payment is " + state.toLowerCase(java.util.Locale.ROOT) + " but money arrived (" + rand(got) + "). A late payment would be flagged for a refund decision.");
         if (amountDue == null || got.compareTo(amountDue) != 0)
             return new Proposal("REVIEW", "The amount differs: " + rand(got) + " received" + (amountDue == null ? "" : ", " + rand(amountDue) + " due") + ". The ticket would not be issued and a refund decision would be flagged.");
-        return new Proposal("PAID", rand(got) + " received, as due. Once applied, the payment would be marked paid.");
+        return new Proposal("PAID", rand(got) + " received, as due. Once applied, the payment would be marked paid.", got);
+    }
+
+    /** Why a matched event cannot be applied, or null. Only a proposal to mark a waiting payment as paid can be; a refund, reversal or anything unclear stays with a person. */
+    public static String applyProblem(String handling, String matchedModule, String proposalKind, boolean hasBody) {
+        if (!"MATCHED".equals(handling)) return "Only a matched event that is still open can be applied.";
+        if (matchedModule == null || matchedModule.isBlank()) return "No module has claimed this payment.";
+        if (!hasBody) return "The stored notification was cleared, so it can no longer be applied.";
+        if (!"PAID".equals(proposalKind)) return "Only a notification that would mark a waiting payment as paid can be applied. Refunds, reversals and anything unclear stay with a person.";
+        return null;
     }
 
     /** The amount in rands, or null when it is missing or not a plain positive number. */

@@ -17,7 +17,7 @@ export interface EventRow {
   receivedAt?: string | null; handling: string; conflictCount: number; handledBy?: string | null; handledAt?: string | null; handledNote?: string | null
   matchedModule?: string | null; matchNote?: string | null; bodyClearedAt?: string | null
 }
-export interface Proposal { kind: string; text: string }
+export interface Proposal { kind: string; text: string; amount?: number | null }
 export interface EventDetail { event: EventRow; redactedBody?: string | null; lastConflictSha256?: string | null; proposal?: Proposal | null }
 
 export const BODY = "HMAC_SHA256_BODY", TIMESTAMPED = "HMAC_SHA256_TIMESTAMPED"
@@ -123,3 +123,7 @@ export const mappingBody = (f: MappingForm) => ({ statusPath: f.statusPath.trim(
 export const proposalTone = (kind: string): "ok" | "warn" | "bad" | "muted" => kind === "PAID" ? "ok" : kind === "REVIEW" || kind === "REFUND" ? "warn" : kind === "FAILED" ? "bad" : "muted"
 
 export const BODY_CLEARED_NOTE = "The stored body text was cleared after the retention period. The event, its fingerprint, reference and history are kept."
+
+// Applying a matched notification (patch 1024). One person with the apply right; only a proposal to mark a waiting payment as paid; never a refund.
+export const APPLY_NOTE = "Applying marks the waiting ticket payment as paid, once, for the amount shown. The provider is asked first, and nothing is applied if it cannot confirm. A refund or reversal is never applied here."
+export const canApplyEvent = (ev: Pick<EventRow, "handling">, p: Proposal | null | undefined, hasRight: boolean): boolean => hasRight && ev.handling === "MATCHED" && p?.kind === "PAID"

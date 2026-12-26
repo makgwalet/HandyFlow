@@ -125,16 +125,17 @@ class PaymentEventAdminTest {
         String c = strip(read(ROOT + "api/PaymentEventController.java"));
         assertThat(c.contains("MANAGE = \"hasAuthority('PAYMENT_EVENTS_MANAGE')\"")).isTrue();
         int mappings = count(c, "@GetMapping(") + count(c, "@PostMapping(") + count(c, "@PutMapping(");
-        assertThat(mappings).isEqualTo(10);
+        assertThat(mappings).isEqualTo(11);
         assertThat(count(c, "@PutMapping(")).isEqualTo(1);
         assertThat(count(c, "@PreAuthorize(MANAGE)")).isEqualTo(9);
         assertThat(count(c, "@PreAuthorize(APPROVE)")).isEqualTo(1);
+        assertThat(count(c, "@PreAuthorize(APPLY)")).isEqualTo(1);
         assertThat(c.contains("APPROVE = \"hasAuthority('PAYMENT_EVENTS_APPROVE')\"")).isTrue();
         assertThat(c.contains("@RequestMapping(\"/api/v1/platform/payment-events\")")).isTrue();
         assertThat(c.contains("\"Cache-Control\", \"no-store\"")).isTrue();
-        assertThat(count(c, "return noStore(")).isEqualTo(10);
-        assertThat(count(c, "TenantContext.getCurrentUserId()")).isEqualTo(7);
-        assertThat(count(c, "TenantContext.getTenantIdAsObject()")).isEqualTo(10);
+        assertThat(count(c, "return noStore(")).isEqualTo(11);
+        assertThat(count(c, "TenantContext.getCurrentUserId()")).isEqualTo(8);
+        assertThat(count(c, "TenantContext.getTenantIdAsObject()")).isEqualTo(11);
         assertThat(c.contains("@DeleteMapping") || c.contains("@PatchMapping")).isFalse();
     }
 
