@@ -71,9 +71,15 @@ public class AccountantPortalDataService {
      * shared check rather than reimplemented per-method.
      */
     private AccPortalAccessGrant requireAccess(UUID portalUserId, UUID clientId) {
-        return grantRepo.findActiveGrant(portalUserId, clientId)
+        AccPortalAccessGrant grant = grantRepo.findActiveGrant(portalUserId, clientId)
                 .orElseThrow(() -> new HandyFlowException(
                         "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_PORTAL_ACCESS"));
+        // The grant names a tenant and a client. Both must agree: the client has to belong to that tenant, or
+        // nothing is served (patch 1027). Every endpoint below starts here, so none can read or write a client of
+        // another practice even if a grant row were ever wrong.
+        if (clientInTenant(grant.getTenantId(), clientId).isEmpty())
+            throw new HandyFlowException("You don't have access to this client", HttpStatus.FORBIDDEN, "NO_PORTAL_ACCESS");
+        return grant;
     }
 
     /** The client, but only if it belongs to the tenant named on the grant. */
