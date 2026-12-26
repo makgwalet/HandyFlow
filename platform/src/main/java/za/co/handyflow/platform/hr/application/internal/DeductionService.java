@@ -51,7 +51,7 @@ public class DeductionService {
                 rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("ended_at") == null ? null : rs.getTimestamp("ended_at").toInstant(), rs.getString("end_reason"));
     }
 
-    private int files(TenantId tenantId, UUID id) { return evidence.listRestricted(tenantId, DeductionRules.SOURCE, DeductionRules.ENTITY, id).size(); }
+    private int fileCount(TenantId tenantId, UUID id) { return evidence.listRestricted(tenantId, DeductionRules.SOURCE, DeductionRules.ENTITY, id).size(); }
 
     @Transactional(readOnly = true)
     public List<DeductionDtos.View> list(TenantId tenantId, UUID employeeId, String status) {
@@ -76,7 +76,7 @@ public class DeductionService {
         if (l.isEmpty()) throw new ResourceNotFoundException("Deduction", String.valueOf(id));
         DeductionDtos.View v = l.get(0);
         return new DeductionDtos.View(v.id(), v.employeeId(), v.employeeName(), v.kind(), v.kindLabel(), v.description(), v.instalment(), v.totalOwed(), v.taken(),
-                v.balance(), v.startDate(), v.priority(), v.consentRef(), v.status(), files(tenantId, id), v.createdAt(), v.endedAt(), v.endReason());
+                v.balance(), v.startDate(), v.priority(), v.consentRef(), v.status(), fileCount(tenantId, id), v.createdAt(), v.endedAt(), v.endReason());
     }
 
     private void event(TenantId tenantId, UUID id, String event, String detail, String reason, UUID actor) {
