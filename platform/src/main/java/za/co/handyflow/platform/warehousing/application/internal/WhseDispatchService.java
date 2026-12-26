@@ -82,7 +82,7 @@ public class WhseDispatchService {
                 SELECT m.id, m.manifest_number, m.carrier, m.vehicle_registration, m.driver_name, m.notes, m.status, m.created_at,
                        m.loading_started_at, m.dispatched_at, m.cancel_reason,
                        (SELECT count(*) FROM whse_outbound_orders o WHERE o.manifest_id = m.id) AS orders
-                  FROM whse_dispatch_manifests m WHERE m.tenant_id = ? AND (? IS NULL OR m.status = ?)
+                  FROM whse_dispatch_manifests m WHERE m.tenant_id = ? AND (?::text IS NULL OR m.status = ?)
                  ORDER BY m.created_at DESC LIMIT 200""", MANIFEST_MAPPER, tenantId.getValue(), status, status);
     }
 

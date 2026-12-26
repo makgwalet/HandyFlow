@@ -173,7 +173,7 @@ public class WhseDockService {
 
     private void requireFree(UUID t, UUID dock, Instant start, Instant end, UUID ignore) {
         List<Instant[]> clashes = jdbc.query("SELECT starts_at, ends_at FROM whse_dock_appointments WHERE tenant_id = ? AND dock_location_id = ? AND status IN ('SCHEDULED','ARRIVED','AT_DOCK') "
-                        + "AND starts_at < ? AND ends_at > ? AND (? IS NULL OR id <> ?)",
+                        + "AND starts_at < ? AND ends_at > ? AND (?::uuid IS NULL OR id <> ?)",
                 (rs, n) -> new Instant[]{rs.getTimestamp(1).toInstant(), rs.getTimestamp(2).toInstant()},
                 t, dock, java.sql.Timestamp.from(end), java.sql.Timestamp.from(start), ignore, ignore);
         for (Instant[] c : clashes) {

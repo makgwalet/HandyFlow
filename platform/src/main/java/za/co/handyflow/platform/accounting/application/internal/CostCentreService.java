@@ -83,7 +83,7 @@ public class CostCentreService {
     }
 
     private boolean codeTaken(TenantId tenantId, String code, UUID except) {
-        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM acc_cost_centres WHERE tenant_id = ? AND upper(code) = upper(?) AND (? IS NULL OR id <> ?)",
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM acc_cost_centres WHERE tenant_id = ? AND upper(code) = upper(?) AND (?::uuid IS NULL OR id <> ?)",
                 Integer.class, tenantId.getValue(), code, except, except);
         return n != null && n > 0;
     }

@@ -212,7 +212,7 @@ public class PropertyLeaseSigningService {
     /** The stored executed PDF, checked against its hash before it is handed out. */
     @Transactional(readOnly = true)
     public byte[] executedPdf(TenantId t, UUID leaseId, Integer version) {
-        var r = jdbc.query("SELECT executed_pdf_key, executed_pdf_hash FROM lease_documents WHERE lease_id = ? AND tenant_id = ? AND executed_pdf_key IS NOT NULL AND (? IS NULL OR version = ?) ORDER BY version DESC LIMIT 1",
+        var r = jdbc.query("SELECT executed_pdf_key, executed_pdf_hash FROM lease_documents WHERE lease_id = ? AND tenant_id = ? AND executed_pdf_key IS NOT NULL AND (?::int IS NULL OR version = ?) ORDER BY version DESC LIMIT 1",
                 (rs, i) -> new String[]{rs.getString(1), rs.getString(2)}, leaseId, t.getValue(), version, version);
         if (r.isEmpty()) throw new ResourceNotFoundException("Signed lease", leaseId.toString());
         try {

@@ -16,7 +16,8 @@ Use on a scratch database (all migrations applied) or a restored COPY of real da
 
   PGHOST=... PGPORT=... PGUSER=... PGPASSWORD=... python3 docs/accountant/tools/check-sql-against-schema.py DBNAME
 
-It limits itself to what it can see: it does not check the values or the results, and a statement that only fails for
+It limits itself to what it can see (for one thing, it fills each ? with NULL, so it cannot see "could not determine data type of
+parameter" for a bare `? IS NULL`; src/test/.../NullParameterTypesTest.java guards that): it does not check the values or the results, and a statement that only fails for
 certain parameter values will pass. Exit code 1 if anything fails.
 """
 import glob, os, re, subprocess, sys

@@ -65,7 +65,7 @@ public class WhseTariffService implements WhseTariffBookSource {
     public List<TariffRow> tariffs(TenantId tenantId, UUID clientId) {
         return jdbc.query("""
                 SELECT id, client_id, item_id, monthly_rate, effective_from, note, created_at FROM whse_storage_tariffs
-                 WHERE tenant_id = ? AND (? IS NULL OR client_id = ? OR client_id IS NULL)
+                 WHERE tenant_id = ? AND (?::uuid IS NULL OR client_id = ? OR client_id IS NULL)
                  ORDER BY effective_from DESC, created_at DESC LIMIT 500""",
                 (rs, i) -> new TariffRow(rs.getObject("id", UUID.class), rs.getObject("client_id", UUID.class), rs.getObject("item_id", UUID.class),
                         rs.getBigDecimal("monthly_rate"), rs.getDate("effective_from").toLocalDate(), rs.getString("note"),
@@ -77,7 +77,7 @@ public class WhseTariffService implements WhseTariffBookSource {
     public List<TermsRow> terms(TenantId tenantId, UUID clientId) {
         return jdbc.query("""
                 SELECT id, client_id, minimum_storage_charge, free_days, location_fee_per_month, effective_from, note, created_at FROM whse_billing_terms
-                 WHERE tenant_id = ? AND (? IS NULL OR client_id = ? OR client_id IS NULL)
+                 WHERE tenant_id = ? AND (?::uuid IS NULL OR client_id = ? OR client_id IS NULL)
                  ORDER BY effective_from DESC, created_at DESC LIMIT 500""",
                 (rs, i) -> new TermsRow(rs.getObject("id", UUID.class), rs.getObject("client_id", UUID.class),
                         rs.getBigDecimal("minimum_storage_charge"), rs.getInt("free_days"), rs.getBigDecimal("location_fee_per_month"),
