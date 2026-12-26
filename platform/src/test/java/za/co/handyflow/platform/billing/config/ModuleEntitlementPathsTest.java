@@ -57,4 +57,16 @@ class ModuleEntitlementPathsTest {
         assertThat(ModuleEntitlementPaths.enforceable("pos")).isTrue();
         assertThat(ModuleEntitlementPaths.enforceable(null)).isFalse();
     }
+
+    @Test
+    @DisplayName("accountant has a catalogue row, so it can be enforced; the three without one still cannot")
+    void accountantIsEnforceable() {
+        assertThat(ModuleEntitlementPaths.enforceable("accountant")).isTrue();
+        assertThat(ModuleEntitlementPaths.REPORT_ONLY.contains("accountant")).isFalse();
+        for (String k : new String[] {"projects", "auditor", "ap"}) assertThat(ModuleEntitlementPaths.enforceable(k)).isFalse();
+        assertThat(new EntitlementMode(false, "").enforces("accountant")).isFalse();
+        assertThat(new EntitlementMode(false, "accountant").enforces("accountant")).isTrue();
+        assertThat(new EntitlementMode(true, "").enforces("accountant")).isTrue();
+        assertThat(new EntitlementMode(true, "").enforces("projects")).isFalse();
+    }
 }

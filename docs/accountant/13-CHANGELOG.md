@@ -55,3 +55,4 @@ Section numbers (`s7`, `s15`) refer to the numbered sections of [06-BUSINESS-RUL
 ## How to keep this file current
 
 Add one row per patch, in the same commit. Take the migration number from `platform/src/main/resources/db/migration`. Then run `python3 docs/accountant/tools/generate-reference.py` so the generated documents follow.
+| 1025 | V1513 | Accountant becomes a paid module: catalogue row at R0 (repeatable), ACTIVE tenant rows for practices that already hold a profile or clients, removed from the always-on list (server `ModuleRules`, web `moduleRules.ts`) and from the report-only guard list. Enforcement stays off until switched on per module. | |

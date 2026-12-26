@@ -2,8 +2,8 @@
 //
 // Which modules the tenant has, as plain rules (module seam step 1). Mirrors
 // platform billing/ModuleRules.java; keep the two lists the same.
-//  - ALWAYS_ON: shared platform services, plus AP, Projects, Auditor and
-//    Accountant (decision M5: platform services).
+//  - ALWAYS_ON: shared platform services, plus AP, Projects and Auditor
+//    (decision M5: platform services). Accountant was one until patch 1025.
 //  - FREE_CORE: Customers/CRM, Catalogue, Invoicing, free with any paid module
 //    (decision M1). The API refuses with 402 if the subscription has lapsed,
 //    so the web shows them always, as it already did for CRM and Catalogue.
@@ -12,7 +12,7 @@
 export const ALWAYS_ON: readonly string[] = [
   'approvals', 'capture', 'notifications', 'audit-trail', 'documents', 'evidence', 'secure-access',
   'webhooks', 'bank-accounts',
-  'ap', 'projects', 'auditor', 'accountant',
+  'ap', 'projects', 'auditor',
 ]
 
 export const FREE_CORE: readonly string[] = ['crm', 'customers', 'catalogue', 'invoicing']

@@ -10,8 +10,9 @@ import java.util.stream.Collectors;
  * {@link Modules} feeds these rules from the subscription; the web hook useModule mirrors them in moduleRules.ts.
  *
  * Three kinds of module key:
- *  - ALWAYS_ON: platform services every module relies on (seam rule "shared services always on"), plus AP, Projects,
- *    Auditor and Accountant, which decision M5 made platform services. Never refused.
+ *  - ALWAYS_ON: platform services every module relies on (seam rule "shared services always on"), plus AP, Projects
+ *    and Auditor, which decision M5 made platform services. Never refused. (Accountant was one of these until patch 1025:
+ *    the owner made it a paid module on 26 Dec 2026.)
  *  - FREE_CORE: Customers/CRM, Catalogue and Invoicing, free with any paid module (decision M1). On while the tenant's
  *    subscription is accessible.
  *  - PAID: everything else. On only when the subscription is accessible and the module is active for the tenant.
@@ -24,7 +25,7 @@ public final class ModuleRules {
     public static final Set<String> ALWAYS_ON = Set.of(
             "approvals", "capture", "notifications", "audit-trail", "documents", "evidence", "secure-access",
             "webhooks", "bank-accounts",
-            "ap", "projects", "auditor", "accountant");
+            "ap", "projects", "auditor");
 
     /** Free with any paid module (M1). */
     public static final Set<String> FREE_CORE = Set.of("crm", "customers", "catalogue", "invoicing");

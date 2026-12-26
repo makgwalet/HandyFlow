@@ -25,10 +25,19 @@ class ModuleRulesTest {
 
     @Test
     void sharedAndPlatformServicesAreAlwaysOn() {
-        for (String k : new String[] {"approvals", "documents", "webhooks", "bank-accounts", "ap", "projects", "auditor", "accountant"}) {
+        for (String k : new String[] {"approvals", "documents", "webhooks", "bank-accounts", "ap", "projects", "auditor"}) {
             assertThat(ModuleRules.kind(k)).isEqualTo(ModuleRules.Kind.ALWAYS_ON);
             assertThat(ModuleRules.isOn(k, false, false)).isTrue();
         }
+    }
+
+    @Test
+    void accountantIsAPaidModuleSinceTheOwnerMadeItOne() {
+        assertThat(ModuleRules.kind("accountant")).isEqualTo(ModuleRules.Kind.PAID);
+        assertThat(ModuleRules.isOn("accountant", true, true)).isTrue();
+        assertThat(ModuleRules.isOn("accountant", true, false)).isFalse();
+        assertThat(ModuleRules.isOn("accountant", false, true)).isFalse();
+        assertThat(ModuleRules.ALWAYS_ON.contains("accountant")).isFalse();
     }
 
     @Test

@@ -57,7 +57,7 @@ The fix is not per-module patches. Give every module-to-module seam one declared
 | F10 | Security approved billing drafts never become invoices | `security/.../InvoiceDraftService.java` (“Not invoices: no number, nothing is sent”) | Medium: Security + Invoicing tenants re-key every invoice |
 | F11 | Invoicing webhooks go out through Security's webhook subscriptions | `security/.../InvoicingWebhookListener.java` | Low: Invoicing-only tenant cannot set up webhooks |
 | F12 | The 403 message shows a literal '%s' instead of the module name | `billing/FeatureGuard.java` (`.formatted` applies to the second string only) | Low, one-line fix |
-| F13 | AP, Projects, Auditor and Accountant can never be refused | `ModuleEntitlementPaths.REPORT_ONLY` | Decision needed |
+| F13 | AP, Projects and Auditor can never be refused (Accountant now has a catalogue row, patch 1025) | `ModuleEntitlementPaths.REPORT_ONLY` | Decision needed |
 
 ## 5. Rules for every module seam
 
@@ -120,4 +120,4 @@ Decisions for you:
 | M2 | When Accounting is added later, bring history in? | Offer it, from a date the tenant picks, default start of the current VAT period |
 | M3 | Shadow journals already posted for tenants without Accounting | Keep but hide; replay rules decide on activation; report counts first |
 | M4 | Earthmoving without Contracting | Simple hire agreement in Earthmoving, plus quote acceptance |
-| M5 | AP, Projects, Auditor, Accountant | Give them catalogue rows or declare them platform services |
+| M5 | AP, Projects, Auditor (Accountant became a paid module in patch 1025) | Give them catalogue rows or declare them platform services |

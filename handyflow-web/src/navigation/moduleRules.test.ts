@@ -25,10 +25,18 @@ describe('moduleRules', () => {
   })
 
   it('always has shared services and the M5 platform services', () => {
-    for (const k of ['approvals', 'documents', 'webhooks', 'bank-accounts', 'ap', 'projects', 'auditor', 'accountant']) {
+    for (const k of ['approvals', 'documents', 'webhooks', 'bank-accounts', 'ap', 'projects', 'auditor']) {
       expect(ALWAYS_ON).toContain(k)
       expect(isModuleOn(k, [])).toBe(true)
     }
+  })
+
+  it('treats Accountant as a paid module: on only when the tenant has it', () => {
+    expect(ALWAYS_ON).not.toContain('accountant')
+    expect(isModuleOn('accountant', [])).toBe(false)
+    expect(isModuleOn('accountant', [{ moduleKey: 'accountant', accessible: false }])).toBe(false)
+    expect(isModuleOn('accountant', [{ moduleKey: 'accountant', accessible: true }])).toBe(true)
+    expect(isModuleOn('ACCOUNTANT ', [{ moduleKey: 'accountant', accessible: true }])).toBe(true)
   })
 
   it('treats a blank or missing key as off', () => {

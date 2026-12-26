@@ -13,8 +13,7 @@ import java.util.Set;
  *
  * Three groups:
  *  - sellable: the key has a module_catalogue row, so the check can be enforced;
- *  - report-only ({@link #REPORT_ONLY}): the module is built but has no catalogue row (projects, auditor, accountant,
- *    ap), so enforcing would lock out every tenant. These are logged but never refused until a row exists;
+ *  - report-only ({@link #REPORT_ONLY}): the module is built but has no catalogue row (projects, auditor, ap), so enforcing would lock out every tenant. These are logged but never refused until a row exists;
  *  - deliberately unmapped: platform services shared by all modules (approvals, capture, notifications, audit-trail,
  *    documents, secure-access) and external portals, pending decision D-05.
  * Supply chain is mapped to the catalogue spelling "supply_chain", the same key Agriculture's supplier endpoints now
@@ -41,10 +40,11 @@ public final class ModuleEntitlementPaths {
         PREFIX_TO_MODULE.put("/api/v1/tasks/", "tasks");
         PREFIX_TO_MODULE.put("/api/v1/marketing/", "marketing");
         PREFIX_TO_MODULE.put("/api/v1/supply-chain/", "supply_chain");
+        // catalogue row exists since patch 1025 (V1513); refused only when ENTITLEMENT_ENFORCE or ENTITLEMENT_ENFORCE_MODULES says so
+        PREFIX_TO_MODULE.put("/api/v1/accountant/", "accountant");
         // no catalogue row yet: report only (see REPORT_ONLY)
         PREFIX_TO_MODULE.put("/api/v1/projects/", "projects");
         PREFIX_TO_MODULE.put("/api/v1/auditors/", "auditor");
-        PREFIX_TO_MODULE.put("/api/v1/accountant/", "accountant");
         PREFIX_TO_MODULE.put("/api/v1/ap/", "ap");
     }
 
@@ -52,7 +52,7 @@ public final class ModuleEntitlementPaths {
     private static final java.util.List<String> EXCLUDED_PREFIXES = java.util.List.of("/api/v1/accountant/portal/");
 
     /** Built modules with no module_catalogue row: reported, never enforced. */
-    public static final Set<String> REPORT_ONLY = Set.of("projects", "auditor", "accountant", "ap");
+    public static final Set<String> REPORT_ONLY = Set.of("projects", "auditor", "ap");
 
     /** True when a refusal may be enforced for this key. */
     public static boolean enforceable(String moduleKey) {
