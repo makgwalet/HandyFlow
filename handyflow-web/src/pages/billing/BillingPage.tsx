@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
+import { MY_ACCESS_QUERY_KEY } from '../../hooks/useMyAccess'
 import {
   Check, Zap, Clock, AlertTriangle, X, Plus,
   Shield, Fuel, HardHat, Car, Briefcase, Calculator,
@@ -99,6 +100,7 @@ export function BillingPage() {
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['tenant-modules'] })
     qc.invalidateQueries({ queryKey: ['tenant-modules-nav'] })
+    qc.invalidateQueries({ queryKey: MY_ACCESS_QUERY_KEY })
     qc.invalidateQueries({ queryKey: ['tenant-modules-dashboard'] })
   }
 

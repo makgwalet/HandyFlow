@@ -2,6 +2,7 @@
 
 import axios from 'axios'
 import { useAuthStore } from '../store/auth.store'
+import { toast, useToastStore } from '../store/toast.store'
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
 
@@ -143,6 +144,15 @@ apiClient.interceptors.response.use(
     // directly in the same file. That means matching on the status code
     // alone is both simpler and more complete than the message check it
     // replaces, not a loosening of it.
+    //
+    // Two 402s are not a lockout: in read-only mode a change is refused but the page stays usable, and after that
+    // exports still work. Say so and stay where we are.
+    const code = error.response?.data?.errorCode
+    if (status === 402 && (code === 'SUBSCRIPTION_READ_ONLY' || code === 'SUBSCRIPTION_RESTRICTED')) {
+      const message = error.response?.data?.message ?? 'Your subscription is not paid.'
+      if (!useToastStore.getState().toasts.some(t => t.message === message)) toast.info(message)
+      return Promise.reject(error)
+    }
     if (status === 402) {
       window.location.href = '/account-locked'
       return Promise.reject(error)

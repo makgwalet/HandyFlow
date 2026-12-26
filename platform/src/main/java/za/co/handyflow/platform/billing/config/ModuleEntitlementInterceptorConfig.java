@@ -1,19 +1,12 @@
 package za.co.handyflow.platform.billing.config;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import za.co.handyflow.platform.billing.FeatureGuard;
-import za.co.handyflow.platform.shared.TenantContext;
-
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Module entitlement for the staff APIs listed in {@link ModuleEntitlementPaths}, in one place, the same way
@@ -28,13 +21,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * Run in report mode first and check the log for "ENTITLEMENT-REPORT" lines, because trial, internal and demo
  * tenants may use a module without a subscription row and would be locked out by enforcing straight away.
  */
-@Slf4j
 @Configuration
 public class ModuleEntitlementInterceptorConfig implements WebMvcConfigurer {
 
     private final ObjectProvider<FeatureGuard> featureGuard;
     private final EntitlementMode mode;
-    private final ConcurrentHashMap<String, AtomicLong> reported = new ConcurrentHashMap<>();
 
     public ModuleEntitlementInterceptorConfig(ObjectProvider<FeatureGuard> featureGuard,
                                               @Value("${handyflow.entitlement.enforce:false}") boolean enforce,
@@ -43,29 +34,12 @@ public class ModuleEntitlementInterceptorConfig implements WebMvcConfigurer {
         this.mode = new EntitlementMode(enforce, enforceModules);
     }
 
+    /** So GET /me/access tells the web what is refused today, not what might be one day. */
+    @Bean
+    RefusedToday refusedToday() { return mode::refusesToday; }
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new HandlerInterceptor() {
-            @Override
-            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-                if ("OPTIONS".equalsIgnoreCase(request.getMethod())) return true;
-                FeatureGuard guard = featureGuard.getIfAvailable();
-                if (guard == null || !TenantContext.hasTenant()) return true;
-                String key = ModuleEntitlementPaths.moduleFor(request.getRequestURI()).orElse(null);
-                if (key == null) return true;
-                if (mode.enforces(key)) {
-                    guard.requireModule(key);
-                } else if (!guard.hasModule(key)) {
-                    String id = TenantContext.getTenantIdAsObject().getValue() + "|" + key;
-                    long n = reported.computeIfAbsent(id, k -> new AtomicLong()).incrementAndGet();
-                    if (n == 1 || n % 100 == 0) {
-                        log.warn("ENTITLEMENT-REPORT tenant={} module={} would be refused when enforcement is on "
-                                + "(path={}, occurrences={})", TenantContext.getTenantIdAsObject().getValue(),
-                                key, request.getRequestURI(), n);
-                    }
-                }
-                return true;
-            }
-        }).addPathPatterns("/api/v1/**");
+        registry.addInterceptor(new ModuleEntitlementInterceptor(featureGuard, mode)).addPathPatterns("/api/v1/**");
     }
 }

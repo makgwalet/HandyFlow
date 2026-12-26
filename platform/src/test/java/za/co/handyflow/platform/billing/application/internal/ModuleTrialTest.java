@@ -109,6 +109,20 @@ class ModuleTrialTest {
         verify(modules, never()).save(any());
     }
 
+    @Test @DisplayName("A company that only had the module through its old plan still gets its trial, and cancelling ends the old access")
+    void legacyModule() {
+        TenantModule old = TenantModule.createActive(id, "fleet");
+        org.springframework.test.util.ReflectionTestUtils.setField(old, "status", "LEGACY");
+        org.springframework.test.util.ReflectionTestUtils.setField(old, "legacyAccess", true);
+        companyTrialEnds(null); has(old);
+        assertThat(service.getActivationPreview(tenant, "fleet").trialEndsAt()).isNotNull();
+        service.activateModule(tenant, "fleet", null, null);
+        assertThat(saved().getStatus()).isEqualTo("TRIAL");
+        assertThat(old.isLegacyAccess()).isTrue();
+        service.cancelModule(tenant, "fleet");
+        assertThat(old.isLegacyAccess()).isFalse();
+    }
+
     @Test @DisplayName("Cancelling closes module_subscriptions too")
     void cancelClosesBothRecords() {
         has(TenantModule.createActive(id, "fleet"));

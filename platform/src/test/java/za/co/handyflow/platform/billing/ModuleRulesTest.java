@@ -4,22 +4,13 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Module seam step 1: the plain rules behind Modules.isOn (and moduleRules.ts on the web). */
+/** Module seam step 1: which kind each key is (moduleRules.ts has the same lists). What each kind may do is in AccessRulesTest. */
 class ModuleRulesTest {
 
     @Test
-    void paidModuleNeedsSubscriptionAndModule() {
-        assertThat(ModuleRules.isOn("accounting", true, true)).isTrue();
-        assertThat(ModuleRules.isOn("accounting", true, false)).isFalse();
-        assertThat(ModuleRules.isOn("accounting", false, true)).isFalse();
-    }
-
-    @Test
-    void freeCoreNeedsOnlyAnAccessibleSubscription() {
+    void freeCore() {
         for (String k : new String[] {"crm", "customers", "catalogue", "invoicing"}) {
             assertThat(ModuleRules.kind(k)).isEqualTo(ModuleRules.Kind.FREE_CORE);
-            assertThat(ModuleRules.isOn(k, true, false)).isTrue();
-            assertThat(ModuleRules.isOn(k, false, false)).isFalse();
         }
     }
 
@@ -27,29 +18,24 @@ class ModuleRulesTest {
     void sharedAndPlatformServicesAreAlwaysOn() {
         for (String k : new String[] {"approvals", "documents", "webhooks", "bank-accounts", "ap", "projects", "auditor"}) {
             assertThat(ModuleRules.kind(k)).isEqualTo(ModuleRules.Kind.ALWAYS_ON);
-            assertThat(ModuleRules.isOn(k, false, false)).isTrue();
         }
     }
 
     @Test
     void accountantIsAPaidModuleSinceTheOwnerMadeItOne() {
         assertThat(ModuleRules.kind("accountant")).isEqualTo(ModuleRules.Kind.PAID);
-        assertThat(ModuleRules.isOn("accountant", true, true)).isTrue();
-        assertThat(ModuleRules.isOn("accountant", true, false)).isFalse();
-        assertThat(ModuleRules.isOn("accountant", false, true)).isFalse();
         assertThat(ModuleRules.ALWAYS_ON.contains("accountant")).isFalse();
     }
 
     @Test
     void keysIgnoreCaseAndSpaces() {
         assertThat(ModuleRules.kind(" Invoicing ")).isEqualTo(ModuleRules.Kind.FREE_CORE);
-        assertThat(ModuleRules.isOn(" ACCOUNTING ", true, true)).isTrue();
     }
 
     @Test
-    void blankKeyIsOff() {
-        assertThat(ModuleRules.isOn(null, true, true)).isFalse();
-        assertThat(ModuleRules.isOn("  ", true, true)).isFalse();
+    void blankKeyIsNoKey() {
+        assertThat(ModuleRules.normalise(null)).isNull();
+        assertThat(ModuleRules.normalise("  ")).isNull();
     }
 
     @Test

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.admin.domain.model.AdminAuditLog;
 import za.co.handyflow.platform.admin.domain.repository.AdminAuditLogRepository;
+import za.co.handyflow.platform.shared.EntitlementChanges;
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.VatRateProvider;
@@ -271,6 +272,7 @@ public class AdminInvoiceService {
             """, tenantId);
 
         if (restored > 0) {
+            EntitlementChanges.of(tenantId);
             // Also restore tenants.status
             jdbc.update("""
                 UPDATE tenants SET status = 'ACTIVE', updated_at = NOW()

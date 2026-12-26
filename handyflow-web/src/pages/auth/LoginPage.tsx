@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { Building2 } from 'lucide-react'
 import { authApi } from '../../api/auth.api'
+import { fetchMyAccess } from '../../hooks/useMyAccess'
 import { useAuthStore } from '../../store/auth.store'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
@@ -46,7 +47,7 @@ export function LoginPage() {
 
   const { mutate: login, isPending, error } = useMutation({
     mutationFn: authApi.login,
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
       const user: User = {
         userId: data.userId,
         tenantId: data.tenantId,
@@ -60,7 +61,9 @@ export function LoginPage() {
       // Route straight to the lock screen if the account can't be used yet.
       // Keeps a suspended/cancelled tenant from ever seeing a half-loaded
       // dashboard before the lockout kicks in — see AccountLockedOverlay.
-      if (data.subscriptionStatus === 'SUSPENDED' || data.subscriptionStatus === 'CANCELLED') {
+      // With the read-only stages switched on, such an account may still look at its records.
+      const unpaid = data.subscriptionStatus === 'SUSPENDED' || data.subscriptionStatus === 'CANCELLED'
+      if (unpaid && (await fetchMyAccess().then(a => a.accountAccess, () => 'NONE')) === 'NONE') {
         navigate('/account-locked')
         return
       }

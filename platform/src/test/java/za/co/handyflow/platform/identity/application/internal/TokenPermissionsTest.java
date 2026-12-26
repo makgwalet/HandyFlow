@@ -50,9 +50,15 @@ class TokenPermissionsTest {
         assertEquals(Set.of(), TokenPermissions.toDrop(Set.of("MYSTERY"), MODULE_OF, CATALOGUED, m -> false, new HashMap<>()));
     }
 
-    @Test void anyFailureLeavesThePermissionsUnchanged() {
-        // no database and no billing at all: forToken must return its input, not throw
+    @Test void aFailureNeverThrowsAndNeverHandsOutMore() {
+        // no database and no billing at all
         Set<String> all = Set.of("HR_MANAGE", "USER_READ");
-        assertEquals(all, new TokenPermissions(null, null, true).forToken(UUID.randomUUID(), all));
+        assertEquals(all, new TokenPermissions(null, null, false).forToken(UUID.randomUUID(), all));      // report mode changes nothing
+        assertEquals(Set.of(), new TokenPermissions(null, null, true).forToken(UUID.randomUUID(), all));  // enforcing: which module each belongs to is unknown
+    }
+
+    @Test void whenOnlyTheCompanysModulesCannotBeReadTheOtherPermissionsStay() {
+        assertEquals(Set.of("USER_READ", "AP_PAY", "NEW_THING"),
+                TokenPermissions.withoutModules(Set.of("USER_READ", "HR_MANAGE", "AP_PAY", "NEW_THING", "MYSTERY"), MODULE_OF, CATALOGUED));
     }
 }

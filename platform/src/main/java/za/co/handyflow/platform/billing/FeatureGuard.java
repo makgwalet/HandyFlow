@@ -1,81 +1,57 @@
 package za.co.handyflow.platform.billing;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
-import za.co.handyflow.platform.billing.application.BillingFacade;
-import za.co.handyflow.platform.billing.domain.repository.SubscriptionRepository;
+import za.co.handyflow.platform.billing.AccessRules.Action;
+import za.co.handyflow.platform.billing.AccessRules.Verdict;
+import za.co.handyflow.platform.shared.EntitlementSnapshot;
+import za.co.handyflow.platform.shared.EntitlementSource;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 
+/** Refuses a request when the company's {@link za.co.handyflow.platform.shared.EntitlementSnapshot} does not allow it. The rules are in {@link AccessRules}. */
 @Component
 @RequiredArgsConstructor
 public class FeatureGuard {
 
-    private final BillingFacade          billingFacade;
-    private final SubscriptionRepository subscriptionRepository;
+    public static final String READ_ONLY_CODE = "SUBSCRIPTION_READ_ONLY";
+    public static final String RESTRICTED_CODE = "SUBSCRIPTION_RESTRICTED";
+
+    private final EntitlementSource entitlements;
+    private final EntitlementSwitches switches;
 
     /**
-     * Call at the start of any module-gated endpoint.
-     * Throws 402 if tenant has no active subscription.
-     * Throws 402 with suspension message if SUSPENDED.
-     * Throws 403 if the module is not in their plan.
-     *
-     * WHY allow PAST_DUE through?
-     * PAST_DUE = within the 7-day grace period.
-     * Tenant still has full access — we just show a warning banner.
-     * Only SUSPENDED = hard lock.
+     * Call at the start of any module-gated endpoint. What the request wants to do comes from its method and path.
+     * 402 when the account is locked, 402 SUBSCRIPTION_READ_ONLY for a change in read-only mode, 403 when the company does not have the module.
      */
     public void requireModule(String moduleKey) {
-        TenantId tenantId = TenantContext.getTenantIdAsObject();
-
-        // Check subscription status first
-        subscriptionRepository.findByTenantId(tenantId).ifPresent(sub -> {
-            if (sub.getStatus().name().equals("SUSPENDED")) {
-                throw new ResponseStatusException(
-                        HttpStatus.PAYMENT_REQUIRED,
-                        "Your account has been suspended due to non-payment. " +
-                        "Please contact support or pay your outstanding invoice to restore access.");
-            }
-            if (sub.getStatus().name().equals("CANCELLED")) {
-                throw new ResponseStatusException(
-                        HttpStatus.PAYMENT_REQUIRED,
-                        "Your HandyFlow subscription has been cancelled.");
-            }
-        });
-
-        if (!billingFacade.hasActiveSubscription(tenantId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.PAYMENT_REQUIRED,
-                    "Your subscription has expired. Please renew to continue.");
-        }
-
-        if (!billingFacade.isModuleActive(tenantId, moduleKey)) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    // Audit F12: formatted() used to bind to the second string only, so the message showed a literal '%s'.
-                    ("The '%s' module is not included in your current plan. " +
-                    "Please upgrade to access this feature.").formatted(moduleKey));
-        }
+        refuse(verdict(TenantContext.getTenantIdAsObject(), moduleKey, currentAction()), moduleKey);
     }
 
-    public void requireFeature(String featureKey) {
-        TenantId tenantId = TenantContext.getTenantIdAsObject();
-
-        if (!billingFacade.hasActiveSubscription(tenantId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.PAYMENT_REQUIRED,
-                    "Your subscription has expired.");
-        }
-
-        if (!billingFacade.isFeatureEnabled(tenantId, featureKey)) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Feature '%s' is not available on your current plan.".formatted(featureKey));
-        }
+    /** The account's own state only, for a module that is still in report mode. Does nothing until the 7 + 30 day stages are switched on. */
+    public void requireAccount(String moduleKey) {
+        if (switches.stages()) refuse(AccessRules.account(entitlements.of(TenantContext.getTenantIdAsObject()), currentAction(), switches), moduleKey);
     }
 
+    /** What the answer would be if this module, and the free-core rule, were switched on; for the report. */
+    public Verdict reportVerdict(String moduleKey) {
+        EntitlementSnapshot s = entitlements.of(TenantContext.getTenantIdAsObject());
+        // Projects, Auditor and AP are always on, but the owner decided they will be sold, so the report says who uses them without holding them.
+        if (ModuleRules.kind(moduleKey) == ModuleRules.Kind.ALWAYS_ON && !s.modules().containsKey(ModuleRules.normalise(moduleKey))) return Verdict.NOT_ON_PLAN;
+        return AccessRules.decide(s, moduleKey, currentAction(), new EntitlementSwitches(switches.stages(), true));
+    }
+
+    public Verdict verdict(TenantId tenantId, String moduleKey, Action action) {
+        return AccessRules.decide(entitlements.of(tenantId), moduleKey, action, switches);
+    }
+
+    /** The current tenant has the module and may change things in it. */
     public boolean hasModule(String moduleKey) {
         if (!TenantContext.hasTenant()) return false;
         return hasModuleFor(TenantContext.getTenantIdAsObject(), moduleKey);
@@ -86,16 +62,33 @@ public class FeatureGuard {
      * (customer portal tokens carry the tenant on the access grant instead).
      */
     public boolean hasModuleFor(TenantId tenantId, String moduleKey) {
-        if (tenantId == null) return false;
+        return tenantId != null && verdict(tenantId, moduleKey, Action.WRITE) == Verdict.ALLOW;
+    }
 
-        // Suspended tenants have no module access
-        boolean suspended = subscriptionRepository.findByTenantId(tenantId)
-                .map(sub -> sub.getStatus().name().equals("SUSPENDED")
-                         || sub.getStatus().name().equals("CANCELLED"))
-                .orElse(false);
-        if (suspended) return false;
+    /** Outside a web request there is nothing to look at, so it counts as a change. */
+    private static Action currentAction() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes a) {
+            HttpServletRequest r = a.getRequest();
+            return ReadOnlyAllowList.actionOf(r.getMethod(), r.getRequestURI());
+        }
+        return Action.WRITE;
+    }
 
-        return billingFacade.hasActiveSubscription(tenantId)
-                && billingFacade.isModuleActive(tenantId, moduleKey);
+    private static void refuse(Verdict verdict, String moduleKey) {
+        switch (verdict) {
+            case ALLOW -> { }
+            case NOT_ON_PLAN -> throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    ("The '%s' module is not included in your current plan. " +
+                    "Please upgrade to access this feature.").formatted(moduleKey));
+            case ACCOUNT_LOCKED -> throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
+                    "Your account is suspended or your subscription has ended. " +
+                    "Please pay your outstanding invoice or contact support to restore access.");
+            case READ_ONLY -> throw new HandyFlowException(
+                    "This is read-only until your subscription is paid. You can still view and export your data, record payments, issue credit notes and add safety records.",
+                    HttpStatus.PAYMENT_REQUIRED, READ_ONLY_CODE);
+            case RESTRICTED -> throw new HandyFlowException(
+                    "Your subscription has ended. You can still export your data. Pay your outstanding invoice or choose a plan to restore access.",
+                    HttpStatus.PAYMENT_REQUIRED, RESTRICTED_CODE);
+        }
     }
 }

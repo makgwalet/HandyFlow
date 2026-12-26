@@ -39,6 +39,7 @@ za/co/handyflow/platform/auditor/api/EvidenceRequestController.java
 za/co/handyflow/platform/auditor/api/ExternalAuditDashboardController.java
 za/co/handyflow/platform/auditor/api/ExternalAuditEngagementController.java
 za/co/handyflow/platform/audittrail/api/AuditTrailController.java
+za/co/handyflow/platform/billing/api/AccessController.java
 za/co/handyflow/platform/billing/api/ModuleController.java
 za/co/handyflow/platform/billing/api/SubscriptionController.java
 za/co/handyflow/platform/bookingagency/api/BookingAgencyPortalAuthController.java

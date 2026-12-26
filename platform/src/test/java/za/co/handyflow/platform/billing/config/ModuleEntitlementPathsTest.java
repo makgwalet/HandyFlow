@@ -23,7 +23,6 @@ class ModuleEntitlementPathsTest {
         assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/sign/abc")).isEmpty();
         assertThat(ModuleEntitlementPaths.moduleFor("/api/public/projects/portal")).isEmpty();
         assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/hrx/anything")).isEmpty();
-        assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/crm/customers")).isEmpty();   // free core
         assertThat(ModuleEntitlementPaths.moduleFor(null)).isEmpty();
     }
 
@@ -35,6 +34,17 @@ class ModuleEntitlementPathsTest {
         assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/recruiter/jobs/1/costs")).contains("recruiter");
         assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/projects/42/members")).contains("projects");
         assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/auditors/engagements")).contains("auditor");
+    }
+
+    @Test
+    @DisplayName("the free core and the modules that guard themselves are mapped too, so an endpoint that forgot is covered")
+    void mapsEveryOtherModule() {
+        assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/crm/customers")).contains("crm");
+        assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/invoicing/invoices")).contains("invoicing");
+        assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/facilitiesmanagement/invoices")).contains("facilitiesmanagement");
+        assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/facilities/inspections")).contains("facilities");
+        assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/compliance/tenders")).contains("compliancetender");
+        assertThat(ModuleEntitlementPaths.moduleFor("/api/v1/projects/1/portal")).contains("projects");   // staff manage the portal here
     }
 
     @Test

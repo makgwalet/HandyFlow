@@ -273,6 +273,8 @@ handyflow:
   entitlement:
     enforce: ${ENTITLEMENT_ENFORCE:false}   # false = log ENTITLEMENT-REPORT lines only; true = refuse with 402/403
     enforce-modules: ${ENTITLEMENT_ENFORCE_MODULES:}   # e.g. "security": enforce only these modules while enforce is false
+    stages: ${ENTITLEMENT_STAGES:false}   # true = 7 days full, 30 days read-only, then exports only; false = every module answers 402 once suspended
+    free-core-rule: ${ENTITLEMENT_FREE_CORE_RULE:false}   # true = CRM, Invoicing and Catalogue need an active priced module
   dev:
     otp-endpoint:
       enabled: ${DEV_OTP_ENDPOINT:false}   # local development only; never true in production

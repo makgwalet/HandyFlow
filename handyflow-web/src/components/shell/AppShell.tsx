@@ -17,6 +17,7 @@ import { NotificationDrawer } from '../layout/NotificationDrawer'
 import { Sidebar } from './Sidebar'
 import { ProfileMenu } from './ProfileMenu'
 import { CustomizerDrawer } from './CustomizerDrawer'
+import { ModuleRouteGuard, ReadOnlyBanner } from './ModuleRouteGuard'
 import { Toaster } from '../ui/Toaster'
 import './shell.css'
 
@@ -105,9 +106,11 @@ export function AppShell() {
           </div>
         )}
 
+        <ReadOnlyBanner />
+
         <main className="hf-content" id="main-content">
           <div className="hf-content-inner">
-            <Outlet />
+            <ModuleRouteGuard><Outlet /></ModuleRouteGuard>
           </div>
         </main>
       </div>

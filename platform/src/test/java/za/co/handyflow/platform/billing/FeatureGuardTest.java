@@ -1,63 +1,64 @@
 package za.co.handyflow.platform.billing;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import za.co.handyflow.platform.billing.application.BillingFacade;
-import za.co.handyflow.platform.billing.domain.model.Subscription;
-import za.co.handyflow.platform.billing.domain.model.SubscriptionStatus;
-import za.co.handyflow.platform.billing.domain.repository.SubscriptionRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import za.co.handyflow.platform.shared.EntitlementSnapshot;
+import za.co.handyflow.platform.shared.EntitlementState;
+import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 
-import java.util.Optional;
-import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static za.co.handyflow.platform.billing.EntitlementSamples.*;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-
-@ExtendWith(MockitoExtension.class)
 class FeatureGuardTest {
 
-    static final TenantId T = TenantId.of(UUID.randomUUID());
+    static final TenantId T = TenantId.of(TENANT);
 
-    @Mock BillingFacade billing;
-    @Mock SubscriptionRepository subscriptions;
-    @InjectMocks FeatureGuard guard;
+    @BeforeEach void signIn() { TenantContext.setTenantId(TENANT.toString()); }
 
-    private void status(SubscriptionStatus s) {
-        Subscription sub = mock(Subscription.class);
-        when(sub.getStatus()).thenReturn(s);
-        when(subscriptions.findByTenantId(T)).thenReturn(Optional.of(sub));
-    }
+    @AfterEach void clear() { TenantContext.clear(); }
 
-    @Test @DisplayName("hasModuleFor is true for an active subscription that includes the module")
+    private static FeatureGuard guard(EntitlementSnapshot s, EntitlementSwitches on) { return new FeatureGuard(t -> s, on); }
+
+    @Test @DisplayName("hasModuleFor is true for an open account that holds the module, false when it does not")
     void entitled() {
-        status(SubscriptionStatus.ACTIVE);
-        when(billing.hasActiveSubscription(T)).thenReturn(true);
-        when(billing.isModuleActive(T, "fuel")).thenReturn(true);
-        assertTrue(guard.hasModuleFor(T, "fuel"));
+        FeatureGuard g = guard(company(active(), row("fuel", "ACTIVE", 349)), ALL_OFF);
+        assertTrue(g.hasModuleFor(T, "fuel"));
+        assertFalse(g.hasModuleFor(T, "fleet"));
     }
 
-    @Test @DisplayName("hasModuleFor is false when the module is not in the plan")
-    void notInPlan() {
-        status(SubscriptionStatus.ACTIVE);
-        when(billing.hasActiveSubscription(T)).thenReturn(true);
-        when(billing.isModuleActive(T, "fuel")).thenReturn(false);
-        assertFalse(guard.hasModuleFor(T, "fuel"));
-    }
-
-    @Test @DisplayName("hasModuleFor is false for a suspended or cancelled tenant even if the module is listed")
+    @Test @DisplayName("hasModuleFor is false for a suspended or cancelled company even if it holds the module, and with no tenant")
     void suspendedOrCancelled() {
-        status(SubscriptionStatus.SUSPENDED);
-        assertFalse(guard.hasModuleFor(T, "fuel"));
-        status(SubscriptionStatus.CANCELLED);
-        assertFalse(guard.hasModuleFor(T, "fuel"));
-        verify(billing, never()).isModuleActive(any(), any());
+        assertFalse(guard(inState(EntitlementState.READ_ONLY), ALL_OFF).hasModuleFor(T, "fleet"));
+        assertFalse(guard(inState(EntitlementState.CANCELLING), ALL_OFF).hasModuleFor(T, "fleet"));
+        assertFalse(guard(inState(EntitlementState.READ_ONLY), ALL_ON).hasModuleFor(T, "fleet"));   // it may be read, not written into
+        assertFalse(guard(inState(EntitlementState.ACTIVE), ALL_OFF).hasModuleFor(null, "fleet"));
     }
 
-    @Test @DisplayName("hasModuleFor is false with no tenant")
-    void noTenant() { assertFalse(guard.hasModuleFor(null, "fuel")); }
+    @Test @DisplayName("Refusals: 403 for a module that is not held, 402 for a locked account")
+    void refusalsToday() {
+        ResponseStatusException notHeld = assertThrows(ResponseStatusException.class, () -> guard(inState(EntitlementState.ACTIVE), ALL_OFF).requireModule("clinic"));
+        assertEquals(HttpStatus.FORBIDDEN, notHeld.getStatusCode());
+        assertTrue(notHeld.getMessage().contains("'clinic'"));
+        ResponseStatusException locked = assertThrows(ResponseStatusException.class, () -> guard(inState(EntitlementState.READ_ONLY), ALL_OFF).requireModule("fleet"));
+        assertEquals(HttpStatus.PAYMENT_REQUIRED, locked.getStatusCode());
+        guard(inState(EntitlementState.PAST_DUE), ALL_OFF).requireModule("fleet");
+    }
+
+    @Test @DisplayName("Stages on: 402 with its own code for read-only and for restricted")
+    void refusalCodes() {
+        HandyFlowException readOnly = assertThrows(HandyFlowException.class, () -> guard(inState(EntitlementState.READ_ONLY), ALL_ON).requireModule("fleet"));
+        assertEquals("SUBSCRIPTION_READ_ONLY", readOnly.getErrorCode());
+        assertEquals(HttpStatus.PAYMENT_REQUIRED, readOnly.getStatus());
+        HandyFlowException restricted = assertThrows(HandyFlowException.class, () -> guard(inState(EntitlementState.RESTRICTED), ALL_ON).requireAccount("projects"));
+        assertEquals("SUBSCRIPTION_RESTRICTED", restricted.getErrorCode());
+    }
 }

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.admin.domain.model.AdminAuditLog;
 import za.co.handyflow.platform.admin.domain.repository.AdminAuditLogRepository;
+import za.co.handyflow.platform.shared.EntitlementChanges;
 import za.co.handyflow.platform.shared.HandyFlowException;
 
 import java.util.*;
@@ -301,6 +302,8 @@ public class AdminOnboardingService {
                 failed.add(key + ": " + e.getMessage());
             }
         }
+
+        EntitlementChanges.everyone();
 
         // Build array literal for PostgreSQL
         String moduleArr = moduleKeys.stream()

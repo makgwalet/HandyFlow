@@ -25,7 +25,7 @@ Status words: **DECIDED** (owner gave the answer), **BUILT** (code delivered, fl
 
 ## Enforcement switches (all remain OFF)
 - `handyflow.usage.invoice-hard-cap.enabled` = false
-- Payment-failure restriction: not wired to anything yet.
+- Payment-failure stages and the free-core rule: built 26 December 2026, both OFF (`handyflow.entitlement.stages`, `handyflow.entitlement.free-core-rule`; see `11_ACCESS_ROLLOUT.md`).
 - Module entitlement enforcement: unchanged (see the enforcement runbook).
 
 ## What was built for these decisions (patches 0657 and 0658)

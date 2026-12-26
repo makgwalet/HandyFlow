@@ -13,6 +13,7 @@ import java.util.UUID;
 @Table(name = "tenant_modules")
 @Getter
 @NoArgsConstructor
+@EntityListeners(EntitlementChangeListener.class)
 public class TenantModule {
 
     @Id UUID id;
@@ -32,6 +33,10 @@ public class TenantModule {
 
     @Column(name = "discount_source")
     String discountSource;
+
+    /** The company had this module through its old plan before V1523. It keeps it until someone ends it; it is not invoiced for it. */
+    @Column(name = "legacy_access")
+    boolean legacyAccess;
 
     public static TenantModule createTrial(UUID tenantId, String moduleKey,
                                             Instant endsAt) {
@@ -76,6 +81,21 @@ public class TenantModule {
         this.billingAnchor    = ZonedDateTime.now(ZoneOffset.UTC).getDayOfMonth();
         this.updatedAt        = Instant.now();
     }
+
+    /** True when the only record is access from the old plan: this company has never taken the module itself, so it may still have its trial. */
+    public boolean isLegacyOnly() { return "LEGACY".equals(status); }
+
+    /** First activation of a module the company only had through its old plan. */
+    public void startFirst(Instant trialEnd) {
+        this.status        = trialEnd == null ? "ACTIVE" : "TRIAL";
+        this.trialEndsAt   = trialEnd;
+        this.activatedAt   = Instant.now();
+        this.billingAnchor = ZonedDateTime.now(ZoneOffset.UTC).getDayOfMonth();
+        this.updatedAt     = Instant.now();
+    }
+
+    /** When the company cancels the module itself: the old plan's access goes with it. A trial that merely runs out does not call this. */
+    public void endLegacyAccess() { this.legacyAccess = false; }
 
     public void suspend() {
         this.status    = "SUSPENDED";

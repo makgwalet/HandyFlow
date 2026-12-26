@@ -85,8 +85,26 @@ FROM tenant_modules tm LEFT JOIN module_catalogue c ON c.key = tm.module_key WHE
 ## 5. Screens (target)
 Exists: `BillingPage` (subscription, My Modules, add and cancel with cancel preview). Needed: Marketplace with dependency display; Module details; Plan comparison and workspace plan selection; Tier selection per module; Billing overview (VAT, next renewal, payment history, downloadable invoices); Usage dashboard (current, remaining, trend, 80/90/100% thresholds, history); Upgrade and downgrade preview (limits, features gained and lost, effective date, proration, data implications); Cancellation flow with affected workflows; Trial management; People & Access (IAM UX spec). Every locked feature shows an explanation and an upgrade action, but the backend decides.
 
-## 6. Mapping of the 16 required test scenarios
-None of the 16 exist today (no billing tests besides the path test from 0608). They map to phases A (9, 16), B (1-4, 13, 15), C (11), D (5-8, 12), E (13, 14), and tenant isolation (10) to the IAM integration tests.
+## 6. The 16 required test scenarios
+The original brief is not in the repository, so these were written on 26 December 2026 from the owner's decisions of 5 November (document 08) and keep the phase each number was given here before. **Owner: correct any that differ from your brief.** Each is a test with the same number in `SixteenScenariosTest`.
 
+| # | Phase | Scenario |
+|---|---|---|
+| 1 | B | A company on trial has the module it is trying and the free core. |
+| 2 | B | A paying company has its modules and the free core, and nothing else. |
+| 3 | B | Without a priced module there is no free core. A module at R0 does not earn it. |
+| 4 | B | A module that came with the old plan stays until someone ends it. It is not invoiced and does not earn the free core. |
+| 5 | D | For 7 days after a failed payment nothing changes. |
+| 6 | D | Then 30 days read-only: view, export, payments, credit notes and safety records only. |
+| 7 | D | Then restricted: exports only. Paying brings everything back. |
+| 8 | D | Cancelled: everything until the paid time ends, then 30 days read-only, then exports. No data is removed. |
+| 9 | A | Calling the API of a module the company does not have answers 403, on every controller (`ModuleEntitlementCoverageTest`). |
+| 10 | IAM | One company's module never opens it for another. |
+| 11 | C | The monthly limits are those of the company's platform tier. Without a tier there are none. |
+| 12 | D | When the last priced module ends, the free core is read-only for 30 days, then exports only. |
+| 13 | B, E | A booked tier change keeps the current tier and full access until its date. |
+| 14 | E | A module counts once however it is held. |
+| 15 | B | A change clears the cache. If access cannot be read the request fails; it is never allowed (`EntitlementServiceTest`). |
+| 16 | A | With nothing switched on, today's answers stay and the report shows the new ones (`ModuleEntitlementInterceptorTest`). |
 
 See `08_FINAL_DECISIONS_2026-11-05.md` for the owner's final decisions of 5 November 2026, 18:07.

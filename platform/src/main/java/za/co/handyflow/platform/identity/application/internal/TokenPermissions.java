@@ -28,7 +28,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * unchanged. Trial, internal and demo tenants may use a module without a subscription row, so read the log before
  * switching it on (docs/commercial/06_ENFORCEMENT_RUNBOOK.md).
  * <p>
- * Login must never fail because of this class: any error returns the permissions unchanged.
+ * Login must never fail because of this class, and an error must never hand out more: in report mode the permissions are unchanged, as always;
+ * when enforcing, only permissions known to belong to no sellable module are kept.
  */
 @Slf4j
 @Component
@@ -49,18 +50,18 @@ public class TokenPermissions {
     /** The permissions to put in {@code tenantId}'s token: {@code all} minus those of modules the tenant does not hold. */
     public Set<String> forToken(UUID tenantId, Set<String> all) {
         if (all == null || all.isEmpty() || tenantId == null) return all;
+        Map<String, String> moduleOf = new HashMap<>();
+        Set<String> catalogued = new HashSet<>();
         try {
-            Map<String, String> moduleOf = new HashMap<>();
+            catalogued.addAll(jdbc.queryForList("SELECT key FROM module_catalogue", String.class));
             jdbc.query("SELECT name, module_key FROM permissions WHERE name = ANY (?)",
                     (org.springframework.jdbc.core.RowCallbackHandler) rs -> { moduleOf.put(rs.getString(1), rs.getString(2)); },
                     (Object) all.toArray(new String[0]));
-            Set<String> catalogued = new HashSet<>(jdbc.queryForList("SELECT key FROM module_catalogue", String.class));
-
             TenantId tenant = TenantId.of(tenantId);
             Map<String, Boolean> held = new HashMap<>();
             Map<String, Integer> droppedPerModule = new HashMap<>();
             Set<String> dropped = toDrop(all, moduleOf, catalogued,
-                    module -> held.computeIfAbsent(module, m -> billing.isModuleActive(tenant, m)), droppedPerModule);
+                    module -> held.computeIfAbsent(module, m -> billing.holdsModule(tenant, m)), droppedPerModule);
             if (dropped.isEmpty()) return all;
 
             for (var e : droppedPerModule.entrySet()) {
@@ -76,8 +77,18 @@ public class TokenPermissions {
             return kept;
         } catch (RuntimeException e) {
             log.warn("Could not apply module entitlement to the token permissions for tenant={}: {}", tenantId, e.getMessage());
-            return all;
+            return enforce ? withoutModules(all, moduleOf, catalogued) : all;
         }
+    }
+
+    /** What is safe to give when the company's modules cannot be read. A permission whose module is not known is left out. */
+    static Set<String> withoutModules(Set<String> all, Map<String, String> moduleOf, Set<String> catalogued) {
+        Set<String> kept = new HashSet<>();
+        for (String permission : all) {
+            String module = moduleOf.get(permission);
+            if (module != null && !catalogued.contains(module)) kept.add(permission);
+        }
+        return kept;
     }
 
     /**

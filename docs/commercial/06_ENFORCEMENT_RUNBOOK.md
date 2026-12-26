@@ -1,5 +1,7 @@
 # Turning entitlement enforcement on: runbook
 
+**Read `11_ACCESS_ROLLOUT.md` first (26 December 2026).** Every module now has a path, `tenant_modules` is the only source, and there are two more switches.
+
 Status: written 5 Nov 2026 with patch 0627. Enforcement is OFF by default (`handyflow.entitlement.enforce`, env `ENTITLEMENT_ENFORCE`). In report mode a request a tenant is not entitled to is allowed and logged once per tenant and module (and again every 100th time) as `ENTITLEMENT-REPORT`.
 
 ## 1. Collect (run the app normally for at least one full business week)
@@ -53,7 +55,7 @@ Besides the per-request module check above, login, refresh and invitation-accept
 - Switch: `ENTITLEMENT_TOKEN_ENFORCE` (property `handyflow.entitlement.token-enforce`), default `false` = report only.
 - Report line, once per tenant and module per process: `TOKEN-ENTITLEMENT-REPORT tenant=<uuid> module=<key> N permission(s) would be removed from the token (enforcement is off)`.
 - Never dropped: `core` permissions, `unassigned` ones, and modules with no `module_catalogue` row (they stay report-only).
-- Login never fails because of it: any error in the check returns the permissions unchanged.
+- Login never fails because of it. On an error, report mode returns the permissions unchanged; when enforcing, only permissions known to belong to no sellable module are kept.
 - Read the report lines the same way as step 2 (change the pattern to `TOKEN-ENTITLEMENT-REPORT`). Turn it on after the per-request switch has been on without surprises, because a user keeps the old permissions until their token is refreshed (default access-token lifetime) or they log in again.
 - Not done yet: the `tcv` claim that forces a re-login when a tenant's modules change, so a module added mid-session shows up only at the next refresh.
 

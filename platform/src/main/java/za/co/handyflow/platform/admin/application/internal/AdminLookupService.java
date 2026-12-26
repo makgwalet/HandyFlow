@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.admin.domain.model.AdminAuditLog;
 import za.co.handyflow.platform.admin.domain.repository.AdminAuditLogRepository;
+import za.co.handyflow.platform.shared.EntitlementChanges;
 import za.co.handyflow.platform.shared.HandyFlowException;
 
 import java.math.BigDecimal;
@@ -286,6 +287,7 @@ public class AdminLookupService {
         jdbc.update("""
             UPDATE module_catalogue SET is_active = ? WHERE key = ?
             """, active, moduleKey);
+        EntitlementChanges.everyone();
         String action = active ? "ACTIVATE_MODULE_CATALOGUE" : "DEACTIVATE_MODULE_CATALOGUE";
         audit(adminId, adminEmail, action, "MODULE", moduleKey, moduleKey, null);
         log.info("Admin {} {} module {} in catalogue", adminEmail,
@@ -326,6 +328,8 @@ public class AdminLookupService {
                 icon != null ? icon : "Package",
                 category != null ? category : "OTHER",
                 sortOrder != null ? sortOrder : 999);
+
+        EntitlementChanges.everyone();
 
         // 4. Build full permission list: standard 3 + any extras
         List<String> allPermissions = new java.util.ArrayList<>();

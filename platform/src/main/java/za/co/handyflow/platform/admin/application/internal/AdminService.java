@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.admin.domain.model.AdminAuditLog;
 import za.co.handyflow.platform.admin.domain.repository.AdminAuditLogRepository;
 import za.co.handyflow.platform.admin.dto.*;
+import za.co.handyflow.platform.shared.EntitlementChanges;
 import za.co.handyflow.platform.shared.HandyFlowException;
 
 import java.math.BigDecimal;
@@ -242,6 +243,7 @@ public class AdminService {
                 "No running trial found for tenant: " + tenantSlug + ". If the trial has already ended, reactivate the company instead.",
                 HttpStatus.NOT_FOUND, "NOT_FOUND");
 
+        EntitlementChanges.everyone();   // staff act on a slug, and rarely; clearing every company is cheap
         audit(adminId, adminEmail, "EXTEND_PILOT", "TENANT", tenantSlug, tenantSlug,
                 "{\"days\":" + days + "}", ipAddress);
         log.info("Admin {} extended pilot for {} by {} days", adminEmail, tenantSlug, days);
@@ -262,6 +264,7 @@ public class AdminService {
             WHERE slug = ?
             """, tenantSlug);
 
+        EntitlementChanges.everyone();
         audit(adminId, adminEmail, "SUSPEND_TENANT", "TENANT", tenantSlug, tenantSlug,
                 "{\"reason\":\"" + reason + "\"}", ipAddress);
 
@@ -286,6 +289,7 @@ public class AdminService {
             WHERE slug = ?
             """, tenantSlug);
 
+        EntitlementChanges.everyone();
         audit(adminId, adminEmail, "REACTIVATE_TENANT", "TENANT", tenantSlug, tenantSlug,
                 null, ipAddress);
 
@@ -315,22 +319,8 @@ public class AdminService {
                 """, moduleKey, tenantSlug);
         }
 
-        // FIX: tenant_modules alone was never enough — FeatureGuard's real
-        // enforcement path (EntitlementService.isModuleActive()) checks the
-        // tenant's Plan and module_subscriptions, neither of which this
-        // method ever touched. Confirmed via a live 403 tonight: a module
-        // could show ACTIVE/accessible here while blocking every real
-        // request. moduleKey lowercased to match ModuleSubscription.
-        // activate()'s own convention and FeatureGuard's lowercase callers.
-         jdbc.update("""
-            INSERT INTO module_subscriptions
-                (id, tenant_id, module_key, status, price_cents, activated_at, created_at, updated_at, version)
-            SELECT gen_random_uuid(), t.id, ?, 'ACTIVE',
-                   COALESCE((SELECT monthly_price * 100 FROM module_catalogue WHERE key = ?), 0),
-                   NOW(), NOW(), NOW(), 0
-            FROM tenants t WHERE t.slug = ?
-            ON CONFLICT (tenant_id, module_key) DO UPDATE SET status = 'ACTIVE', updated_at = NOW()
-            """, moduleKey.toLowerCase(), moduleKey, tenantSlug);
+        // tenant_modules is the only record of access; module_subscriptions is no longer written (V1523).
+        EntitlementChanges.everyone();
 
         audit(adminId, adminEmail, "FORCE_ACTIVATE_MODULE", "MODULE",
                 moduleKey, tenantSlug + "/" + moduleKey,
@@ -342,13 +332,14 @@ public class AdminService {
     public void forceDeactivateModule(UUID adminId, String adminEmail, String tenantSlug,
                                       String moduleKey, String ipAddress) {
         // access_until is cleared: an old cancellation could have left a later date there, which would keep the module open.
+        // legacy_access too: this is how staff end a module that came with an old plan.
         jdbc.update("""
             UPDATE tenant_modules
-            SET status = 'CANCELLED', cancelled_at = NOW(), access_until = NULL, updated_at = NOW()
+            SET status = 'CANCELLED', cancelled_at = NOW(), access_until = NULL, legacy_access = FALSE, updated_at = NOW()
             WHERE tenant_id = (SELECT id FROM tenants WHERE slug = ?)
             AND module_key = ?
             """, tenantSlug, moduleKey);
-        // forceActivateModule writes this second record, so switching off must close it too.
+        // An old second record of access; closed so that a rollback does not open the module again.
         jdbc.update("""
             UPDATE module_subscriptions
             SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW(), version = version + 1
@@ -358,6 +349,7 @@ public class AdminService {
         // Tokens already issued still carry the module's rights: make them stale.
         jdbc.update("UPDATE tenants SET token_version = token_version + 1 WHERE slug = ?", tenantSlug);
 
+        EntitlementChanges.everyone();
         audit(adminId, adminEmail, "FORCE_DEACTIVATE_MODULE", "MODULE",
                 moduleKey, tenantSlug + "/" + moduleKey,
                 "{\"module\":\"" + moduleKey + "\"}", ipAddress);
@@ -428,6 +420,7 @@ public class AdminService {
                 "SELECT monthly_price FROM module_catalogue WHERE key = ?", moduleKey);
         jdbc.update("UPDATE module_catalogue SET monthly_price = ? WHERE key = ?",
                 newPrice, moduleKey);
+        EntitlementChanges.everyone();   // a module at R0 does not earn the free core
         audit(adminId, adminEmail, "UPDATE_MODULE_PRICE", "MODULE",
                 moduleKey, moduleKey,
                 "{\"oldPrice\":" + oldPrice + ",\"newPrice\":" + newPrice + "}",
@@ -502,6 +495,7 @@ public class AdminService {
         String before = jdbc.query("SELECT usage_tier FROM tenants WHERE slug = ?",
                 rs -> rs.next() ? rs.getString(1) : null, slug);
         jdbc.update("UPDATE tenants SET usage_tier = ?, updated_at = NOW() WHERE slug = ?", wanted, slug);
+        EntitlementChanges.everyone();
         audit(adminId, adminEmail, "SET_USAGE_TIER", "TENANT", slug, slug,
                 "from=" + before + " to=" + wanted + " reason=" + reason.trim(), ipAddress);
     }

@@ -5,6 +5,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.shared.EntitlementSnapshot;
+import za.co.handyflow.platform.shared.EntitlementSource;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.LocalDate;
@@ -25,6 +27,8 @@ public class UsageService {
     public static final String INVOICES = "INVOICES_ISSUED", QUOTES = "QUOTES_ISSUED", SEATS = "SEATS";
 
     private final JdbcTemplate jdbc;
+    /** The tier and its limits. */
+    private final EntitlementSource entitlements;
 
     public record Meter(long used, Integer limit, Integer percent, String level) {}
 
@@ -38,13 +42,10 @@ public class UsageService {
     @Transactional(readOnly = true)
     public Snapshot snapshot(TenantId tenantId, LocalDate today) {
         String period = String.format("%04d-%02d", today.getYear(), today.getMonthValue());
-        String tier = single("SELECT usage_tier FROM tenants WHERE id = ?", String.class, tenantId.getValue());
-        Integer invoiceLimit = tier == null ? null : limit(tier, INVOICES);
-        Integer seatLimit = tier == null ? null : limit(tier, SEATS);
-        Integer quoteLimit = tier == null ? null : limit(tier, QUOTES);
-        boolean provisional = tier != null && Boolean.TRUE.equals(single(
-                "SELECT bool_or(provisional) FROM usage_limits u WHERE tier = ? AND version = (SELECT max(version) FROM usage_limits "
-                + "WHERE tier = u.tier AND metric = u.metric AND effective_from <= (now() AT TIME ZONE 'Africa/Johannesburg')::date)", Boolean.class, tier));
+        EntitlementSnapshot plan = entitlements.of(tenantId);
+        String tier = plan.usageTier();
+        Integer invoiceLimit = limit(plan, INVOICES), seatLimit = limit(plan, SEATS), quoteLimit = limit(plan, QUOTES);
+        boolean provisional = plan.limits().values().stream().anyMatch(EntitlementSnapshot.Limit::provisional);
 
         Long issued = single("SELECT count(*) FROM usage_events WHERE tenant_id = ? AND metric = ? AND period = ?",
                 Long.class, tenantId.getValue(), INVOICES, period);
@@ -74,9 +75,9 @@ public class UsageService {
         }
     }
 
-    private Integer limit(String tier, String metric) {
-        return single("SELECT limit_value FROM usage_limits WHERE tier = ? AND metric = ? "
-                + "AND effective_from <= (now() AT TIME ZONE 'Africa/Johannesburg')::date ORDER BY version DESC LIMIT 1", Integer.class, tier, metric);
+    private static Integer limit(EntitlementSnapshot plan, String metric) {
+        EntitlementSnapshot.Limit l = plan.limits().get(metric);
+        return l == null ? null : l.value();
     }
 
     private <T> T single(String sql, Class<T> type, Object... args) {

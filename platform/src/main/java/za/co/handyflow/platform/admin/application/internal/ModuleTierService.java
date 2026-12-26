@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.admin.application.internal.TierPricing.ChangeKind;
 import za.co.handyflow.platform.admin.application.internal.TierPricing.Period;
 import za.co.handyflow.platform.admin.application.internal.TierPricing.Price;
+import za.co.handyflow.platform.shared.EntitlementChanges;
 import za.co.handyflow.platform.shared.HandyFlowException;
 
 import java.math.BigDecimal;
@@ -163,6 +164,7 @@ public class ModuleTierService {
             """, id, tenantId, moduleKey, tierCode, period.name(), from, priceId, snapshot, negotiated,
                 kind.name(), proration, adminId, trim(note));
 
+        EntitlementChanges.of(tenantId);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", id);
         out.put("change", kind.name());
@@ -183,6 +185,7 @@ public class ModuleTierService {
         if (endDate == null || !endDate.isAfter(start)) throw bad("The end date must be after the subscription start", "DATE_TOO_EARLY");
         jdbc.update("UPDATE tenant_module_subscriptions SET effective_to = ?, cancelled = TRUE, note = COALESCE(?, note) WHERE id = ?",
                 endDate, trim(note), current.get("id"));
+        EntitlementChanges.of(tenantId);
     }
 
     // ── Used by invoicing ────────────────────────────────────────────────────────

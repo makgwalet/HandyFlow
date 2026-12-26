@@ -25,6 +25,11 @@ final class EntitlementMode {
                         .collect(Collectors.toUnmodifiableSet());
     }
 
+    /** True when a company without the module is refused today: by a switch here, or by the module's own controllers. */
+    boolean refusesToday(String moduleKey) {
+        return enforces(moduleKey) || ModuleEntitlementPaths.GUARDED_IN_CODE.contains(moduleKey);
+    }
+
     boolean enforces(String moduleKey) {
         if (!ModuleEntitlementPaths.enforceable(moduleKey)) return false;
         return global || modules.contains(moduleKey.toLowerCase(Locale.ROOT));

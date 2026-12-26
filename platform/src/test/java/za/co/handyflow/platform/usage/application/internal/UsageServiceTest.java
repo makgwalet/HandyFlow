@@ -3,10 +3,13 @@ package za.co.handyflow.platform.usage.application.internal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import za.co.handyflow.platform.shared.EntitlementSnapshot;
+import za.co.handyflow.platform.shared.EntitlementState;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,11 +24,15 @@ class UsageServiceTest {
     private final TenantId tenant = TenantId.of(UUID.randomUUID());
     JdbcTemplate jdbc;
     UsageService service;
+    String tier;
+    Map<String, EntitlementSnapshot.Limit> limits = Map.of();
+
+    private static EntitlementSnapshot.Limit limit(int value, boolean provisional) { return new EntitlementSnapshot.Limit(value, provisional); }
 
     @BeforeEach
     void setUp() {
         jdbc = mock(JdbcTemplate.class);
-        service = new UsageService(jdbc);
+        service = new UsageService(jdbc, t -> new EntitlementSnapshot(t.getValue(), EntitlementState.ACTIVE, true, null, Map.of(), tier, limits, 1));
     }
 
     @SuppressWarnings("unchecked")
@@ -36,7 +43,6 @@ class UsageServiceTest {
 
     @Test
     void withoutATierThereAreNoLimitsButTheCountsAreStillShown() {
-        answer("SELECT usage_tier", String.class, null);
         answer("SELECT count(*) FROM usage_events", Long.class, 12L);
         answer("SELECT count(*) FROM users", Long.class, 3L);
         answer("SELECT count(*) FROM user_invitations", Long.class, 1L);
@@ -55,11 +61,8 @@ class UsageServiceTest {
 
     @Test
     void aStarterBusinessAtFortyOfFiftyInvoicesIsNearItsLimit() {
-        answer("SELECT usage_tier", String.class, "STARTER");
-        answer("SELECT limit_value", Integer.class, null);
-        when(jdbc.queryForList(org.mockito.ArgumentMatchers.startsWith("SELECT limit_value"), eq(Integer.class), eq("STARTER"), eq("INVOICES_ISSUED"))).thenReturn(List.of(50));
-        when(jdbc.queryForList(org.mockito.ArgumentMatchers.startsWith("SELECT limit_value"), eq(Integer.class), eq("STARTER"), eq("SEATS"))).thenReturn(List.of(5));
-        answer("SELECT bool_or", Boolean.class, true);
+        tier = "STARTER";
+        limits = Map.of("INVOICES_ISSUED", limit(50, true), "SEATS", limit(5, false));
         answer("SELECT count(*) FROM usage_events", Long.class, 40L);
         answer("SELECT count(*) FROM users", Long.class, 5L);
         answer("SELECT count(*) FROM user_invitations", Long.class, 0L);
@@ -74,11 +77,8 @@ class UsageServiceTest {
 
     @Test
     void quotesAreMeteredAgainstTheirOwnApprovedLimit() {
-        answer("SELECT usage_tier", String.class, "STARTER");
-        when(jdbc.queryForList(org.mockito.ArgumentMatchers.startsWith("SELECT limit_value"), eq(Integer.class), eq("STARTER"), eq("INVOICES_ISSUED"))).thenReturn(List.of(50));
-        when(jdbc.queryForList(org.mockito.ArgumentMatchers.startsWith("SELECT limit_value"), eq(Integer.class), eq("STARTER"), eq("QUOTES_ISSUED"))).thenReturn(List.of(100));
-        when(jdbc.queryForList(org.mockito.ArgumentMatchers.startsWith("SELECT limit_value"), eq(Integer.class), eq("STARTER"), eq("SEATS"))).thenReturn(List.of(5));
-        answer("SELECT bool_or", Boolean.class, false);
+        tier = "STARTER";
+        limits = Map.of("INVOICES_ISSUED", limit(50, false), "QUOTES_ISSUED", limit(100, false), "SEATS", limit(5, false));
         when(jdbc.queryForList(org.mockito.ArgumentMatchers.startsWith("SELECT count(*) FROM usage_events"), eq(Long.class), any(Object[].class)))
                 .thenAnswer(inv -> List.of(java.util.Arrays.asList(inv.getArguments()).contains("QUOTES_ISSUED") ? 90L : 10L));
         answer("SELECT count(*) FROM users", Long.class, 1L);

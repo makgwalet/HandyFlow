@@ -10,6 +10,7 @@ import za.co.handyflow.platform.billing.domain.model.TenantModule;
 import za.co.handyflow.platform.billing.domain.repository.ModuleCatalogueRepository;
 import za.co.handyflow.platform.billing.domain.repository.TenantModuleRepository;
 import za.co.handyflow.platform.billing.dto.*;
+import za.co.handyflow.platform.shared.EntitlementChanges;
 import za.co.handyflow.platform.shared.TenantId;
 import org.springframework.jdbc.core.JdbcTemplate;
 import za.co.handyflow.platform.billing.dto.CancelPreviewResponse;
@@ -59,6 +60,7 @@ public class ModuleService {
         } catch (Exception e) {
             log.warn("TOKEN-VERSION could not bump tenant {}: {}", tenantId, e.getMessage());
         }
+        EntitlementChanges.of(tenantId.getValue());
     }
 
     @Transactional(readOnly = true)
@@ -101,8 +103,13 @@ public class ModuleService {
                 log.info("Module {} already active for tenant={}", moduleKey, tenantId);
                 return toTenantModuleResponse(module, tenantId);
             }
-            // Re-activate cancelled/suspended module, or subscribe after a trial: straight to ACTIVE, the trial is a one-time offer
-            module.activate();
+            if (module.isLegacyOnly()) {
+                Instant now = Instant.now(), trialEnd = trialEnd(tenantId, now);
+                module.startFirst(trialEnd.isAfter(now) ? trialEnd : null);
+            } else {
+                // Re-activate cancelled/suspended module, or subscribe after a trial: straight to ACTIVE, the trial is a one-time offer
+                module.activate();
+            }
         } else {
             Instant now = Instant.now(), trialEnd = trialEnd(tenantId, now);
             module = trialEnd.isAfter(now)
@@ -157,7 +164,7 @@ public class ModuleService {
         ModuleCatalogue catalogue = catalogueRepo.findByKey(moduleKey)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown module: " + moduleKey));
         Instant end = null;
-        if (tenantModuleRepo.findByTenantAndKey(tenantId.getValue(), moduleKey).isEmpty()) {
+        if (tenantModuleRepo.findByTenantAndKey(tenantId.getValue(), moduleKey).filter(m -> !m.isLegacyOnly()).isEmpty()) {
             Instant now = Instant.now(), trialEnd = trialEnd(tenantId, now);
             if (trialEnd.isAfter(now)) end = trialEnd;
         }
@@ -188,8 +195,8 @@ public class ModuleService {
             """;
 
     /**
-     * module_subscriptions is a second record of access, written when staff switch a module on, and EntitlementService reads both. Left open, it
-     * kept a cancelled module working. Paid time that is left still counts: that is tenant_modules.access_until.
+     * module_subscriptions is an old second record of access. Nothing reads it for access since V1523; it is still closed so that it does not
+     * disagree with tenant_modules if this version has to be rolled back.
      */
     private void closeModuleSubscription(TenantId tenantId, String moduleKey) {
         jdbc.update(CLOSE_MODULE_SUBSCRIPTION_SQL, tenantId.getValue(), moduleKey);
@@ -227,6 +234,7 @@ public class ModuleService {
         tenantModuleRepo.findByTenantAndKey(tenantId.getValue(), moduleKey)
                 .ifPresent(m -> {
                     m.cancel();
+                    m.endLegacyAccess();
                     tenantModuleRepo.save(m);
                     closeModuleSubscription(tenantId, moduleKey);
                     log.info("Cancelled module={} tenant={}", moduleKey, tenantId);

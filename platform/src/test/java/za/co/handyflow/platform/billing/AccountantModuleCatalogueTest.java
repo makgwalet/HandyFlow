@@ -37,7 +37,7 @@ class AccountantModuleCatalogueTest {
     @Test void thePortalStaysOutsideTheGuardAndTheStaffPathsAreCovered() throws Exception {
         String p = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/billing/config/ModuleEntitlementPaths.java"));
         assertThat(p.contains("PREFIX_TO_MODULE.put(\"/api/v1/accountant/\", \"accountant\");")).isTrue();
-        assertThat(p.contains("List.of(\"/api/v1/accountant/portal/\")")).isTrue();
+        assertThat(za.co.handyflow.platform.billing.config.ModuleEntitlementPaths.moduleFor("/api/v1/accountant/portal/me")).isEmpty();
         assertThat(p.contains("Set.of(\"projects\", \"auditor\", \"ap\")")).isTrue();
         String r = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/billing/ModuleRules.java"));
         assertThat(r.contains("\"ap\", \"projects\", \"auditor\");")).isTrue();

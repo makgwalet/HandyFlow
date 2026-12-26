@@ -12,6 +12,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "subscriptions")
+@EntityListeners(EntitlementChangeListener.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Subscription {

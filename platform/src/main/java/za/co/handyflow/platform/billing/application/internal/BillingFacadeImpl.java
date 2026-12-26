@@ -1,30 +1,34 @@
 package za.co.handyflow.platform.billing.application.internal;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import za.co.handyflow.platform.billing.AccessRules;
+import za.co.handyflow.platform.billing.AccessRules.Action;
+import za.co.handyflow.platform.billing.AccessRules.Verdict;
+import za.co.handyflow.platform.billing.EntitlementSwitches;
 import za.co.handyflow.platform.billing.application.BillingFacade;
+import za.co.handyflow.platform.shared.EntitlementSource;
 import za.co.handyflow.platform.shared.TenantId;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 class BillingFacadeImpl implements BillingFacade {
 
-    private final EntitlementService entitlementService;
+    private final EntitlementSource entitlements;
+    private final EntitlementSwitches switches;
+
     @Override
     public boolean hasActiveSubscription(TenantId tenantId) {
-        return entitlementService.hasActiveSubscription(tenantId);
+        return AccessRules.account(entitlements.of(tenantId), Action.WRITE, switches) == Verdict.ALLOW;
     }
-
 
     @Override
     public boolean isModuleActive(TenantId tenantId, String moduleKey) {
-        return entitlementService.isModuleActive(tenantId, moduleKey);
+        return AccessRules.decide(entitlements.of(tenantId), moduleKey, Action.WRITE, switches) == Verdict.ALLOW;
     }
 
     @Override
-    public boolean isFeatureEnabled(TenantId tenantId, String featureKey) {
-        return entitlementService.isFeatureEnabled(tenantId, featureKey);
+    public boolean holdsModule(TenantId tenantId, String moduleKey) {
+        return AccessRules.decide(entitlements.of(tenantId), moduleKey, Action.EXPORT, switches) == Verdict.ALLOW;
     }
 }

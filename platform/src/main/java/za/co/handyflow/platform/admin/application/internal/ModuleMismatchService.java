@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.admin.domain.model.AdminAuditLog;
 import za.co.handyflow.platform.admin.domain.repository.AdminAuditLogRepository;
+import za.co.handyflow.platform.shared.EntitlementChanges;
 import za.co.handyflow.platform.shared.HandyFlowException;
 
 import java.util.List;
@@ -16,8 +17,9 @@ import java.util.UUID;
 
 /**
  * The two records of module access can disagree: module_subscriptions still ACTIVE while tenant_modules says the module is cancelled, suspended,
- * out of trial or was never there. The company then keeps a module it should not have. list() only reads; close() corrects the rows a person
- * picked from that list, and checks each one again. A module that is ACTIVE without a module_subscriptions row is normal and not listed.
+ * out of trial or was never there. Before V1523 the company then kept a module it should not have; V1523 kept that access as legacy_access, so
+ * nobody lost a module without a person deciding it. list() only reads; close() ends both records for the rows a person picked, and checks each
+ * one again. A module that is ACTIVE without a module_subscriptions row is normal and not listed.
  */
 @Slf4j
 @Service
@@ -32,7 +34,7 @@ public class ModuleMismatchService {
             WHERE ms.status = 'ACTIVE'
               AND (tm.id IS NULL
                    OR (tm.status = 'TRIAL' AND (tm.trial_ends_at IS NULL OR tm.trial_ends_at <= NOW()))
-                   OR tm.status IN ('CANCELLED', 'SUSPENDED'))
+                   OR tm.status IN ('CANCELLED', 'SUSPENDED', 'LEGACY'))
             """;
 
     static final String LIST_SQL = """
@@ -44,6 +46,13 @@ public class ModuleMismatchService {
             UPDATE module_subscriptions SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW(), version = version + 1
              WHERE id = ? AND id IN (SELECT ms.id
             """ + MISMATCH + ")";
+
+    /** The access V1523 kept because of the row being closed. */
+    static final String END_LEGACY_SQL = """
+            UPDATE tenant_modules tm SET legacy_access = FALSE, status = CASE WHEN tm.status = 'LEGACY' THEN 'CANCELLED' ELSE tm.status END, updated_at = NOW()
+              FROM module_subscriptions ms
+             WHERE ms.id = ? AND tm.tenant_id = ms.tenant_id AND LOWER(tm.module_key) = LOWER(ms.module_key) AND tm.legacy_access
+            """;
 
     private final JdbcTemplate jdbc;
     private final AdminAuditLogRepository audit;
@@ -62,6 +71,8 @@ public class ModuleMismatchService {
             List<UUID> tenant = jdbc.queryForList("SELECT tenant_id FROM module_subscriptions WHERE id = ?", UUID.class, id);
             if (jdbc.update(CLOSE_SQL, id) == 0) continue;
             closed++;
+            jdbc.update(END_LEGACY_SQL, id);
+            EntitlementChanges.of(tenant.get(0));
             jdbc.update("UPDATE tenants SET token_version = token_version + 1 WHERE id = ?", tenant.get(0));
             audit.save(AdminAuditLog.create(adminId, adminEmail, "CLOSE_MODULE_MISMATCH", "MODULE", id.toString(),
                     tenant.get(0).toString(), AdminAuthService.json(Map.of("reason", reason.strip())), ip));
