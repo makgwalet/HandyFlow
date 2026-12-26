@@ -69,7 +69,7 @@ class EmailTemplatesEscapingTest {
     @DisplayName("registrationConfirmation escapes firstName and companyName")
     void registrationConfirmation_escapesNames() {
         String html = EmailTemplates.registrationConfirmation(
-                PAYLOAD, PAYLOAD, "fastprint", List.of("CRM"), "https://example.com/verify");
+                PAYLOAD, PAYLOAD, "fastprint", List.of("CRM"), "https://example.com/verify", 30);
         assertThat(html).doesNotContain(PAYLOAD);
         assertThat(html).contains(ESCAPED);
     }
