@@ -18,7 +18,7 @@ import { Sidebar } from './Sidebar'
 import { ProfileMenu } from './ProfileMenu'
 import { CustomizerDrawer } from './CustomizerDrawer'
 import { ModuleRouteGuard, ReadOnlyBanner } from './ModuleRouteGuard'
-import { Toaster } from '../ui/Toaster'
+import { Part } from '../ui/ErrorBoundary'
 import { AccountNotices } from '../account/AccountNotices'
 import './shell.css'
 
@@ -112,14 +112,13 @@ export function AppShell() {
         <main className="hf-content" id="main-content">
           <div className="hf-content-inner">
             {!isSupportSession && <AccountNotices />}
-            <ModuleRouteGuard><Outlet /></ModuleRouteGuard>
+            <ModuleRouteGuard><Part name="This page" resetKey={location.pathname}><Outlet /></Part></ModuleRouteGuard>
           </div>
         </main>
       </div>
 
       <NotificationDrawer open={notifOpen} onClose={() => setNotifOpen(false)} />
       <CustomizerDrawer open={customizerOpen} onClose={closeCustomizer} />
-      <Toaster />
     </div>
   )
 }

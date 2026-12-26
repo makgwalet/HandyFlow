@@ -3,7 +3,6 @@
 // pages sit outside the staff app shell.
 import { Link, useNavigate } from 'react-router-dom'
 import { LogOut, HardHat } from 'lucide-react'
-import { Toaster } from '../../../components/ui/Toaster'
 import { usePortalAuthStore } from '../../../store/portalAuth.store'
 import { PM_PORTAL_HOME } from '../../../api/projectClientPortal.client'
 
@@ -29,7 +28,6 @@ export function PortalShell({ children, crumb }: { children: React.ReactNode; cr
         </div>
       </header>
       <main style={{ maxWidth: 1100, margin: '0 auto', padding: '20px 16px 48px' }}>{children}</main>
-      <Toaster />
     </div>
   )
 }
@@ -46,7 +44,6 @@ export function AuthCard({ title, sub, children }: { title: string; sub?: React.
         </div>
         {children}
       </div>
-      <Toaster />
     </div>
   )
 }

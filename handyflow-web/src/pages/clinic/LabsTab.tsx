@@ -7,7 +7,7 @@ import ModalShell from "./ModalShell"
 import { useState, useRef } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { useAuthStore } from "../../store/auth.store"
+import { accessToken } from "../../api/session"
 import { LAB_AI_OFF_TEXT, useLabAiEnabled } from "./labAi"
 import {
   FlaskConical, Upload, Download, Eye, CheckCircle, AlertCircle,
@@ -380,7 +380,7 @@ export function LabsTabEnhanced({ patient }: LabsTabProps) {
                   if (uploadForm.collectedAt) formData.append("collectedAt", new Date(uploadForm.collectedAt).toISOString())
                   formData.append("patientNameRaw", patient.fullName)
 
-                  const token = useAuthStore.getState().token
+                  const token = await accessToken()
                   const res = await fetch(`${apiClient.defaults.baseURL}/api/v1/clinic/lab/results`, {
                     method: "POST",
                     headers: token ? { Authorization: `Bearer ${token}` } : undefined,

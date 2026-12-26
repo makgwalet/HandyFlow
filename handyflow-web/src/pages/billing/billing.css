@@ -33,25 +33,7 @@
 .hf-bill-price { font-size: 16px; font-weight: 700; }
 .hf-bill-big { font-size: 26px; font-weight: 800; line-height: 1.15; }
 
-/* One button look for the whole section: adding and removing are the same size and in the same place. */
-.hf-btn { flex-shrink: 0; max-width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: var(--hf-radius-sm); border: 1px solid transparent; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-decoration: none; background: none; }
-.hf-btn.primary { background: var(--hf-primary); color: var(--hf-text-on-solid); }
-.hf-btn.primary:hover { background: var(--hf-primary-hover); }
-.hf-btn.secondary { background: var(--hf-surface); color: var(--hf-text-secondary); border-color: var(--hf-border-strong); }
-.hf-btn.secondary:hover { background: var(--hf-surface-sunken); }
-.hf-btn.danger { background: var(--hf-danger); color: var(--hf-text-on-solid); }
-.hf-btn.danger:hover { background: var(--hf-danger-hover); }
-.hf-btn:disabled { opacity: 0.6; cursor: default; }
-.hf-bill a:focus-visible, .hf-btn:focus-visible, .hf-bill input:focus-visible, .hf-bill select:focus-visible, .hf-bill textarea:focus-visible, .hf-bill .hf-segment:focus-visible { outline: none; box-shadow: var(--hf-focus-ring); border-radius: var(--hf-radius-sm); }
-
-.hf-bill-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-.hf-bill-table caption { text-align: left; font-weight: 700; padding-bottom: 8px; }
-.hf-bill-table th, .hf-bill-table td { padding: 10px 8px; border-bottom: 1px solid var(--hf-border-subtle); text-align: left; vertical-align: top; }
-.hf-bill-table thead th { font-size: 12px; font-weight: 600; color: var(--hf-text-muted); border-bottom-color: var(--hf-border); }
-.hf-bill-table tbody th { font-weight: 500; }
-.hf-bill-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.hf-bill-table tr.strong th, .hf-bill-table tr.strong td { font-weight: 700; }
-.hf-bill-table tr:last-child th, .hf-bill-table tr:last-child td { border-bottom: 0; }
+.hf-bill a:focus-visible, .hf-bill input:focus-visible, .hf-bill select:focus-visible, .hf-bill textarea:focus-visible, .hf-bill .hf-segment:focus-visible { outline: none; box-shadow: var(--hf-focus-ring); border-radius: var(--hf-radius-sm); }
 
 .hf-bill-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .hf-bill-field > span, .hf-bill-field > label { font-size: 13px; font-weight: 600; color: var(--hf-text-secondary); }
@@ -64,27 +46,12 @@
 .hf-bill-bar.warn > span { background: var(--hf-warning); }
 .hf-bill-bar.bad > span { background: var(--hf-danger); }
 
-.hf-bill-skeleton { opacity: 0; animation: hf-bill-late 0s 300ms forwards; }
-.hf-bill-skeleton > div { height: 84px; border-radius: var(--hf-radius-lg); background: var(--hf-surface-sunken); margin-bottom: 14px; }
-@keyframes hf-bill-late { to { opacity: 1; } }
-
 @media (max-width: 1023px) {
   .hf-bill-filters { grid-template-columns: 1fr 1fr; }
-  /* A wide table becomes a stack: each cell says which column it belongs to. The money table stays a table, it fits. */
-  .hf-bill-table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .hf-bill-table.stack caption, .hf-bill-table.stack, .hf-bill-table.stack tbody, .hf-bill-table.stack tr, .hf-bill-table.stack td, .hf-bill-table.stack th { display: block; }
-  .hf-bill-table.stack tr { border-bottom: 1px solid var(--hf-border); padding: 10px 0; }
-  .hf-bill-table.stack tr:last-child { border-bottom: 0; }
-  .hf-bill-table.stack td, .hf-bill-table.stack tbody th { border: 0; padding: 4px 0; }
-  .hf-bill-table.stack td[data-label] { display: flex; justify-content: space-between; gap: 12px; text-align: right; }
-  .hf-bill-table.stack td.num { white-space: normal; }
-  .hf-bill-table.stack td[data-label]::before { content: attr(data-label); color: var(--hf-text-muted); text-align: left; }
 }
 @media (max-width: 767px) {
   .hf-bill-two, .hf-bill-filters { grid-template-columns: 1fr; }
   .hf-bill-panel { padding: 16px; }
   .hf-bill-nav { margin-left: -16px; margin-right: -16px; padding: 0 12px; }
-  .hf-bill-money th, .hf-bill-money td { padding: 8px 4px; font-size: 12.5px; }
-  .hf-bill-money td.num, .hf-bill-money th.num { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .hf-bill * { transition: none; } }

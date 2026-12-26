@@ -318,6 +318,8 @@ public class SecurityConfig {
         // request is ever sent, and PATCH was never on it.
         config.setAllowedMethods(List.of("GET","POST","PUT","PATCH","DELETE","OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
+        // A browser hides other headers from a page on another origin. Same package: RequestReferenceFilter.
+        config.setExposedHeaders(List.of(RequestReferenceFilter.HEADER));
         config.setAllowCredentials(true);
         return new UrlBasedCorsConfigurationSource() {{
             registerCorsConfiguration("/**", config);

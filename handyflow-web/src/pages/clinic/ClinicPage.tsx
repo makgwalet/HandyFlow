@@ -16,34 +16,38 @@ import { apiClient } from "../../api/client"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import ConsultationDock from "./ConsultationDock"
 import { workspacePath } from "./workspace"
-import ClinicDashboard   from "./ClinicDashboard"
-import PatientsTab       from "./PatientsTab"
-import ScheduleTab       from "./ScheduleTab"
-import PractitionersTab  from "./PractitionersTab"
-import ClaimsTab         from "./ClaimsTab"
-import BillingTab        from "./BillingTab"
-import PatientFilePage   from "./PatientFilePage"
-import RecallsTab, { type RecallBookRequest } from "./RecallsTab"
-import WaitlistTab       from "./WaitlistTab"
-import HandoffQueueTab   from "./HandoffQueueTab"
-import DraftsTab         from "./DraftsTab"
-import AccessLogTab      from "./AccessLogTab"
-import BreakGlassReviewTab from "./BreakGlassReviewTab"
-import LetterheadsAdminTab from "./LetterheadsAdminTab"
-import VisitStagesAdminTab from "./VisitStagesAdminTab"
-import GrowthReferenceAdminTab from "./GrowthReferenceAdminTab"
-import IssuedDocumentsAdminTab from "./IssuedDocumentsAdminTab"
-import AiSettingsTab from "./AiSettingsTab"
-import ReportsTab from "./ReportsTab"
-import WaitingRoomTab    from "./WaitingRoomTab"
-import TimeOffTab        from "./TimeOffTab"
-import WorkingHoursTab   from "./WorkingHoursTab"
-import ClosuresTab       from "./ClosuresTab"
-import RoomsTab          from "./RoomsTab"
-import LabInboxTab       from "./LabInboxTab"
-import QuestionLibraryAdminTab from "./QuestionLibraryAdminTab"
+import type { RecallBookRequest } from "./RecallsTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { CLINIC_SECTIONS } from "../../navigation/moduleSections"
+import { lazyPage } from "../../lib/lazyPage"
+
+// Each section is fetched when it is opened.
+const ClinicDashboard = lazyPage(() => import("./ClinicDashboard"), "default")
+const PatientsTab = lazyPage(() => import("./PatientsTab"), "default")
+const ScheduleTab = lazyPage(() => import("./ScheduleTab"), "default")
+const PractitionersTab = lazyPage(() => import("./PractitionersTab"), "default")
+const ClaimsTab = lazyPage(() => import("./ClaimsTab"), "default")
+const BillingTab = lazyPage(() => import("./BillingTab"), "default")
+const PatientFilePage = lazyPage(() => import("./PatientFilePage"), "default")
+const RecallsTab = lazyPage(() => import("./RecallsTab"), "default")
+const WaitlistTab = lazyPage(() => import("./WaitlistTab"), "default")
+const HandoffQueueTab = lazyPage(() => import("./HandoffQueueTab"), "default")
+const DraftsTab = lazyPage(() => import("./DraftsTab"), "default")
+const AccessLogTab = lazyPage(() => import("./AccessLogTab"), "default")
+const BreakGlassReviewTab = lazyPage(() => import("./BreakGlassReviewTab"), "default")
+const LetterheadsAdminTab = lazyPage(() => import("./LetterheadsAdminTab"), "default")
+const VisitStagesAdminTab = lazyPage(() => import("./VisitStagesAdminTab"), "default")
+const GrowthReferenceAdminTab = lazyPage(() => import("./GrowthReferenceAdminTab"), "default")
+const IssuedDocumentsAdminTab = lazyPage(() => import("./IssuedDocumentsAdminTab"), "default")
+const AiSettingsTab = lazyPage(() => import("./AiSettingsTab"), "default")
+const ReportsTab = lazyPage(() => import("./ReportsTab"), "default")
+const WaitingRoomTab = lazyPage(() => import("./WaitingRoomTab"), "default")
+const TimeOffTab = lazyPage(() => import("./TimeOffTab"), "default")
+const WorkingHoursTab = lazyPage(() => import("./WorkingHoursTab"), "default")
+const ClosuresTab = lazyPage(() => import("./ClosuresTab"), "default")
+const RoomsTab = lazyPage(() => import("./RoomsTab"), "default")
+const LabInboxTab = lazyPage(() => import("./LabInboxTab"), "default")
+const QuestionLibraryAdminTab = lazyPage(() => import("./QuestionLibraryAdminTab"), "default")
 
 export type ClinicTab = "dashboard"|"patients"|"schedule"|"practitioners"|"claims"|"billing"|"recalls"|"waitlist"|"handoff"|"drafts"|"access-log"|"break-glass"|"waiting-room"|"time-off"|"working-hours"|"closures"|"rooms"|"lab-inbox"|"question-library"|"letterheads"|"visit-stages"|"growth-reference"|"issued-documents"|"reports"
 

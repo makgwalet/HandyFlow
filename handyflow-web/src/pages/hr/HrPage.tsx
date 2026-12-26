@@ -3,27 +3,30 @@
 // Sections are routes (/hr/:section) with navigation in the sidebar (see
 // navigation/moduleSections.ts and components/shell/SectionedModulePage).
 // HR opens on the employee register (/hr redirects to /hr/employees).
-import HrDashboard     from "./HrDashboard"
-import EmployeesTab    from "./EmployeesTab"
-import LeaveTab        from "./LeaveTab"
-import PayrollTab      from "./PayrollTab"
-import EmployeeRelationsTab from "./EmployeeRelationsTab"
-import LettersTab from "./LettersTab"
-import PerformanceTab from "./PerformanceTab"
-import ReportsTab from "./ReportsTab"
-import ComplianceTab   from "./ComplianceTab"
-import PayrollChecksTab from "./PayrollChecksTab"
-import TaxCertificatesTab from "./TaxCertificatesTab"
-import OnboardingTab from "./OnboardingTab"
-import AttendanceTab from "./AttendanceTab"
-import MyTraining from "./MyTraining"
-import MyTaxCertificates from "./MyTaxCertificates"
-import MyPay from "./MyPay"
-import MyLeave from "./MyLeave"
-import MyProfile from "./MyProfile"
-import TeamTraining from "./TeamTraining"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { HR_SECTIONS } from "../../navigation/moduleSections"
+import { lazyPage } from "../../lib/lazyPage"
+
+// Each section is fetched when it is opened.
+const HrDashboard = lazyPage(() => import("./HrDashboard"), "default")
+const EmployeesTab = lazyPage(() => import("./EmployeesTab"), "default")
+const LeaveTab = lazyPage(() => import("./LeaveTab"), "default")
+const PayrollTab = lazyPage(() => import("./PayrollTab"), "default")
+const EmployeeRelationsTab = lazyPage(() => import("./EmployeeRelationsTab"), "default")
+const LettersTab = lazyPage(() => import("./LettersTab"), "default")
+const PerformanceTab = lazyPage(() => import("./PerformanceTab"), "default")
+const ReportsTab = lazyPage(() => import("./ReportsTab"), "default")
+const ComplianceTab = lazyPage(() => import("./ComplianceTab"), "default")
+const PayrollChecksTab = lazyPage(() => import("./PayrollChecksTab"), "default")
+const TaxCertificatesTab = lazyPage(() => import("./TaxCertificatesTab"), "default")
+const OnboardingTab = lazyPage(() => import("./OnboardingTab"), "default")
+const AttendanceTab = lazyPage(() => import("./AttendanceTab"), "default")
+const MyTraining = lazyPage(() => import("./MyTraining"), "default")
+const MyTaxCertificates = lazyPage(() => import("./MyTaxCertificates"), "default")
+const MyPay = lazyPage(() => import("./MyPay"), "default")
+const MyLeave = lazyPage(() => import("./MyLeave"), "default")
+const MyProfile = lazyPage(() => import("./MyProfile"), "default")
+const TeamTraining = lazyPage(() => import("./TeamTraining"), "default")
 
 export function HrPage() {
   return (

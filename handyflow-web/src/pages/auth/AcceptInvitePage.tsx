@@ -6,7 +6,9 @@ import { apiClient } from '../../api/client'
 import { legalApi } from '../../api/account.api'
 import type { AuthResponse } from '../../types/auth.types'
 import { errorMessage } from '../../store/toast.store'
-import { AuthPage, PasswordField, StepTitle, Wrong } from './parts'
+import { PasswordField, TickField } from '../../components/ui/fields'
+import { AuthPage, StepTitle, Wrong } from './parts'
+import { Skeleton } from '../../components/ui/Skeleton'
 import { useStartSession } from './useSession'
 
 interface Invitation { firstName: string; lastName: string; email: string; roleName: string; hasAccount?: boolean | null }
@@ -37,7 +39,7 @@ export function AcceptInvitePage() {
       </div>
     </AuthPage>
   )
-  if (!invitation.data) return <AuthPage><p role="status">Checking your invitation…</p></AuthPage>
+  if (!invitation.data) return <AuthPage><Skeleton shape="form" count={2} label="Checking your invitation" /></AuthPage>
 
   const short = password.length < 8
   return (
@@ -48,10 +50,9 @@ export function AcceptInvitePage() {
         {known && <p>You already use HandyFlow with this address. Enter the password you have; you do not need a second one.</p>}
         <input type="hidden" autoComplete="username" value={invitation.data.email} readOnly />
         <PasswordField label={known ? 'Your HandyFlow password' : 'Choose a password'} autoComplete={known ? 'current-password' : 'new-password'} value={password} onChange={setPassword} maxLength={72} required
-          hint={known ? undefined : 'At least 8 characters.'} bad={tried && short ? (known ? 'Enter your password.' : 'Use at least 8 characters.') : null} />
-        <label className="hf-tick"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} required aria-describedby={tried && !agreed ? 'agree-bad' : undefined} />
-          <span>I accept the <Link to="/terms" target="_blank">Terms of Service</Link> and the <Link to="/privacy" target="_blank">Privacy Policy</Link>.</span></label>
-        {tried && !agreed && <span className="hf-ask"><span className="bad" id="agree-bad" role="alert">You need to accept both to continue.</span></span>}
+          hint={known ? undefined : 'At least 8 characters.'} problem={tried && short ? (known ? 'Enter your password.' : 'Use at least 8 characters.') : null} />
+        <TickField checked={agreed} onChange={setAgreed} required problem={tried && !agreed ? 'You need to accept both to continue.' : null}
+          label={<>I accept the <Link to="/terms" target="_blank">Terms of Service</Link> and the <Link to="/privacy" target="_blank">Privacy Policy</Link>.</>} />
         <Wrong error={accept.error} />
         <button type="submit" className="hf-btn primary full" disabled={accept.isPending}>{accept.isPending ? 'One moment…' : known ? 'Accept and sign in' : 'Create my account'}</button>
         {known && <p className="hint">Forgot it? <Link to="/forgot-password">Reset your password</Link> and open the link in the email again, or <button type="button" className="hf-btn secondary" onClick={() => { setFresh(true); setPassword(''); setTried(false); accept.reset() }}>use a separate password here</button></p>}

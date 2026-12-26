@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { Dialog } from "../../components/ui/Dialog"
 import { usePermission } from "../../hooks/usePermission"
 import {
   APPROVAL_NOTE, CLOSE_NOTE, BODY_CLEARED_NOTE, MAPPING_NOTE, PROPOSAL_NOTE, mappingBody, mappingForm, mappingProblem, proposalTone, APPLY_NOTE, canApplyEvent, type MappingForm, MATCH_NOTE, matchSummaryText, matchText, type MatchSummary, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
@@ -65,7 +66,7 @@ export default function PaymentEventsSection() {
   return (
     <section aria-label="Payment notifications">
       <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginBottom: 8 }}>{INTAKE_NOTE}</div>
-      {error && <div role="alert" style={{ fontSize: 12, color: TONE.bad, marginBottom: 6 }}>{error}</div>}
+      {error && !form && !panel && <div role="alert" style={{ fontSize: 12, color: TONE.bad, marginBottom: 6 }}>{error}</div>}
 
       <div style={{ fontSize: 13, fontWeight: 700, margin: "6px 0" }}>Endpoints</div>
       {endpoints.isError && <div role="alert" style={{ fontSize: 12, color: TONE.bad }}>The endpoints could not be loaded.</div>}
@@ -93,7 +94,7 @@ export default function PaymentEventsSection() {
       <div style={{ marginTop: 10 }}><button type="button" style={primary} onClick={() => { setError(""); setForm({ ...EMPTY_FORM }) }}>Add an endpoint</button></div>
 
       {form && (
-        <div role="dialog" aria-label="Add an endpoint" style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 12, marginTop: 10 }}>
+        <Dialog title="Add an endpoint" onClose={() => setForm(null)}><div>
           <label htmlFor="pe-provider" style={{ fontSize: 12 }}>Provider code (capitals, like PAYFAST)</label>
           <input id="pe-provider" style={field} value={form.provider} onChange={e => setForm({ ...form, provider: e.target.value.toUpperCase() })} />
           <label htmlFor="pe-label" style={{ fontSize: 12, display: "block", marginTop: 8 }}>Name</label>
@@ -117,12 +118,12 @@ export default function PaymentEventsSection() {
             <button type="button" style={btn} onClick={() => setForm(null)}>Cancel</button>
             <button type="button" style={primary} disabled={!!problem || create.isPending} onClick={() => create.mutate(form)}>{create.isPending ? "Adding…" : "Add the endpoint"}</button>
           </div>
-        </div>)}
+        </div>{error && <div role="alert" className="hf-say bad">{error}</div>}</Dialog>)}
 
       {mapEp && <MappingPanel ep={mapEp} onClose={() => setMapEp(null)} onSaved={() => { setMapEp(null); refresh() }} />}
 
       {panel && (
-        <div role="dialog" aria-label={panel.kind === "rotate" ? "Ask for a new secret" : "Revoke an endpoint"} style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 12, marginTop: 10 }}>
+        <Dialog title={panel.kind === "rotate" ? "Ask for a new secret" : "Revoke an endpoint"} onClose={() => setPanel(null)}><div>
           <div style={{ fontSize: 13, marginBottom: 6 }}>{panel.kind === "rotate" ? `Ask for a new signing secret for ${panel.ep.label}. ${ROTATE_NOTE}` : `Revoke ${panel.ep.label} for good. Its token stops working at once.`}</div>
           <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
             <button type="button" style={btn} onClick={() => setPanel(null)}>Cancel</button>
@@ -130,10 +131,10 @@ export default function PaymentEventsSection() {
               ? <button type="button" style={primary} disabled={rotate.isPending} onClick={() => rotate.mutate(panel.ep)}>Ask for a new secret</button>
               : <button type="button" style={primary} disabled={revoke.isPending} onClick={() => revoke.mutate(panel.ep)}>Revoke the endpoint</button>}
           </div>
-        </div>)}
+        </div>{error && <div role="alert" className="hf-say bad">{error}</div>}</Dialog>)}
 
       {secret && (
-        <div role="dialog" aria-label="Your endpoint details" style={{ border: "2px solid var(--hf-warning-text)", borderRadius: 10, padding: 12, marginTop: 10 }}>
+        <Dialog title="Your endpoint details" onClose={() => setSecret(null)} busy><div>
           <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>{secret.endpoint.label}: copy these now</div>
           <div style={{ fontSize: 12, marginBottom: 6 }}>{SECRET_NOTE}</div>
           <div style={{ fontSize: 12, marginBottom: 6, color: TONE.warn }}>{APPROVAL_NOTE}</div>
@@ -144,7 +145,7 @@ export default function PaymentEventsSection() {
           <label htmlFor="pe-secret" style={{ fontSize: 12, display: "block", marginTop: 6 }}>Signing secret</label>
           <input id="pe-secret" readOnly style={{ ...field, fontFamily: "monospace" }} value={secret.signingSecret} onFocus={e => e.currentTarget.select()} />
           <div style={{ marginTop: 10 }}><button type="button" style={primary} onClick={() => { setSecret(null); create.reset(); rotate.reset() }}>I have copied them</button></div>
-        </div>)}
+        </div></Dialog>)}
 
       <div style={{ fontSize: 13, fontWeight: 700, margin: "16px 0 6px" }}>Events received</div>
       <label htmlFor="pe-view" style={{ fontSize: 12 }}>Show </label>
@@ -187,7 +188,7 @@ function EventPanel({ id, onClose, onClosed }: { id: string; onClose: () => void
   const ev = d?.event
   const problem = ev ? closeProblem(ev.handling, outcome, note) : null
   return (
-    <div role="dialog" aria-label="Payment event" style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 12, marginTop: 10 }}>
+    <Dialog title="Payment event" onClose={onClose}><div>
       {detail.isError && <div role="alert" style={{ fontSize: 12, color: TONE.bad }}>The event could not be loaded.</div>}
       {ev && d && (<>
         <div style={{ fontWeight: 700, fontSize: 13 }}>{ev.provider} · {ev.providerEventId}</div>
@@ -222,7 +223,7 @@ function EventPanel({ id, onClose, onClosed }: { id: string; onClose: () => void
         </div>)}
       </>)}
       <div style={{ marginTop: 10 }}><button type="button" style={btn} onClick={onClose}>Close this window</button></div>
-    </div>)
+    </div></Dialog>)
 }
 
 function MappingPanel({ ep, onClose, onSaved }: { ep: EndpointView; onClose: () => void; onSaved: () => void }) {
@@ -235,7 +236,7 @@ function MappingPanel({ ep, onClose, onSaved }: { ep: EndpointView; onClose: () 
   const set = (k: keyof MappingForm) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
   const problem = mappingProblem(f)
   return (
-    <div role="dialog" aria-label={`Fields of ${ep.label}`} style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 12, marginTop: 10 }}>
+    <Dialog title={`Fields of ${ep.label}`} onClose={onClose}><div>
       <div style={{ fontSize: 13, marginBottom: 6 }}>{MAPPING_NOTE}</div>
       <label htmlFor="pe-sp" style={{ fontSize: 12 }}>Status field (like data.status)</label>
       <input id="pe-sp" style={field} value={f.statusPath} onChange={set("statusPath")} />
@@ -253,5 +254,5 @@ function MappingPanel({ ep, onClose, onSaved }: { ep: EndpointView; onClose: () 
         <button type="button" style={btn} onClick={onClose}>Cancel</button>
         <button type="button" style={primary} disabled={save.isPending || !!problem} onClick={() => save.mutate()}>Save fields</button>
       </div>
-    </div>)
+    </div></Dialog>)
 }

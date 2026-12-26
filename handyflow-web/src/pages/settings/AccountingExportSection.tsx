@@ -62,9 +62,9 @@ export default function AccountingExportSection() {
       )}
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <button style={btn} onClick={run} disabled={busy}>{busy ? "Preparing..." : "Download CSV"}</button>
-        {msg && <span role={msg.bad ? "alert" : "status"} style={{ fontSize: 12, color: msg.bad ? "var(--hf-danger-text)" : "var(--hf-text-faint)" }}>{msg.text}</span>}
+        {msg && <span role={msg.bad ? "alert" : "status"} style={{ fontSize: 12, color: msg.bad ? "var(--hf-danger-text)" : "var(--hf-text-muted)" }}>{msg.text}</span>}
       </div>
-      <p style={{ margin: 0, fontSize: 12, color: "var(--hf-text-faint)" }}>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--hf-text-muted)" }}>
         For a live connection use an API key limited to invoicing (read only) or a webhook for INVOICE_ISSUED, INVOICE_PAYMENT_RECORDED, INVOICE_VOIDED, CREDIT_NOTE_ISSUED or RECEIPT_RECORDED. Both are set up under the security module's public API settings.
       </p>
     </div>

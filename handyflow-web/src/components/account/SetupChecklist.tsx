@@ -6,7 +6,7 @@ import { Circle, CircleCheck, CircleMinus } from 'lucide-react'
 import { CHECKLIST_KEY, signupApi, type SetupChecklist as List, type StepState } from '../../api/account.api'
 import { usePermission } from '../../hooks/usePermission'
 import { errorMessage } from '../../store/toast.store'
-import '../../pages/billing/billing.css'
+import '../ui/ui.css'
 import '../../pages/auth/auth.css'
 
 const MARK = { OPEN: Circle, DONE: CircleCheck, SKIPPED: CircleMinus }

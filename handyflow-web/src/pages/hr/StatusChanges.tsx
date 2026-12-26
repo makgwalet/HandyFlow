@@ -6,6 +6,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { Dialog } from "../../components/ui/Dialog"
 import { usePermission } from "../../hooks/usePermission"
 
 export interface StatusItem {
@@ -35,10 +36,7 @@ export function StatusChangeDialog({ employeeId, employeeName, currentStatus, on
   })
   const problem = reasonProblem(reason)
   return (
-    <div role="dialog" aria-modal="true" aria-label={to === "SUSPENDED" ? `Suspend ${employeeName}` : `Reinstate ${employeeName}`}
-      style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div style={{ background: "var(--hf-surface)", borderRadius: 14, width: "100%", maxWidth: 440, padding: 20 }}>
-        <h3 style={{ margin: "0 0 4px", fontSize: 17 }}>{to === "SUSPENDED" ? "Suspend" : "Reinstate"} {employeeName}</h3>
+    <Dialog title={`${to === "SUSPENDED" ? "Suspend" : "Reinstate"} ${employeeName}`} onClose={onClose}>
         <p style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "0 0 12px" }}>
           Another HR manager has to approve this before it takes effect. Nobody approves their own request.
         </p>
@@ -57,8 +55,7 @@ export function StatusChangeDialog({ employeeId, employeeName, currentStatus, on
           {!result && <button type="button" disabled={!!problem || send.isPending} onClick={() => send.mutate()}>
             {send.isPending ? "Saving…" : emergency ? "Suspend now" : to === "SUSPENDED" ? "Ask for suspension" : "Ask for reinstatement"}</button>}
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }
 

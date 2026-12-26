@@ -11,6 +11,7 @@ import {
 import type { ElementType } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '../api/client'
+import { moduleKeys } from '../api/queryKeys'
 
 /** One row of GET /api/v1/billing/modules. monthlyPrice is before VAT; 0 means that no price was decided yet. */
 export interface CatalogueModule {
@@ -51,8 +52,6 @@ export function readable(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-export const MODULE_CATALOGUE_QUERY_KEY = ['module-catalogue'] as const
-
 export async function fetchModuleCatalogue(): Promise<CatalogueModule[]> {
   // The real client unwraps ApiResponse; mocked clients in tests may not.
   const d = (await apiClient.get('/api/v1/billing/modules')).data
@@ -61,5 +60,5 @@ export async function fetchModuleCatalogue(): Promise<CatalogueModule[]> {
 
 /** The same for every company. Kept for five minutes and read again after that; HandyFlow changes it rarely and nothing depends on it at once. */
 export function useModuleCatalogue() {
-  return useQuery<CatalogueModule[]>({ queryKey: MODULE_CATALOGUE_QUERY_KEY, queryFn: fetchModuleCatalogue, staleTime: 5 * 60 * 1000 })
+  return useQuery<CatalogueModule[]>({ queryKey: moduleKeys.catalogue, queryFn: fetchModuleCatalogue, staleTime: 5 * 60 * 1000 })
 }

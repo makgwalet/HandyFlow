@@ -10,29 +10,34 @@
 // za.co.handyflow.platform.agriculture's 7 Increment-1 controllers.
 import { useState } from "react"
 import { Navigate, useLocation, useParams } from "react-router-dom"
-import AgDashboard from "./AgDashboard"
-import AgFarmsTab, { type FarmResponse } from "./AgFarmsTab"
-import AgFarmDetail from "./AgFarmDetail"
-import AgSpeciesTab from "./AgSpeciesTab"
+import type { FarmResponse } from "./AgFarmsTab"
 import AgFarmScope from "./AgFarmScope"
-import AgCropCyclesTab from "./AgCropCyclesTab"
-import AgSeasonsTab from "./AgSeasonsTab"
-import AgCropTypesTab from "./AgCropTypesTab"
-import AgCostReportsTab from "./AgCostReportsTab"
-import AgTrendsTab from "./AgTrendsTab"
-import AgCostLedgerTab from "./AgCostLedgerTab"
-import AgSalesTab from "./AgSalesTab"
-import AgLabourTab from "./AgLabourTab"
-import AgEquipmentFuelTab from "./AgEquipmentFuelTab"
-import AgProfitabilityTab from "./AgProfitabilityTab"
-import AgBudgetsTab from "./AgBudgetsTab"
-import AgJobCardsTab from "./AgJobCardsTab"
-import AgLinkedFarm from "./AgLinkedFarm"
 import AgConfirmHost from "./AgConfirmHost"
 import { parseFarmLink } from "./agDeepLink.logic"
+import { Part } from "../../components/ui/ErrorBoundary"
 import { PageHeader } from "../../components/ui/PageHeader"
 import "../../styles/agriculture.css"
 import { AGRICULTURE_SECTIONS, findSection } from "../../navigation/moduleSections"
+import { lazyPage } from "../../lib/lazyPage"
+
+// Each section is fetched when it is opened.
+const AgDashboard = lazyPage(() => import("./AgDashboard"), "default")
+const AgFarmsTab = lazyPage(() => import("./AgFarmsTab"), "default")
+const AgLinkedFarm = lazyPage(() => import("./AgLinkedFarm"), "default")
+const AgFarmDetail = lazyPage(() => import("./AgFarmDetail"), "default")
+const AgSpeciesTab = lazyPage(() => import("./AgSpeciesTab"), "default")
+const AgCropCyclesTab = lazyPage(() => import("./AgCropCyclesTab"), "default")
+const AgSeasonsTab = lazyPage(() => import("./AgSeasonsTab"), "default")
+const AgCropTypesTab = lazyPage(() => import("./AgCropTypesTab"), "default")
+const AgCostReportsTab = lazyPage(() => import("./AgCostReportsTab"), "default")
+const AgTrendsTab = lazyPage(() => import("./AgTrendsTab"), "default")
+const AgCostLedgerTab = lazyPage(() => import("./AgCostLedgerTab"), "default")
+const AgSalesTab = lazyPage(() => import("./AgSalesTab"), "default")
+const AgLabourTab = lazyPage(() => import("./AgLabourTab"), "default")
+const AgEquipmentFuelTab = lazyPage(() => import("./AgEquipmentFuelTab"), "default")
+const AgProfitabilityTab = lazyPage(() => import("./AgProfitabilityTab"), "default")
+const AgBudgetsTab = lazyPage(() => import("./AgBudgetsTab"), "default")
+const AgJobCardsTab = lazyPage(() => import("./AgJobCardsTab"), "default")
 
 /**
  * Sections are routes (/agriculture/:section) with navigation in the
@@ -63,6 +68,7 @@ export default function AgriculturePage() {
     <div className="hf-ag">
       <AgConfirmHost />
       <PageHeader title={selectedFarm ? selectedFarm.name : section.label} icon={section.icon} breadcrumbs={crumbs} />
+      <Part name={section.label} shape="rows" resetKey={`${location.pathname}${selectedFarm?.id ?? ""}`}>
       {farmLink && !selectedFarm ? (
         <AgLinkedFarm key={location.key} link={farmLink} />
       ) : selectedFarm ? (
@@ -86,6 +92,7 @@ export default function AgriculturePage() {
           {section.id === "costs" && <AgFarmScope>{farm => <AgCostReportsTab farmId={farm.id} />}</AgFarmScope>}
         </>
       )}
+      </Part>
     </div>
   )
 }

@@ -7,7 +7,10 @@ import { Search } from 'lucide-react'
 import { signupApi, type SignupOptions } from '../../api/account.api'
 import { useModuleCatalogue, type CatalogueModule } from '../../navigation/moduleCatalogue'
 import { ModuleIcon } from '../billing/parts'
-import { AuthPage, PasswordField, StepTitle, TextField, Wrong, codeOf } from './parts'
+import { PasswordField, SelectField, TextField, TickField } from '../../components/ui/fields'
+import { Skeleton } from '../../components/ui/Skeleton'
+import { codeOf } from './errorCode'
+import { AuthPage, StepTitle, Wrong } from './parts'
 import { coreNames, emailLooksRight, priceLabel, sizeLabel, sortForBusiness, soldModules } from './signupModules'
 import { useStartSession } from './useSession'
 
@@ -23,11 +26,14 @@ export function RegisterPage() {
   const [agreed, setAgreed] = useState(false)
   const [news, setNews] = useState<Record<string, boolean>>({})
   const [tried, setTried] = useState(false)
+  const [left, setLeft] = useState<Record<string, boolean>>({})
 
   const options = useQuery<SignupOptions>({ queryKey: ['signup-options'], queryFn: signupApi.options, staleTime: 5 * 60 * 1000 })
   const catalogue = useModuleCatalogue()
   const o = options.data
-  const set = (k: keyof typeof me) => (v: string) => setMe(m => ({ ...m, [k]: v }))
+  // Checked when the person leaves the box; what was wrong goes away while they type.
+  const set = (k: keyof typeof me) => (v: string) => { setMe(m => ({ ...m, [k]: v })); setLeft(l => ({ ...l, [k]: false })) }
+  const leave = (k: keyof typeof me) => () => setLeft(l => ({ ...l, [k]: !!me[k] }))
 
   const register = useMutation({
     mutationFn: () => signupApi.register({ ...me, fullName: me.fullName.trim(), email: me.email.trim(), businessName: me.businessName.trim(), phone: me.phone.trim() || undefined, businessType, sizeBand, moduleKeys: modules, acceptedDocuments: o!.documents.map(d => d.id), marketing: news }),
@@ -41,7 +47,7 @@ export function RegisterPage() {
     password: me.password.length >= 8 ? null : 'Use at least 8 characters.',
     businessName: me.businessName.trim().length >= 2 ? null : 'Enter the name of your business.',
   }
-  const bad = (k: keyof typeof wrong) => tried ? wrong[k] : null
+  const bad = (k: keyof typeof wrong) => tried || left[k] ? wrong[k] : null
   const go = (to: number) => { setTried(false); register.reset(); setStep(to); window.scrollTo(0, 0) }
 
   const next = (e: FormEvent) => {
@@ -64,30 +70,24 @@ export function RegisterPage() {
         {step === 0 && <>
           <StepTitle>Start your free trial</StepTitle>
           <p className="lead">{o ? `Free for ${o.trialDays} days. ` : ''}No card needed.</p>
-          <TextField label="Your name and surname" autoComplete="name" value={me.fullName} onChange={set('fullName')} bad={bad('fullName')} required />
-          <TextField label="Work email" type="email" autoComplete="email" value={me.email} onChange={set('email')} bad={bad('email')} hint="You sign in with this." required />
-          <PasswordField autoComplete="new-password" value={me.password} onChange={set('password')} bad={bad('password')} hint="At least 8 characters." maxLength={72} required />
-          <TextField label="Business name" autoComplete="organization" value={me.businessName} onChange={set('businessName')} bad={bad('businessName')} required />
+          <TextField label="Your name and surname" autoComplete="name" value={me.fullName} onChange={set('fullName')} onBlur={leave('fullName')} problem={bad('fullName')} required />
+          <TextField label="Work email" type="email" autoComplete="email" value={me.email} onChange={set('email')} onBlur={leave('email')} problem={bad('email')} hint="You sign in with this." required />
+          <PasswordField autoComplete="new-password" value={me.password} onChange={set('password')} onBlur={leave('password')} problem={bad('password')} hint="At least 8 characters." maxLength={72} required />
+          <TextField label="Business name" autoComplete="organization" value={me.businessName} onChange={set('businessName')} onBlur={leave('businessName')} problem={bad('businessName')} required />
         </>}
 
         {step === 1 && <>
           <StepTitle>About {me.businessName.trim()}</StepTitle>
           <OptionsMissing query={options} />
           {o && <>
-            <div className="hf-ask">
-              <label htmlFor="kind">What kind of business is it?</label>
-              <select id="kind" value={businessType} onChange={e => { setBusinessType(e.target.value) }} required aria-invalid={tried && !businessType ? true : undefined} aria-describedby={tried && !businessType ? 'kind-bad' : undefined}>
-                <option value="" disabled>Choose one</option>
-                {o.businessTypes.map(b => <option key={b.code} value={b.code}>{b.label}</option>)}
-              </select>
-              {tried && !businessType && <span className="bad" id="kind-bad">Choose the kind that fits best.</span>}
-            </div>
+            <SelectField label="What kind of business is it?" none="Choose one" options={o.businessTypes.map(b => ({ value: b.code, label: b.label }))} value={businessType} onChange={setBusinessType} required
+              problem={tried && !businessType ? 'Choose the kind that fits best.' : null} />
             <fieldset aria-describedby={tried && !sizeBand ? 'size-bad' : undefined}>
               <legend>How many people work here?</legend>
               <div className="hf-choices">
                 {o.sizeBands.map(b => <label key={b} className="hf-choice"><input type="radio" name="size" value={b} checked={sizeBand === b} onChange={() => setSizeBand(b)} required /><span>{sizeLabel(b)}</span></label>)}
               </div>
-              {tried && !sizeBand && <span className="bad" id="size-bad">Choose a number. An estimate is fine.</span>}
+              {tried && !sizeBand && <span className="problem" id="size-bad">Choose a number. An estimate is fine.</span>}
             </fieldset>
             {sizeBand === '250+' && <div className="hf-say info">For a company of your size we can help with the setup. Email <a href="mailto:support@handyflow.co.za?subject=Setting%20up%20HandyFlow">support@handyflow.co.za</a> for a call, or simply carry on by yourself.</div>}
             <TextField label="Phone number (optional)" type="tel" autoComplete="tel" value={me.phone} onChange={set('phone')} maxLength={50} />
@@ -102,13 +102,12 @@ export function RegisterPage() {
             : <OptionsMissing query={catalogue} />}
           <OptionsMissing query={options} />
           {o && <>
-            <label className="hf-tick"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} required aria-describedby={tried && !agreed ? 'agree-bad' : undefined} />
-              <span>I accept the <Link to="/terms" target="_blank">Terms of Service<span className="hf-sr-only"> (opens in a new tab)</span></Link> and the <Link to="/privacy" target="_blank">Privacy Policy<span className="hf-sr-only"> (opens in a new tab)</span></Link>.
-                {o.documents.some(d => d.placeholder) && <span className="hint"> These are not final yet. You will be asked again when they are.</span>}</span></label>
-            {tried && !agreed && <span className="hf-ask"><span className="bad" id="agree-bad" role="alert">You need to accept both to continue.</span></span>}
+            <TickField checked={agreed} onChange={setAgreed} required problem={tried && !agreed ? 'You need to accept both to continue.' : null} label={<>
+              I accept the <Link to="/terms" target="_blank">Terms of Service<span className="hf-sr-only"> (opens in a new tab)</span></Link> and the <Link to="/privacy" target="_blank">Privacy Policy<span className="hf-sr-only"> (opens in a new tab)</span></Link>.
+                {o.documents.some(d => d.placeholder) && <span className="hint"> These are not final yet. You will be asked again when they are.</span>}</>} />
             <fieldset>
               <legend>News from HandyFlow (optional)</legend>
-              {o.marketing.map(m => <label key={m.code} className="hf-tick"><input type="checkbox" checked={!!news[m.code]} onChange={e => setNews(n => ({ ...n, [m.code]: e.target.checked }))} /><span>{m.wording}</span></label>)}
+              {o.marketing.map(m => <TickField key={m.code} label={m.wording} checked={!!news[m.code]} onChange={on => setNews(n => ({ ...n, [m.code]: on }))} />)}
               <span className="hint">You can change this at any time in your profile.</span>
             </fieldset>
           </>}
@@ -129,7 +128,7 @@ export function RegisterPage() {
 function OptionsMissing({ query }: { query: { data?: unknown; isError: boolean; isFetching: boolean; refetch: () => unknown } }) {
   if (query.data) return null
   if (query.isError && !query.isFetching) return <div role="alert" className="hf-say bad">This page could not be loaded completely. <button type="button" className="hf-btn secondary" onClick={() => void query.refetch()}>Try again</button></div>
-  return <p role="status" className="hint">Loading…</p>
+  return <Skeleton shape="form" count={2} />
 }
 
 /** The ones that fit the kind of business first; the rest behind a button, with a box to search. Checkboxes, so that a keyboard and a screen reader can use them. */

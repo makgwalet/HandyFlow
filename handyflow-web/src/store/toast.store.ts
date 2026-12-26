@@ -1,7 +1,7 @@
 // src/store/toast.store.ts
 //
 // App-wide toasts. Anything that can fail for the user (a save, a move, a load) should say so,
-// instead of catching the error and showing nothing. <Toaster /> renders these (mounted in AppShell).
+// instead of catching the error and showing nothing. <Toaster /> (once, in App) shows these and takes them away again after a while.
 import { create } from 'zustand'
 
 export type ToastKind = 'success' | 'error' | 'info'
@@ -16,14 +16,9 @@ interface ToastState {
 let nextId = 1
 const MAX_VISIBLE = 4
 
-export const useToastStore = create<ToastState>((set, get) => ({
+export const useToastStore = create<ToastState>((set) => ({
   toasts: [],
-  push: (kind, message) => {
-    const id = nextId++
-    set(s => ({ toasts: [...s.toasts, { id, kind, message }].slice(-MAX_VISIBLE) }))
-    // errors stay a little longer: they are the ones people need time to read
-    setTimeout(() => get().dismiss(id), kind === 'error' ? 7000 : 3500)
-  },
+  push: (kind, message) => set(s => ({ toasts: [...s.toasts, { id: nextId++, kind, message }].slice(-MAX_VISIBLE) })),
   dismiss: id => set(s => ({ toasts: s.toasts.filter(t => t.id !== id) })),
 }))
 

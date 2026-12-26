@@ -11,7 +11,7 @@
 //  • "Used in N contracts" count surfaced where available
 
 import { sanitizeHtml } from './sanitizeHtml'
-import { RichTextEditor } from './RichTextEditor'
+import { RichTextEditor } from './RichTextEditorPart'
 import { hasContent } from './richText'
 import { usePermissions } from '../../hooks/usePermission'
 import { useState, type CSSProperties, type ChangeEvent } from 'react'

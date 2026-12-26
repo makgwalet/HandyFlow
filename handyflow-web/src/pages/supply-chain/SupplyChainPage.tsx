@@ -3,24 +3,27 @@
 // Sections are routes (/supply-chain/:section) with navigation in the
 // sidebar (see navigation/moduleSections.ts and
 // components/shell/SectionedModulePage).
-import { ScmDashboard }       from "./ScmDashboard"
-import { SuppliersTab }       from "./SuppliersTab"
-import { PurchaseOrdersTab }  from "./PurchaseOrdersTab"
-import { InventoryTab }       from "./InventoryTab"
-import { InvoicesTab }        from "./InvoicesTab"
-import { RequisitionsTab }    from "./RequisitionsTab"
-import { TendersTab }         from "./TendersTab"
-import { BudgetsTab }         from "./BudgetsTab"
-import { AnalyticsTab }       from "./AnalyticsTab"
-import { AccessTab }          from "./AccessTab"
-import { PolicyTab }          from "./PolicyTab"
-import { ContractsTab }       from "./ContractsTab"
-import { ReturnsTab }         from "./ReturnsTab"
-import { QualityTab }         from "./QualityTab"
-import { StockCountsTab }     from "./StockCountsTab"
-import { ReplenishmentTab }   from "./ReplenishmentTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { SUPPLY_CHAIN_SECTIONS } from "../../navigation/moduleSections"
+import { lazyPage } from "../../lib/lazyPage"
+
+// Each section is fetched when it is opened.
+const ScmDashboard = lazyPage(() => import("./ScmDashboard"), "ScmDashboard")
+const SuppliersTab = lazyPage(() => import("./SuppliersTab"), "SuppliersTab")
+const PurchaseOrdersTab = lazyPage(() => import("./PurchaseOrdersTab"), "PurchaseOrdersTab")
+const InventoryTab = lazyPage(() => import("./InventoryTab"), "InventoryTab")
+const InvoicesTab = lazyPage(() => import("./InvoicesTab"), "InvoicesTab")
+const RequisitionsTab = lazyPage(() => import("./RequisitionsTab"), "RequisitionsTab")
+const TendersTab = lazyPage(() => import("./TendersTab"), "TendersTab")
+const BudgetsTab = lazyPage(() => import("./BudgetsTab"), "BudgetsTab")
+const AnalyticsTab = lazyPage(() => import("./AnalyticsTab"), "AnalyticsTab")
+const AccessTab = lazyPage(() => import("./AccessTab"), "AccessTab")
+const PolicyTab = lazyPage(() => import("./PolicyTab"), "PolicyTab")
+const ContractsTab = lazyPage(() => import("./ContractsTab"), "ContractsTab")
+const ReturnsTab = lazyPage(() => import("./ReturnsTab"), "ReturnsTab")
+const QualityTab = lazyPage(() => import("./QualityTab"), "QualityTab")
+const StockCountsTab = lazyPage(() => import("./StockCountsTab"), "StockCountsTab")
+const ReplenishmentTab = lazyPage(() => import("./ReplenishmentTab"), "ReplenishmentTab")
 
 export function SupplyChainPage() {
   return (

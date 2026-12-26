@@ -4,49 +4,6 @@
 // navigation/moduleSections.ts). "Cost & Margin" requires FUEL_MARGIN_READ:
 // the sidebar hides it and SectionedModulePage redirects away from it without
 // the permission, mirroring (not replacing) the server-side check.
-import FuelDashboard  from "./FuelDashboard"
-import TanksTab       from "./TanksTab"
-import ReceiptsTab    from "./ReceiptsTab"
-import DispatchesTab  from "./DispatchesTab"
-import DeliveriesTab  from "./DeliveriesTab"
-import SuppliersTab   from "./SuppliersTab"
-import MarginTab      from "./MarginTab"
-import CustomersTab from "./CustomersTab"
-import OrdersTab from "./OrdersTab"
-import InvoicingTab from "./InvoicingTab"
-import PlanningTab from "./PlanningTab"
-import DriverTab from "./DriverTab"
-import StockTab       from "./StockTab"
-import PricingTab from "./PricingTab"
-import ComplianceTab from "./ComplianceTab"
-import PurchaseOrdersTab from "./PurchaseOrdersTab"
-import OverviewTab from "./OverviewTab"
-import ForecourtTab from "./ForecourtTab"
-import TruckStopTab from "./TruckStopTab"
-import EnquiriesTab from "./EnquiriesTab"
-import SupplierInvoicesTab from "./SupplierInvoicesTab"
-import CostToServeTab from "./CostToServeTab"
-import LandedCostTab from "./LandedCostTab"
-import ReturnedFuelTab from "./ReturnedFuelTab"
-import ContractsTab from "./ContractsTab"
-import StaysTab from "./StaysTab"
-import GroupReportTab from "./GroupReportTab"
-import DivisionSalesTab from "./DivisionSalesTab"
-import FleetMapTab from "./FleetMapTab"
-import CompartmentsTab from "./CompartmentsTab"
-import AutomationTab from "./AutomationTab"
-import SettingsTab from "./SettingsTab"
-import VariancesTab from "./VariancesTab"
-import SetupTab from "./SetupTab"
-import AccessLimitsTab from "./AccessLimitsTab"
-import TabsTab from "./TabsTab"
-import StatementsTab from "./StatementsTab"
-import ImportsTab from "./ImportsTab"
-import StayRequestsTab from "./StayRequestsTab"
-import GaugeImportsTab from "./GaugeImportsTab"
-import LegalEntitiesTab from "./LegalEntitiesTab"
-import EligibilityTab from "./EligibilityTab"
-import OperationsPolicyTab from "./OperationsPolicyTab"
 import { useEffect } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
@@ -55,6 +12,52 @@ import type { Profile } from "./setupOps"
 import { Link } from "react-router-dom"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { FUEL_SECTIONS } from "../../navigation/moduleSections"
+import { lazyPage } from "../../lib/lazyPage"
+
+// Each section is fetched when it is opened.
+const FuelDashboard = lazyPage(() => import("./FuelDashboard"), "default")
+const TanksTab = lazyPage(() => import("./TanksTab"), "default")
+const ReceiptsTab = lazyPage(() => import("./ReceiptsTab"), "default")
+const DispatchesTab = lazyPage(() => import("./DispatchesTab"), "default")
+const DeliveriesTab = lazyPage(() => import("./DeliveriesTab"), "default")
+const SuppliersTab = lazyPage(() => import("./SuppliersTab"), "default")
+const MarginTab = lazyPage(() => import("./MarginTab"), "default")
+const CustomersTab = lazyPage(() => import("./CustomersTab"), "default")
+const OrdersTab = lazyPage(() => import("./OrdersTab"), "default")
+const InvoicingTab = lazyPage(() => import("./InvoicingTab"), "default")
+const PlanningTab = lazyPage(() => import("./PlanningTab"), "default")
+const DriverTab = lazyPage(() => import("./DriverTab"), "default")
+const StockTab = lazyPage(() => import("./StockTab"), "default")
+const PricingTab = lazyPage(() => import("./PricingTab"), "default")
+const ComplianceTab = lazyPage(() => import("./ComplianceTab"), "default")
+const PurchaseOrdersTab = lazyPage(() => import("./PurchaseOrdersTab"), "default")
+const OverviewTab = lazyPage(() => import("./OverviewTab"), "default")
+const ForecourtTab = lazyPage(() => import("./ForecourtTab"), "default")
+const TruckStopTab = lazyPage(() => import("./TruckStopTab"), "default")
+const EnquiriesTab = lazyPage(() => import("./EnquiriesTab"), "default")
+const SupplierInvoicesTab = lazyPage(() => import("./SupplierInvoicesTab"), "default")
+const CostToServeTab = lazyPage(() => import("./CostToServeTab"), "default")
+const LandedCostTab = lazyPage(() => import("./LandedCostTab"), "default")
+const ReturnedFuelTab = lazyPage(() => import("./ReturnedFuelTab"), "default")
+const ContractsTab = lazyPage(() => import("./ContractsTab"), "default")
+const StaysTab = lazyPage(() => import("./StaysTab"), "default")
+const GroupReportTab = lazyPage(() => import("./GroupReportTab"), "default")
+const DivisionSalesTab = lazyPage(() => import("./DivisionSalesTab"), "default")
+const FleetMapTab = lazyPage(() => import("./FleetMapTab"), "default")
+const CompartmentsTab = lazyPage(() => import("./CompartmentsTab"), "default")
+const AutomationTab = lazyPage(() => import("./AutomationTab"), "default")
+const SettingsTab = lazyPage(() => import("./SettingsTab"), "default")
+const VariancesTab = lazyPage(() => import("./VariancesTab"), "default")
+const SetupTab = lazyPage(() => import("./SetupTab"), "default")
+const AccessLimitsTab = lazyPage(() => import("./AccessLimitsTab"), "default")
+const TabsTab = lazyPage(() => import("./TabsTab"), "default")
+const StatementsTab = lazyPage(() => import("./StatementsTab"), "default")
+const ImportsTab = lazyPage(() => import("./ImportsTab"), "default")
+const StayRequestsTab = lazyPage(() => import("./StayRequestsTab"), "default")
+const GaugeImportsTab = lazyPage(() => import("./GaugeImportsTab"), "default")
+const LegalEntitiesTab = lazyPage(() => import("./LegalEntitiesTab"), "default")
+const EligibilityTab = lazyPage(() => import("./EligibilityTab"), "default")
+const OperationsPolicyTab = lazyPage(() => import("./OperationsPolicyTab"), "default")
 
 /** Loads which divisions are active so the sidebar can hide the rest. A failed load leaves everything visible (the server still enforces). */
 function useFuelDivisions() {

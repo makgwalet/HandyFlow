@@ -1,222 +1,253 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ThemeProvider } from "./theme/ThemeProvider"
-import { LoginPage }                    from "./pages/auth/LoginPage"
-import { RegisterPage }                 from "./pages/auth/RegisterPage"
-import { LegalPage }                    from "./pages/legal/LegalPage"
-import { DashboardPage }                from "./pages/dashboard/DashboardPage"
-import { CrmPage }                      from "./pages/customers/CrmPage"
-import CustomerRecordPage            from "./pages/customers/CustomerRecordPage"
-import QuotesListPage                  from "./pages/invoicing/QuotesListPage"
-import InvoicesListPage                from "./pages/invoicing/InvoicesListPage"
-import InvoiceDetailPage               from "./pages/invoicing/InvoiceDetailPage"
-import RecurringListPage               from "./pages/invoicing/RecurringListPage"
-import RecurringDetailPage             from "./pages/invoicing/RecurringDetailPage"
-import RetainersListPage               from "./pages/invoicing/RetainersListPage"
-import CreditNotesListPage             from "./pages/invoicing/CreditNotesListPage"
-import ReceiptsListPage                from "./pages/invoicing/ReceiptsListPage"
-import DebtorsPage                     from "./pages/invoicing/DebtorsPage"
-import SalesReportPage                 from "./pages/invoicing/SalesReportPage"
-import CustomerAccountPage             from "./pages/invoicing/CustomerAccountPage"
-import { CreateQuotePage, CreateInvoicePage, EditInvoicePage, EditQuotePage } from "./pages/invoicing/CreateQuotePage"
-import { QuoteDetailPage }              from "./pages/quotes/QuoteDetailPage"
-import { PublicQuotePage }              from "./pages/quotes-public/PublicQuotePage"
-import { CataloguePage }                from "./pages/catalogue/CataloguePage"
 import { billingRoutes }                from "./pages/billing/routes"
-import { SecurityPage }                 from "./pages/security/SecurityPage"
-import GuardProfilePage                 from "./pages/security/GuardProfilePage"
-import ComplaintDetailPage              from "./pages/security/ComplaintDetailPage"
-import IncidentDetailPage               from "./pages/security/IncidentDetailPage"
-import SiteDetailPage                   from "./pages/security/SiteDetailPage"
-import PatrolDetailPage                 from "./pages/security/PatrolDetailPage"
-import { AppShell }                     from "./components/shell/AppShell"
 import { useAuthStore }                 from "./store/auth.store"
-// NEW: closes "not added to App.tsx, redirects to saas".
 import { usePortalAuthStore }           from "./store/portalAuth.store"
-import { FuelPage }                     from "./pages/fuel/FuelPage"
 import { FuelDetailRedirect } from "./pages/fuel/FuelDetailRedirect"
-import { FacilitiesPage }               from "./pages/facilities/FacilitiesPage"
-import { FmPage }                       from "./pages/facilitiesmanagement/FmPage"
-import InternalAuditPage                from "./pages/internal-audit/InternalAuditPage"
-import ExternalAuditPage from "./pages/external-audit/ExternalAuditPage"
-import AuditorPracticePage, { AuditPracticeRedirect } from "./pages/auditor-practice/AuditorPracticePage"
-import { PropertyPage }                 from "./pages/property/PropertyPage"
-import { FleetPage }                    from "./pages/fleet/FleetPage"
-import VehicleProfilePage from "./pages/fleet/VehicleProfilePage"
-import { SettingsPage }                 from './pages/settings/SettingsPage'
-import { PeopleImportPage } from './pages/settings/PeopleImportPage'
-import { AccountingPage }               from './pages/accounting/AccountingPage'
-import { BookkeepingPage }              from "./pages/bookkeeping/BookkeepingPage"
-import { BkPortalLoginPage } from "./pages/bookkeeping-portal/BkPortalLoginPage"
-import { BkPortalAcceptInvitePage } from "./pages/bookkeeping-portal/BkPortalAcceptInvitePage"
-import { BkPortalHomePage } from "./pages/bookkeeping-portal/BkPortalHomePage"
-import { LpPortalLoginPage } from "./pages/legal-portal/LpPortalLoginPage"
-import { LpPortalAcceptInvitePage } from "./pages/legal-portal/LpPortalAcceptInvitePage"
-import { LpPortalHomePage } from "./pages/legal-portal/LpPortalHomePage"
-import { FmPortalLoginPage } from "./pages/fm-portal/FmPortalLoginPage"
-import { FmPortalAcceptInvitePage } from "./pages/fm-portal/FmPortalAcceptInvitePage"
-import { FmPortalHomePage } from "./pages/fm-portal/FmPortalHomePage"
-import { CsPortalLoginPage } from "./pages/cs-portal/CsPortalLoginPage"
-import { CsPortalForgotPasswordPage, CsPortalResetPasswordPage } from "./pages/cs-portal/CsPortalResetPages"
-import { CsPortalAcceptInvitePage } from "./pages/cs-portal/CsPortalAcceptInvitePage"
-import { CsPortalHomePage } from "./pages/cs-portal/CsPortalHomePage"
-import { InsurancePage, PolicyRedirect } from "./pages/insurance/InsurancePage"
-import { BrokerPortalPage } from "./pages/insurance/BrokerPortalPage"
-import { BrokerageClientPortalPage } from "./pages/insurance/BrokerageClientPortalPage"
-import { LegalPracticePage } from "./pages/legalpractice/LegalPracticePage"
-import { InsuranceBrokeragePage } from "./pages/insurance-brokerage/InsuranceBrokeragePage"
-import { BookingsPage }                 from './pages/bookings/BookingsPage'
-import { HrPage }                       from './pages/hr/HrPage'
-import EmployeeRegistrationPage         from './pages/hr/EmployeeRegistrationPage'
-import { ClinicPage }                   from './pages/clinic/ClinicPage'
-import ConsultationWorkspacePage        from './pages/clinic/ConsultationWorkspacePage'
 import VideoDockProvider                from './pages/clinic/VideoDockProvider'
-import { EventsPage }                   from './pages/events/EventsPage'
-import ContractingPage                  from './pages/contracting/ContractingPage'
-import SigningPage                      from './pages/contracting/SigningPage'
-import PropertySignPage from "./pages/property/PropertySignPage"
-import ListingApplyPage from "./pages/property-public/ListingApplyPage"
-import ContractorJobPage from "./pages/property-public/ContractorJobPage"
-import TrustAuditPage from "./pages/property-public/TrustAuditPage"
-import { OwnerPortalLoginPage, OwnerPortalAcceptPage, OwnerPortalHomePage } from "./pages/property-owner/OwnerPortalPages"
-import InterviewReplyPage              from './pages/recruitment-agency-portal/InterviewReplyPage'
-import ConfirmationAnswerPage          from './pages/confirmation-public/ConfirmationAnswerPage'
-import NegotiationPage                 from './pages/contracting/NegotiationPage'
-import VerifyContractPage              from './pages/contracting/VerifyContractPage'
-import { ExpensesPage }                 from './pages/expenses/ExpensesPage'
-import { AcceptInvitePage }             from './pages/auth/AcceptInvitePage'
-import { CreativePage }                 from './pages/creative/CreativePage'
-import { DeskPage }                     from './pages/desk/DeskPage'
-import { DeskPortalSubmitPage }         from './pages/desk/DeskPortalSubmitPage'
-import { DeskPortalTrackPage }          from './pages/desk/DeskPortalTrackPage'
-import { DeskPortalCataloguePage }      from './pages/desk/DeskPortalCataloguePage'
-import { DeskPortalKbPage, DeskPortalKbArticlePage } from './pages/desk/DeskPortalKbPage'
-import { TasksPage }                    from './pages/tasks/TasksPage'
-import { MarketingPage }                from './pages/marketing/MarketingPage'
-import UnsubscribePage                  from './pages/marketing/UnsubscribePage'
-import { SubscribePage, ConfirmPage, PreferencesPage } from './pages/marketing/PublicMarketingPages'
-import { RecruiterPage }                from './pages/recruiter/RecruiterPage'
-import { PosPage }                      from './pages/pos/PosPage'
-import { AccountantPage }               from "./pages/accountant/AccountantPage"
+import { useEffect } from "react"
+import { lazyPage } from './lib/lazyPage'
+import { ErrorBoundary, Part } from './components/ui/ErrorBoundary'
+import { AskHost } from './components/ui/ConfirmDialog'
+import { Toaster } from './components/ui/Toaster'
+import { prepareForOffline } from './lib/offlineParts'
+import { SessionExpiryModal } from "./components/SessionExpiryModal"
+
+const LoginPage = lazyPage(() => import('./pages/auth/LoginPage'), 'LoginPage')
+const RegisterPage = lazyPage(() => import('./pages/auth/RegisterPage'), 'RegisterPage')
+const LegalPage = lazyPage(() => import('./pages/legal/LegalPage'), 'LegalPage')
+const DashboardPage = lazyPage(() => import('./pages/dashboard/DashboardPage'), 'DashboardPage')
+const CrmPage = lazyPage(() => import('./pages/customers/CrmPage'), 'CrmPage')
+const CustomerRecordPage = lazyPage(() => import('./pages/customers/CustomerRecordPage'), 'default')
+const QuotesListPage = lazyPage(() => import('./pages/invoicing/QuotesListPage'), 'default')
+const InvoicesListPage = lazyPage(() => import('./pages/invoicing/InvoicesListPage'), 'default')
+const InvoiceDetailPage = lazyPage(() => import('./pages/invoicing/InvoiceDetailPage'), 'default')
+const RecurringListPage = lazyPage(() => import('./pages/invoicing/RecurringListPage'), 'default')
+const RecurringDetailPage = lazyPage(() => import('./pages/invoicing/RecurringDetailPage'), 'default')
+const RetainersListPage = lazyPage(() => import('./pages/invoicing/RetainersListPage'), 'default')
+const CreditNotesListPage = lazyPage(() => import('./pages/invoicing/CreditNotesListPage'), 'default')
+const ReceiptsListPage = lazyPage(() => import('./pages/invoicing/ReceiptsListPage'), 'default')
+const DebtorsPage = lazyPage(() => import('./pages/invoicing/DebtorsPage'), 'default')
+const SalesReportPage = lazyPage(() => import('./pages/invoicing/SalesReportPage'), 'default')
+const CustomerAccountPage = lazyPage(() => import('./pages/invoicing/CustomerAccountPage'), 'default')
+const CreateQuotePage = lazyPage(() => import('./pages/invoicing/CreateQuotePage'), 'CreateQuotePage')
+const CreateInvoicePage = lazyPage(() => import('./pages/invoicing/CreateQuotePage'), 'CreateInvoicePage')
+const EditInvoicePage = lazyPage(() => import('./pages/invoicing/CreateQuotePage'), 'EditInvoicePage')
+const EditQuotePage = lazyPage(() => import('./pages/invoicing/CreateQuotePage'), 'EditQuotePage')
+const QuoteDetailPage = lazyPage(() => import('./pages/quotes/QuoteDetailPage'), 'QuoteDetailPage')
+const PublicQuotePage = lazyPage(() => import('./pages/quotes-public/PublicQuotePage'), 'PublicQuotePage')
+const CataloguePage = lazyPage(() => import('./pages/catalogue/CataloguePage'), 'CataloguePage')
+const SecurityPage = lazyPage(() => import('./pages/security/SecurityPage'), 'SecurityPage')
+const GuardProfilePage = lazyPage(() => import('./pages/security/GuardProfilePage'), 'default')
+const ComplaintDetailPage = lazyPage(() => import('./pages/security/ComplaintDetailPage'), 'default')
+const IncidentDetailPage = lazyPage(() => import('./pages/security/IncidentDetailPage'), 'default')
+const SiteDetailPage = lazyPage(() => import('./pages/security/SiteDetailPage'), 'default')
+const PatrolDetailPage = lazyPage(() => import('./pages/security/PatrolDetailPage'), 'default')
+const AppShell = lazyPage(() => import('./components/shell/AppShell'), 'AppShell')
+// NEW: closes "not added to App.tsx, redirects to saas".
+const FuelPage = lazyPage(() => import('./pages/fuel/FuelPage'), 'FuelPage')
+const FacilitiesPage = lazyPage(() => import('./pages/facilities/FacilitiesPage'), 'FacilitiesPage')
+const FmPage = lazyPage(() => import('./pages/facilitiesmanagement/FmPage'), 'FmPage')
+const InternalAuditPage = lazyPage(() => import('./pages/internal-audit/InternalAuditPage'), 'default')
+const ExternalAuditPage = lazyPage(() => import('./pages/external-audit/ExternalAuditPage'), 'default')
+const AuditorPracticePage = lazyPage(() => import('./pages/auditor-practice/AuditorPracticePage'), 'default')
+const AuditPracticeRedirect = lazyPage(() => import('./pages/auditor-practice/AuditorPracticePage'), 'AuditPracticeRedirect')
+const PropertyPage = lazyPage(() => import('./pages/property/PropertyPage'), 'PropertyPage')
+const FleetPage = lazyPage(() => import('./pages/fleet/FleetPage'), 'FleetPage')
+const VehicleProfilePage = lazyPage(() => import('./pages/fleet/VehicleProfilePage'), 'default')
+const SettingsPage = lazyPage(() => import('./pages/settings/SettingsPage'), 'SettingsPage')
+const PeopleImportPage = lazyPage(() => import('./pages/settings/PeopleImportPage'), 'PeopleImportPage')
+const AccountingPage = lazyPage(() => import('./pages/accounting/AccountingPage'), 'AccountingPage')
+const BookkeepingPage = lazyPage(() => import('./pages/bookkeeping/BookkeepingPage'), 'BookkeepingPage')
+const BkPortalLoginPage = lazyPage(() => import('./pages/bookkeeping-portal/BkPortalLoginPage'), 'BkPortalLoginPage')
+const BkPortalAcceptInvitePage = lazyPage(() => import('./pages/bookkeeping-portal/BkPortalAcceptInvitePage'), 'BkPortalAcceptInvitePage')
+const BkPortalHomePage = lazyPage(() => import('./pages/bookkeeping-portal/BkPortalHomePage'), 'BkPortalHomePage')
+const LpPortalLoginPage = lazyPage(() => import('./pages/legal-portal/LpPortalLoginPage'), 'LpPortalLoginPage')
+const LpPortalAcceptInvitePage = lazyPage(() => import('./pages/legal-portal/LpPortalAcceptInvitePage'), 'LpPortalAcceptInvitePage')
+const LpPortalHomePage = lazyPage(() => import('./pages/legal-portal/LpPortalHomePage'), 'LpPortalHomePage')
+const FmPortalLoginPage = lazyPage(() => import('./pages/fm-portal/FmPortalLoginPage'), 'FmPortalLoginPage')
+const FmPortalAcceptInvitePage = lazyPage(() => import('./pages/fm-portal/FmPortalAcceptInvitePage'), 'FmPortalAcceptInvitePage')
+const FmPortalHomePage = lazyPage(() => import('./pages/fm-portal/FmPortalHomePage'), 'FmPortalHomePage')
+const CsPortalLoginPage = lazyPage(() => import('./pages/cs-portal/CsPortalLoginPage'), 'CsPortalLoginPage')
+const CsPortalForgotPasswordPage = lazyPage(() => import('./pages/cs-portal/CsPortalResetPages'), 'CsPortalForgotPasswordPage')
+const CsPortalResetPasswordPage = lazyPage(() => import('./pages/cs-portal/CsPortalResetPages'), 'CsPortalResetPasswordPage')
+const CsPortalAcceptInvitePage = lazyPage(() => import('./pages/cs-portal/CsPortalAcceptInvitePage'), 'CsPortalAcceptInvitePage')
+const CsPortalHomePage = lazyPage(() => import('./pages/cs-portal/CsPortalHomePage'), 'CsPortalHomePage')
+const InsurancePage = lazyPage(() => import('./pages/insurance/InsurancePage'), 'InsurancePage')
+const PolicyRedirect = lazyPage(() => import('./pages/insurance/InsurancePage'), 'PolicyRedirect')
+const BrokerPortalPage = lazyPage(() => import('./pages/insurance/BrokerPortalPage'), 'BrokerPortalPage')
+const BrokerageClientPortalPage = lazyPage(() => import('./pages/insurance/BrokerageClientPortalPage'), 'BrokerageClientPortalPage')
+const LegalPracticePage = lazyPage(() => import('./pages/legalpractice/LegalPracticePage'), 'LegalPracticePage')
+const InsuranceBrokeragePage = lazyPage(() => import('./pages/insurance-brokerage/InsuranceBrokeragePage'), 'InsuranceBrokeragePage')
+const BookingsPage = lazyPage(() => import('./pages/bookings/BookingsPage'), 'BookingsPage')
+const HrPage = lazyPage(() => import('./pages/hr/HrPage'), 'HrPage')
+const EmployeeRegistrationPage = lazyPage(() => import('./pages/hr/EmployeeRegistrationPage'), 'default')
+const ClinicPage = lazyPage(() => import('./pages/clinic/ClinicPage'), 'ClinicPage')
+const ConsultationWorkspacePage = lazyPage(() => import('./pages/clinic/ConsultationWorkspacePage'), 'default')
+const EventsPage = lazyPage(() => import('./pages/events/EventsPage'), 'EventsPage')
+const ContractingPage = lazyPage(() => import('./pages/contracting/ContractingPage'), 'default')
+const SigningPage = lazyPage(() => import('./pages/contracting/SigningPage'), 'default')
+const PropertySignPage = lazyPage(() => import('./pages/property/PropertySignPage'), 'default')
+const ListingApplyPage = lazyPage(() => import('./pages/property-public/ListingApplyPage'), 'default')
+const ContractorJobPage = lazyPage(() => import('./pages/property-public/ContractorJobPage'), 'default')
+const TrustAuditPage = lazyPage(() => import('./pages/property-public/TrustAuditPage'), 'default')
+const OwnerPortalLoginPage = lazyPage(() => import('./pages/property-owner/OwnerPortalPages'), 'OwnerPortalLoginPage')
+const OwnerPortalAcceptPage = lazyPage(() => import('./pages/property-owner/OwnerPortalPages'), 'OwnerPortalAcceptPage')
+const OwnerPortalHomePage = lazyPage(() => import('./pages/property-owner/OwnerPortalPages'), 'OwnerPortalHomePage')
+const InterviewReplyPage = lazyPage(() => import('./pages/recruitment-agency-portal/InterviewReplyPage'), 'default')
+const ConfirmationAnswerPage = lazyPage(() => import('./pages/confirmation-public/ConfirmationAnswerPage'), 'default')
+const NegotiationPage = lazyPage(() => import('./pages/contracting/NegotiationPage'), 'default')
+const VerifyContractPage = lazyPage(() => import('./pages/contracting/VerifyContractPage'), 'default')
+const ExpensesPage = lazyPage(() => import('./pages/expenses/ExpensesPage'), 'ExpensesPage')
+const AcceptInvitePage = lazyPage(() => import('./pages/auth/AcceptInvitePage'), 'AcceptInvitePage')
+const CreativePage = lazyPage(() => import('./pages/creative/CreativePage'), 'CreativePage')
+const DeskPage = lazyPage(() => import('./pages/desk/DeskPage'), 'DeskPage')
+const DeskPortalSubmitPage = lazyPage(() => import('./pages/desk/DeskPortalSubmitPage'), 'DeskPortalSubmitPage')
+const DeskPortalTrackPage = lazyPage(() => import('./pages/desk/DeskPortalTrackPage'), 'DeskPortalTrackPage')
+const DeskPortalCataloguePage = lazyPage(() => import('./pages/desk/DeskPortalCataloguePage'), 'DeskPortalCataloguePage')
+const DeskPortalKbPage = lazyPage(() => import('./pages/desk/DeskPortalKbPage'), 'DeskPortalKbPage')
+const DeskPortalKbArticlePage = lazyPage(() => import('./pages/desk/DeskPortalKbPage'), 'DeskPortalKbArticlePage')
+const TasksPage = lazyPage(() => import('./pages/tasks/TasksPage'), 'TasksPage')
+const MarketingPage = lazyPage(() => import('./pages/marketing/MarketingPage'), 'MarketingPage')
+const UnsubscribePage = lazyPage(() => import('./pages/marketing/UnsubscribePage'), 'default')
+const SubscribePage = lazyPage(() => import('./pages/marketing/PublicMarketingPages'), 'SubscribePage')
+const ConfirmPage = lazyPage(() => import('./pages/marketing/PublicMarketingPages'), 'ConfirmPage')
+const PreferencesPage = lazyPage(() => import('./pages/marketing/PublicMarketingPages'), 'PreferencesPage')
+const RecruiterPage = lazyPage(() => import('./pages/recruiter/RecruiterPage'), 'RecruiterPage')
+const PosPage = lazyPage(() => import('./pages/pos/PosPage'), 'PosPage')
+const AccountantPage = lazyPage(() => import('./pages/accountant/AccountantPage'), 'AccountantPage')
 // NEW: closes "not added to App.tsx, redirects to saas" — the invite
 // email's link (/accountant/portal/auth/accept-invite) was already
 // hardcoded server-side; these are the pages it was always meant to
 // point at.
-import { PortalLoginPage }              from "./pages/accountant-portal/PortalLoginPage"
-import { PortalAcceptInvitePage }       from "./pages/accountant-portal/PortalAcceptInvitePage"
-import { PortalForgotPasswordPage, PortalResetPasswordPage } from "./pages/accountant-portal/PortalPasswordPages"
-import { PortalHomePage }               from "./pages/accountant-portal/PortalHomePage"
-import { PortalClientDetailPage }       from "./pages/accountant-portal/PortalClientDetailPage"
-import { CreativeApprovePage }          from "./pages/creative/CreativeApprovePage"
-import { PublicBookingPage }           from "./pages/bookings-public/PublicBookingPage"
-import { PublicBookingManagePage }     from "./pages/bookings-public/PublicBookingManagePage"
-import { CreativeDeliveryPage }         from "./pages/creative/CreativeDeliveryPage"
-import { CreativePortalPage }           from "./pages/creative/CreativePortalPage"
-import { AccountsPayablePage }          from "./pages/ap/AccountsPayablePage"
-import { ProfilePage }                  from "./pages/settings/ProfilePage"
-import { CreateRecurringSchedulePage }  from "./pages/invoicing/CreateRecurringSchedulePage"
-import { CreateRetainerPage }           from "./pages/invoicing/CreateRetainerPage"
-import { SupplyChainPage }              from "./pages/supply-chain/SupplyChainPage"
+const PortalLoginPage = lazyPage(() => import('./pages/accountant-portal/PortalLoginPage'), 'PortalLoginPage')
+const PortalAcceptInvitePage = lazyPage(() => import('./pages/accountant-portal/PortalAcceptInvitePage'), 'PortalAcceptInvitePage')
+const PortalForgotPasswordPage = lazyPage(() => import('./pages/accountant-portal/PortalPasswordPages'), 'PortalForgotPasswordPage')
+const PortalResetPasswordPage = lazyPage(() => import('./pages/accountant-portal/PortalPasswordPages'), 'PortalResetPasswordPage')
+const PortalHomePage = lazyPage(() => import('./pages/accountant-portal/PortalHomePage'), 'PortalHomePage')
+const PortalClientDetailPage = lazyPage(() => import('./pages/accountant-portal/PortalClientDetailPage'), 'PortalClientDetailPage')
+const CreativeApprovePage = lazyPage(() => import('./pages/creative/CreativeApprovePage'), 'CreativeApprovePage')
+const PublicBookingPage = lazyPage(() => import('./pages/bookings-public/PublicBookingPage'), 'PublicBookingPage')
+const PublicBookingManagePage = lazyPage(() => import('./pages/bookings-public/PublicBookingManagePage'), 'PublicBookingManagePage')
+const CreativeDeliveryPage = lazyPage(() => import('./pages/creative/CreativeDeliveryPage'), 'CreativeDeliveryPage')
+const CreativePortalPage = lazyPage(() => import('./pages/creative/CreativePortalPage'), 'CreativePortalPage')
+const AccountsPayablePage = lazyPage(() => import('./pages/ap/AccountsPayablePage'), 'AccountsPayablePage')
+const ProfilePage = lazyPage(() => import('./pages/settings/ProfilePage'), 'ProfilePage')
+const CreateRecurringSchedulePage = lazyPage(() => import('./pages/invoicing/CreateRecurringSchedulePage'), 'CreateRecurringSchedulePage')
+const CreateRetainerPage = lazyPage(() => import('./pages/invoicing/CreateRetainerPage'), 'CreateRetainerPage')
+const SupplyChainPage = lazyPage(() => import('./pages/supply-chain/SupplyChainPage'), 'SupplyChainPage')
 
 // ── Payroll Bureau module ─────────────────────────────────────────────────────
-import { BureauApp }                           from "./pages/payroll-bureau/BureauApp"
-import { PayrollBureauPortalLoginPage }         from "./pages/payroll-bureau-portal/PayrollBureauPortalLoginPage"
-import { PayrollBureauPortalAcceptInvitePage }  from "./pages/payroll-bureau-portal/PayrollBureauPortalAcceptInvitePage"
-import { PayrollBureauPortalEmployeeAcceptInvitePage } from "./pages/payroll-bureau-portal/PayrollBureauPortalEmployeeAcceptInvitePage"
-import { PayrollBureauPortalEmployeePage }  from "./pages/payroll-bureau-portal/PayrollBureauPortalEmployeePage"
-import { PayrollBureauPortalHomePage }          from "./pages/payroll-bureau-portal/PayrollBureauPortalHomePage"
-import { PayrollBureauPortalClientDetailPage }  from "./pages/payroll-bureau-portal/PayrollBureauPortalClientDetailPage"
+const BureauApp = lazyPage(() => import('./pages/payroll-bureau/BureauApp'), 'BureauApp')
+const PayrollBureauPortalLoginPage = lazyPage(() => import('./pages/payroll-bureau-portal/PayrollBureauPortalLoginPage'), 'PayrollBureauPortalLoginPage')
+const PayrollBureauPortalAcceptInvitePage = lazyPage(() => import('./pages/payroll-bureau-portal/PayrollBureauPortalAcceptInvitePage'), 'PayrollBureauPortalAcceptInvitePage')
+const PayrollBureauPortalEmployeeAcceptInvitePage = lazyPage(() => import('./pages/payroll-bureau-portal/PayrollBureauPortalEmployeeAcceptInvitePage'), 'PayrollBureauPortalEmployeeAcceptInvitePage')
+const PayrollBureauPortalEmployeePage = lazyPage(() => import('./pages/payroll-bureau-portal/PayrollBureauPortalEmployeePage'), 'PayrollBureauPortalEmployeePage')
+const PayrollBureauPortalHomePage = lazyPage(() => import('./pages/payroll-bureau-portal/PayrollBureauPortalHomePage'), 'PayrollBureauPortalHomePage')
+const PayrollBureauPortalClientDetailPage = lazyPage(() => import('./pages/payroll-bureau-portal/PayrollBureauPortalClientDetailPage'), 'PayrollBureauPortalClientDetailPage')
 
 // ── Projects module ────────────────────────────────────────────────────────────
-import { ProjectsPage }     from "./pages/projects/ProjectsPage"
-import { ClientPortalPage }  from "./pages/projects/ClientPortalPage"
-import SecuritySitePortalPage from "./pages/security/ClientPortalPage"
-import { ClientPortalLoginPage }        from "./pages/projects/client-portal/ClientPortalLoginPage"
-import { ClientPortalAcceptInvitePage } from "./pages/projects/client-portal/ClientPortalAcceptInvitePage"
-import { ClientPortalHomePage }         from "./pages/projects/client-portal/ClientPortalHomePage"
-import { ClientPortalProjectPage }      from "./pages/projects/client-portal/ClientPortalProjectPage"
-import { RecipientTransmittalPage }   from "./pages/projects/RecipientTransmittalPage"
-import { CollaboratorWorkspacePage }  from "./pages/projects/CollaboratorWorkspacePage"
-import { EarthMovingPage } from "./pages/earthmoving/EarthMovingPage"
-import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage"
-import { ResetPasswordPage } from "./pages/auth/ResetPasswordPage"
-import { VerifyEmailPage } from "./pages/auth/VerifyEmailPage"
-import { VerifyDocumentPage } from "./pages/auth/VerifyDocumentPage"
-import { AccountLockedPage } from "./pages/auth/AccountLockedPage"
-import { SessionExpiryModal } from "./components/SessionExpiryModal"
-import { CareersListPage } from "./pages/careers/CareersListPage"
-import { JobApplyPage }    from "./pages/careers/JobApplyPage"
-import { CreateVariableHoursContractPage } from "./pages/invoicing/CreateVariableHoursContractPage"
-import { BookingAgencyPage } from "./pages/booking-agency/BookingAgencyPage"
-import { RecruitmentAgencyPortalAcceptInvitePage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalAcceptInvitePage"
-import { RecruitmentAgencyPortalClientDetailPage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalClientDetailPage"
-import { RecruitmentAgencyPortalHomePage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalHomePage"
-import { RecruitmentAgencyPortalLoginPage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalLoginPage"
-import { CandidatePortalAcceptInvitePage, CandidatePortalHomePage, CandidatePortalLoginPage } from "./pages/recruitment-agency-portal/CandidatePortal"
-import { RecruitmentAgencyPage } from "./pages/recruitment-agency/RecruitmentAgencyShell"
-import { BookingAgencyPortalAcceptInvitePage } from "./pages/booking-agency-portal/BookingAgencyPortalAcceptInvitePage"
-import { BookingAgencyPortalClientDetailPage } from "./pages/booking-agency-portal/BookingAgencyPortalClientDetailPage"
-import { BookingAgencyPortalHomePage } from "./pages/booking-agency-portal/BookingAgencyPortalHomePage"
-import { BookingAgencyPortalLoginPage } from "./pages/booking-agency-portal/BookingAgencyPortalLoginPage"
+const ProjectsPage = lazyPage(() => import('./pages/projects/ProjectsPage'), 'ProjectsPage')
+const ClientPortalPage = lazyPage(() => import('./pages/projects/ClientPortalPage'), 'ClientPortalPage')
+const SecuritySitePortalPage = lazyPage(() => import('./pages/security/ClientPortalPage'), 'default')
+const ClientPortalLoginPage = lazyPage(() => import('./pages/projects/client-portal/ClientPortalLoginPage'), 'ClientPortalLoginPage')
+const ClientPortalAcceptInvitePage = lazyPage(() => import('./pages/projects/client-portal/ClientPortalAcceptInvitePage'), 'ClientPortalAcceptInvitePage')
+const ClientPortalHomePage = lazyPage(() => import('./pages/projects/client-portal/ClientPortalHomePage'), 'ClientPortalHomePage')
+const ClientPortalProjectPage = lazyPage(() => import('./pages/projects/client-portal/ClientPortalProjectPage'), 'ClientPortalProjectPage')
+const RecipientTransmittalPage = lazyPage(() => import('./pages/projects/RecipientTransmittalPage'), 'RecipientTransmittalPage')
+const CollaboratorWorkspacePage = lazyPage(() => import('./pages/projects/CollaboratorWorkspacePage'), 'CollaboratorWorkspacePage')
+const EarthMovingPage = lazyPage(() => import('./pages/earthmoving/EarthMovingPage'), 'EarthMovingPage')
+const ForgotPasswordPage = lazyPage(() => import('./pages/auth/ForgotPasswordPage'), 'ForgotPasswordPage')
+const ResetPasswordPage = lazyPage(() => import('./pages/auth/ResetPasswordPage'), 'ResetPasswordPage')
+const VerifyEmailPage = lazyPage(() => import('./pages/auth/VerifyEmailPage'), 'VerifyEmailPage')
+const VerifyDocumentPage = lazyPage(() => import('./pages/auth/VerifyDocumentPage'), 'VerifyDocumentPage')
+const AccountLockedPage = lazyPage(() => import('./pages/auth/AccountLockedPage'), 'AccountLockedPage')
+const CareersListPage = lazyPage(() => import('./pages/careers/CareersListPage'), 'CareersListPage')
+const JobApplyPage = lazyPage(() => import('./pages/careers/JobApplyPage'), 'JobApplyPage')
+const CreateVariableHoursContractPage = lazyPage(() => import('./pages/invoicing/CreateVariableHoursContractPage'), 'CreateVariableHoursContractPage')
+const BookingAgencyPage = lazyPage(() => import('./pages/booking-agency/BookingAgencyPage'), 'BookingAgencyPage')
+const RecruitmentAgencyPortalAcceptInvitePage = lazyPage(() => import('./pages/recruitment-agency-portal/RecruitmentAgencyPortalAcceptInvitePage'), 'RecruitmentAgencyPortalAcceptInvitePage')
+const RecruitmentAgencyPortalClientDetailPage = lazyPage(() => import('./pages/recruitment-agency-portal/RecruitmentAgencyPortalClientDetailPage'), 'RecruitmentAgencyPortalClientDetailPage')
+const RecruitmentAgencyPortalHomePage = lazyPage(() => import('./pages/recruitment-agency-portal/RecruitmentAgencyPortalHomePage'), 'RecruitmentAgencyPortalHomePage')
+const RecruitmentAgencyPortalLoginPage = lazyPage(() => import('./pages/recruitment-agency-portal/RecruitmentAgencyPortalLoginPage'), 'RecruitmentAgencyPortalLoginPage')
+const CandidatePortalAcceptInvitePage = lazyPage(() => import('./pages/recruitment-agency-portal/CandidatePortal'), 'CandidatePortalAcceptInvitePage')
+const CandidatePortalHomePage = lazyPage(() => import('./pages/recruitment-agency-portal/CandidatePortal'), 'CandidatePortalHomePage')
+const CandidatePortalLoginPage = lazyPage(() => import('./pages/recruitment-agency-portal/CandidatePortal'), 'CandidatePortalLoginPage')
+const RecruitmentAgencyPage = lazyPage(() => import('./pages/recruitment-agency/RecruitmentAgencyShell'), 'RecruitmentAgencyPage')
+const BookingAgencyPortalAcceptInvitePage = lazyPage(() => import('./pages/booking-agency-portal/BookingAgencyPortalAcceptInvitePage'), 'BookingAgencyPortalAcceptInvitePage')
+const BookingAgencyPortalClientDetailPage = lazyPage(() => import('./pages/booking-agency-portal/BookingAgencyPortalClientDetailPage'), 'BookingAgencyPortalClientDetailPage')
+const BookingAgencyPortalHomePage = lazyPage(() => import('./pages/booking-agency-portal/BookingAgencyPortalHomePage'), 'BookingAgencyPortalHomePage')
+const BookingAgencyPortalLoginPage = lazyPage(() => import('./pages/booking-agency-portal/BookingAgencyPortalLoginPage'), 'BookingAgencyPortalLoginPage')
 // NEW: the shared "needs attention" board — Stage 1 of the Financial
 // Control & Assurance plan. Cross-module, tenant-wide, not scoped to
 // any one module the way most routes below are — lives inside
 // AppShell like every other staff page (needs the nav bar and
 // ProtectedRoute), but isn't itself a subscribable module.
-import { ControlExceptionsPage } from "./pages/control-exceptions/ControlExceptionsPage"
-import { SoleApproverReportPage } from "./pages/audit-trail/SoleApproverReportPage"
+const ControlExceptionsPage = lazyPage(() => import('./pages/control-exceptions/ControlExceptionsPage'), 'ControlExceptionsPage')
+const SoleApproverReportPage = lazyPage(() => import('./pages/audit-trail/SoleApproverReportPage'), 'SoleApproverReportPage')
 // NEW: Stage 3 — external auditor portal. Same four-page shape as
 // every other portal (login, accept-invite, home, detail), but
 // tenant-scoped rather than client-scoped — see AuditorAccessGrant's
 // own Javadoc for why.
-import { AuditorPortalLoginPage } from "./pages/auditor-portal/AuditorPortalLoginPage"
-import { AuditorPortalAcceptInvitePage } from "./pages/auditor-portal/AuditorPortalAcceptInvitePage"
-import { AuditorPortalHomePage } from "./pages/auditor-portal/AuditorPortalHomePage"
-import { AuditorPortalTenantDetailPage } from "./pages/auditor-portal/AuditorPortalTenantDetailPage"
-import { LegalCompliancePage } from "./pages/legalcompliance/LegalCompliancePage"
-import CompliancePage from "./pages/compliancetender/CompliancePage"
-import TenderDetailPage from "./pages/compliancetender/TenderDetailPage"
-import TenderPackagePage from "./pages/compliancetender/TenderPackagePage"
-import TenderPricingPage, { ClientTenderPricingPage } from "./pages/compliancetender/TenderPricingPage"
-import ComplianceServicesPage from "./pages/complianceservices/ComplianceServicesPage"
-import ClientDetailPage from "./pages/complianceservices/ClientDetailPage"
-import ClientTenderDetailPage from "./pages/complianceservices/ClientTenderDetailPage"
-import { DebtCollectionPage } from "./pages/debtcollection/DebtCollectionPage"
-import { CollectionsAgencyPage } from "./pages/collectionsagency/CollectionsAgencyPage"
-import { CollAgencyPortalAcceptInvitePage } from "./pages/collectionsagency-portal/CollAgencyPortalAcceptInvitePage"
-import { CollAgencyPortalClientDetailPage } from "./pages/collectionsagency-portal/CollAgencyPortalClientDetailPage"
-import { CollAgencyPortalHomePage } from "./pages/collectionsagency-portal/CollAgencyPortalHomePage"
-import { CollAgencyPortalLoginPage } from "./pages/collectionsagency-portal/CollAgencyPortalLoginPage"
-import WarehousingPage from "./pages/warehousing/WarehousingPage"
-import { WhsePortalAcceptInvitePage } from "./pages/warehousing-portal/WhsePortalAcceptInvitePage"
-import { WhsePortalClientDetailPage } from "./pages/warehousing-portal/WhsePortalClientDetailPage"
-import { WhsePortalHomePage } from "./pages/warehousing-portal/WhsePortalHomePage"
-import { WhsePortalLoginPage } from "./pages/warehousing-portal/WhsePortalLoginPage"
-import { FuelPortalLoginPage } from "./pages/fuel-portal/FuelPortalLoginPage"
-import { FuelPortalAcceptInvitePage } from "./pages/fuel-portal/FuelPortalAcceptInvitePage"
-import { FuelPortalHomePage } from "./pages/fuel-portal/FuelPortalHomePage"
-import { SupplierPortalLoginPage, SupplierPortalRegisterPage, SupplierPortalHomePage, SupplierPortalRfqPage } from "./pages/supplier-portal/SupplierPortalPages"
-import { PropPortalLoginPage } from "./pages/property-portal/PropPortalLoginPage"
-import { PropPortalAcceptInvitePage } from "./pages/property-portal/PropPortalAcceptInvitePage"
-import { PropPortalHomePage } from "./pages/property-portal/PropPortalHomePage"
-import TrainingPage from "./pages/training/TrainingPage"
-import TrainProvPage from "./pages/trainingprovider/TrainProvPage"
-import { TrainProvPortalAcceptInvitePage } from "./pages/trainingprovider-portal/TrainProvPortalAcceptInvitePage"
-import { TrainProvPortalHomePage } from "./pages/trainingprovider-portal/TrainProvPortalHomePage"
-import { TrainProvPortalLoginPage } from "./pages/trainingprovider-portal/TrainProvPortalLoginPage"
-import { LearnerPortalLoginPage } from "./pages/trainingprovider-portal/LearnerPortalLoginPage"
-import { LearnerPortalAcceptInvitePage } from "./pages/trainingprovider-portal/LearnerPortalAcceptInvitePage"
-import { LearnerPortalHomePage } from "./pages/trainingprovider-portal/LearnerPortalHomePage"
-import AgriculturePage from "./pages/agriculture/AgriculturePage"
+const AuditorPortalLoginPage = lazyPage(() => import('./pages/auditor-portal/AuditorPortalLoginPage'), 'AuditorPortalLoginPage')
+const AuditorPortalAcceptInvitePage = lazyPage(() => import('./pages/auditor-portal/AuditorPortalAcceptInvitePage'), 'AuditorPortalAcceptInvitePage')
+const AuditorPortalHomePage = lazyPage(() => import('./pages/auditor-portal/AuditorPortalHomePage'), 'AuditorPortalHomePage')
+const AuditorPortalTenantDetailPage = lazyPage(() => import('./pages/auditor-portal/AuditorPortalTenantDetailPage'), 'AuditorPortalTenantDetailPage')
+const LegalCompliancePage = lazyPage(() => import('./pages/legalcompliance/LegalCompliancePage'), 'LegalCompliancePage')
+const CompliancePage = lazyPage(() => import('./pages/compliancetender/CompliancePage'), 'default')
+const TenderDetailPage = lazyPage(() => import('./pages/compliancetender/TenderDetailPage'), 'default')
+const TenderPackagePage = lazyPage(() => import('./pages/compliancetender/TenderPackagePage'), 'default')
+const TenderPricingPage = lazyPage(() => import('./pages/compliancetender/TenderPricingPage'), 'default')
+const ClientTenderPricingPage = lazyPage(() => import('./pages/compliancetender/TenderPricingPage'), 'ClientTenderPricingPage')
+const ComplianceServicesPage = lazyPage(() => import('./pages/complianceservices/ComplianceServicesPage'), 'default')
+const ClientDetailPage = lazyPage(() => import('./pages/complianceservices/ClientDetailPage'), 'default')
+const ClientTenderDetailPage = lazyPage(() => import('./pages/complianceservices/ClientTenderDetailPage'), 'default')
+const DebtCollectionPage = lazyPage(() => import('./pages/debtcollection/DebtCollectionPage'), 'DebtCollectionPage')
+const CollectionsAgencyPage = lazyPage(() => import('./pages/collectionsagency/CollectionsAgencyPage'), 'CollectionsAgencyPage')
+const CollAgencyPortalAcceptInvitePage = lazyPage(() => import('./pages/collectionsagency-portal/CollAgencyPortalAcceptInvitePage'), 'CollAgencyPortalAcceptInvitePage')
+const CollAgencyPortalClientDetailPage = lazyPage(() => import('./pages/collectionsagency-portal/CollAgencyPortalClientDetailPage'), 'CollAgencyPortalClientDetailPage')
+const CollAgencyPortalHomePage = lazyPage(() => import('./pages/collectionsagency-portal/CollAgencyPortalHomePage'), 'CollAgencyPortalHomePage')
+const CollAgencyPortalLoginPage = lazyPage(() => import('./pages/collectionsagency-portal/CollAgencyPortalLoginPage'), 'CollAgencyPortalLoginPage')
+const WarehousingPage = lazyPage(() => import('./pages/warehousing/WarehousingPage'), 'default')
+const WhsePortalAcceptInvitePage = lazyPage(() => import('./pages/warehousing-portal/WhsePortalAcceptInvitePage'), 'WhsePortalAcceptInvitePage')
+const WhsePortalClientDetailPage = lazyPage(() => import('./pages/warehousing-portal/WhsePortalClientDetailPage'), 'WhsePortalClientDetailPage')
+const WhsePortalHomePage = lazyPage(() => import('./pages/warehousing-portal/WhsePortalHomePage'), 'WhsePortalHomePage')
+const WhsePortalLoginPage = lazyPage(() => import('./pages/warehousing-portal/WhsePortalLoginPage'), 'WhsePortalLoginPage')
+const FuelPortalLoginPage = lazyPage(() => import('./pages/fuel-portal/FuelPortalLoginPage'), 'FuelPortalLoginPage')
+const FuelPortalAcceptInvitePage = lazyPage(() => import('./pages/fuel-portal/FuelPortalAcceptInvitePage'), 'FuelPortalAcceptInvitePage')
+const FuelPortalHomePage = lazyPage(() => import('./pages/fuel-portal/FuelPortalHomePage'), 'FuelPortalHomePage')
+const SupplierPortalLoginPage = lazyPage(() => import('./pages/supplier-portal/SupplierPortalPages'), 'SupplierPortalLoginPage')
+const SupplierPortalRegisterPage = lazyPage(() => import('./pages/supplier-portal/SupplierPortalPages'), 'SupplierPortalRegisterPage')
+const SupplierPortalHomePage = lazyPage(() => import('./pages/supplier-portal/SupplierPortalPages'), 'SupplierPortalHomePage')
+const SupplierPortalRfqPage = lazyPage(() => import('./pages/supplier-portal/SupplierPortalPages'), 'SupplierPortalRfqPage')
+const PropPortalLoginPage = lazyPage(() => import('./pages/property-portal/PropPortalLoginPage'), 'PropPortalLoginPage')
+const PropPortalAcceptInvitePage = lazyPage(() => import('./pages/property-portal/PropPortalAcceptInvitePage'), 'PropPortalAcceptInvitePage')
+const PropPortalHomePage = lazyPage(() => import('./pages/property-portal/PropPortalHomePage'), 'PropPortalHomePage')
+const TrainingPage = lazyPage(() => import('./pages/training/TrainingPage'), 'default')
+const TrainProvPage = lazyPage(() => import('./pages/trainingprovider/TrainProvPage'), 'default')
+const TrainProvPortalAcceptInvitePage = lazyPage(() => import('./pages/trainingprovider-portal/TrainProvPortalAcceptInvitePage'), 'TrainProvPortalAcceptInvitePage')
+const TrainProvPortalHomePage = lazyPage(() => import('./pages/trainingprovider-portal/TrainProvPortalHomePage'), 'TrainProvPortalHomePage')
+const TrainProvPortalLoginPage = lazyPage(() => import('./pages/trainingprovider-portal/TrainProvPortalLoginPage'), 'TrainProvPortalLoginPage')
+const LearnerPortalLoginPage = lazyPage(() => import('./pages/trainingprovider-portal/LearnerPortalLoginPage'), 'LearnerPortalLoginPage')
+const LearnerPortalAcceptInvitePage = lazyPage(() => import('./pages/trainingprovider-portal/LearnerPortalAcceptInvitePage'), 'LearnerPortalAcceptInvitePage')
+const LearnerPortalHomePage = lazyPage(() => import('./pages/trainingprovider-portal/LearnerPortalHomePage'), 'LearnerPortalHomePage')
+const AgriculturePage = lazyPage(() => import('./pages/agriculture/AgriculturePage'), 'default')
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
 })
+// What one person loaded is never shown to the next one who signs in here.
+useAuthStore.subscribe((now, before) => {
+  if (now.user?.userId !== before.user?.userId || now.user?.tenantId !== before.user?.tenantId) queryClient.clear()
+})
 
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = useAuthStore(s => s.token)
-  if (!token) return <Navigate to="/login" replace />
+  // Who is signed in, not the token: right after a page load the token is still on its way, and every request waits for it (api/session.ts).
+  const user = useAuthStore(s => s.user)
+  useEffect(() => { if (user) prepareForOffline(user.permissions) }, [user])
+  if (!user) return <Navigate to="/login" replace />
   return <>{children}</>
 }
 
@@ -327,20 +358,26 @@ function AuditorPortalProtectedRoute({ children }: { children: React.ReactNode }
 }
 
 
+/** Pages without the menu. The ones with it have their own boundary inside the shell, so that the menu stays when a module fails. */
+function PageOfItsOwn({ children }: { children: React.ReactNode }) {
+  return <Part name="This page" resetKey={useLocation().pathname}>{children}</Part>
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
       <BrowserRouter>
+        <ErrorBoundary name="HandyFlow">
         <VideoDockProvider>
         <SessionExpiryModal />
+        <PageOfItsOwn>
         <Routes>
 {/* Public routes */}
           <Route path="/login"    element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/terms"    element={<LegalPage type="TERMS" />} />
           <Route path="/privacy"  element={<LegalPage type="PRIVACY" />} />
-          <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
           {/* Someone who was invited has no account yet, so this cannot be behind the sign-in */}
           <Route path="/invite/accept"             element={<AcceptInvitePage />} />
           <Route path="/forgot-password"           element={<ForgotPasswordPage />} />
@@ -485,6 +522,7 @@ export default function App() {
 
           {/* All module pages — inside AppShell (sidebar + top bar) */}
           <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/customers/customers/:id/:tab?" element={<CustomerRecordPage />} />
             <Route path="/customers/:section?" element={<CrmPage />} />
             <Route path="/quotes"      element={<QuotesListPage />} />
@@ -584,7 +622,11 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
+        </PageOfItsOwn>
+        <AskHost />
+        <Toaster />
         </VideoDockProvider>
+        </ErrorBoundary>
       </BrowserRouter>
       </ThemeProvider>
     </QueryClientProvider>

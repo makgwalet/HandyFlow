@@ -2,8 +2,11 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { Dialog } from "../../components/ui/Dialog"
+import { FactTable } from "../../components/ui/FactTable"
+import { Lookup, type LookupItem } from "../../components/ui/Lookup"
 import { useAuth } from "../../hooks/useAuth"
-import { AlertCircle, X } from "lucide-react"
+import { AlertCircle } from "lucide-react"
 import {
   ACCOUNT_TYPES, CHANGE_STATUS, TYPE_TEXT, auditText, bankProblem, cannotDecide, compensationProblem, effectiveProblem, reasonProblem, today,
   type EmployeeChange,
@@ -31,21 +34,8 @@ const btn = (primary: boolean, disabled = false): React.CSSProperties => ({
   color: primary ? "var(--hf-text-on-solid)" : "var(--hf-text-secondary)",
 })
 
-function Modal({ title, sub, onClose, children, width = 520 }: { title: string; sub?: string; onClose: () => void; children: React.ReactNode; width?: number }) {
-  return (
-    <div role="dialog" aria-label={title} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1002 }}>
-      <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 26, width, maxWidth: "94vw", maxHeight: "88vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "var(--hf-text)" }}>{title}</h3>
-            {sub && <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginTop: 2 }}>{sub}</div>}
-          </div>
-          <button aria-label="Close" onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={18} /></button>
-        </div>
-        {children}
-      </div>
-    </div>
-  )
+function Modal({ title, sub, onClose, children, wide }: { title: string; sub?: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  return <Dialog title={title} onClose={onClose} wide={wide}>{sub && <p style={{ margin: "0 0 14px", fontSize: 13, color: "var(--hf-text-muted)" }}>{sub}</p>}{children}</Dialog>
 }
 
 function Problem({ text }: { text: string }) {
@@ -171,7 +161,7 @@ export function ApprovalsModal({ canDecide, onClose }: { canDecide: boolean; onC
     onError: (e: unknown) => setError(msg(e, "That did not go through.")),
   })
   return (
-    <Modal title="Pay and bank changes waiting" sub="Someone other than the person who asked has to decide each one." onClose={onClose} width={620}>
+    <Modal title="Pay and bank changes waiting" sub="Someone other than the person who asked has to decide each one." onClose={onClose} wide>
       {isLoading ? <div style={{ color: "var(--hf-text-faint)" }}>Loading...</div> : data.length === 0 ? (
         <div style={{ color: "var(--hf-text-muted)", padding: "20px 0" }}>Nothing is waiting for a decision.</div>
       ) : (
@@ -226,7 +216,7 @@ export function HistoryModal({ employee, showChanges, showAudit, onClose }: { em
     queryFn: async () => list<EmployeeChange>(await apiClient.get(`/api/v1/hr/employees/${employee.id}/changes`)),
   })
   return (
-    <Modal title="History" sub={`${employee.fullName} · ${employee.employeeNumber}`} onClose={onClose} width={600}>
+    <Modal title="History" sub={`${employee.fullName} · ${employee.employeeNumber}`} onClose={onClose} wide>
       {showChanges && (
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: "var(--hf-text-muted)", marginBottom: 6 }}>PAY AND BANK CHANGES</div>
@@ -238,16 +228,8 @@ export function HistoryModal({ employee, showChanges, showAudit, onClose }: { em
         <div>
           <div style={{ fontSize: 12, fontWeight: 700, color: "var(--hf-text-muted)", marginBottom: 6 }}>RECORD</div>
           {(audit.data ?? []).length === 0 ? <div style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>Nothing recorded yet.</div> : (
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <tbody>
-                {(audit.data ?? []).map(a => (
-                  <tr key={a.id} style={{ borderBottom: "1px solid var(--hf-border-subtle)" }}>
-                    <td style={{ padding: "6px 8px 6px 0", color: "var(--hf-text-muted)", whiteSpace: "nowrap" }}>{new Date(a.createdAt).toLocaleString("en-ZA")}</td>
-                    <td style={{ padding: "6px 8px", color: "var(--hf-text)" }}>{auditText(a.action)}{a.detail ? ` — ${a.detail}` : ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <FactTable caption="What was recorded" showCaption={false} columns={[{ title: "When" }, { title: "What" }]}
+              rows={(audit.data ?? []).map(a => ({ key: a.id, cells: [new Date(a.createdAt).toLocaleString("en-ZA"), `${auditText(a.action)}${a.detail ? ` — ${a.detail}` : ""}`] }))} />
           )}
         </div>
       )}
@@ -255,13 +237,19 @@ export function HistoryModal({ employee, showChanges, showAudit, onClose }: { em
   )
 }
 
-interface Candidate { id: string; fullName: string; employeeNumber: string }
 interface Login { id: string; email: string; firstName: string; lastName: string }
 
+/** Everyone, twenty at a time. Someone who has left is shown but cannot be chosen. */
+async function searchEmployees(text: string, page: number) {
+  const r = await apiClient.get(`/api/v1/hr/employees?${new URLSearchParams({ search: text, page: String(page), size: "20" })}`), d = r.data?.data ?? r.data
+  const items = (d?.content ?? []) as { id: string; fullName: string; employeeNumber: string; jobTitle?: string | null; status: string }[]
+  return { items: items.map(e => ({ id: e.id, name: e.fullName, detail: [e.employeeNumber, e.jobTitle].filter(Boolean).join(" · "), inactive: e.status === "TERMINATED" })), more: (page + 1) * 20 < (d?.totalElements ?? 0) }
+}
+
 /** Who the employee reports to, and which staff login is theirs (so a manager sees their own team). */
-export function ReportingModal({ employee, managerId, userId, candidates, onClose }: { employee: { id: string; fullName: string; employeeNumber: string }; managerId: string | null; userId: string | null; candidates: Candidate[]; onClose: () => void }) {
+export function ReportingModal({ employee, managerId, managerName, userId, onClose }: { employee: { id: string; fullName: string; employeeNumber: string }; managerId: string | null; managerName: string | null; userId: string | null; onClose: () => void }) {
   const qc = useQueryClient()
-  const [manager, setManager] = useState(managerId ?? "")
+  const [manager, setManager] = useState<LookupItem | null>(managerId ? { id: managerId, name: managerName ?? "Unknown" } : null)
   const [login, setLogin] = useState(userId ?? "")
   const [error, setError] = useState("")
   const users = useQuery<Login[]>({
@@ -270,7 +258,7 @@ export function ReportingModal({ employee, managerId, userId, candidates, onClos
   })
   const save = useMutation({
     mutationFn: async () => {
-      if ((managerId ?? "") !== manager) await apiClient.put(`/api/v1/hr/employees/${employee.id}/manager`, { managerId: manager || null })
+      if (managerId !== (manager?.id ?? null)) await apiClient.put(`/api/v1/hr/employees/${employee.id}/manager`, { managerId: manager?.id ?? null })
       if ((userId ?? "") !== login) await apiClient.put(`/api/v1/hr/employees/${employee.id}/user-link`, { userId: login || null })
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["hr-employees"] }); onClose() },
@@ -279,11 +267,8 @@ export function ReportingModal({ employee, managerId, userId, candidates, onClos
   return (
     <Modal title="Reporting line and login" sub={`${employee.fullName} · ${employee.employeeNumber}`} onClose={onClose}>
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <div><label style={lbl} htmlFor="rep-manager">Reports to</label>
-          <select id="rep-manager" value={manager} onChange={e => setManager(e.target.value)} style={inp}>
-            <option value="">No manager</option>
-            {candidates.filter(c => c.id !== employee.id).map(c => <option key={c.id} value={c.id}>{c.fullName} ({c.employeeNumber})</option>)}
-          </select></div>
+        <Lookup id="rep-manager" label="Reports to" kind="employees" value={manager} onChange={setManager} hint="Leave it empty for no manager." placeholder="Type a name or number"
+          search={async (text, page) => { const r = await searchEmployees(text, page); return { ...r, items: r.items.filter(i => i.id !== employee.id) } }} />
         <div><label style={lbl} htmlFor="rep-login">Staff login</label>
           <select id="rep-login" value={login} onChange={e => setLogin(e.target.value)} style={inp} disabled={users.isError}>
             <option value="">Not linked</option>

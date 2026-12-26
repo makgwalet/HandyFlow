@@ -4,23 +4,26 @@
 // navigation/moduleSections.ts (FACILITIES_SECTIONS). The backend is /api/v1/facilities (see api/facilities.api.ts).
 import { SectionedModulePage } from '../../components/shell/SectionedModulePage'
 import { FACILITIES_SECTIONS } from '../../navigation/moduleSections'
-import FacilitiesDashboard from './FacilitiesDashboard'
-import ActionCentreTab from './ActionCentreTab'
-import WorkOrdersTab from './WorkOrdersTab'
-import SitesTab from './SitesTab'
-import AssetsTab from './AssetsTab'
-import ComplianceTab from './ComplianceTab'
-import StockTab from './StockTab'
-import PurchaseOrdersTab from './PurchaseOrdersTab'
-import VendorsTab from './VendorsTab'
-import TechniciansTab from './TechniciansTab'
-import ReportsTab from './ReportsTab'
-import StoresTab from './StoresTab'
-import VendorInvoicesTab from './VendorInvoicesTab'
-import InspectionSchedulesTab from './InspectionSchedulesTab'
-import InspectionsTab from './InspectionsTab'
-import CorrectiveActionsTab from './CorrectiveActionsTab'
-import PlannedMaintenanceTab from './PlannedMaintenanceTab'
+import { lazyPage } from "../../lib/lazyPage"
+
+// Each section is fetched when it is opened.
+const FacilitiesDashboard = lazyPage(() => import("./FacilitiesDashboard"), "default")
+const ActionCentreTab = lazyPage(() => import("./ActionCentreTab"), "default")
+const WorkOrdersTab = lazyPage(() => import("./WorkOrdersTab"), "default")
+const SitesTab = lazyPage(() => import("./SitesTab"), "default")
+const AssetsTab = lazyPage(() => import("./AssetsTab"), "default")
+const ComplianceTab = lazyPage(() => import("./ComplianceTab"), "default")
+const StockTab = lazyPage(() => import("./StockTab"), "default")
+const PurchaseOrdersTab = lazyPage(() => import("./PurchaseOrdersTab"), "default")
+const VendorsTab = lazyPage(() => import("./VendorsTab"), "default")
+const TechniciansTab = lazyPage(() => import("./TechniciansTab"), "default")
+const ReportsTab = lazyPage(() => import("./ReportsTab"), "default")
+const StoresTab = lazyPage(() => import("./StoresTab"), "default")
+const VendorInvoicesTab = lazyPage(() => import("./VendorInvoicesTab"), "default")
+const InspectionSchedulesTab = lazyPage(() => import("./InspectionSchedulesTab"), "default")
+const InspectionsTab = lazyPage(() => import("./InspectionsTab"), "default")
+const CorrectiveActionsTab = lazyPage(() => import("./CorrectiveActionsTab"), "default")
+const PlannedMaintenanceTab = lazyPage(() => import("./PlannedMaintenanceTab"), "default")
 
 export function FacilitiesPage() {
   return (

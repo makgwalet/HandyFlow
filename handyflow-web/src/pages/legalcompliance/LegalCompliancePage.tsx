@@ -7,40 +7,43 @@
 // step with that menu.
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { LEGAL_COMPLIANCE_SECTIONS } from "../../navigation/moduleSections"
-import LegalComplianceDashboard from "./LegalComplianceDashboard"
-import ObligationsTab from "./ObligationsTab"
-import RegulatoryRegisterTab from "./RegulatoryRegisterTab"
-import ApplicabilityTab from "./ApplicabilityTab"
-import RegulatoryChangesTab from "./RegulatoryChangesTab"
-import RiskRegisterTab from "./RiskRegisterTab"
-import ControlsTab from "./ControlsTab"
-import ControlTestsTab from "./ControlTestsTab"
-import FindingsTab from "./FindingsTab"
-import AuditsTab from "./AuditsTab"
-import CapaTab from "./CapaTab"
-import PoliciesTab from "./PoliciesTab"
-import AttestationsTab from "./AttestationsTab"
-import IncidentsTab from "./IncidentsTab"
-import PrivacyTab from "./PrivacyTab"
-import FicaTab from "./FicaTab"
-import ThirdPartiesTab from "./ThirdPartiesTab"
-import LicencesTab from "./LicencesTab"
-import CommitteesTab from "./CommitteesTab"
-import EthicsTab from "./EthicsTab"
-import ExecutiveTab from "./ExecutiveTab"
-import ReportsTab from "./ReportsTab"
-import ProvidersTab from "./ProvidersTab"
-import ContinuityTab from "./ContinuityTab"
-import EsgTab from "./EsgTab"
-import MonitoringTab from "./MonitoringTab"
-import EcosystemTab from "./EcosystemTab"
 import { usePermission } from "../../hooks/usePermission"
-import LitigationTab from "./LitigationTab"
-import PopiaTab from "./PopiaTab"
-import DsarTab from "./DsarTab"
-import CalendarTab from "./CalendarTab"
-import DeclarationCampaignsTab from "./DeclarationCampaignsTab"
-import WrittenResolutionsTab from "./WrittenResolutionsTab"
+import { lazyPage } from "../../lib/lazyPage"
+
+// Each section is fetched when it is opened.
+const LegalComplianceDashboard = lazyPage(() => import("./LegalComplianceDashboard"), "default")
+const ObligationsTab = lazyPage(() => import("./ObligationsTab"), "default")
+const RegulatoryRegisterTab = lazyPage(() => import("./RegulatoryRegisterTab"), "default")
+const ApplicabilityTab = lazyPage(() => import("./ApplicabilityTab"), "default")
+const RegulatoryChangesTab = lazyPage(() => import("./RegulatoryChangesTab"), "default")
+const RiskRegisterTab = lazyPage(() => import("./RiskRegisterTab"), "default")
+const ControlsTab = lazyPage(() => import("./ControlsTab"), "default")
+const ControlTestsTab = lazyPage(() => import("./ControlTestsTab"), "default")
+const FindingsTab = lazyPage(() => import("./FindingsTab"), "default")
+const AuditsTab = lazyPage(() => import("./AuditsTab"), "default")
+const CapaTab = lazyPage(() => import("./CapaTab"), "default")
+const PoliciesTab = lazyPage(() => import("./PoliciesTab"), "default")
+const AttestationsTab = lazyPage(() => import("./AttestationsTab"), "default")
+const IncidentsTab = lazyPage(() => import("./IncidentsTab"), "default")
+const PrivacyTab = lazyPage(() => import("./PrivacyTab"), "default")
+const FicaTab = lazyPage(() => import("./FicaTab"), "default")
+const ThirdPartiesTab = lazyPage(() => import("./ThirdPartiesTab"), "default")
+const LicencesTab = lazyPage(() => import("./LicencesTab"), "default")
+const CommitteesTab = lazyPage(() => import("./CommitteesTab"), "default")
+const EthicsTab = lazyPage(() => import("./EthicsTab"), "default")
+const ExecutiveTab = lazyPage(() => import("./ExecutiveTab"), "default")
+const ReportsTab = lazyPage(() => import("./ReportsTab"), "default")
+const ProvidersTab = lazyPage(() => import("./ProvidersTab"), "default")
+const ContinuityTab = lazyPage(() => import("./ContinuityTab"), "default")
+const EsgTab = lazyPage(() => import("./EsgTab"), "default")
+const MonitoringTab = lazyPage(() => import("./MonitoringTab"), "default")
+const EcosystemTab = lazyPage(() => import("./EcosystemTab"), "default")
+const LitigationTab = lazyPage(() => import("./LitigationTab"), "default")
+const PopiaTab = lazyPage(() => import("./PopiaTab"), "default")
+const DsarTab = lazyPage(() => import("./DsarTab"), "default")
+const CalendarTab = lazyPage(() => import("./CalendarTab"), "default")
+const DeclarationCampaignsTab = lazyPage(() => import("./DeclarationCampaignsTab"), "default")
+const WrittenResolutionsTab = lazyPage(() => import("./WrittenResolutionsTab"), "default")
 
 export function LegalCompliancePage() {
   // FICA is restricted (escalations must not be visible to people who do not need them) and applies only to accountable institutions.

@@ -12,8 +12,16 @@ import MedicalSchemeModal from "./MedicalSchemeModal"
 import EmployeeBenefitsModal from "./EmployeeBenefitsModal"
 import PayAdjustmentsModal from "./PayAdjustmentsModal"
 import EtiModal from "./EtiModal"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import Chip, { type ChipTone } from "../../components/ui/Chip"
+import { DataGrid, type Column } from "../../components/ui/DataGrid"
+import { Dialog } from "../../components/ui/Dialog"
+import { Drop } from "../../components/ui/Drop"
+import { EmptyState } from "../../components/ui/EmptyState"
+import { SelectField, TextField } from "../../components/ui/fields"
+import { useGrid } from "../../components/ui/grid"
+import StatTile from "../../components/ui/StatTile"
 import { useAuth } from "../../hooks/useAuth"
 import ForeignIdentityFields from "./ForeignIdentityFields"
 import EmployeeProfileModal from "./EmployeeProfileModal"
@@ -24,7 +32,7 @@ import { END_TYPES, employeeRights, terminationProblem, terminationQuery, today 
 import TerminationApprovals from "./TerminationApprovals"
 import StatusChanges, { StatusChangeDialog } from "./StatusChanges"
 import { ApprovalsModal, HistoryModal, ReportingModal, RequestChangeModal } from "./EmployeeChanges"
-import { Plus, X, Search, Users, AlertTriangle, AlertCircle, Edit2, UserX } from "lucide-react"
+import { Plus, Users, AlertCircle } from "lucide-react"
 
 interface Employee {
   id: string; employeeNumber: string; firstName: string; lastName: string; fullName: string
@@ -44,17 +52,16 @@ interface Employee {
 }
 
 // Correct ApiResponse unwrap — handles both wrapped and bare responses
-const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return p?.content ?? p ?? [] }
+const pageOf = (r: any): { rows: Employee[]; total: number } => { const p = r.data?.data ?? r.data, rows: Employee[] = p?.content ?? (Array.isArray(p) ? p : []); return { rows, total: p?.totalElements ?? rows.length } }
+const readable = (code: string) => code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, " ")
+const COUNTED = ["ACTIVE", "ON_LEAVE", "PROBATION", "SUSPENDED"]
 const unwrapList = (r: any): any[] => { const d = r.data?.data ?? r.data; return Array.isArray(d) ? d : (d?.content ?? []) }
 const fmtR    = (n: any) => n != null ? `R ${Number(n).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}` : "—"
 const fmtDate = (d: any) => d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
 
-const STATUS_CFG: Record<string, { color: string; bg: string; label: string }> = {
-  ACTIVE:      { color: "var(--hf-success-text-strong)", bg: "var(--hf-success-soft-strong)", label: "Active"      },
-  TERMINATED:  { color: "var(--hf-danger-text)", bg: "var(--hf-danger-soft)", label: "Terminated"  },
-  ON_LEAVE:    { color: "var(--hf-warning-text)", bg: "var(--hf-warning-soft)", label: "On Leave"    },
-  PROBATION:   { color: "var(--hf-violet-text)", bg: "var(--hf-violet-soft)", label: "Probation"   },
-  SUSPENDED:   { color: "var(--hf-info-text)", bg: "var(--hf-info-soft)", label: "Suspended"   },
+const STATUS_CFG: Record<string, { tone: ChipTone; label: string }> = {
+  ACTIVE: { tone: "ok", label: "Active" }, ON_LEAVE: { tone: "warn", label: "On leave" }, PROBATION: { tone: "accent", label: "Probation" },
+  SUSPENDED: { tone: "info", label: "Suspended" }, TERMINATED: { tone: "bad", label: "Terminated" },
 }
 
 const EMP_TYPES   = ["PERMANENT","FIXED_TERM","PART_TIME","CASUAL","CONTRACTOR"]
@@ -97,9 +104,7 @@ const EMPTY_FORM = {
 export default function EmployeesTab() {
   const qc = useQueryClient()
   const nav = useNavigate(), location = useLocation()
-  const [search, setSearch]         = useState("")
-  const [filterStatus, setFilter]   = useState("ALL")
-  const [ending, setEnding]         = useState("")
+  const grid = useGrid({ filters: ["status", "ending"] })
   const [editing, setEditing]       = useState<Employee | null>(null)
   const [selected, setSelected]     = useState<Employee | null>(null)
   const [profileOf, setProfileOf]     = useState<Employee | null>(null)
@@ -135,18 +140,20 @@ export default function EmployeesTab() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [idState, setIdState]       = useState<{ valid: boolean | null; msg: string }>({ valid: null, msg: "" })
 
-  // FIX: correct unwrap — r.data?.data?.content (ApiResponse<Page<Employee>>)
-  const { data: employees = [], isLoading } = useQuery<Employee[]>({
-    queryKey: ["hr-employees", search, filterStatus, ending],
+  const { search } = grid, { status, ending } = grid.filters
+  const employees = useQuery({
+    queryKey: ["hr-employees", search, status, ending, grid.page, grid.size], placeholderData: keepPreviousData,
     queryFn: async () => {
-      const params = new URLSearchParams({ size: "200" })
+      const params = new URLSearchParams({ page: String(grid.page), size: String(grid.size) })
       if (search) params.set("search", search)
-      if (filterStatus !== "ALL") params.set("status", filterStatus)
+      if (status) params.set("status", status)
       const within = rights.sensitive ? expiringParam(ending) : null
       if (within !== null) params.set("expiringWithin", within)
-      return unwrap(await apiClient.get(`/api/v1/hr/employees?${params}`))
+      return pageOf(await apiClient.get(`/api/v1/hr/employees?${params}`))
     },
   })
+  // Counted by the server, so they are right however many people there are.
+  const counts = useQueries({ queries: COUNTED.map(st => ({ queryKey: ["hr-employees", "count", st], queryFn: async () => pageOf(await apiClient.get(`/api/v1/hr/employees?size=1&status=${st}`)).total })) })
 
   const showPay = rights.compensation
   const { data: waiting = [] } = useQuery<unknown[]>({
@@ -358,6 +365,23 @@ export default function EmployeesTab() {
     </div>
   )
 
+  const startTermination = (emp: Employee) => { setTerminating(emp); setEndDate(""); setReason(""); setEndType(""); setNoticeOn(""); setError(""); setSelected(null) }
+  const columns: Column<Employee>[] = [
+    { key: "name", title: "Employee", cell: e => { const b = endingBadge(e.foreign); return <><button type="button" className="hf-link" onClick={() => setSelected(e)}>{e.fullName}</button><span className="sub">{e.employeeNumber}</span>{b && <Chip tone={b.state === "expired" ? "bad" : "warn"}>{b.text}</Chip>}</> } },
+    { key: "job", title: "Job title", cell: e => e.jobTitle || "—" },
+    { key: "department", title: "Department", cell: e => e.department || "—" },
+    { key: "type", title: "Type", cell: e => readable(e.employmentType) },
+    ...(showPay ? [{ key: "pay", title: "Gross salary", number: true, cell: (e: Employee) => fmtR(e.grossSalary) }] : []),
+    { key: "status", title: "Status", cell: e => <Chip tone={STATUS_CFG[e.status]?.tone}>{STATUS_CFG[e.status]?.label ?? e.status}</Chip> },
+    ...(rights.manage ? [{ key: "do", title: "Actions", quiet: true, cell: (e: Employee) => <>
+      <button type="button" className="hf-btn secondary" aria-label={`Edit ${e.fullName}`} onClick={() => openEdit(e)}>Edit</button>
+      {(e.status === "ACTIVE" || e.status === "SUSPENDED") && <Drop name="More" label={`More for ${e.fullName}`}>{shut => <>
+        <button type="button" className="hf-btn secondary" aria-label={`${e.status === "ACTIVE" ? "Suspend" : "Reinstate"} ${e.fullName}`} onClick={() => { shut(); setStatusFor(e) }}>{e.status === "ACTIVE" ? "Suspend" : "Reinstate"}</button>
+        {e.status === "ACTIVE" && <button type="button" className="hf-btn danger" onClick={() => { shut(); startTermination(e) }}>Terminate {e.fullName}</button>}
+      </>}</Drop>}
+    </> }] : []),
+  ]
+
   return (
     <div>
       {outcome && (
@@ -379,124 +403,37 @@ export default function EmployeesTab() {
       {seesUserRights && <HrRoleTemplates permissions={user?.permissions ?? []} />}
       <TerminationApprovals />
       <StatusChanges />
-      {/* Stats */}
-      <div style={{ display: "flex", gap: 12, marginBottom: 22 }}>
-        {Object.entries(STATUS_CFG).filter(([k]) => k !== "TERMINATED").map(([k, cfg]) => (
-          <div key={k} style={{ flex: 1, background: cfg.bg, border: `1px solid color-mix(in srgb, ${cfg.color} 25%, transparent)`, borderRadius: 10, padding: "12px 16px" }}>
-            <div style={{ fontSize: 22, fontWeight: 700, color: cfg.color }}>{(employees as Employee[]).filter(e => e.status === k).length}</div>
-            <div style={{ fontSize: 11, color: cfg.color, marginTop: 2 }}>{cfg.label}</div>
-          </div>
-        ))}
+      <div style={{ display: "flex", gap: 12, marginBottom: 22, flexWrap: "wrap" }}>
+        {COUNTED.map((k, i) => <StatTile key={k} label={STATUS_CFG[k].label} value={counts[i].data} loading={counts[i].isLoading} to={`/hr/employees?status=${k}`} />)}
       </div>
 
-      {/* Toolbar */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, gap: 10, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          {["ALL","ACTIVE","ON_LEAVE","TERMINATED"].map(s => (
-            <button key={s} onClick={() => setFilter(s)}
-              style={{ padding: "5px 12px", borderRadius: 20, fontSize: 12, cursor: "pointer", border: "none", fontWeight: filterStatus === s ? 600 : 400, background: filterStatus === s ? "var(--hf-primary)" : "var(--hf-surface-sunken)", color: filterStatus === s ? "var(--hf-text-on-solid)" : "var(--hf-text-muted)" }}>
-              {s === "ALL" ? "All" : STATUS_CFG[s]?.label ?? s}
-            </button>
-          ))}
-          {rights.sensitive && (
-            <select aria-label="Passport or work permit" value={ending} onChange={e => setEnding(e.target.value)}
-              style={{ padding: "6px 10px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 12, background: "var(--hf-surface)", color: "var(--hf-text-secondary)" }}>
-              {EXPIRING_FILTERS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          )}
-          <div style={{ position: "relative" as const }}>
-            <Search size={14} style={{ position: "absolute" as const, left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--hf-text-faint)" }} />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, number..."
-              style={{ paddingLeft: 32, padding: "8px 12px 8px 32px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, outline: "none", width: 220 }} />
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        {showPay && (
-          <button onClick={() => setShowApprovals(true)}
-            style={{ padding: "9px 14px", background: (waiting as unknown[]).length ? "var(--hf-warning-soft)" : "var(--hf-surface)", color: (waiting as unknown[]).length ? "var(--hf-warning-text)" : "var(--hf-text-secondary)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-            Pay & bank changes{(waiting as unknown[]).length ? ` (${(waiting as unknown[]).length} waiting)` : ""}
-          </button>
-        )}
-        {rights.manage && <button onClick={() => nav("/hr/employees/new")}
-          style={{ display: "flex", alignItems: "center", gap: 7, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
-          <Plus size={15} /> Add Employee
-        </button>}
-        </div>
-      </div>
+      <DataGrid id="hr-employees" caption="Employees" grid={grid} query={employees} columns={columns} rowKey={e => e.id} search="Search by name or number"
+        filters={<>
+          <SelectField label="Status" none="Every status" options={Object.entries(STATUS_CFG).map(([value, c]) => ({ value, label: c.label }))} value={status} onChange={v => grid.setFilter("status", v)} />
+          {rights.sensitive && <SelectField label="Passport or work permit" options={EXPIRING_FILTERS.map(o => ({ value: o.value, label: o.label }))} value={ending} onChange={v => grid.setFilter("ending", v)} />}
+        </>}
+        actions={<>
+          {showPay && <button type="button" className="hf-btn secondary" onClick={() => setShowApprovals(true)}>Pay & bank changes{waiting.length ? ` (${waiting.length} waiting)` : ""}</button>}
+          {rights.manage && <button type="button" className="hf-btn primary" onClick={() => nav("/hr/employees/new")}><Plus size={15} aria-hidden="true" />Add employee</button>}
+        </>}
+        empty={<EmptyState icon={<Users size={20} />} title="No employees yet" text={rights.manage ? "Add the people who work for you. Leave, payroll and contracts start from here." : "The people of your company appear here once HR has added them."} action={rights.manage && <button type="button" className="hf-btn primary" onClick={() => nav("/hr/employees/new")}>Add the first employee</button>} />} />
 
-      {isLoading ? (
-        <div style={{ textAlign: "center", padding: 40, color: "var(--hf-text-faint)" }}>Loading employees...</div>
-      ) : (employees as Employee[]).length === 0 ? (
-        <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--hf-text-faint)" }}>
-          <Users size={40} style={{ marginBottom: 12, opacity: 0.4 }} />
-          <div style={{ fontWeight: 600, color: "var(--hf-text-tertiary)" }}>No employees found</div>
-        </div>
-      ) : (
-        <div style={{ border: "1px solid var(--hf-border)", borderRadius: 12, overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ background: "var(--hf-surface-muted)" }}>
-                {["Employee","Job Title","Department","Type",...(showPay ? ["Gross Salary"] : []),"Status",""].map(h => (
-                  <th key={h} style={{ padding: "10px 16px", textAlign: "left" as const, fontSize: 11, fontWeight: 700, color: "var(--hf-text-muted)", letterSpacing: "0.05em", borderBottom: "1px solid var(--hf-border)" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {(employees as Employee[]).map((emp, i) => {
-                const cfg = STATUS_CFG[emp.status] ?? STATUS_CFG.ACTIVE
-                return (
-                  <tr key={emp.id} style={{ background: i % 2 === 0 ? "var(--hf-surface)" : "var(--hf-surface-muted)", cursor: "pointer" }} onClick={() => setSelected(emp)}>
-                    <td style={{ padding: "12px 16px", borderBottom: "1px solid var(--hf-border-subtle)" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <div style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--hf-primary)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                          <span style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text-on-solid)" }}>{emp.firstName[0]}{emp.lastName[0]}</span>
-                        </div>
-                        <div>
-                          <div style={{ fontWeight: 600, fontSize: 14, color: "var(--hf-text)" }}>{emp.fullName}</div>
-                          <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{emp.employeeNumber}</div>
-                          {(() => { const b = endingBadge(emp.foreign); return b ? <div style={{ fontSize: 11, fontWeight: 600, color: b.state === "expired" ? "var(--hf-danger-text)" : "var(--hf-warning-text)" }}>{b.text}</div> : null })()}
-                        </div>
-                      </div>
-                    </td>
-                    <td style={{ padding: "12px 16px", fontSize: 13, color: "var(--hf-text-tertiary)", borderBottom: "1px solid var(--hf-border-subtle)" }}>{emp.jobTitle || "—"}</td>
-                    <td style={{ padding: "12px 16px", fontSize: 13, color: "var(--hf-text-tertiary)", borderBottom: "1px solid var(--hf-border-subtle)" }}>{emp.department || "—"}</td>
-                    <td style={{ padding: "12px 16px", fontSize: 12, color: "var(--hf-text-muted)", borderBottom: "1px solid var(--hf-border-subtle)" }}>{emp.employmentType}</td>
-                    {showPay && <td style={{ padding: "12px 16px", fontSize: 13, fontWeight: 600, color: "var(--hf-text)", borderBottom: "1px solid var(--hf-border-subtle)" }}>{fmtR(emp.grossSalary)}</td>}
-                    <td style={{ padding: "12px 16px", borderBottom: "1px solid var(--hf-border-subtle)" }}>
-                      <span style={{ background: cfg.bg, color: cfg.color, padding: "2px 10px", borderRadius: 20, fontSize: 11, fontWeight: 700 }}>{cfg.label}</span>
-                    </td>
-                    <td style={{ padding: "12px 16px", borderBottom: "1px solid var(--hf-border-subtle)" }}>
-                      <div style={{ display: "flex", gap: 5 }}>
-                        {rights.manage && <button aria-label={`Edit ${emp.fullName}`} onClick={e => { e.stopPropagation(); openEdit(emp) }} style={{ background: "var(--hf-info-soft)", border: "none", borderRadius: 6, padding: "5px 7px", cursor: "pointer", color: "var(--hf-info-text)" }}><Edit2 size={12} /></button>}
-                        {rights.manage && (emp.status === "ACTIVE" || emp.status === "SUSPENDED") && <button aria-label={`${emp.status === "ACTIVE" ? "Suspend" : "Reinstate"} ${emp.fullName}`} onClick={e => { e.stopPropagation(); setStatusFor(emp) }} style={{ background: "var(--hf-warning-soft)", border: "none", borderRadius: 6, padding: "5px 8px", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>{emp.status === "ACTIVE" ? "Suspend" : "Reinstate"}</button>}
-                        {rights.manage && emp.status === "ACTIVE" && <button aria-label={`Terminate ${emp.fullName}`} onClick={e => { e.stopPropagation(); setTerminating(emp); setEndDate(""); setReason(""); setEndType(""); setNoticeOn(""); setError("") }} style={{ background: "var(--hf-danger-soft)", border: "none", borderRadius: 6, padding: "5px 7px", cursor: "pointer", color: "var(--hf-danger-text)" }}><UserX size={12} /></button>}
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Detail modal */}
       {selected && !editing && !terminating && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
-          <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 560, maxHeight: "85vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <div style={{ width: 52, height: 52, borderRadius: "50%", background: "var(--hf-primary)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <span style={{ fontSize: 20, fontWeight: 700, color: "var(--hf-text-on-solid)" }}>{selected.firstName[0]}{selected.lastName[0]}</span>
-                </div>
-                <div>
-                  <h3 style={{ margin: "0 0 3px", fontSize: 18, fontWeight: 700, color: "var(--hf-text)" }}>{selected.fullName}</h3>
-                  <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{selected.employeeNumber} · {selected.jobTitle || "No title"} · {selected.department || ""}</div>
-                </div>
-              </div>
-              <button onClick={() => setSelected(null)} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 16 }}>
+        <Dialog wide title={selected.fullName} onClose={() => setSelected(null)} actions={<>
+          <button type="button" className="hf-btn secondary" onClick={() => setProfileOf(selected)}>Career &amp; family</button>
+          {rights.askPay && selected.status !== "TERMINATED" && <button type="button" className="hf-btn secondary" onClick={() => { setChangeFor({ kind: "pay", emp: selected }); setSelected(null) }}>Request pay change</button>}
+          {rights.askPay && selected.status !== "TERMINATED" && <button type="button" className="hf-btn secondary" onClick={() => { setChangeFor({ kind: "bank", emp: selected }); setSelected(null) }}>Request bank change</button>}
+          {rights.manage && <button type="button" className="hf-btn secondary" onClick={() => { setReportingFor(selected); setSelected(null) }}>Manager & login</button>}
+          {(rights.audit || rights.compensation) && <button type="button" className="hf-btn secondary" onClick={() => { setHistoryFor(selected); setSelected(null) }}>History</button>}
+          <button type="button" className="hf-btn secondary" onClick={() => { setMedicalFor(selected); setSelected(null) }}>Medical scheme</button>
+          {(rights.manage || rights.compensation) && <button type="button" className="hf-btn secondary" onClick={() => { setBenefitsFor(selected); setSelected(null) }}>Employer benefits</button>}
+          {(rights.manage || rights.compensation) && (selected.status === "ACTIVE" || selected.status === "TERMINATED") && <button type="button" className="hf-btn secondary" onClick={() => { setPayItemsFor(selected); setSelected(null) }}>Bonus & back pay</button>}
+          {(rights.manage || rights.compensation) && selected.status === "ACTIVE" && <button type="button" className="hf-btn secondary" onClick={() => { setEtiFor(selected); setSelected(null) }}>Tax incentive</button>}
+          {rights.manage && selected.status === "ACTIVE" && <button type="button" className="hf-btn secondary" onClick={() => startTermination(selected)}>Terminate</button>}
+          {rights.manage && <button type="button" className="hf-btn primary" onClick={() => openEdit(selected)}>Edit</button>}
+        </>}>
+          <p style={{ color: "var(--hf-text-muted)" }}>{[selected.employeeNumber, selected.jobTitle || "No title", selected.department].filter(Boolean).join(" · ")}</p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
               {[
                 { l: "Employment Type", v: selected.employmentType },
                 { l: "Start Date",      v: fmtDate(selected.startDate) },
@@ -523,7 +460,7 @@ export default function EmployeesTab() {
                 ] : [{ l: "Pay", v: "Restricted" }]),
               ].map(item => (
                 <div key={item.l} style={{ padding: "9px 12px", background: "var(--hf-surface-muted)", borderRadius: 7 }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: "var(--hf-text-faint)", textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 2 }}>{item.l}</div>
+                  <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginBottom: 2 }}>{item.l}</div>
                   <div style={{ fontSize: 13, fontWeight: 600, color: "var(--hf-text)" }}>{item.v}</div>
                   {"note" in item && item.note && (
                     <div style={{ fontSize: 11, marginTop: 2, color: "state" in item && item.state === "expired" ? "var(--hf-danger-text)" : "state" in item && item.state === "soon" ? "var(--hf-warning-text)" : "var(--hf-text-muted)" }}>{item.note as string}</div>
@@ -531,40 +468,18 @@ export default function EmployeesTab() {
                 </div>
               ))}
             </div>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <button onClick={() => setProfileOf(selected)} style={{ display: "flex", alignItems: "center", gap: 5, padding: "8px 14px", background: "var(--hf-surface)", color: "var(--hf-text-secondary)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Career &amp; family</button>
-              {rights.manage && <button onClick={() => openEdit(selected)} style={{ display: "flex", alignItems: "center", gap: 5, padding: "8px 14px", background: "var(--hf-info-soft)", color: "var(--hf-info-text)", border: "1px solid var(--hf-info-border)", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}><Edit2 size={13} /> Edit</button>}
-              {rights.askPay && selected.status !== "TERMINATED" && <button onClick={() => { setChangeFor({ kind: "pay", emp: selected }); setSelected(null) }} style={secondaryBtn}>Request pay change</button>}
-              {rights.askPay && selected.status !== "TERMINATED" && <button onClick={() => { setChangeFor({ kind: "bank", emp: selected }); setSelected(null) }} style={secondaryBtn}>Request bank change</button>}
-              {rights.manage && <button onClick={() => { setReportingFor(selected); setSelected(null) }} style={secondaryBtn}>Manager & login</button>}
-              {(rights.audit || rights.compensation) && <button onClick={() => { setHistoryFor(selected); setSelected(null) }} style={secondaryBtn}>History</button>}
-              <button onClick={() => { setMedicalFor(selected); setSelected(null) }}
-                style={{ padding: "8px 14px", background: "var(--hf-surface)", color: "var(--hf-text-secondary)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-                Medical scheme
-              </button>
-              {(rights.manage || rights.compensation) && <button onClick={() => { setBenefitsFor(selected); setSelected(null) }} style={secondaryBtn}>Employer benefits</button>}
-              {(rights.manage || rights.compensation) && (selected.status === "ACTIVE" || selected.status === "TERMINATED") && <button onClick={() => { setPayItemsFor(selected); setSelected(null) }} style={secondaryBtn}>Bonus & back pay</button>}
-              {(rights.manage || rights.compensation) && selected.status === "ACTIVE" && <button onClick={() => { setEtiFor(selected); setSelected(null) }} style={secondaryBtn}>Tax incentive</button>}
-              {rights.manage && selected.status === "ACTIVE" && (
-                <button onClick={() => { setTerminating(selected); setEndDate(""); setReason(""); setEndType(""); setNoticeOn(""); setError(""); setSelected(null) }}
-                  style={{ display: "flex", alignItems: "center", gap: 5, padding: "8px 14px", background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-                  <AlertTriangle size={13} /> Terminate
-                </button>
-              )}
-              <button onClick={() => setSelected(null)} style={{ padding: "8px 16px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", fontSize: 13, cursor: "pointer", color: "var(--hf-text-secondary)" }}>Close</button>
-            </div>
-          </div>
-        </div>
+        </Dialog>
       )}
 
       {/* Edit modal */}
       {editing && (
-        <Overlay onClose={() => setEditing(null)}>
-          <MHead title={`Edit — ${editing.fullName}`} onClose={() => setEditing(null)} />
+        <Dialog wide title={`Edit ${editing.fullName}`} onClose={() => setEditing(null)} busy={updateEmployee.isPending} actions={<>
+          <button type="button" className="hf-btn secondary" disabled={updateEmployee.isPending} onClick={() => setEditing(null)}>Cancel</button>
+          <button type="button" className="hf-btn primary" disabled={updateEmployee.isPending} onClick={() => { setError(""); updateEmployee.mutate({ id: editing.id, body: toEditBody(form, rights.sensitive) }) }}>{updateEmployee.isPending ? "Saving…" : "Save changes"}</button>
+        </>}>
           {EmployeeForm()}
-          {error && <ErrBanner msg={error} />}
-          <MFoot onCancel={() => setEditing(null)} onSubmit={() => { setError(""); updateEmployee.mutate({ id: editing.id, body: toEditBody(form, rights.sensitive) }) }} loading={updateEmployee.isPending} label="Save Changes" />
-        </Overlay>
+          {error && <div role="alert" className="hf-say bad">{error}</div>}
+        </Dialog>
       )}
 
       {medicalFor && <MedicalSchemeModal employee={medicalFor} onClose={() => setMedicalFor(null)} />}
@@ -575,80 +490,34 @@ export default function EmployeesTab() {
       {showApprovals && <ApprovalsModal canDecide={rights.decidePay} onClose={() => setShowApprovals(false)} />}
       {historyFor && <HistoryModal employee={historyFor} showChanges={rights.compensation} showAudit={rights.audit} onClose={() => setHistoryFor(null)} />}
       {reportingFor && <ReportingModal employee={reportingFor} managerId={reportingFor.managerId} userId={reportingFor.userId}
-        candidates={(employees as Employee[]).filter(e => e.status !== "TERMINATED")} onClose={() => setReportingFor(null)} />}
+        managerName={reportingFor.managerName} onClose={() => setReportingFor(null)} />}
 
       {profileOf && <EmployeeProfileModal employeeId={profileOf.id} name={profileOf.fullName} startDate={profileOf.startDate} canSeeFamily={rights.sensitive} canEdit={rights.manage} onClose={() => setProfileOf(null)} />}
 
       {statusFor && <StatusChangeDialog employeeId={statusFor.id} employeeName={statusFor.fullName} currentStatus={statusFor.status} onClose={() => setStatusFor(null)} />}
-      {/* Terminate modal */}
       {terminating && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1001, backdropFilter: "blur(2px)" }}>
-          <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 440, boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
-              <div style={{ width: 44, height: 44, borderRadius: "50%", background: "var(--hf-danger-soft)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><UserX size={20} style={{ color: 'var(--hf-danger-text)' }} /></div>
-              <div><h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "var(--hf-text)" }}>Terminate Employee</h3><div style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>{terminating.fullName} · {terminating.employeeNumber}</div></div>
-            </div>
-            <div style={{ marginBottom: 16, padding: "10px 14px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text-strong)" }}>
-              This sets the employee to Terminated. Leave balances are kept for final pay, leave booked after the last day is cancelled, and self-service portal access is closed.
-            </div>
-            <div style={{ marginBottom: 14 }}>
-              <label style={lbl}>Last Working Day *</label>
-              <input type="date" max={today()} value={endDate} onChange={e => setEndDate(e.target.value)} style={{ ...inp("_"), width: "100%" }} />
-              <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginTop: 2 }}>Record the termination on or after the last day, so final pay is not missed.</div>
-            </div>
-            <div style={{ marginBottom: 14 }}>
-              <label style={lbl}>Reason *</label>
-              <input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="Resigned, dismissed, contract ended..." style={{ ...inp("_"), width: "100%" }} />
-            </div>
-            <div style={{ marginBottom: 14 }}>
-              <label style={lbl} htmlFor="end-type">How did employment end?</label>
-              <select id="end-type" value={endType} onChange={e => setEndType(e.target.value)} style={{ ...inp("_"), width: "100%" }}>
-                <option value="">Not recorded</option>
-                {END_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-              </select>
-              <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginTop: 2 }}>Needed to work out notice pay. Leave after the last day is cancelled and portal access is closed whichever you choose.</div>
-            </div>
-            {endType && (
-              <div style={{ marginBottom: 14 }}>
-                <label style={lbl} htmlFor="notice-on">Date notice was given</label>
-                <input id="notice-on" type="date" max={endDate || today()} value={noticeOn} onChange={e => setNoticeOn(e.target.value)} style={{ ...inp("_"), width: "100%" }} />
-              </div>
-            )}
-            {error && <ErrBanner msg={error} />}
-            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button onClick={() => { setTerminating(null); setError("") }} style={{ padding: "9px 18px", border: "1px solid var(--hf-border)", borderRadius: 9, background: "var(--hf-surface)", fontSize: 14, cursor: "pointer", color: "var(--hf-text-secondary)" }}>Cancel</button>
-              <button onClick={() => { const p = terminationProblem(endDate, reason, terminating.startDate, today(), endType, noticeOn); if (p) { setError(p); return } setError(""); terminateEmployee.mutate({ id: terminating.id, date: endDate, why: reason }) }} disabled={!endDate || !reason.trim() || terminateEmployee.isPending}
-                style={{ padding: "9px 22px", background: !endDate || !reason.trim() ? "var(--hf-text-faint)" : "var(--hf-danger)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
-                {terminateEmployee.isPending ? "Processing..." : "Terminate"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <Dialog role="alertdialog" title={`Terminate ${terminating.fullName}?`} onClose={() => { setTerminating(null); setError("") }} busy={terminateEmployee.isPending} actions={<>
+          <button type="button" className="hf-btn secondary" disabled={terminateEmployee.isPending} onClick={() => { setTerminating(null); setError("") }}>Cancel</button>
+          <button type="button" className="hf-btn danger" disabled={!endDate || !reason.trim() || terminateEmployee.isPending}
+            onClick={() => { const p = terminationProblem(endDate, reason, terminating.startDate, today(), endType, noticeOn); if (p) { setError(p); return } setError(""); terminateEmployee.mutate({ id: terminating.id, date: endDate, why: reason }) }}>
+            {terminateEmployee.isPending ? "One moment…" : `Terminate ${terminating.firstName}`}
+          </button>
+        </>}>
+          <p>This sets {terminating.fullName} ({terminating.employeeNumber}) to Terminated. Leave balances are kept for final pay, leave booked after the last day is cancelled, and self-service portal access is closed.</p>
+          <TextField label="Last working day" type="date" max={today()} value={endDate} onChange={setEndDate} required hint="Record the termination on or after the last day, so final pay is not missed." />
+          <TextField label="Reason" value={reason} maxLength={200} onChange={setReason} required placeholder="Resigned, dismissed, contract ended..." />
+          <SelectField label="How did employment end?" none="Not recorded" options={END_TYPES.map(t => ({ value: t.value, label: t.label }))} value={endType} onChange={setEndType}
+            hint="Needed to work out notice pay. Leave after the last day is cancelled and portal access is closed whichever you choose." />
+          {endType && <TextField label="Date notice was given" type="date" max={endDate || today()} value={noticeOn} onChange={setNoticeOn} />}
+          {error && <div role="alert" className="hf-say bad">{error}</div>}
+        </Dialog>
       )}
     </div>
   )
 }
 
-const secondaryBtn: React.CSSProperties = { padding: "8px 14px", background: "var(--hf-surface)", color: "var(--hf-text-secondary)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }
-
-function Overlay({ onClose: _onClose, children }: { onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
-      <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 680, maxHeight: "92vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>{children}</div>
-    </div>
-  )
-}
-function MHead({ title, onClose }: { title: string; onClose: () => void }) {
-  return <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}><h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "var(--hf-text)" }}>{title}</h3><button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button></div>
-}
-function MFoot({ onCancel, onSubmit, loading, label }: { onCancel: () => void; onSubmit: () => void; loading: boolean; label: string }) {
-  return <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 24 }}><button onClick={onCancel} style={{ padding: "9px 18px", border: "1px solid var(--hf-border)", borderRadius: 9, background: "var(--hf-surface)", fontSize: 14, cursor: "pointer", color: "var(--hf-text-secondary)" }}>Cancel</button><button onClick={onSubmit} disabled={loading} style={{ padding: "9px 22px", background: loading ? "var(--hf-text-faint)" : "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>{loading ? "Saving..." : label}</button></div>
-}
 function Sect({ title, children }: { title: string; children: React.ReactNode }) {
   return <div><div style={{ fontSize: 10, fontWeight: 700, color: "var(--hf-text-faint)", letterSpacing: "0.07em", textTransform: "uppercase" as const, marginBottom: 12, paddingBottom: 8, borderBottom: "1px solid var(--hf-border-subtle)" }}>{title}</div>{children}</div>
-}
-function ErrBanner({ msg }: { msg: string }) {
-  return <div style={{ marginTop: 14, padding: "10px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text)", display: "flex", alignItems: "center", gap: 8 }}><AlertCircle size={14} />{msg}</div>
 }
 const omit = (obj: Record<string, string>, key: string) => { const n = { ...obj }; delete n[key]; return n }
 const lbl: React.CSSProperties = { display: "block", fontSize: 13, fontWeight: 600, color: "var(--hf-text-secondary)", marginBottom: 5 }

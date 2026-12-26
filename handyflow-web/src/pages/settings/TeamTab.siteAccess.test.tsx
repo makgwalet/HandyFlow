@@ -28,14 +28,15 @@ describe("TeamTab site access", () => {
 
   it("offers site access to a security administrator for active users only, and opens the panel for that user", async () => {
     as(["SECURITY_ADMIN", "USER_MANAGE"]); show()
-    fireEvent.click(await screen.findByLabelText("Site access for Thandi Nkosi"))
+    fireEvent.click(await screen.findByRole("button", { name: "More for Thandi Nkosi" }))
+    fireEvent.click(screen.getByLabelText("Site access for Thandi Nkosi"))
     expect(screen.getByTestId("panel").textContent).toBe("u2|Thandi Nkosi|u1")
-    expect(screen.queryByLabelText("Site access for Old Hand")).toBeNull()
+    expect(screen.queryByLabelText("More for Old Hand")).toBeNull()
   })
 
   it("offers nothing to someone without SECURITY_ADMIN", async () => {
     as(["USER_MANAGE", "SECURITY_MANAGE"]); show()
     await screen.findByText("Thandi Nkosi")
-    expect(screen.queryByLabelText("Site access for Thandi Nkosi")).toBeNull()
+    expect(screen.queryByLabelText("More for Thandi Nkosi")).toBeNull()
   })
 })

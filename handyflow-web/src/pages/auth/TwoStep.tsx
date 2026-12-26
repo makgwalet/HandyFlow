@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import QRCode from 'qrcode'
 import type { TwoStepSecret } from '../../api/account.api'
-import { StepTitle, TextField, Wrong } from './parts'
+import { TextField } from '../../components/ui/fields'
+import { StepTitle, Wrong } from './parts'
 
 /** Scan, or type the key, then prove that it works with the first code. */
 export function ScanAndConfirm({ secret, confirm, busy, error, level = 1 }: { secret: TwoStepSecret; confirm: (code: string) => void; busy: boolean; error: unknown; level?: 1 | 2 }) {

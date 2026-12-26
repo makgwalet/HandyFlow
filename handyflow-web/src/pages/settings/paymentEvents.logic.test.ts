@@ -80,7 +80,7 @@ describe("where the screen is placed and how secrets are dropped", () => {
     const { readFileSync } = await import("node:fs")
     const page = readFileSync("src/pages/settings/SettingsPage.tsx", "utf8")
     expect(page).toContain('const canSeePaymentEvents = usePermission("PAYMENT_EVENTS_MANAGE")')
-    expect(page).toMatch(/\{canSeePaymentEvents && \(\s*<Section title="Payment notifications" icon=\{Receipt\}>\s*<PaymentEventsSection \/>/)
+    expect(page).toMatch(/\{canSeePaymentEvents && \(\s*<Card title="Payment notifications">\s*<PaymentEventsSection \/>/)
   })
   it("forgets the token and secret when their window is closed", async () => {
     const { readFileSync } = await import("node:fs")

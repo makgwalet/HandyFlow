@@ -3,7 +3,7 @@ import { auditorApi, type AuditEngagement } from "../../api/auditor.api"
 
 const BORDER = "var(--hf-border)"
 const MUTED = "var(--hf-text-muted)"
-const FAINT = "var(--hf-text-faint)"
+const FAINT = "var(--hf-text-muted)"
 const INK = "var(--hf-text)"
 const NAVY = "var(--hf-primary)"
 const input = { width: "100%", padding: "8px 10px", border: `1.5px solid ${BORDER}`, borderRadius: 6, fontSize: 13, boxSizing: "border-box" as const }

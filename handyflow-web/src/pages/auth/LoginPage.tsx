@@ -1,10 +1,13 @@
 // src/pages/auth/LoginPage.tsx — email and password; then, only when needed, which company, and the code of the authenticator app.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { sessionApi, type SignInAnswer, type TwoStepSecret } from '../../api/account.api'
+import { forgetSignedOutReason, signedOutReason } from '../../api/session'
 import type { AuthResponse } from '../../types/auth.types'
-import { AuthPage, PasswordField, StepTitle, TextField, Wrong, codeOf } from './parts'
+import { PasswordField, TextField } from '../../components/ui/fields'
+import { codeOf } from './errorCode'
+import { AuthPage, StepTitle, Wrong } from './parts'
 import { RecoveryCodes, ScanAndConfirm } from './TwoStep'
 import { useStartSession } from './useSession'
 
@@ -17,7 +20,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [withRecovery, setWithRecovery] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(signedOutReason)
+  useEffect(forgetSignedOutReason, [])
 
   const again = (e: unknown) => {
     if (codeOf(e) !== 'MFA_START_AGAIN') return

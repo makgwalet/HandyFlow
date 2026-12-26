@@ -25,7 +25,8 @@ interface AuthState {
 const AUTH_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
 
 export const useAuthStore = create<AuthState>()(
-  // WHY persist? Survives page refresh — user stays logged in
+  // Who is signed in survives a reload, so the page and its menu show at once and still open without a connection. The access token does not: it stays in
+  // memory, and api/session.ts gets a new one with the refresh cookie.
   persist(
     (set, get) => ({
       token: null,
@@ -55,6 +56,7 @@ export const useAuthStore = create<AuthState>()(
         fetch(`${AUTH_BASE_URL}/api/v1/auth/logout`, {
           method: 'POST',
           credentials: 'include',
+          keepalive: true,   // also when the page is left at the same moment
         }).catch(() => {
           // Intentionally swallowed — see comment above.
         })
@@ -71,6 +73,13 @@ export const useAuthStore = create<AuthState>()(
         return user?.permissions.includes(permission) ?? false
       },
     }),
-    { name: 'handyflow-auth' }
+    {
+      name: 'handyflow-auth',
+      version: 1,
+      partialize: s => ({ user: s.user }),
+      // Version 0 kept the token as well. Reading it once writes it back without.
+      migrate: old => ({ user: (old as Partial<AuthState> | null)?.user ?? null }),
+      merge: (saved, current) => { const user = (saved as Partial<AuthState> | undefined)?.user ?? null; return { ...current, user, isAuthenticated: !!user } },
+    }
   )
 )

@@ -12,6 +12,7 @@ import { useContractFeatureNavStore } from '../../store/contractFeatures.store'
 import type { ReactNode } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { PageHeader } from '../ui/PageHeader'
+import { Part } from '../ui/ErrorBoundary'
 import { findSection, type ModuleSections } from '../../navigation/moduleSections'
 import { useAuthStore } from '../../store/auth.store'
 import { useFuelNavStore } from '../../store/fuelNav.store'
@@ -73,7 +74,7 @@ export function SectionedModulePage({ config, render, action, subtitle, detail, 
       />
       {banner}
       <div key={section.id} className={config.moduleKey === 'fuel' ? 'hf-fuel' : config.moduleKey === 'accountant' ? 'hf-acc' : undefined} style={{ background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 14, padding: 24, boxShadow: config.moduleKey === 'fuel' ? 'var(--hf-shadow-sm)' : undefined }}>
-        {render(section.id, goTo)}
+        <Part name={section.label} shape="rows" resetKey={location.pathname + location.search}>{render(section.id, goTo)}</Part>
       </div>
       {children}
     </div>

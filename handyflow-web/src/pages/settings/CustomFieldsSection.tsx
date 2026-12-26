@@ -46,7 +46,7 @@ function Group({ appliesTo, title }: { appliesTo: "INVOICE" | "QUOTE"; title: st
       <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>{title}</div>
       {data.map(f => (
         <div key={f.id} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13, marginBottom: 6, opacity: f.active ? 1 : 0.55 }}>
-          <span style={{ minWidth: 160 }}>{f.label} <span style={{ color: "var(--hf-text-faint)" }}>({TYPE_LABEL[f.type]})</span></span>
+          <span style={{ minWidth: 160 }}>{f.label} <span style={{ color: "var(--hf-text-muted)" }}>({TYPE_LABEL[f.type]})</span></span>
           <label><input type="checkbox" checked={f.required} onChange={e => edit.mutate({ ...f, required: e.target.checked })} aria-label={`${f.label} required`} /> Required</label>
           <label><input type="checkbox" checked={f.print} onChange={e => edit.mutate({ ...f, print: e.target.checked })} aria-label={`${f.label} print`} /> Print</label>
           <button style={ghost} onClick={() => edit.mutate({ ...f, active: !f.active })}>{f.active ? "Switch off" : "Switch on"}</button>

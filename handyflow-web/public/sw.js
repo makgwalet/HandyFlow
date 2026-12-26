@@ -1,6 +1,6 @@
 // HandyFlow service worker. Its only job is to let the app open with no signal. It never touches the API: every /api request goes straight to the
 // network, so nothing the server says is ever served from a cache. Entries made offline are kept by the app itself (see offlineQueue.ts), not here.
-const VERSION = "hf-shell-v1"
+const VERSION = "hf-shell-v2"
 const SHELL = ["/", "/index.html", "/favicon.svg", "/manifest.webmanifest"]
 
 self.addEventListener("install", event => {
@@ -35,7 +35,8 @@ self.addEventListener("fetch", event => {
   if (url.pathname.startsWith("/assets/")) {
     event.respondWith(
       caches.match(req).then(hit => hit || fetch(req).then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)).catch(() => {}) }
+        // A host that answers a file that is gone with the page itself must not have that page saved under the file's name.
+        if (res.ok && !(res.headers.get("content-type") || "").includes("text/html")) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)).catch(() => {}) }
         return res
       })),
     )

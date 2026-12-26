@@ -65,7 +65,7 @@ export default function EntitiesSection() {
         The companies and other legal entities the business is made up of, and their internal business units. Seeing a name here does not give access to any work on it.
       </p>
       {err && <p role="alert" style={{ margin: 0, fontSize: 13, color: "var(--hf-danger-text)" }}>{err}</p>}
-      {entities.data.length === 0 ? <p style={{ margin: 0, fontSize: 13, color: "var(--hf-text-faint)" }}>No legal entities yet.</p> : (
+      {entities.data.length === 0 ? <p style={{ margin: 0, fontSize: 13, color: "var(--hf-text-muted)" }}>No legal entities yet.</p> : (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
           {entities.data.map(e => {
             const us = unitsOf(units.data ?? [], e.id)
@@ -79,10 +79,10 @@ export default function EntitiesSection() {
                     {open === e.id ? "Hide" : `Business units (${us.length})`}
                   </button>
                 </div>
-                {e.taxReferences.length > 0 && <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{e.taxReferences.map(t => `${t.type} ${t.country} ${t.reference}`).join(" · ")}</div>}
+                {e.taxReferences.length > 0 && <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{e.taxReferences.map(t => `${t.type} ${t.country} ${t.reference}`).join(" · ")}</div>}
                 {open === e.id && (
                   <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
-                    {us.length === 0 ? <span style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>No business units.</span>
+                    {us.length === 0 ? <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>No business units.</span>
                       : <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{us.map(u => <li key={u.id}>{u.name}{u.status !== "ACTIVE" ? " (inactive)" : ""}</li>)}</ul>}
                     {canManage && (
                       <div style={{ display: "flex", gap: 6 }}>
@@ -98,7 +98,7 @@ export default function EntitiesSection() {
                       return (
                         <div style={{ display: "grid", gap: 6, borderTop: "1px solid var(--hf-border-subtle)", paddingTop: 8 }}>
                           <strong style={{ fontSize: 12 }}>People assigned</strong>
-                          {here.length === 0 ? <span style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>Nobody is assigned here yet. With entity scoping on, only people assigned here (or to the whole organisation) see audit work in this entity.</span>
+                          {here.length === 0 ? <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Nobody is assigned here yet. With entity scoping on, only people assigned here (or to the whole organisation) see audit work in this entity.</span>
                             : <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{here.map(a => (
                               <li key={a.id}>{assignmentText(a)} <button style={{ ...btn, padding: "2px 8px", marginLeft: 6 }} disabled={unassign.isPending} onClick={() => unassign.mutate(a.id)}>End</button></li>
                             ))}</ul>}

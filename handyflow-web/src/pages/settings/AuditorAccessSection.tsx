@@ -24,7 +24,7 @@ const BORDER = "var(--hf-border)"
 const CANVAS = "var(--hf-surface-muted)"
 const INK = "var(--hf-text)"
 const MUTED = "var(--hf-text-muted)"
-const FAINT = "var(--hf-text-faint)"
+const FAINT = "var(--hf-text-muted)"
 
 /** Default access period offered in the invite form: 90 days from today, as yyyy-MM-dd. */
 export const defaultExpiry = (from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() + 90); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }

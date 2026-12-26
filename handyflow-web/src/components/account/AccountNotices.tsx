@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ATTENTION_KEY, accountApi, legalApi, type Attention } from '../../api/account.api'
 import { errorMessage } from '../../store/toast.store'
-import '../../pages/billing/billing.css'
+import '../ui/ui.css'
 import '../../pages/auth/auth.css'
 
 /** Five minutes old at most; cleared when an address is confirmed, a document accepted or two-step sign-in changes. */

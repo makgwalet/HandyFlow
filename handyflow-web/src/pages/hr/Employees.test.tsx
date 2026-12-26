@@ -129,16 +129,52 @@ describe("checks before sending", () => {
   })
 })
 
+/** It is behind More, away from Edit. */
+async function askToTerminate() {
+  fireEvent.click(await screen.findByRole("button", { name: "More for Jane Dlamini" }))
+  fireEvent.click(screen.getByRole("button", { name: "Terminate Jane Dlamini" }))
+}
+
 describe("EmployeesTab", () => {
+  it("asks the server for one page at a time and for the numbers above the list", async () => {
+    perms = ["HR_READ"]
+    serve([person()])
+    wrap(<EmployeesTab />)
+    await screen.findByText("Jane Dlamini")
+    const asked = get.mock.calls.map(c => String(c[0])).filter(u => u.includes("/hr/employees?"))
+    expect(asked).toContain("/api/v1/hr/employees?page=0&size=25")
+    expect(asked.filter(u => u.includes("size=1&"))).toHaveLength(4)
+    expect(asked.some(u => u.includes("size=200"))).toBe(false)
+  })
+
+  it("finds a manager by searching on the server, and cannot choose somebody who has left", async () => {
+    perms = ["HR_READ", "HR_MANAGE"]
+    serve([person()])
+    put.mockResolvedValue({ data: {} })
+    wrap(<EmployeesTab />)
+    fireEvent.click(await screen.findByText("Jane Dlamini"))
+    fireEvent.click(await screen.findByRole("button", { name: "Manager & login" }))
+    serve([person(), person({ id: "e2", fullName: "Sipho Left", employeeNumber: "EMP002", status: "TERMINATED" }), person({ id: "e3", fullName: "Sipho Boss", employeeNumber: "EMP003" })])
+    const box = await screen.findByRole("combobox", { name: "Reports to" })
+    fireEvent.click(box); fireEvent.change(box, { target: { value: "sip" } })
+    expect((await screen.findByRole("option", { name: /Sipho Left/ })).getAttribute("aria-disabled")).toBe("true")
+    expect(screen.queryByRole("option", { name: /Jane/ })).toBeNull()   // nobody reports to themselves
+    fireEvent.click(screen.getByRole("option", { name: /Sipho Left/ }))
+    fireEvent.click(screen.getByRole("option", { name: /Sipho Boss/ }))
+    expect((box as HTMLInputElement).value).toBe("Sipho Boss")
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/hr/employees/e1/manager", { managerId: "e3" }))
+  })
+
   it("shows no salary column or buttons to someone who can only read", async () => {
     perms = ["HR_READ"]
     serve([person()])
     wrap(<EmployeesTab />)
     await screen.findByText("Jane Dlamini")
-    expect(screen.queryByText("Gross Salary")).toBeNull()
-    expect(screen.queryByText("Add Employee")).toBeNull()
+    expect(screen.queryByText("Gross salary")).toBeNull()
+    expect(screen.queryByText("Add employee")).toBeNull()
     expect(screen.queryByLabelText("Edit Jane Dlamini")).toBeNull()
-    expect(screen.queryByLabelText("Terminate Jane Dlamini")).toBeNull()
+    expect(screen.queryByLabelText("More for Jane Dlamini")).toBeNull()
     fireEvent.click(screen.getByText("Jane Dlamini"))
     expect(await screen.findByText("Personal data")).toBeTruthy()
     expect(screen.getAllByText("Restricted").length).toBe(2)
@@ -149,7 +185,7 @@ describe("EmployeesTab", () => {
     serve([person({ canSeeSensitive: true, canSeeCompensation: true, idNumber: "8001015009087", grossSalary: 30000, payFrequency: "MONTHLY", bankName: "FNB", bankAccountMasked: "••••2222" })])
     wrap(<EmployeesTab />)
     await screen.findByText("Jane Dlamini")
-    expect(screen.getByText("Gross Salary")).toBeTruthy()
+    expect(screen.getByRole("columnheader", { name: "Gross salary" })).toBeTruthy()
     fireEvent.click(screen.getByText("Jane Dlamini"))
     expect(await screen.findByText("8001015009087")).toBeTruthy()
     expect(screen.getByText("FNB ••••2222")).toBeTruthy()
@@ -176,8 +212,8 @@ describe("EmployeesTab", () => {
     perms = ["HR_READ", "HR_MANAGE"]
     serve([person()])
     wrap(<EmployeesTab />)
-    fireEvent.click(await screen.findByLabelText("Terminate Jane Dlamini"))
-    const button = await screen.findByRole("button", { name: "Terminate" })
+    await askToTerminate()
+    const button = await screen.findByRole("button", { name: "Terminate Jane" })
     expect((button as HTMLButtonElement).disabled).toBe(true)
     expect(post).not.toHaveBeenCalled()
   })
@@ -187,11 +223,11 @@ describe("EmployeesTab", () => {
     serve([person()])
     post.mockResolvedValue({ data: { data: person({ status: "TERMINATED" }) } })
     wrap(<EmployeesTab />)
-    fireEvent.click(await screen.findByLabelText("Terminate Jane Dlamini"))
+    await askToTerminate()
     const dialogDate = document.querySelector('input[type="date"]') as HTMLInputElement
     fireEvent.change(dialogDate, { target: { value: "2026-10-20" } })
     fireEvent.change(screen.getByPlaceholderText(/Resigned, dismissed/), { target: { value: "Resigned" } })
-    fireEvent.click(screen.getByRole("button", { name: "Terminate" }))
+    fireEvent.click(screen.getByRole("button", { name: "Terminate Jane" }))
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/hr/employees/e1/terminate?endDate=2026-10-20&reason=Resigned"))
   })
 
@@ -202,7 +238,7 @@ describe("EmployeesTab", () => {
     wrap(<EmployeesTab />)
     fireEvent.click(await screen.findByLabelText("Edit Jane Dlamini"))
     fireEvent.change(await screen.findByPlaceholderText("Operations Manager"), { target: { value: "Senior Developer" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(put).toHaveBeenCalled())
     const body = put.mock.calls[0][1] as Record<string, unknown>
     expect(body.jobTitle).toBe("Senior Developer")

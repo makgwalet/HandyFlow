@@ -75,6 +75,8 @@ public class RefreshToken {
     public boolean isRevoked() { return revokedAt != null; }
     /** Swapped for a newer token. Only this kind of revoked token means theft when it is presented again; one that was signed out does not. */
     public boolean wasRotated() { return replacedByTokenHash != null; }
+    /** Swapped so recently that its answer may simply have been lost: the page was reloaded or the signal dropped while the new token was on its way. */
+    public boolean wasRotatedWithin(java.time.Duration time, Instant now) { return wasRotated() && revokedAt.plus(time).isAfter(now); }
     public boolean isActive()  { return !isExpired() && !isRevoked(); }
 
     /** Called the moment a token is rotated away — not a hard delete, so the reuse-detection check below still has something to find. */
@@ -82,6 +84,9 @@ public class RefreshToken {
         this.revokedAt            = Instant.now();
         this.replacedByTokenHash  = replacedByTokenHash;
     }
+
+    /** The first replacement never arrived, so another one takes its place. The time of the swap stays, because it limits how long this may be repeated. */
+    public void replaceLostWith(String tokenHash) { this.replacedByTokenHash = tokenHash; }
 
     /** Explicit revocation — logout, "sign out everywhere", or theft-response sweep. No successor token, since nothing replaced this one. */
     public void revoke() {

@@ -1,9 +1,11 @@
 // src/pages/billing/parts.tsx — the pieces that the Billing and Marketplace screens share.
 import { createElement, useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle } from 'lucide-react'
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import Chip from '../../components/ui/Chip'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { FactTable } from '../../components/ui/FactTable'
+import { Skeleton } from '../../components/ui/Skeleton'
 import { moduleIcon, moduleTone } from '../../navigation/moduleCatalogue'
 import { errorMessage } from '../../store/toast.store'
 import type { ChangeResult, Money, ModuleState, SoldModule } from './billing.api'
@@ -13,15 +15,8 @@ import { STATES, rand } from './billing.format'
 export function Loaded<T>({ query, what, children }: { query: Pick<UseQueryResult<T>, 'data' | 'isError' | 'error' | 'refetch' | 'isFetching'>; what: string; children: (data: T) => ReactNode }) {
   const qc = useQueryClient()
   if (query.data !== undefined && query.data !== null) return <>{children(query.data)}</>
-  if (query.isError && !query.isFetching) return (
-    <div role="alert" className="hf-bill-notice bad">
-      <span><AlertCircle size={15} aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: 6 }} />We could not load {what}. {errorMessage(query.error)}</span>
-      <button type="button" className="hf-btn secondary" onClick={() => { void qc.refetchQueries({ type: 'active', predicate: q => q.state.status === 'error' }) }}>Try again</button>
-    </div>
-  )
-  return (
-    <div role="status" aria-label={`Loading ${what}`} className="hf-bill-skeleton"><div /><div /></div>
-  )
+  if (query.isError && !query.isFetching) return <ErrorState title={`We could not load ${what}`} error={query.error} onRetry={() => { void qc.refetchQueries({ type: 'active', predicate: q => q.state.status === 'error' }) }} />
+  return <Skeleton shape="rows" count={3} label={`Loading ${what}`} />
 }
 
 export function Notice({ tone, children, role }: { tone: 'warn' | 'bad' | 'info' | 'ok'; children: ReactNode; role?: 'alert' | 'status' }) {
@@ -51,21 +46,14 @@ export function Price({ money, from = false, per = 'month' }: { money: Money | n
 
 /** The effect on the money, as the server worked it out. */
 export function MoneyTable({ result, vatPercent }: { result: ChangeResult; vatPercent: string | undefined }) {
-  const row = (label: string, m: Money, strong = false) => (
-    <tr className={strong ? 'strong' : undefined}><th scope="row">{label}</th><td className="num">{rand(m.exVat)}</td><td className="num">{rand(m.vat)}</td><td className="num">{rand(m.incVat)}</td></tr>
-  )
+  const row = (label: string, m: Money, strong = false) => ({ key: label, strong, cells: [label, rand(m.exVat), rand(m.vat), rand(m.incVat)] })
   const less = Number(result.difference.exVat) < 0
   return (
-    <table className="hf-bill-table hf-bill-money">
-      <caption>What it does to the price</caption>
-      <thead><tr><th scope="col"><span className="hf-sr-only">Amount</span></th><th scope="col" className="num">Excl. VAT</th><th scope="col" className="num">VAT{vatPercent ? ` ${vatPercent}%` : ''}</th><th scope="col" className="num">Incl. VAT</th></tr></thead>
-      <tbody>
-        {row('Next month, as it is', result.current)}
-        {row(less ? 'Less' : 'Added', result.difference)}
-        {row('Next month, with this change', result.next, true)}
-        {row(result.chargeNow.reason ? `Charged today, ${result.chargeNow.reason}` : 'Charged today', result.chargeNow)}
-      </tbody>
-    </table>
+    <FactTable caption="What it does to the price" columns={[{ title: 'Amount', quiet: true }, { title: 'Excl. VAT', number: true }, { title: `VAT${vatPercent ? ` ${vatPercent}%` : ''}`, number: true }, { title: 'Incl. VAT', number: true }]}
+      rows={[
+        row('Next month, as it is', result.current), row(less ? 'Less' : 'Added', result.difference), row('Next month, with this change', result.next, true),
+        row(result.chargeNow.reason ? `Charged today, ${result.chargeNow.reason}` : 'Charged today', result.chargeNow),
+      ]} />
   )
 }
 

@@ -63,6 +63,8 @@ public class RefreshTokenService {
     @Value("${app.security.jwt.refresh-expiration-ms}")
     private long refreshExpirationMs;
 
+    static final java.time.Duration LOST_ANSWER = java.time.Duration.ofSeconds(30);
+
     public record IssuedToken(String rawToken, Instant expiresAt) {}
 
     // Deliberately shaped like AuthResponse (userId/email/permissions and
@@ -110,7 +112,8 @@ public class RefreshTokenService {
                     HttpStatus.UNAUTHORIZED, "SESSION_ENDED");
         }
 
-        if (existing.isRevoked()) {
+        boolean answerWasLost = existing.isRevoked() && isRepeatOfLostAnswer(existing, userAgent);
+        if (existing.isRevoked() && !answerWasLost) {
             // A token that was already rotated away is being presented
             // again — the legitimate client should never do this, since
             // it always moves forward to the token it was given in
@@ -176,7 +179,13 @@ public class RefreshTokenService {
                 deviceFingerprint, ipAddress, userAgent, refreshExpirationMs);
         refreshTokenRepository.save(newToken);
 
-        existing.revoke(newHash);
+        if (answerWasLost) {
+            // Only one token may live on: the one that never arrived ends here.
+            refreshTokenRepository.findByTokenHash(existing.getReplacedByTokenHash()).ifPresent(lost -> { lost.revoke(); refreshTokenRepository.save(lost); });
+            existing.replaceLostWith(newHash);
+        } else {
+            existing.revoke(newHash);
+        }
         refreshTokenRepository.save(existing);
 
         java.util.Set<String> permissions = tokenPermissions.forToken(existing.getTenantId(), user.getPermissionNames());
@@ -189,6 +198,17 @@ public class RefreshTokenService {
                 user.getId(), existing.getTenantId(), user.getEmail(),
                 user.getFirstName(), user.getLastName(), permissions,
                 newRawToken, newToken.getExpiresAt());
+    }
+
+    /**
+     * The web keeps its access token in memory, so every page load renews the session. A page that is reloaded while the answer is on its way never stores the
+     * new cookie, and shows the old one a moment later. That is not theft. It counts as a repeat only for LOST_ANSWER, from the same browser, and while nobody
+     * has used the replacement; in every other case a swapped token still ends all sessions.
+     */
+    private boolean isRepeatOfLostAnswer(RefreshToken token, String userAgent) {
+        return token.wasRotatedWithin(LOST_ANSWER, Instant.now())
+                && java.util.Objects.equals(token.getUserAgent(), userAgent)
+                && refreshTokenRepository.findByTokenHash(token.getReplacedByTokenHash()).filter(next -> !next.isRevoked()).isPresent();
     }
 
     // ── Revocation ─────────────────────────────────────────────────────────────

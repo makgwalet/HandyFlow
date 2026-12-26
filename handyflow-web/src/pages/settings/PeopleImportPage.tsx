@@ -4,6 +4,9 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Upload } from 'lucide-react'
 import { CHECKLIST_KEY, peopleApi, type ImportJob } from '../../api/account.api'
+import { DataGrid, type Column } from '../../components/ui/DataGrid'
+import { FactTable } from '../../components/ui/FactTable'
+import { localPage, useGrid } from '../../components/ui/grid'
 import { usePermission } from '../../hooks/usePermission'
 import { Loaded, NoRight } from '../billing/parts'
 import { StepTitle, Wrong } from '../auth/parts'
@@ -46,12 +49,9 @@ export function PeopleImportPage() {
         </section>
         {!!overview.data?.imports.length && (
           <section className="hf-bill-panel">
-            <table className="hf-bill-table">
-              <caption>Earlier imports</caption>
-              <thead><tr><th scope="col">File</th><th scope="col">State</th><th scope="col" className="num">Invited</th><th scope="col"><span className="hf-sr-only">Open</span></th></tr></thead>
-              <tbody>{overview.data.imports.map(j => <tr key={j.id}><th scope="row" style={{ overflowWrap: 'anywhere' }}>{j.fileName}</th><td>{STATUS[j.status]}</td><td className="num">{j.invited} of {j.rows}</td>
-                <td><button type="button" className="hf-btn secondary" onClick={() => setId(j.id)}>Open<span className="hf-sr-only"> {j.fileName}</span></button></td></tr>)}</tbody>
-            </table>
+            <FactTable caption="Earlier imports" columns={[{ title: 'File' }, { title: 'State' }, { title: 'Invited', number: true }, { title: 'Open', quiet: true }]}
+              rows={overview.data.imports.map(j => ({ key: j.id, cells: [<span style={{ overflowWrap: 'anywhere' }}>{j.fileName}</span>, STATUS[j.status], `${j.invited} of ${j.rows}`,
+                <button type="button" className="hf-btn secondary" onClick={() => setId(j.id)}>Open<span className="hf-sr-only"> {j.fileName}</span></button>] }))} />
           </section>
         )}
       </> : <Loaded query={job} what="this import">{j => <Job job={j} start={() => start.mutate(j.id)} starting={start.isPending} error={start.error} problems={() => download.mutate([`${j.id}/problems`, 'people-problems.csv'])} again={again} />}</Loaded>}
@@ -59,7 +59,14 @@ export function PeopleImportPage() {
   )
 }
 
+const PROBLEMS: Column<ImportJob['problems'][number]>[] = [
+  { key: 'line', title: 'Line', sort: true, cell: p => `Line ${p.line}` },
+  { key: 'email', title: 'Email', sort: true, cell: p => p.email || '—' },
+  { key: 'problem', title: 'Problem', sort: true, cell: p => p.problem },
+]
+
 function Job({ job: j, start, starting, error, problems, again }: { job: ImportJob; start: () => void; starting: boolean; error: unknown; problems: () => void; again: () => void }) {
+  const grid = useGrid()
   const wrong = j.errors + j.failed, toDo = j.invited + j.ready
   const noRoom = j.seatsLeft !== null && j.seatsLeft < j.ready
   return (
@@ -76,13 +83,8 @@ function Job({ job: j, start, starting, error, problems, again }: { job: ImportJ
         {(j.status === 'CHECKED' || j.status === 'STOPPED') && j.ready > 0 && <button type="button" className="hf-btn primary" disabled={starting || noRoom} onClick={start}>{starting ? 'Starting…' : `Invite ${people(j.ready)}`}</button>}
       </div>
       {wrong > 0 && <>
-        <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Lines with a problem">
-          <table className="hf-bill-table">
-            <caption>Lines with a problem</caption>
-            <thead><tr><th scope="col" className="num">Line</th><th scope="col">Email</th><th scope="col">Problem</th></tr></thead>
-            <tbody>{j.problems.map(p => <tr key={p.line}><th scope="row" className="num">{p.line}</th><td style={{ overflowWrap: 'anywhere' }}>{p.email || '—'}</td><td>{p.problem}</td></tr>)}</tbody>
-          </table>
-        </div>
+        <DataGrid caption="Lines with a problem" showCaption compact grid={grid} columns={PROBLEMS} rowKey={p => String(p.line)} empty={null}
+          query={{ data: localPage(j.problems, grid, { text: p => `${p.email ?? ''} ${p.problem}`, by: { line: p => p.line, email: p => p.email, problem: p => p.problem } }) }} />
         {wrong > j.problems.length && <p className="hint">The first {j.problems.length} of {wrong}. The file has all of them.</p>}
         <div><button type="button" className="hf-btn secondary" onClick={problems}><Download size={15} aria-hidden="true" />Download these lines to correct them</button></div>
       </>}

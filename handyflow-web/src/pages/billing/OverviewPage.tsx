@@ -1,5 +1,6 @@
 // src/pages/billing/OverviewPage.tsx
 import Chip from '../../components/ui/Chip'
+import { FactTable } from '../../components/ui/FactTable'
 import { usePermission } from '../../hooks/usePermission'
 import { useCatalogue, useMarketplace, useOverview, useUndo, useUsage, type ScheduledChange } from './billing.api'
 import { accountStatus, dateText, dayBefore, discountText, isHeld, rand, tierText } from './billing.format'
@@ -104,17 +105,11 @@ export function OverviewPage() {
 
           {o.next && o.next.lines.length > 0 && (
             <section className="hf-bill-panel">
-              <table className="hf-bill-table">
-                <caption>{o.next.afterTrial ? 'What that is made up of' : `What is on the invoice of ${dateText(o.next.from)}`}</caption>
-                <thead><tr><th scope="col">Description</th><th scope="col" className="num">Excl. VAT</th></tr></thead>
-                <tbody>
-                  {o.next.lines.map((l, i) => (
-                    <tr key={i}><th scope="row">{l.description}{l.discountSource && <span className="hf-bill-muted" style={{ display: 'block' }}>{discountText(l.discountSource)}: {rand(-Number(l.discount))}</span>}</th><td className="num">{rand(l.net)}</td></tr>
-                  ))}
-                  <tr><th scope="row">VAT</th><td className="num">{rand(o.next.total.vat)}</td></tr>
-                  <tr className="strong"><th scope="row">Total incl. VAT</th><td className="num">{rand(o.next.total.incVat)}</td></tr>
-                </tbody>
-              </table>
+              <FactTable caption={o.next.afterTrial ? 'What that is made up of' : `What is on the invoice of ${dateText(o.next.from)}`} columns={[{ title: 'Description' }, { title: 'Excl. VAT', number: true }]}
+                rows={[
+                  ...o.next.lines.map((l, i) => ({ key: String(i), cells: [<>{l.description}{l.discountSource && <span className="sub">{discountText(l.discountSource)}: {rand(-Number(l.discount))}</span>}</>, rand(l.net)] })),
+                  { key: 'vat', cells: ['VAT', rand(o.next.total.vat)] }, { key: 'total', strong: true, cells: ['Total incl. VAT', rand(o.next.total.incVat)] },
+                ]} />
             </section>
           )}
         </>

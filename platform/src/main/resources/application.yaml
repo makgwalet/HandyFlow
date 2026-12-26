@@ -188,7 +188,8 @@ logging:
     org.springframework.modulith: DEBUG
     org.springframework.security: DEBUG
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level [%X{tenantId}] [%X{userId}] %logger{36} - %msg%n"
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level [%X{ref}] [%X{tenantId}] [%X{userId}] %logger{36} - %msg%n"
+    # ref: the X-Reference header of the answer (RequestReferenceFilter), the number a person reads out to support.
     # WHY: We include tenantId and userId in every log line.
     # This is called MDC (Mapped Diagnostic Context) — essential for debugging
     # multi-tenant issues in production.

@@ -1,0 +1,3687 @@
+{
+  "src/components/SessionExpiryModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/components/auditQueries/AuditQueries.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/components/evidenceRequests/EvidenceRequests.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/components/layout/NotificationDrawer.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/components/secure/SecureSharePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/components/shell/CustomizerDrawer.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accountant-portal/PortalClientDetailPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accountant/AccountantPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accountant/AttentionTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/accountant/BillingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 9
+    }
+  },
+  "src/pages/accountant/BranchesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accountant/ClientLettersPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/accountant/ClientMonthsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accountant/ClientStatementPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accountant/ClientTaxDocumentsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accountant/ClientsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/accountant/DeadlinesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accountant/EditClientModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/accountant/GroupsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/accountant/JournalsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/accountant/RiskRulesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accountant/ServicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/accountant/TimeTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/accountant/UsageTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/accountant/WorkloadTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/accountant/WorkpapersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/accounting/AgingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accounting/ArReconciliationPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accounting/BankAccountsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/accounting/BankReconciliationTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 6
+    }
+  },
+  "src/pages/accounting/BudgetsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 6
+    }
+  },
+  "src/pages/accounting/ByCostCentreTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/accounting/CashForecastTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accounting/ChartOfAccountsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/accounting/ConsolidationTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/accounting/CostCentresTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accounting/DepreciationTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/accounting/FixedAssetsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/accounting/GeneralLedgerTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accounting/GroupTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 7
+    }
+  },
+  "src/pages/accounting/InvoiceRepairTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accounting/JournalEntriesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/accounting/ProfitabilityTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/accounting/ReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/accounting/TagRulesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/accounting/Vat201Panel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/accounting/VatReturnsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/agriculture/AgBudgetsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/agriculture/AgConfirmHost.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgCostReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgCropCyclesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgCropHarvestsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgCropInputsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgCropScoutingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgCropTypesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgDashboard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgEquipmentFuelTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgJobCardsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgLabourTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgMarginOverview.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgProfitabilityTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgSaleAllocator.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgSalesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/AgTrendsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/agriculture/agConfirm.ts": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/ap/AgingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/ap/BatchesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/ap/BillsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 6
+    }
+  },
+  "src/pages/ap/RecurringBillsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/ap/SupplierBankingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/ap/SupplierCreditNotesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/audit-trail/SoleApproverReportPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/auditpractice/AccessLogPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/auditpractice/EngagementJournals.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/auditpractice/EngagementStatements.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/auditpractice/EngagementTrialBalance.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/auditpractice/FirmTrends.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/auditpractice/InspectionTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/auditpractice/TimeReportPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/booking-agency/BookingDrawer.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/booking-agency/ClientWorkspace.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/booking-agency/ClosuresDrawer.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/booking-agency/HoursModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/booking-agency/InvoicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/booking-agency/PortalTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/booking-agency/RemindersPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/booking-agency/ServicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/booking-agency/StaffTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/booking-agency/agencyUi.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookings/AvailabilityTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/bookings/BookingsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookings/PrivacyTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookings/ReportTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookings/ServicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookings/StaffTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookkeeping-portal/BkPortalHomePage.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookkeeping/AccountsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/AgreementsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookkeeping/BankLinesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookkeeping/BankRulesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookkeeping/ChartSetupPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/ClientsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/ComplianceTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/DebtorsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/HandoverTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/InvoicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/JournalsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookkeeping/OpeningBalancesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/PeriodsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/PortalUsersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookkeeping/ProfitabilityTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/QueriesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/ReconciliationPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookkeeping/ReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/bookkeeping/StatementMapPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/TimeTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/bookkeeping/WorkQueueTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/bookkeeping/YearEndTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/businessreadiness/RequirementCatalogue.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/catalogue/AttributesPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/catalogue/BulkModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/catalogue/CatalogueKit.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/catalogue/ChannelsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/catalogue/ImportPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/catalogue/ItemApprovalsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/catalogue/ItemsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/catalogue/PackageTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/catalogue/PriceApprovalsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/catalogue/PriceListsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/catalogue/PricingModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/catalogue/Product360.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/catalogue/ReportsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/catalogue/UnitsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/catalogue/VariantsModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/clinic/AccessLogTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/BillingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/clinic/ClaimLedgerModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/ClaimsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/GrowthReferenceAdminTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/GrowthTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/IssuedDocumentsAdminTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/LabsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/LetterheadsAdminTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/ModalShell.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/clinic/ObservationMatrix.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/PatientAccountTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/PatientsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/QuestionLibraryAdminTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/ReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/SchemePaymentModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/clinic/dialogs.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/collectionsagency-portal/CollAgencyPortalStatement.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/collectionsagency/CollAgencyAllocationTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/collectionsagency/CollAgencyClientsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/collectionsagency/CollAgencyCollectorsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/collectionsagency/CollAgencyCommissionInvoicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/collectionsagency/CollAgencyDebtorAccountDetail.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/collectionsagency/CollAgencyPlacementBatchesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/collectionsagency/CollAgencyPortalAccessTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/collectionsagency/CollAgencyTrustLedgerTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/collectionsagency/CollAgencyWorkTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/collectionsagency/ImportBatchModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/collectionsagency/StrategiesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/complianceservices/ClientCasesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/complianceservices/ClientDeadlinesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/complianceservices/ClientDocumentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/complianceservices/ClientRegistrationsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/complianceservices/ClientTenderDetailPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/complianceservices/ClientTendersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/complianceservices/ComplianceServicesPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/complianceservices/DashboardCharts.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/complianceservices/ImportPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/complianceservices/ProfitabilityPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/complianceservices/RemindersPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/complianceservices/SmsLogTable.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/complianceservices/UsagePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/compliancetender/ComplianceDashboard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/compliancetender/DeadlinesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/compliancetender/DocumentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/compliancetender/EditTenderModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/compliancetender/RatesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/compliancetender/RegistrationsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/compliancetender/TenderDetailPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/compliancetender/TenderPackagePage.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/compliancetender/TenderPricingPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/compliancetender/TendersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/contracting/AuthorityTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/contracting/ClausesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/contracting/ContractRedlineSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/contracting/ContractWizard.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/contracting/ContractsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/contracting/EscalationPanels.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/contracting/ObligationsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/contracting/RenewalsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/contracting/ReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 6
+    }
+  },
+  "src/pages/contracting/RiskRulesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/contracting/SigningPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/contracting/TemplatesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/contracting/UsageTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/contracting/WithdrawModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/creative/CreativeAssetsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/creative/CreativeDeliveryPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/creative/CreativeEnquiriesPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/creative/CreativePage.tsx": {
+    "handyflow/shared-components": {
+      "count": 8
+    }
+  },
+  "src/pages/creative/CreativePortalPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/creative/CreativeReportsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/creative/CreativeRetainersPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/creative/CreativeTemplateBar.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/creative/CreativeWorkloadPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/cs-portal/CsPortalHomePage.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/customers/CustomFieldsAdmin.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/customers/CustomersPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 7
+    }
+  },
+  "src/pages/customers/ForecastPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/customers/FunnelReport.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/customers/GroupsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/customers/ImportModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/customers/OpportunitiesPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/customers/SegmentsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/customers/TeamPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/debtcollection/CasesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/debtcollection/NewCaseDialog.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/debtcollection/OptOutTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/debtcollection/StrategiesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/debtcollection/TemplatesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/desk/DeskAutomationPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/desk/DeskCataloguePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/desk/DeskPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/desk/DeskRecordsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/desk/DeskReportsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/desk/DeskSettingsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/desk/KnowledgeBasePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/desk/TicketFiles.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/desk/deskUi.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/earthmoving/AssetsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/earthmoving/ChecklistsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/earthmoving/DocumentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/earthmoving/OperatorLogsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/earthmoving/ProfitabilityTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/earthmoving/ReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/earthmoving/SitesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/earthmoving/shared/Modal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/events/EventBudgetTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/events/EventTicketsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/events/GuestsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/events/VendorsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/expenses/ExpensesPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 8
+    }
+  },
+  "src/pages/facilities/PurchaseOrdersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilities/StockTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/facilities/WorkOrdersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilities/ui.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/facilitiesmanagement/AgreementsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/AssetsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/AuditTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/BillingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/facilitiesmanagement/ClientsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/FmEvidencePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/FmSharedDocumentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/PortalUsersDialog.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/PpmPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/QuotesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/facilitiesmanagement/ReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/facilitiesmanagement/SitesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/SlaCalendarTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/TechniciansTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/facilitiesmanagement/VendorsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/facilitiesmanagement/WorkOrdersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fleet/AccidentCase.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/AccidentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/DefectsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/Driver360.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/fleet/DriversTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/fleet/EquipmentProfile.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/EquipmentTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/FinesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/FleetDashboard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/FleetFuelLog.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/FuelAnalyticsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fleet/FuelTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/fleet/InspectionTemplates.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/InspectionsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/ReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/ServicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fleet/TrackingSetupTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/TripsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/fleet/TyresBatteriesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/VehicleActions.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fleet/VehicleDetail.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/VehicleTabs.tsx": {
+    "handyflow/shared-components": {
+      "count": 7
+    }
+  },
+  "src/pages/fleet/VehiclesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fleet/WorkOrdersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fm-portal/FmPortalExtras.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fm-portal/FmPortalTabs.tsx": {
+    "handyflow/shared-components": {
+      "count": 6
+    }
+  },
+  "src/pages/fm-portal/portalKit.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel-portal/FuelPortalHomePage.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/AutomationTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/fuel/ComplianceTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/ContractsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/CostToServeTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/CustomersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/DeliveriesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/fuel/DispatchesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/fuel/EligibilityTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/EnforcementCard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/EnquiriesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/ForecourtMatchingSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/ForecourtReconciliationSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/ForecourtSupplySection.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/ForecourtTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/fuel/FuelDashboard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/GaugeImportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/GroupReportTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/ImportTransactions.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/ImportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/InvoicingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/LandedCostTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/OperationsPolicyTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/OrdersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/OverviewTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/PlanningTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/PricingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/PurchaseOrdersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/ReceiptsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/RequisitionsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/ReturnedFuelTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/ReverseModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/RouteCostsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/fuel/RoutesPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/StatementsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/StaysTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/StockTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 7
+    }
+  },
+  "src/pages/fuel/SupplierInvoicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/SuppliersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/TabsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/fuel/TankReconciliationPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/fuel/TanksTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/TruckStopTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/fuel/VariancesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/AttendanceTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/CareerPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/hr/CoidaEarningsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/ComplianceTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/hr/CostingPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/DeductionsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/Emp201ActionModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/hr/EmployeeBenefitsModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/hr/EmployeeProfileModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/hr/EquityProfilePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/EquityWorksheetsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/hr/ErCaseList.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/ErPolicyPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/ErSections.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/EtiModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/hr/JournalCentresPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/LeaveEntitlementPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/LeavePolicy.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/hr/LeaveTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 7
+    }
+  },
+  "src/pages/hr/LetterBulk.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/LetterList.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/MedicalSchemeModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/hr/MyCases.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/MyLeave.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/MyLetters.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/MyPay.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/MyTaxCertificates.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/MyTraining.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/hr/OvertimePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/PayAdjustmentsModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/hr/PayCorrectionModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/hr/PayRunCostPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/PayRunJournalPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/PayRunPaymentsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/hr/PayrollChecksTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/hr/PayrollTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/hr/PayslipDeliveryPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/PerfCycles.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/PerfFeedback.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/PerfPlans.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/PerfReviews.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/RecurringEarningsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/RelativesPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/hr/ReportCompare.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/ReportParts.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/ReportViews.tsx": {
+    "handyflow/shared-components": {
+      "count": 8
+    }
+  },
+  "src/pages/hr/RetentionPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/SarsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/hr/SavedReports.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/hr/SchedulesPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/TaxCertificatesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/hr/TaxYearLabelsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/TeamTraining.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/hr/TimesheetTable.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/hr/TrainingReportPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/hr/TravelElectionPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/AdvicePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/AgreementsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/insurance-brokerage/ClaimsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/Client360Tab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/insurance-brokerage/ClientRelations.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/ClientsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/insurance-brokerage/CommissionTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/ComplaintsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/EndorsementsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/FeesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/HistoryDialog.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/IncomeTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/InsurersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/LeadsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/insurance-brokerage/OnboardingPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/PoliciesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/PolicyDocsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/QuotesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/insurance-brokerage/RenewalsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/RepresentativesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/SplitPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/StatementTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/StatementUpload.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance-brokerage/StatementsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/insurance/ApprovalsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance/BrokerLinksCard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance/BrokerPortalPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/insurance/BrokerageClientPortalPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/insurance/CertificatesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/insurance/ClaimsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance/CoverGapTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance/OverviewTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/insurance/PoliciesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance/PremiumsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance/ReviewsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/insurance/SettingsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/insurance/parts.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/insurance/policyParts.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/internal-audit/ActionPlansPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/internal-audit/CapacityPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/internal-audit/CommitteeMeetings.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/internal-audit/CommitteeMinutes.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/internal-audit/CommitteeReport.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/internal-audit/CustomRulesPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/internal-audit/DisposalDecisions.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/internal-audit/EngagementLifecycle.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/internal-audit/EngagementsSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 6
+    }
+  },
+  "src/pages/internal-audit/FindingResponses.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/internal-audit/HeatMapSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/internal-audit/HeatMapViews.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/internal-audit/ImportsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/internal-audit/MethodologyPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/internal-audit/PlanChangeRequests.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/internal-audit/PlanEntries.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/internal-audit/PlansSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/internal-audit/RemediationSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/internal-audit/RetentionPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/internal-audit/ReviewNotesPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/internal-audit/RiskAcceptances.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/internal-audit/RiskOverrideRequests.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/internal-audit/RisksSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/internal-audit/StrategyPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/internal-audit/UniverseSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/internal-audit/auditShared.ts": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/invoicing/BillingRunPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/invoicing/EscalationPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/invoicing/InvoiceDetailPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/invoicing/QuoteBillingPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/invoicing/RecurringDetailPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/invoicing/RecurringListPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/invoicing/StatementBatchPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/invoicing/ui.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/legal-portal/LpPortalHomePage.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalcompliance/AttestationsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/CapaTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/CommitteesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/ContinuityTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/ControlTestsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/CustomReportsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/DeclarationCampaignsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/DsarTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalcompliance/EsgTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/ExecutiveTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalcompliance/FicaTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/GrcLinksPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/LcEvidence.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/LcUi.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalcompliance/LegalComplianceDashboard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/LicencesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/LitigationTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalcompliance/MonitoringTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/ObligationsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalcompliance/PopiaTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalcompliance/ProvidersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/legalcompliance/RegulatoryRegisterTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalcompliance/ReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/ThirdPartiesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalcompliance/WrittenResolutionsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/AccessTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/ApprovalsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/AttorneysTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/ClientsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/legalpractice/ConflictsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/DashboardTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalpractice/DeadlinePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/DeadlinesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalpractice/DocumentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/legalpractice/EvidencePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/InvoicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/KycTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/legalpractice/LitigationTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/legalpractice/MatterWork.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/legalpractice/MattersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/PortalAccessPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/ReconciliationTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/legalpractice/ReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/legalpractice/RetainersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/TasksTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/legalpractice/TrustPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/legalpractice/WallsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/marketing/AnalyticsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 7
+    }
+  },
+  "src/pages/marketing/ApprovalsBell.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/marketing/AudiencesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/marketing/BlocksTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/marketing/CampaignEditor.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/marketing/CampaignWizard.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/marketing/CampaignsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 6
+    }
+  },
+  "src/pages/marketing/ContactsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/marketing/DashboardTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/marketing/FormsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/marketing/JourneysTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/marketing/PublicMarketingPages.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/marketing/RevenuePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/marketing/SuppressionsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/marketing/TemplatesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/payroll-bureau-portal/EmployeePortal.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/payroll-bureau-portal/PortalLeave.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/payroll-bureau-portal/PortalPayRuns.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/payroll-bureau/BureauDashboard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/payroll-bureau/Corrections.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/payroll-bureau/EmployeeAccess.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/payroll-bureau/Leave.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/payroll-bureau/PayGroupsAndComponents.tsx": {
+    "handyflow/shared-components": {
+      "count": 6
+    }
+  },
+  "src/pages/payroll-bureau/Payments.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/payroll-bureau/PayrollBureauPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 15
+    }
+  },
+  "src/pages/payroll-bureau/Roles.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/payroll-bureau/SarsFiling.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/payroll-bureau/ui.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/pos/PosAccountInvoices.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosCashMovementDialog.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosCloseResult.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/pos/PosCreditsWaiting.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosCustomItem.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/pos/PosCustomerHistory.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/pos/PosGiftCards.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosHeldSales.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosLaybys.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/pos/PosLedgerRecon.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosLoyalty.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosMarginReport.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/pos/PosPromotions.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosReconciliation.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosRunningLow.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosSalesReport.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosSetupPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/pos/PosStockSourcePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/pos/PosStoreCreditIssue.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/pos/PosSuspiciousReport.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosTaxClasses.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosTillPicker.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/pos/PosUntypedItems.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/pos/PosVoidButton.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/projects/CapacityPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/ClientAccessPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/CollaboratorsPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/projects/CreateProjectModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/NotificationSettingsPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/ProjectListPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/ProjectListTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/ProjectReportsPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/projects/client-portal/ClientPortalProjectPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/projects/tabs/BoqImportDialog.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/tabs/BudgetTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/projects/tabs/ChangeOrdersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/projects/tabs/ClaimsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/projects/tabs/CostControl.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/projects/tabs/DocumentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/projects/tabs/FieldTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/projects/tabs/GanttTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/tabs/IssuesActions.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/projects/tabs/Lifecycle.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/tabs/PermitsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/projects/tabs/ResourcesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/projects/tabs/RfiTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/projects/tabs/RisksTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/projects/tabs/SafetyTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/projects/tabs/ScheduleSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/projects/tabs/SubcontractClaimDialog.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/tabs/SubcontractsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/projects/tabs/SubmittalRegister.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/tabs/TasksTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/tabs/TimeTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/projects/tabs/TransmittalsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/projects/tabs/pmKit.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/property-owner/OwnerPortalPages.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/property-public/TrustAuditPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/property/AgencyPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/property/InspectionsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/property/LeasesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/property/NoticesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/property/PaymentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/property/PhotoStrip.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/property/PropertiesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/property/PropertySignPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/property/RecoveryPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/property/ui.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/quotes-public/PublicQuotePage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/quotes/QuoteDetailPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/recruiter/RecAudit.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/recruiter/RecDashboard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/recruiter/RecPrivacy.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/recruiter/RecReports.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/recruiter/RecruiterPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 11
+    }
+  },
+  "src/pages/recruitment-agency-portal/CandidatePortal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/recruitment-agency/AgencyCompliance.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/recruitment-agency/AgencyViews.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/recruitment-agency/ApplicationsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/recruitment-agency/ClientProfile.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/recruitment-agency/RecruitmentAgencyPage.tsx": {
+    "handyflow/shared-components": {
+      "count": 10
+    }
+  },
+  "src/pages/recruitment-agency/RequisitionForm.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/AccessLogTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/AppAccessResultPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/security/BranchesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/security/CctvTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/CheckpointsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/security/CloseProtectionTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/security/ComplaintsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/ControlRoomTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/CoverageTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/DeviceCompliancePanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/DeviceSessionsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/FleetHealthPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/GateAccessTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/security/GateDashboardTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/security/GuardCompetencyPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/GuardDevicesPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/GuardFaceCard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/GuardProfilePage.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/security/GuardScreeningTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/security/GuardsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/security/IncidentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/security/InvoiceDraftDetail.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/MonthlyPackCard.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/security/OccurrenceBookCard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/PatrolRoutesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/security/PatrolsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/PayPremiumPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/PayrollTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/security/PostOrdersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/PublicApiTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/security/ReportsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/RotationPatternsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/security/SchedulerTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/security/SharedDevicesPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/ShiftSwapsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/ShiftsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/SiteAccessOverviewTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/security/SiteBillingCard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/SitesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/security/SlaTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/security/WeeklyHoursPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/settings/AuditorAccessSection.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/settings/EngagementsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/settings/ExternalAuditDashboard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/settings/RecordsRetentionTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 7
+    }
+  },
+  "src/pages/supplier-portal/SupplierPortalPages.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/AccessTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/AnalyticsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 6
+    }
+  },
+  "src/pages/supply-chain/ApprovalLimitsPanel.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/BudgetHierarchy.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/BudgetsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/supply-chain/ContractsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/InspectionRecorder.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/InventoryTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/InvoicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/PolicyRefinements.tsx": {
+    "handyflow/shared-components": {
+      "count": 4
+    }
+  },
+  "src/pages/supply-chain/PolicyTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/PurchaseOrdersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/supply-chain/QualityTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/ReceiveGoodsDialog.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/ReplenishmentTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/RequisitionsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/ReturnsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/ScmDashboard.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/StockCountsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/supply-chain/TenderDetail.tsx": {
+    "handyflow/shared-components": {
+      "count": 7
+    }
+  },
+  "src/pages/supply-chain/TendersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/scm.shared.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/supply-chain/scm_shared.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/tasks/BoardSettingsModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/tasks/CreateBoardModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/tasks/CreateTaskModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/tasks/TaskDetailModal.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/tasks/tasks.ui.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/training/RequiredTrainingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/training/TrainingAudit.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/training/TrainingCertificatesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/training/TrainingCoursesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/training/TrainingSessionDetail.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/training/TrainingSessionsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/trainingprovider/TrainProvBillingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/trainingprovider/TrainProvCertificatesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/trainingprovider/TrainProvClientsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/trainingprovider/TrainProvCoursesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/trainingprovider/TrainProvDelegatesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/trainingprovider/TrainProvEnrollmentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/trainingprovider/TrainProvPortalAccessTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/trainingprovider/TrainProvSessionDetail.tsx": {
+    "handyflow/shared-components": {
+      "count": 7
+    }
+  },
+  "src/pages/trainingprovider/TrainProvSessionsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/PlateContents.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WaveCluster.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WhseBillingInvoicesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/warehousing/WhseClientsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/warehousing/WhseColdTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/warehousing/WhseDispatchTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WhseFloorMap.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WhseInboundShipmentDetail.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WhseInboundShipmentsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WhseInventoryTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WhseItemsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/warehousing/WhseKittingTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 5
+    }
+  },
+  "src/pages/warehousing/WhseLabelsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WhseLabourTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/warehousing/WhseLocationsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/warehousing/WhseOutboundOrderDetail.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/warehousing/WhseOutboundOrdersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WhsePortalAccessTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/warehousing/WhseReplenTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WhseReturnsTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 1
+    }
+  },
+  "src/pages/warehousing/WhseTransfersTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 3
+    }
+  },
+  "src/pages/warehousing/WhseWavesTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/warehousing/WhseWebhooksTab.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  },
+  "src/pages/warehousing/whseUi.tsx": {
+    "handyflow/shared-components": {
+      "count": 2
+    }
+  }
+}

@@ -9,6 +9,7 @@ const SCREENS: [string, string][] = [
   ['/billing/change?kind=ADD_MODULE&module=fleet', 'What it does to the price'], ['/billing/applications/fuel/remove', 'What stops'], ['/fleet', 'Not on your plan'],
 ]
 
+const me = { userId: 'u', tenantId: 't', email: 'a@b.co.za', firstName: 'Thandi', lastName: 'M' }
 interface World { permissions: string[]; access: object; asked: string[]; unknown: string[]; dialogs: string[] }
 
 async function open(page: Page, path: string, set: Partial<World> = {}): Promise<World> {
@@ -24,6 +25,7 @@ async function open(page: Page, path: string, set: Partial<World> = {}): Promise
     const r = route.request(), url = r.url(), cors = { 'Access-Control-Allow-Origin': 'http://127.0.0.1:5199', 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'authorization,content-type', 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS' }
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const body = r.postDataJSON?.() as { changes?: { kind: string }[]; quoteId?: string } | null
+    if (url.endsWith('/auth/refresh')) return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ success: true, data: { ...me, permissions: w.permissions, accessToken: 'x.y.z' } }) })
     if (r.method() !== 'GET') w.asked.push(`${r.method()} ${url.replace(`${API}/api/v1`, '')}`)
     const byKind: Record<string, unknown> = { ADD_MODULE: sample.adding, REMOVE_MODULE: sample.removal, CHANGE_PLAN: sample.planUp }
     const data = r.method() === 'POST' && url.endsWith('/preview') ? byKind[body!.changes![0].kind] : r.method() === 'POST' && url.endsWith('/changes') ? Object.values(byKind).find(p => (p as { quoteId: string }).quoteId === body!.quoteId)
@@ -31,7 +33,7 @@ async function open(page: Page, path: string, set: Partial<World> = {}): Promise
     if (data === undefined) w.unknown.push(url)
     return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ success: true, data: data ?? null, timestamp: 'x' }) })
   })
-  await page.addInitScript(u => localStorage.setItem('handyflow-auth', JSON.stringify({ state: { token: 'x.y.z', user: u, isAuthenticated: true }, version: 0 })), { userId: 'u', tenantId: 't', email: 'a@b.co.za', firstName: 'Thandi', lastName: 'M', permissions: w.permissions })
+  await page.addInitScript(u => localStorage.setItem('handyflow-auth', JSON.stringify({ state: { user: u }, version: 1 })), { ...me, permissions: w.permissions })
   await page.goto(path)
   return w
 }
@@ -40,10 +42,10 @@ for (const theme of ['light', 'dark'] as const) for (const [path, words] of SCRE
   test(`${path} fits, reads and passes the accessibility checks (${theme})`, async ({ page }, info) => {
     const w = await open(page, path)
     await expect(page.getByText(words, { exact: false }).first()).toBeVisible()
-    await expect(page.locator('.hf-bill-skeleton')).toHaveCount(0)
+    await expect(page.locator('.hf-skeleton')).toHaveCount(0)
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     // Nothing is wider than the window, and nothing sticks out of its panel.
-    const wide = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.hf-bill-panel, .hf-bill-card, .hf-bill-notice, .hf-bill-table')].map(e => e.scrollWidth - e.clientWidth)].filter(d => d > 1))
+    const wide = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.hf-bill-panel, .hf-bill-card, .hf-bill-notice, .hf-facts, .hf-grid-body')].map(e => e.scrollWidth - e.clientWidth)].filter(d => d > 1))
     expect(wide).toEqual([])
     if (process.env.E2E_SHOTS && theme === 'light') await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}${path.replace(/\W+/g, '-')}.png`, fullPage: true })
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()

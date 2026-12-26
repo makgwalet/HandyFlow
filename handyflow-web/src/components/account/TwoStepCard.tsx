@@ -2,7 +2,8 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ATTENTION_KEY, CHECKLIST_KEY, accountApi, type TwoStepSecret } from '../../api/account.api'
-import { PasswordField, StepTitle, TextField, Wrong } from '../../pages/auth/parts'
+import { PasswordField, TextField } from '../ui/fields'
+import { StepTitle, Wrong } from '../../pages/auth/parts'
 import { RecoveryCodes, ScanAndConfirm } from '../../pages/auth/TwoStep'
 import { day, useAttention } from './AccountNotices'
 

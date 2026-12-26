@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupLabel, groupPermissions } from './TeamTab'
+import { groupLabel, groupPermissions } from './team.shared'
 
 const perm = (name: string, group?: string) => ({ id: name, name, description: name, group })
 

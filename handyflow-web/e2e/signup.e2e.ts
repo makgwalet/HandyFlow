@@ -19,6 +19,7 @@ async function world(page: Page, set: Record<string, Answer> = {}, signedIn = fa
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     let body: Record<string, unknown> = {}
     try { body = r.postDataJSON() ?? {} } catch { /* a file */ }
+    if (path.endsWith('auth/refresh')) return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ success: true, data: sample.session }) })
     if (r.method() !== 'GET') w.asked.push({ what: `${r.method()} ${path.replace('/api/v1/', '')}`, body })
     const key = Object.keys(answers).filter(k => path.endsWith(k)).sort((a, b) => b.length - a.length)[0]
     if (!key) w.unknown.push(path)
@@ -26,7 +27,7 @@ async function world(page: Page, set: Record<string, Answer> = {}, signedIn = fa
     const refused = (data as { refused?: { status: number; errorCode: string; message: string } } | null)?.refused
     return route.fulfill({ status: refused?.status ?? 200, headers: cors, contentType: 'application/json', body: JSON.stringify(refused ? { success: false, message: refused.message, errorCode: refused.errorCode, timestamp: 'x' } : { success: true, data, timestamp: 'x' }) })
   })
-  if (signedIn) await page.addInitScript(s => { if (!localStorage.getItem('handyflow-auth')) localStorage.setItem('handyflow-auth', JSON.stringify({ state: { token: 'x.y.z', user: s, isAuthenticated: true }, version: 0 })) }, sample.session)
+  if (signedIn) await page.addInitScript(s => { if (!localStorage.getItem('handyflow-auth')) localStorage.setItem('handyflow-auth', JSON.stringify({ state: { user: s }, version: 1 })) }, { ...sample.session, accessToken: undefined })
   return w
 }
 
@@ -46,6 +47,7 @@ async function signUp(page: Page, size: string, modules: string[]) {
   await page.getByRole('checkbox', { name: /I accept the/ }).check()
   await page.getByRole('button', { name: 'Start free trial' }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page.locator('.hf-setup')).toBeVisible()   // the sign-up page stays until Home has been fetched
 }
 
 const registered = (size: string) => ({ 'onboarding/registrations': { session: sample.session, checklist: sample.checklists[size] }, 'onboarding/checklist': sample.checklists[size], 'me/attention': sample.newOwner })
@@ -184,7 +186,7 @@ for (const theme of ['light', 'dark'] as const) test(`the sign-up steps, the not
   await page.getByRole('checkbox', { name: /I accept the/ }).check()
   await page.getByRole('button', { name: 'Start free trial' }).click()
   await expect(page.getByRole('heading', { name: 'Set up your business' })).toBeVisible()
-  await look('dashboard', ['.hf-notices', '.hf-setup'])   // the rest of the dashboard is older
+  await look('dashboard')
   await page.goto('/profile')
   await expect(page.getByRole('button', { name: 'Turn on two-step sign-in' })).toBeVisible()
   await look('profile', ['#two-step'])

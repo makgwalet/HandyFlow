@@ -37,7 +37,7 @@ describe("GateDashboardTab", () => {
     show()
     expect(await screen.findByText("Ann Botha")).toBeTruthy()
     expect(screen.getByText("Sipho Dube")).toBeTruthy()
-    expect(screen.getByText("Overstayed", { selector: "span" })).toBeTruthy()
+    expect(screen.getByText("Overstayed", { selector: "span:not(.label)" })).toBeTruthy()
     expect(screen.getAllByText(/3 h 0\d min on site|3 h 00 min on site/).length).toBeGreaterThan(0)
     expect(screen.getByText("5")).toBeTruthy() // entered today
   })

@@ -2,31 +2,34 @@
 //
 // Sections are routes (/fleet/:section) with navigation in the sidebar
 // (see navigation/moduleSections.ts and components/shell/SectionedModulePage).
-import FleetDashboard from "./FleetDashboard"
-import VehiclesTab    from "./VehiclesTab"
-import MaintenanceBoard from "./MaintenanceBoard"
-import FuelEnergyBoard from "./FuelEnergyBoard"
-import ReportsTab from "./ReportsTab"
-import TripsTab       from "./TripsTab"
-import ServicesTab    from "./ServicesTab"
-import FuelTab        from "./FuelTab"
-import ComplianceTab  from "./ComplianceTab"
-import DriversTab     from "./DriversTab"
-import EquipmentTab   from "./EquipmentTab"
-import AccidentsTab   from "./AccidentsTab"
-import FinesTab       from "./FinesTab"
-import FleetImport    from "./FleetImport"
-import DefectsTab     from "./DefectsTab"
-import InspectionsTab from "./InspectionsTab"
-import WorkOrdersTab  from "./WorkOrdersTab"
-import TyresBatteriesTab from "./TyresBatteriesTab"
-import FuelAnalyticsTab from "./FuelAnalyticsTab"
-import AlertsTab from "./AlertsTab"
-import LiveMapTab from "./LiveMapTab"
-import GeofencesTab from "./GeofencesTab"
-import TrackingSetupTab from "./TrackingSetupTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { FLEET_SECTIONS } from "../../navigation/moduleSections"
+import { lazyPage } from "../../lib/lazyPage"
+
+// Each section is fetched when it is opened.
+const FleetDashboard = lazyPage(() => import("./FleetDashboard"), "default")
+const VehiclesTab = lazyPage(() => import("./VehiclesTab"), "default")
+const MaintenanceBoard = lazyPage(() => import("./MaintenanceBoard"), "default")
+const FuelEnergyBoard = lazyPage(() => import("./FuelEnergyBoard"), "default")
+const ReportsTab = lazyPage(() => import("./ReportsTab"), "default")
+const TripsTab = lazyPage(() => import("./TripsTab"), "default")
+const ServicesTab = lazyPage(() => import("./ServicesTab"), "default")
+const FuelTab = lazyPage(() => import("./FuelTab"), "default")
+const ComplianceTab = lazyPage(() => import("./ComplianceTab"), "default")
+const DriversTab = lazyPage(() => import("./DriversTab"), "default")
+const EquipmentTab = lazyPage(() => import("./EquipmentTab"), "default")
+const AccidentsTab = lazyPage(() => import("./AccidentsTab"), "default")
+const FinesTab = lazyPage(() => import("./FinesTab"), "default")
+const FleetImport = lazyPage(() => import("./FleetImport"), "default")
+const DefectsTab = lazyPage(() => import("./DefectsTab"), "default")
+const InspectionsTab = lazyPage(() => import("./InspectionsTab"), "default")
+const WorkOrdersTab = lazyPage(() => import("./WorkOrdersTab"), "default")
+const TyresBatteriesTab = lazyPage(() => import("./TyresBatteriesTab"), "default")
+const FuelAnalyticsTab = lazyPage(() => import("./FuelAnalyticsTab"), "default")
+const AlertsTab = lazyPage(() => import("./AlertsTab"), "default")
+const LiveMapTab = lazyPage(() => import("./LiveMapTab"), "default")
+const GeofencesTab = lazyPage(() => import("./GeofencesTab"), "default")
+const TrackingSetupTab = lazyPage(() => import("./TrackingSetupTab"), "default")
 
 export function FleetPage() {
   return (

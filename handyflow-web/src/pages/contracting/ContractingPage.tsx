@@ -4,21 +4,24 @@ import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { unwrapOne, fmtR } from './contractingApi'
 import { bannerCounts, type DashboardTotals } from './bannerCounts'
-import ContractsDashboard from './ContractsDashboard'
-import ContractsTab       from './ContractsTab'
-import TemplatesTab       from './TemplatesTab'
-import ApprovalsTab       from './ApprovalsTab'
-import AuthorityTab       from './AuthorityTab'
-import ClausesTab         from './ClausesTab'
-import RiskRulesTab       from './RiskRulesTab'
-import ObligationsTab     from './ObligationsTab'
-import RenewalsTab        from './RenewalsTab'
-import ReportsTab         from './ReportsTab'
-import { UsageTab } from './UsageTab'
 import { useOffFeatures } from './contractFeatures'
 import { useContractFeatureNavStore } from '../../store/contractFeatures.store'
 import { SectionedModulePage } from '../../components/shell/SectionedModulePage'
 import { CONTRACTING_SECTIONS } from '../../navigation/moduleSections'
+import { lazyPage } from "../../lib/lazyPage"
+
+// Each section is fetched when it is opened.
+const ContractsDashboard = lazyPage(() => import("./ContractsDashboard"), "default")
+const ContractsTab = lazyPage(() => import("./ContractsTab"), "default")
+const TemplatesTab = lazyPage(() => import("./TemplatesTab"), "default")
+const ApprovalsTab = lazyPage(() => import("./ApprovalsTab"), "default")
+const AuthorityTab = lazyPage(() => import("./AuthorityTab"), "default")
+const ClausesTab = lazyPage(() => import("./ClausesTab"), "default")
+const RiskRulesTab = lazyPage(() => import("./RiskRulesTab"), "default")
+const ObligationsTab = lazyPage(() => import("./ObligationsTab"), "default")
+const RenewalsTab = lazyPage(() => import("./RenewalsTab"), "default")
+const ReportsTab = lazyPage(() => import("./ReportsTab"), "default")
+const UsageTab = lazyPage(() => import("./UsageTab"), "UsageTab")
 
 export default function ContractingPage() {
   // Tell the menu and the section router which optional features are off.

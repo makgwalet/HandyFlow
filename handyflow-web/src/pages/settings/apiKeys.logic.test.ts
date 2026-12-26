@@ -84,7 +84,7 @@ describe("where the screen is placed", () => {
     const { readFileSync } = await import("node:fs")
     const page = readFileSync("src/pages/settings/SettingsPage.tsx", "utf8")
     expect(page).toContain('const canSeeApiKeys = usePermission("PLATFORM_API_KEYS_MANAGE")')
-    expect(page).toMatch(/\{canSeeApiKeys && \(\s*<Section title="API keys for other systems" icon=\{Receipt\}>\s*<ApiKeysSection \/>/)
+    expect(page).toMatch(/\{canSeeApiKeys && \(\s*<Card title="API keys for other systems">\s*<ApiKeysSection \/>/)
   })
 })
 

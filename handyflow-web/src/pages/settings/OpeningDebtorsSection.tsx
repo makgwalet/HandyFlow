@@ -3,6 +3,7 @@
 // Brings unpaid invoices over from the previous system. They are issued with their original numbers and dates, and are not posted to the ledger.
 import { useState } from "react"
 import { apiClient } from "../../api/client"
+import { FactTable } from "../../components/ui/FactTable"
 import { readPreview, toRows, type OpeningPreview, type OpeningRow } from "../invoicing/openingDebtors.logic"
 
 const URL = "/api/v1/invoicing/opening-debtors"
@@ -54,18 +55,9 @@ export default function OpeningDebtorsSection() {
             {preview.lines.length} invoices, {money(preview.total)} in total.{" "}
             {preview.problems > 0 ? <strong style={{ color: "var(--hf-danger-text)" }}>{preview.problems} with a problem. Fix the file and upload it again.</strong> : "All rows are fine."}
           </div>
-          <div style={{ maxHeight: 280, overflow: "auto", border: "1px solid var(--hf-border)", borderRadius: 8, marginBottom: 12 }}>
-            <table style={{ width: "100%", fontSize: 12, borderCollapse: "collapse" }}>
-              <thead><tr><th align="left">Line</th><th align="left">Customer</th><th align="left">Invoice</th><th align="left">Date</th><th align="left">Due</th><th align="right">Amount</th><th align="left">Problem</th></tr></thead>
-              <tbody>
-                {preview.lines.map(l => (
-                  <tr key={l.line} style={l.problem ? { background: "var(--hf-danger-bg)" } : undefined}>
-                    <td>{l.line}</td><td>{l.customer}</td><td>{l.invoiceNumber}</td><td>{l.invoiceDate ?? ""}</td><td>{l.dueDate ?? ""}</td>
-                    <td align="right">{money(l.amount)}</td><td>{l.problem ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div style={{ maxHeight: 280, overflow: "auto", border: "1px solid var(--hf-border)", borderRadius: 8, padding: "0 10px", marginBottom: 12 }}>
+            <FactTable caption="Invoices in the file" showCaption={false} columns={[{ title: "Line" }, { title: "Customer" }, { title: "Invoice" }, { title: "Date" }, { title: "Due" }, { title: "Amount", number: true }, { title: "Problem" }]}
+              rows={preview.lines.map(l => ({ key: String(l.line), strong: !!l.problem, cells: [l.line, l.customer, l.invoiceNumber, l.invoiceDate ?? "", l.dueDate ?? "", money(l.amount), l.problem ?? ""] }))} />
           </div>
           <button onClick={run} disabled={busy || !preview.canImport} style={{ ...btn, opacity: preview.canImport ? 1 : 0.5 }}>{busy ? "Working..." : `Import ${preview.lines.length} invoices`}</button>
         </div>

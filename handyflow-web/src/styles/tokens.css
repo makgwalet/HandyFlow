@@ -153,6 +153,9 @@
   --hf-danger-on-inverse: #f87171;
 
   /* Shape (consumed by the Phase 1 customizer) */
+  /* Charts: slots in a fixed order, checked for colour blindness. */
+  --hf-chart-1: #257de0; --hf-chart-2: #f47230; --hf-chart-3: #00b894; --hf-chart-4: #f2a600; --hf-chart-5: #ee7fac;
+
   --hf-radius-sm: 6px;
   --hf-radius: 10px;
   --hf-radius-lg: 14px;
@@ -162,6 +165,7 @@
 }
 
 [data-theme='dark'] {
+  --hf-chart-1: #338ced; --hf-chart-2: #e76624; --hf-chart-3: #00a888; --hf-chart-4: #d28e05; --hf-chart-5: #e24d8b;
   --hf-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
   --hf-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55);
   color-scheme: dark;

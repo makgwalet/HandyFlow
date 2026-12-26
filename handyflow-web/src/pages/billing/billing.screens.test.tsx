@@ -50,7 +50,7 @@ describe('every screen', () => {
   it.each(SCREENS)('%s opens, and automated accessibility checks find nothing', async (path, words) => {
     show(path)
     await waitFor(() => expect(text()).toMatch(words))
-    await waitFor(() => expect(document.querySelector('.hf-bill-skeleton')).toBeNull())
+    await waitFor(() => expect(document.querySelector('.hf-skeleton')).toBeNull())
     // jsdom has no layout, so contrast is checked in the browser tests.
     const { violations } = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.html).join(' | ')}`)).toEqual([])

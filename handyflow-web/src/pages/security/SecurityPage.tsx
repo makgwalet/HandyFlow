@@ -1,43 +1,47 @@
 // src/pages/security/SecurityPage.tsx
 import type { ReactNode } from "react"
 import { Navigate, useNavigate, useParams } from "react-router-dom"
-import SecurityDashboard  from "./SecurityDashboard"
-import GuardsTab          from "./GuardsTab"
-import SitesTab           from "./SitesTab"
-import PostOrdersTab      from "./PostOrdersTab"
-import GateAccessTab      from "./GateAccessTab"
-import PatrolRoutesTab    from "./PatrolRoutesTab"
-import RotationPatternsTab from "./RotationPatternsTab"
-import ShiftSwapsTab      from "./ShiftSwapsTab"
-import GuardScreeningTab  from "./GuardScreeningTab"
-import ComplaintsTab       from "./ComplaintsTab"
-import RiskRulesTab        from "./RiskRulesTab"
-import ShiftsTab          from "./ShiftsTab"
-import SchedulerTab       from "./SchedulerTab"
-import PatrolsTab         from "./PatrolsTab"
-import CheckpointsTab     from "./CheckpointsTab"
-import GateDashboardTab   from "./GateDashboardTab"
-import CoverageTab        from "./CoverageTab"
-import IncidentsTab       from "./IncidentsTab"
-import LiveMapTab         from "./LiveMapTab"
-import ArmouryTab         from "./ArmouryTab"
-import ControlRoomTab     from "./ControlRoomTab"
-import DeviceSessionsTab  from "./DeviceSessionsTab"
-import CctvTab            from "./CctvTab"
-import ReportsTab         from "./ReportsTab"
-import CloseProtectionTab from "./CloseProtectionTab"
-import PayrollTab         from "./PayrollTab"
-import BranchesTab        from "./BranchesTab"
-import PublicApiTab       from "./PublicApiTab"
-import AccessLogTab       from "./AccessLogTab"
-import InvoiceDraftsTab    from "./InvoiceDraftsTab"
-import SlaTab              from "./SlaTab"
-import SiteAccessOverviewTab from "./SiteAccessOverviewTab"
+import { Part } from "../../components/ui/ErrorBoundary"
 import { PageHeader } from "../../components/ui/PageHeader"
 import MySiteScopeBanner from "./MySiteScopeBanner"
 import {
   SECURITY_SECTIONS, SECURITY_SECTION_ALIASES, findSection,
 } from "../../navigation/moduleSections"
+import { lazyPage } from "../../lib/lazyPage"
+
+// Each section is fetched when it is opened.
+const SecurityDashboard = lazyPage(() => import("./SecurityDashboard"), "default")
+const GuardsTab = lazyPage(() => import("./GuardsTab"), "default")
+const SitesTab = lazyPage(() => import("./SitesTab"), "default")
+const PostOrdersTab = lazyPage(() => import("./PostOrdersTab"), "default")
+const GateAccessTab = lazyPage(() => import("./GateAccessTab"), "default")
+const PatrolRoutesTab = lazyPage(() => import("./PatrolRoutesTab"), "default")
+const RotationPatternsTab = lazyPage(() => import("./RotationPatternsTab"), "default")
+const ShiftSwapsTab = lazyPage(() => import("./ShiftSwapsTab"), "default")
+const GuardScreeningTab = lazyPage(() => import("./GuardScreeningTab"), "default")
+const ComplaintsTab = lazyPage(() => import("./ComplaintsTab"), "default")
+const RiskRulesTab = lazyPage(() => import("./RiskRulesTab"), "default")
+const ShiftsTab = lazyPage(() => import("./ShiftsTab"), "default")
+const SchedulerTab = lazyPage(() => import("./SchedulerTab"), "default")
+const PatrolsTab = lazyPage(() => import("./PatrolsTab"), "default")
+const CheckpointsTab = lazyPage(() => import("./CheckpointsTab"), "default")
+const GateDashboardTab = lazyPage(() => import("./GateDashboardTab"), "default")
+const CoverageTab = lazyPage(() => import("./CoverageTab"), "default")
+const IncidentsTab = lazyPage(() => import("./IncidentsTab"), "default")
+const LiveMapTab = lazyPage(() => import("./LiveMapTab"), "default")
+const ArmouryTab = lazyPage(() => import("./ArmouryTab"), "default")
+const ControlRoomTab = lazyPage(() => import("./ControlRoomTab"), "default")
+const DeviceSessionsTab = lazyPage(() => import("./DeviceSessionsTab"), "default")
+const CctvTab = lazyPage(() => import("./CctvTab"), "default")
+const ReportsTab = lazyPage(() => import("./ReportsTab"), "default")
+const CloseProtectionTab = lazyPage(() => import("./CloseProtectionTab"), "default")
+const PayrollTab = lazyPage(() => import("./PayrollTab"), "default")
+const BranchesTab = lazyPage(() => import("./BranchesTab"), "default")
+const PublicApiTab = lazyPage(() => import("./PublicApiTab"), "default")
+const AccessLogTab = lazyPage(() => import("./AccessLogTab"), "default")
+const InvoiceDraftsTab = lazyPage(() => import("./InvoiceDraftsTab"), "default")
+const SlaTab = lazyPage(() => import("./SlaTab"), "default")
+const SiteAccessOverviewTab = lazyPage(() => import("./SiteAccessOverviewTab"), "default")
 
 /**
  * Security module. Each section is a route (/security/:section), with
@@ -109,7 +113,7 @@ export function SecurityPage() {
       {/* key: remount on section change so each section starts fresh, as it
           did when it was a conditionally rendered tab. */}
       <div key={section.id} style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 14, padding: 24 }}>
-        {content[section.id]}
+        <Part name={section.label} shape="rows">{content[section.id]}</Part>
       </div>
     </div>
   )

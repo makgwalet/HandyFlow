@@ -1,0 +1,152 @@
+// The screens that use the shared components (Home, Settings, Team, HR), the session of this browser, and a part that fails on its own.
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+
+const API = 'http://localhost:8080', ORIGIN = 'http://127.0.0.1:5199'
+test.use({ serviceWorkers: 'block' })   // it would answer in place of the made-up server
+type Answer = unknown | ((url: URL) => unknown)
+
+const me = { userId: 'u1', tenantId: 't', email: 'thandi@zeta.co.za', firstName: 'Thandi', lastName: 'Mokoena',
+  permissions: ['USER_READ', 'USER_INVITE', 'USER_UPDATE', 'USER_DEACTIVATE', 'ROLE_READ', 'ROLE_CREATE', 'ROLE_UPDATE', 'SETTINGS_MANAGE', 'HR_READ', 'HR_WRITE', 'HR_MANAGE', 'EMPLOYEE_READ', 'EMPLOYEE_CREATE', 'EMPLOYEE_UPDATE', 'CUSTOMER_READ', 'INVOICE_READ', 'INVOICE_CREATE', 'QUOTE_READ'] }
+const look = (theme: 'light' | 'dark') => ({ effective: { theme: theme.toUpperCase(), sidebar: 'FULL', container: 'FULL', brandColor: 'NAVY', brandLocked: false, pinnedModules: [] }, tenant: { brandColor: 'NAVY', brandLocked: false, defaultTheme: theme.toUpperCase(), defaultSidebar: 'FULL', defaultContainer: 'FULL' }, user: null, canEditTenant: false })
+const names = ['Thandi', 'Sipho', 'Anele', 'Pieter', 'Fatima', 'Lerato', 'Johan', 'Nomsa', 'Kabelo', 'Zanele']
+const person = (i: number) => ({ id: `e${i}`, employeeNumber: `EMP-${String(i + 1).padStart(4, '0')}`, firstName: names[i % 10], lastName: `Nkosi ${i}`, fullName: `${names[i % 10]} Nkosi ${i}`, email: `p${i}@zeta.co.za`, employmentType: i % 4 ? 'PERMANENT' : 'CASUAL', jobTitle: 'Driver',
+  department: ['OPERATIONS', 'FINANCE', 'SALES', null][i % 4], startDate: '2024-03-01', status: i % 9 === 8 ? 'ON_LEAVE' : 'ACTIVE', canSeeSensitive: true, canSeeCompensation: true, grossSalary: 18000 + i, payFrequency: 'MONTHLY' })
+const people = Array.from({ length: 60 }, (_, i) => person(i))
+const ANSWERS: Record<string, Answer> = {
+  'billing/modules/mine': [{ moduleKey: 'hr', accessible: true }, { moduleKey: 'fuel', accessible: true }],
+  'billing/modules': [{ moduleKey: 'hr', moduleName: 'HR', category: 'PEOPLE', accessible: true, enabled: true }], 'billing/subscription': { status: 'ACTIVE', planDisplayName: 'Growth' }, 'billing/overview': { next: null },
+  'me/access': { state: 'ACTIVE', stateUntil: null, accountAccess: 'FULL', stagesOn: false, modules: [] }, 'me/attention': { emailVerified: true, documents: [], mfa: null }, 'notifications/unread-count': { unreadCount: 0 },
+  'crm/customers': { content: [{ id: 'c', createdAt: '2026-01-02T00:00:00Z' }], totalElements: 240 }, 'invoicing/quotes': { content: [{ id: 'q', status: 'SENT', total: 12500 }], totalElements: 1 }, 'invoicing/invoices': { content: [], totalElements: 0 },
+  'identity/tenants/me': { id: 't', companyName: 'Zeta Fuels', slug: 'zeta', vatNumber: '4123456789', phone: '012 345 6789', email: 'info@zeta.co.za', address: { street: '1 Main Road', city: 'Pretoria', province: 'Gauteng', postalCode: '0001' }, logoUrl: null, bankName: 'ABSA', bankAccount: '123', bankBranch: '632005', paymentTerms: '30 days', billingEmail: null, billingContactName: null, billingPhone: null },
+  'identity/users': names.map((n, i) => ({ id: `u${i + 1}`, email: `${n.toLowerCase()}@zeta.co.za`, firstName: n, lastName: 'Nkosi', phone: null, jobTitle: i ? 'Driver' : 'Owner', department: 'Operations', status: i === 3 ? 'INACTIVE' : 'ACTIVE', roles: [i ? 'EMPLOYEE' : 'ADMIN'], permissions: [], createdAt: '2026-01-01T00:00:00Z' })),
+  'identity/roles': [{ id: 'r1', name: 'ADMIN', description: null, permissions: ['USER_READ'], userCount: 1 }, { id: 'r2', name: 'MANAGER', description: 'Runs a branch', permissions: ['USER_READ'], userCount: 2 }],
+  'identity/permissions': [{ id: 'p1', name: 'USER_READ', description: 'See people', group: 'Team' }], 'identity/invitations': [{ id: 'i1', email: 'new@zeta.co.za', firstName: 'New', lastName: 'Person', jobTitle: null, roleName: 'EMPLOYEE', status: 'PENDING', expiresAt: '2027-01-01T00:00:00Z', createdAt: '2026-12-20T00:00:00Z' }],
+  'hr/employees': (u: URL) => { const status = u.searchParams.get('status'), q = (u.searchParams.get('search') ?? '').toLowerCase(), size = Number(u.searchParams.get('size') ?? 25), page = Number(u.searchParams.get('page') ?? 0); const all = people.filter(p => (!status || p.status === status) && p.fullName.toLowerCase().includes(q)); return { content: all.slice(page * size, (page + 1) * size), totalElements: all.length } },
+  'invoicing/sms-reminders': { enabled: false, providerLive: true },
+  'hr/leave-requests': [{ id: 'l1', status: 'PENDING', employeeName: 'Sipho Nkosi', leaveType: 'ANNUAL', startDate: '2027-01-04', endDate: '2027-01-08', daysRequested: 5 }],
+  'hr/pay-runs': [{ id: 'r', payRunNumber: 'PR-2026-11', status: 'APPROVED', payDate: '2026-11-25', totalGross: 540000, totalPaye: 81000, totalUif: 5400, totalNet: 441000, employeeCount: 53 }],
+}
+
+/** A server whose refresh cookie is `cookie`: each renewal swaps it, and one that shows an old cookie ends the session, as the real one does. */
+async function world(where: BrowserContext | Page, set: Record<string, Answer> = {}) {
+  const w = { renewals: 0, atOnce: 0, most: 0, tokens: [] as string[], signedOut: false, delay: 0 }
+  const answers = { ...ANSWERS, ...set }
+  await where.route(`${API}/**`, async route => {
+    const r = route.request(), url = new URL(r.url()), cors = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'authorization,content-type', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE', 'Access-Control-Expose-Headers': 'X-Reference', 'X-Reference': 'K7QM-4RTP' }
+    const send = (status: number, body: unknown) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) })
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    if (url.pathname.endsWith('/auth/refresh')) {
+      w.most = Math.max(w.most, ++w.atOnce)
+      await new Promise(x => setTimeout(x, w.delay)); w.atOnce--
+      if (w.signedOut) return send(401, { success: false, message: 'You were signed out because your password changed.', errorCode: 'SESSION_ENDED' })
+      return send(200, { success: true, data: { ...me, accessToken: `token-${++w.renewals}` } })
+    }
+    const token = r.headers().authorization
+    if (token) w.tokens.push(token)
+    const key = Object.keys(answers).filter(k => url.pathname.endsWith(k)).sort((a, b) => b.length - a.length)[0], a = key ? answers[key] : [], data = typeof a === 'function' ? (a as (u: URL) => unknown)(url) : a
+    return data === 'FAIL' ? send(500, { success: false, message: 'An unexpected error occurred' }) : send(200, { success: true, data, timestamp: 'x' })
+  })
+  await where.addInitScript(u => { if (location.origin !== 'null' && !localStorage.getItem('seeded')) { localStorage.setItem('seeded', '1'); localStorage.setItem('handyflow-auth', JSON.stringify({ state: { token: 'old.token.kept-by-version-0', user: u, isAuthenticated: true }, version: 0 })) } }, me)
+  return w
+}
+
+const SCREENS: [string, string][] = [['/dashboard', 'Customers'], ['/settings', 'Company details'], ['/settings?tab=team', 'Thandi Nkosi'], ['/hr/dashboard', 'Where do our people work?'], ['/hr/employees', '1 to 25 of 60']]
+for (const theme of ['light', 'dark'] as const) for (const [path, words] of SCREENS) {
+  test(`${path} fits and passes the accessibility checks (${theme})`, async ({ page }, info) => {
+    await world(page, { 'identity/ui-preferences': look(theme) }); await page.goto(path)
+    await expect(page.getByText(words).first()).toBeVisible()
+    await expect(page.locator('.hf-skeleton')).toHaveCount(0)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}-${theme}${path.replace(/\W+/g, '-')}.png`, fullPage: true })
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => `${n.html.slice(0, 160)} ${n.any[0]?.message ?? ''}`).join(' | ')}`)).toEqual([])
+  })
+}
+
+for (const theme of ['light', 'dark'] as const) test(`a dialog over a page fits and passes the accessibility checks (${theme})`, async ({ page }, info) => {
+  await world(page, { 'identity/ui-preferences': look(theme) }); await page.goto('/settings?tab=team')
+  const opener = page.getByRole('button', { name: /Invite/ }).first()
+  await opener.click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+  const dialog = page.getByRole('dialog'), box = (await dialog.boundingBox())!, view = page.viewportSize()!
+  expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(view.width); expect(box.y).toBeGreaterThanOrEqual(0); expect(box.y + box.height).toBeLessThanOrEqual(view.height)
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}-${theme}-invite.png` })
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(v => `${v.id}: ${v.nodes[0].html}`)).toEqual([])
+  for (let i = 0; i < 30; i++) { await page.keyboard.press('Tab'); expect(await dialog.evaluate(d => d.contains(document.activeElement))).toBe(true) }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0); await expect(opener).toBeFocused()
+})
+
+test('a reload keeps the session, and no token is ever in storage', async ({ page }) => {
+  const w = await world(page); await page.goto('/settings')
+  await expect(page.getByRole('heading', { name: 'Company details' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Company details' })).toBeVisible()
+  expect(w.renewals).toBe(2)
+  const kept = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))
+  expect(kept).toContain('handyflow-auth'); expect(kept).not.toMatch(/token/)
+  // The one an earlier version had kept is not used either.
+  expect(new Set(w.tokens)).toEqual(new Set(['Bearer token-1', 'Bearer token-2']))
+})
+
+test('four tabs that open together renew one at a time, and signing out in one signs out all', async ({ context }) => {
+  const w = await world(context); w.delay = 150
+  const tabs = await Promise.all([1, 2, 3, 4].map(() => context.newPage()))
+  await Promise.all(tabs.map(t => t.goto('/settings')))
+  for (const t of tabs) await expect(t.getByRole('heading', { name: 'Company details' })).toBeVisible()
+  expect(w.most).toBe(1)
+  await tabs[0].evaluate(() => { const c = new BroadcastChannel('hf-session'); c.postMessage({ kind: 'signed-out' }) })
+  for (const t of tabs) await expect(t).toHaveURL(/\/login/)
+})
+
+test('a session that the server ended leads to the sign-in page, which says why', async ({ page }) => {
+  const w = await world(page); w.signedOut = true
+  await page.goto('/settings')
+  await expect(page).toHaveURL(/\/login/)
+  await expect(page.getByText('You were signed out because your password changed.')).toBeVisible()
+})
+
+test('without the server the page stays, with a reference and Try again', async ({ page }) => {
+  let bad = true
+  await world(page, { 'identity/tenants/me': () => bad ? 'FAIL' : ANSWERS['identity/tenants/me'] })
+  await page.goto('/settings')
+  const failed = page.getByRole('alert').filter({ hasText: 'could not be loaded' })
+  await expect(failed).toContainText('K7QM-4RTP', { timeout: 20_000 })
+  bad = false; await failed.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { name: 'Company details' })).toBeVisible()
+})
+
+test('a page that breaks leaves the menu and the other pages working', async ({ page }) => {
+  // An answer the page did not expect: a list of nothing in place of people.
+  await world(page, { 'identity/users': [null] })
+  await page.goto('/settings?tab=team')
+  await expect(page.getByRole('alert').filter({ hasText: 'ran into a problem' })).toBeVisible()
+  await expect(page.locator('.hf-sidebar')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Company', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Company details' })).toBeVisible()
+})
+
+test('a part that cannot be fetched says so, and comes when it can', async ({ page }) => {
+  await world(page)
+  let gone = true
+  await page.route(/assets\/HrPage-.*\.js/, r => gone ? r.abort() : r.continue())
+  await page.goto('/dashboard')
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+  await page.evaluate(() => { history.pushState({}, '', '/hr/employees'); dispatchEvent(new PopStateEvent('popstate')) })
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 20_000 })
+  gone = false; await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByText('1 to 25 of 60')).toBeVisible()
+})
+
+test('employees with the keyboard: search, the next page, then a link that shows the same', async ({ page }) => {
+  await world(page); await page.goto('/hr/employees')
+  await expect(page.getByText('1 to 25 of 60')).toBeVisible()
+  await page.getByRole('button', { name: 'Next' }).focus(); await page.keyboard.press('Enter')
+  await expect(page.getByText('26 to 50 of 60')).toBeVisible()
+  await page.getByRole('searchbox').first().fill('sipho')
+  await expect(page.getByText('6 in total')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('6 in total')).toBeVisible()
+})

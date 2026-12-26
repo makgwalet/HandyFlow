@@ -59,8 +59,8 @@ export default function BranchesSection() {
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <strong style={{ fontSize: 14 }}>{b.code}</strong>
                 <span style={{ fontSize: 14 }}>{b.name}</span>
-                {!b.active && <span style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>Switched off</span>}
-                <span style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{b.userIds.length === 0 ? "No one limited to it" : `${b.userIds.length} limited to it`}</span>
+                {!b.active && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Switched off</span>}
+                <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{b.userIds.length === 0 ? "No one limited to it" : `${b.userIds.length} limited to it`}</span>
                 <span style={{ flex: 1 }} />
                 <button style={ghost} onClick={() => edit.mutate({ id: b.id, name: b.name, active: !b.active })}>{b.active ? "Switch off" : "Switch on"}</button>
                 <button style={ghost} onClick={() => setOpen(open === b.id ? null : b.id)}>{open === b.id ? "Close" : "People"}</button>

@@ -30,7 +30,7 @@ describe("PatrolsTab", () => {
     wrap(<PatrolsTab />)
     expect(await screen.findByText("Priya Govender")).toBeTruthy()
     expect(screen.getAllByText("Needs attention").length).toBeGreaterThanOrEqual(2) // tile label + chips
-    expect(screen.getByText("Off schedule", { selector: "span" })).toBeTruthy()
+    expect(screen.getByText("Off schedule", { selector: "span:not(.label)" })).toBeTruthy()
     expect(screen.getByText("33%")).toBeTruthy() // 1 complete of 3 finished
     expect(screen.getAllByText("Round 2")[0].getAttribute("href")).toBe("/security/patrols/r1")
   })

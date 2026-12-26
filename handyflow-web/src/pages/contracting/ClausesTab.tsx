@@ -9,7 +9,7 @@ import { usePermissions } from '../../hooks/usePermission'
 import { sanitizeHtml } from './sanitizeHtml'
 import { clauseFormProblem, publishBlocker, kindLabel, needsApprovalMessage, CLAUSE_KINDS } from './clauseRules'
 import { CLAUSE_VIEWS, clauseAttention, filterClauses, viewCounts, type ClauseView } from './clauseLibrary'
-import { RichTextEditor } from './RichTextEditor'
+import { RichTextEditor } from './RichTextEditorPart'
 import { hasContent } from './richText'
 
 export interface Clause {

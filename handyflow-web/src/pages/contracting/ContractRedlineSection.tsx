@@ -7,7 +7,7 @@ import { apiClient } from '../../api/client'
 import { usePermissions } from '../../hooks/usePermission'
 import { sanitizeHtml } from './sanitizeHtml'
 import type { Clause } from './ClausesTab'
-import { RichTextEditor } from './RichTextEditor'
+import { RichTextEditor } from './RichTextEditorPart'
 import { hunkWordDiff, type WordOp } from './wordDiff'
 
 export interface Segment { type: 'EQUAL' | 'HUNK'; hunkId: number; blocks: string[]; removed: string[]; added: string[] }

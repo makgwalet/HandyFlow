@@ -22,12 +22,16 @@ import OverviewTab from "./PatientOverviewTab"
 import AppointmentsTab from "./PatientAppointmentsTab"
 import PatientVisitsTab from "./PatientVisitsTab"
 import RestrictedRecordGate from "./RestrictedRecordGate"
-import GrowthTab from "./GrowthTab"
 import PatientProfilePage from "./PatientProfilePage"
 import type { SectionId } from "./profileView"
 import MergePatientModal from "./MergePatientModal"
 import { usePermission } from "../../hooks/usePermission"
 import { useCan } from "./clinicAccess"
+import { Part } from "../../components/ui/ErrorBoundary"
+import { lazyPage } from "../../lib/lazyPage"
+
+// Its charts are fetched when it is opened.
+const GrowthTab = lazyPage(() => import("./GrowthTab"), "default")
 
 // ── Main component ─────────────────────────────────────────────────────────────
 
@@ -281,7 +285,7 @@ export default function PatientFilePage({ patient: given, onOpenPatient }: Props
       {activeTab==="account" && <PatientAccountTab patientId={pid}/>}
       {activeTab==="rx"           && <PrescriptionsTab patient={patient} consultations={consultations as Consultation[]}/>}
       {activeTab==="labs"         && <LabsTabEnhanced patient={patient}/>}
-      {activeTab==="growth"       && <GrowthTab patientId={patient.id} patientName={`${patient.firstName} ${patient.lastName}`.trim()}/>}
+      {activeTab==="growth"       && <Part name="Growth" shape="chart"><GrowthTab patientId={patient.id} patientName={`${patient.firstName} ${patient.lastName}`.trim()}/></Part>}
       {activeTab==="documents"    && <DocumentsTab patient={patient} consultations={consultations as Consultation[]}/>}
       {activeTab==="history"      && <TimelineTab patientId={patient.id}/>}
       {activeTab==="consent"      && <ConsentTab patient={patient}/>}

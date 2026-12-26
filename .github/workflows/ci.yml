@@ -71,8 +71,13 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Types
         run: npx tsc -b
+      - name: No new hand-made tables, dialogs or browser alerts
+        run: npm run lint:shared
       - name: Production build
         run: npx vite build
+      # Compressed, cold start: sign-in 200 KB, each module 400 KB. The budgets are in scripts/bundle-size.mjs.
+      - name: Bundle sizes
+        run: npm run size
 
   web-tests:
     name: Web tests

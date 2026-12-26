@@ -48,7 +48,7 @@ const primary: React.CSSProperties = { display: 'inline-flex', alignItems: 'cent
 const danger: React.CSSProperties = { ...primary, background: 'var(--hf-danger-text)' }
 const th: React.CSSProperties = { padding: '8px 12px', fontWeight: 600 }
 const td: React.CSSProperties = { padding: '10px 12px', verticalAlign: 'top' }
-const muted: React.CSSProperties = { fontSize: 12, color: 'var(--hf-text-faint)' }
+const muted: React.CSSProperties = { fontSize: 12, color: 'var(--hf-text-muted)' }
 
 const BADGE: Record<string, { bg: string; color: string }> = {
   ok: { bg: 'var(--hf-success-soft-strong)', color: 'var(--hf-success-text-strong)' },
@@ -68,7 +68,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
       <div role="dialog" aria-label={title} style={{ background: 'var(--hf-surface)', borderRadius: 14, padding: 24, width: wide ? 820 : 500, maxWidth: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 14 }}>
           <h3 style={{ margin: 0, fontSize: 16 }}>{title}</h3>
-          <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hf-text-faint)' }}><X size={18} /></button>
+          <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hf-text-muted)' }}><X size={18} /></button>
         </div>
         {children}
       </div>
@@ -83,7 +83,7 @@ const Field = ({ label, hint, children }: { label: string; hint?: string; childr
   </div>
 )
 const Err = ({ msg }: { msg: string }) => msg ? <div role="alert" style={{ marginTop: 8, padding: '8px 12px', background: 'var(--hf-danger-soft)', border: '1px solid var(--hf-danger-border)', borderRadius: 8, color: 'var(--hf-danger-text)', fontSize: 13 }}>{msg}</div> : null
-const Empty = ({ children }: { children: React.ReactNode }) => <div style={{ padding: 44, textAlign: 'center', color: 'var(--hf-text-faint)', fontSize: 14 }}>{children}</div>
+const Empty = ({ children }: { children: React.ReactNode }) => <div style={{ padding: 44, textAlign: 'center', color: 'var(--hf-text-muted)', fontSize: 14 }}>{children}</div>
 
 /** Where the period comes from, said plainly. */
 function PeriodNote({ i }: { i: RetentionItem }) {
@@ -183,7 +183,7 @@ export default function RecordsRetentionTab() {
             style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 14px', background: 'none', border: 'none', whiteSpace: 'nowrap',
               borderBottom: view === id ? '2px solid var(--hf-accent)' : '2px solid transparent', marginBottom: -1, cursor: 'pointer', fontSize: 13,
               color: view === id ? 'var(--hf-accent-text)' : 'var(--hf-text-muted)', fontWeight: view === id ? 700 : 400 }}>
-            <Icon size={14} />{label}{count != null && count > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--hf-text-faint)' }}>{count}</span>}
+            <Icon size={14} />{label}{count != null && count > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--hf-text-muted)' }}>{count}</span>}
           </button>
         ))}
       </div>
@@ -207,7 +207,7 @@ export default function RecordsRetentionTab() {
             : (
               <div style={{ border: '1px solid var(--hf-border)', borderRadius: 10, overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                  <thead><tr style={{ textAlign: 'left', background: 'var(--hf-surface-muted)', color: 'var(--hf-text-faint)', fontSize: 12 }}>
+                  <thead><tr style={{ textAlign: 'left', background: 'var(--hf-surface-muted)', color: 'var(--hf-text-muted)', fontSize: 12 }}>
                     {selectable && <th style={{ ...th, width: 32 }}><input type="checkbox" aria-label="Select all" checked={allSelected}
                       onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map(r => r.id)))} /></th>}
                     <th style={th}>Record</th><th style={th}>Category</th>
@@ -267,7 +267,7 @@ export default function RecordsRetentionTab() {
           : (
             <div style={{ border: '1px solid var(--hf-border)', borderRadius: 10, overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                <thead><tr style={{ textAlign: 'left', background: 'var(--hf-surface-muted)', color: 'var(--hf-text-faint)', fontSize: 12 }}>
+                <thead><tr style={{ textAlign: 'left', background: 'var(--hf-surface-muted)', color: 'var(--hf-text-muted)', fontSize: 12 }}>
                   {['Request', 'Status', 'Proposed', 'Decided', 'Records', ''].map(h => <th key={h} style={th}>{h}</th>)}
                 </tr></thead>
                 <tbody>
@@ -302,7 +302,7 @@ export default function RecordsRetentionTab() {
             : (
               <div style={{ border: '1px solid var(--hf-border)', borderRadius: 10, overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                  <thead><tr style={{ textAlign: 'left', background: 'var(--hf-surface-muted)', color: 'var(--hf-text-faint)', fontSize: 12 }}>
+                  <thead><tr style={{ textAlign: 'left', background: 'var(--hf-surface-muted)', color: 'var(--hf-text-muted)', fontSize: 12 }}>
                     {['Module', 'Category', 'Jurisdiction', 'Keep for', 'Status', 'Records', ''].map(h => <th key={h} style={th}>{h}</th>)}
                   </tr></thead>
                   <tbody>
@@ -392,7 +392,7 @@ function BatchDialog({ id, me, canApprove, canManage, busy, err, onClose, onAppr
 
           <div style={{ border: '1px solid var(--hf-border)', borderRadius: 10, overflowX: 'auto', maxHeight: 340, overflowY: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-              <thead><tr style={{ textAlign: 'left', background: 'var(--hf-surface-muted)', color: 'var(--hf-text-faint)', fontSize: 12 }}>
+              <thead><tr style={{ textAlign: 'left', background: 'var(--hf-surface-muted)', color: 'var(--hf-text-muted)', fontSize: 12 }}>
                 {['Record', 'Kept until', 'Outcome'].map(h => <th key={h} style={th}>{h}</th>)}
               </tr></thead>
               <tbody>

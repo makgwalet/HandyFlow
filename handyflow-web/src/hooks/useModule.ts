@@ -5,16 +5,15 @@
 // module (e.g. "Open contract" in Earthmoving, the bank-account list in
 // Invoicing). It does not replace the server-side check.
 //
-// Shares the 'tenant-modules-nav' query with the sidebar, so it adds no request.
+// Shares its query with the sidebar (api/queryKeys.ts), so it adds no request.
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '../api/client'
+import { moduleKeys } from '../api/queryKeys'
 import { isModuleOn, type TenantModule } from '../navigation/moduleRules'
-
-export const TENANT_MODULES_QUERY_KEY = ['tenant-modules-nav'] as const
 
 export function useTenantModules(): { rows: TenantModule[]; isLoading: boolean } {
   const { data = [], isLoading } = useQuery<TenantModule[]>({
-    queryKey: TENANT_MODULES_QUERY_KEY,
+    queryKey: moduleKeys.mine,
     queryFn: async () => {
       // The real client unwraps ApiResponse; mocked clients in tests may not.
       const d = (await apiClient.get('/api/v1/billing/modules/mine')).data

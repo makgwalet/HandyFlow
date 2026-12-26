@@ -13,7 +13,7 @@
 // get no warning at all before their session just stops working.
 import { useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '../store/auth.store'
-import { apiClient } from '../api/client'
+import { renewSession } from '../api/session'
 import { decodeJwtExpiry } from '../utils/jwt'
 
 // How long before actual expiry the warning appears. 2 minutes on a
@@ -31,24 +31,6 @@ const ACTIVE_WITHIN_MS = 2 * 60 * 1000
 // than the warning window so a failed attempt can be retried.
 const REFRESH_AHEAD_MS = 5 * 60 * 1000
 const ACTIVITY_EVENTS = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart', 'wheel'] as const
-
-async function refreshSession() {
-  const response = await apiClient.post('/api/v1/auth/refresh')
-  const data = response.data as {
-    accessToken: string; userId: string; tenantId: string; email: string
-    firstName: string; lastName: string; permissions: string[]
-  }
-  const currentUser = useAuthStore.getState().user
-  useAuthStore.getState().setAuth(data.accessToken, {
-    ...(currentUser ?? {}),
-    userId: data.userId,
-    tenantId: data.tenantId,
-    email: data.email,
-    firstName: data.firstName,
-    lastName: data.lastName,
-    permissions: data.permissions,
-  } as any)
-}
 
 export function SessionExpiryModal() {
   const token = useAuthStore((s) => s.token)
@@ -84,6 +66,8 @@ export function SessionExpiryModal() {
     setShowWarning(false)
 
     const checkInterval = setInterval(() => {
+      // Without a connection nothing can be renewed and nothing is asked of the person. The next request with a signal gets a new token (api/session.ts).
+      if (navigator.onLine === false) return
       const msRemaining = expiryMs - Date.now()
 
       if (msRemaining <= 0) {
@@ -102,7 +86,7 @@ export function SessionExpiryModal() {
       // Working: extend the session in the background; no interruption.
       if (working && msRemaining <= REFRESH_AHEAD_MS && !quietRefresh.current) {
         quietRefresh.current = true
-        refreshSession().catch(() => { /* the warning below still covers it */ }).finally(() => { quietRefresh.current = false })
+        renewSession().catch(() => { /* the warning below still covers it */ }).finally(() => { quietRefresh.current = false })
       }
 
       // Idle (or the quiet extension failed): warn as before.
@@ -143,7 +127,7 @@ export function SessionExpiryModal() {
       // interceptor already calls — no separate extension mechanism,
       // just triggering the real rotation deliberately and early instead
       // of waiting for a failed request to trigger it reactively.
-      await refreshSession()
+      await renewSession()
       setShowWarning(false)
     } catch {
       // Refresh itself failed — the session genuinely can't be extended
