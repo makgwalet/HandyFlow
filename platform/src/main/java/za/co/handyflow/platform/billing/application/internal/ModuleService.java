@@ -44,6 +44,7 @@ public class ModuleService {
     private final TenantModuleRepository    tenantModuleRepo;
     private final JdbcTemplate jdbc;
     private final DiscountFacade discountFacade;
+    private final TrialSettings trial;
 
     // ── Catalogue ─────────────────────────────────────────────────────────────
 
@@ -80,7 +81,6 @@ public class ModuleService {
     @Transactional
     public TenantModuleResponse activateModule(TenantId tenantId,
                                                String moduleKey,
-                                               int trialDays,
                                                String discountCode,
                                                UUID activatedBy) {
         invalidateTokens(tenantId);
@@ -93,38 +93,20 @@ public class ModuleService {
         var existing = tenantModuleRepo.findByTenantAndKey(
                 tenantId.getValue(), moduleKey);
 
-        // FIX: trialDays was previously used as-is — a fresh, independent
-        // clock starting from right now, regardless of where the
-        // account's OWN trial already was. Confirmed via real data this
-        // produces exactly the staggered-expiry problem: a batch of
-        // modules all activated together share one trial end date, while
-        // anything added later runs its own, completely separate clock —
-        // multiple simultaneous, uncoordinated trial windows on one
-        // tenant, several of which had already silently expired while
-        // the account itself was suspended and unable to act on any of
-        // them.
-        //
-        // Every module trial now converges on the SAME decision moment
-        // the account itself converges on — capped at
-        // subscriptions.pilot_ends_at, never past it. A module added on
-        // day 58 of a 60-day trial genuinely only gets 2 days — shown
-        // honestly, not padded with an artificial minimum, since a
-        // minimum would just reintroduce the same staggering this exists
-        // to eliminate.
-        int cappedTrialDays = capTrialDaysToAccountTrial(tenantId, trialDays);
-
         TenantModule module;
         if (existing.isPresent()) {
             module = existing.get();
-            if ("ACTIVE".equals(module.getStatus()) || "TRIAL".equals(module.getStatus())) {
+            // A trial that has run out is not "already active", even before the nightly job has closed it.
+            if ("ACTIVE".equals(module.getStatus()) || ("TRIAL".equals(module.getStatus()) && module.isAccessible())) {
                 log.info("Module {} already active for tenant={}", moduleKey, tenantId);
                 return toTenantModuleResponse(module, tenantId);
             }
-            // Re-activate cancelled/suspended module
+            // Re-activate cancelled/suspended module, or subscribe after a trial: straight to ACTIVE, the trial is a one-time offer
             module.activate();
         } else {
-            module = cappedTrialDays > 0
-                    ? TenantModule.createTrial(tenantId.getValue(), moduleKey, cappedTrialDays)
+            Instant now = Instant.now(), trialEnd = trialEnd(tenantId, now);
+            module = trialEnd.isAfter(now)
+                    ? TenantModule.createTrial(tenantId.getValue(), moduleKey, trialEnd)
                     : TenantModule.createActive(tenantId.getValue(), moduleKey);
         }
 
@@ -151,32 +133,75 @@ public class ModuleService {
         return toTenantModuleResponse(module, tenantId);
     }
 
-    // Returns the requested trial length, or however many whole days
-    // remain until the account's own trial ends, whichever is smaller.
-    // Falls back to the requested length uncapped if the account has no
-    // pilot window at all (e.g. already on a paid plan) or the lookup
-    // fails for any reason — a missing cap should never block module
-    // activation outright.
-    private int capTrialDaysToAccountTrial(TenantId tenantId, int requestedTrialDays) {
+    /**
+     * When a module trial started now would end: after the standard length, but never later than the company's own trial, so everything a new
+     * company tries comes to one decision date. A module added two days before that date gets two days. No company trial (already paying), or
+     * a failed lookup: the standard length.
+     */
+    private Instant trialEnd(TenantId tenantId, Instant now) {
+        Instant standard = now.plus(trial.length());
         try {
             java.sql.Timestamp pilotEndsAt = jdbc.queryForObject(
                     "SELECT pilot_ends_at FROM subscriptions WHERE tenant_id = ?",
                     java.sql.Timestamp.class, tenantId.getValue());
-            if (pilotEndsAt == null) return requestedTrialDays;
-
-            long daysUntilAccountTrialEnds = java.time.temporal.ChronoUnit.DAYS.between(
-                    Instant.now(), pilotEndsAt.toInstant());
-            return (int) Math.max(0, Math.min(requestedTrialDays, daysUntilAccountTrialEnds));
+            return pilotEndsAt == null || pilotEndsAt.toInstant().isAfter(standard) ? standard : pilotEndsAt.toInstant();
         } catch (Exception e) {
-            log.warn("Could not resolve account trial end for tenant={}, using requested trial days uncapped: {}",
-                    tenantId, e.getMessage());
-            return requestedTrialDays;
+            log.warn("Could not resolve account trial end for tenant={}, using the standard trial: {}", tenantId, e.getMessage());
+            return standard;
         }
     }
 
+    /** The same decision activateModule() makes, without making it. */
+    @Transactional(readOnly = true)
+    public ActivationPreviewResponse getActivationPreview(TenantId tenantId, String moduleKey) {
+        ModuleCatalogue catalogue = catalogueRepo.findByKey(moduleKey)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown module: " + moduleKey));
+        Instant end = null;
+        if (tenantModuleRepo.findByTenantAndKey(tenantId.getValue(), moduleKey).isEmpty()) {
+            Instant now = Instant.now(), trialEnd = trialEnd(tenantId, now);
+            if (trialEnd.isAfter(now)) end = trialEnd;
+        }
+        return new ActivationPreviewResponse(moduleKey, catalogue.getName(), catalogue.getMonthlyPrice(), end);
+    }
+
+    /** Ends this company's trials that have run out and returns their keys. Safe to run again: an ended trial is no longer TRIAL. */
     @Transactional
-    public void activateModules(TenantId tenantId, List<String> moduleKeys,
-                                int trialDays, UUID activatedBy) {
+    public List<String> endExpiredTrials(TenantId tenantId) {
+        List<String> ended = jdbc.queryForList(END_TRIALS_SQL, String.class, tenantId.getValue());
+        if (ended.isEmpty()) return ended;
+        ended.forEach(key -> closeModuleSubscription(tenantId, key));
+        invalidateTokens(tenantId);
+        return ended;
+    }
+
+    static final String END_TRIALS_SQL = """
+            UPDATE tenant_modules
+               SET status = 'CANCELLED', cancelled_at = NOW(), access_until = trial_ends_at, updated_at = NOW()
+             WHERE tenant_id = ? AND status = 'TRIAL' AND trial_ends_at <= NOW()
+            RETURNING module_key
+            """;
+
+    static final String CLOSE_MODULE_SUBSCRIPTION_SQL = """
+            UPDATE module_subscriptions
+               SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW(), version = version + 1
+             WHERE tenant_id = ? AND LOWER(module_key) = LOWER(?) AND status = 'ACTIVE'
+            """;
+
+    /**
+     * module_subscriptions is a second record of access, written when staff switch a module on, and EntitlementService reads both. Left open, it
+     * kept a cancelled module working. Paid time that is left still counts: that is tenant_modules.access_until.
+     */
+    private void closeModuleSubscription(TenantId tenantId, String moduleKey) {
+        jdbc.update(CLOSE_MODULE_SUBSCRIPTION_SQL, tenantId.getValue(), moduleKey);
+    }
+
+    @Transactional(readOnly = true)
+    public String moduleName(String moduleKey) {
+        return catalogueRepo.findByKey(moduleKey).map(ModuleCatalogue::getName).orElse(moduleKey);
+    }
+
+    @Transactional
+    public void activateModules(TenantId tenantId, List<String> moduleKeys, UUID activatedBy) {
         for (String key : moduleKeys) {
             try {
                 // FIX: Discount Engine wiring — batch activation (e.g.
@@ -188,7 +213,7 @@ public class ModuleService {
                 // discounts still resolve and apply normally; only a
                 // one-time CODE specifically requires the single-module
                 // activateModule() call to supply one.
-                activateModule(tenantId, key, trialDays, null, activatedBy);
+                activateModule(tenantId, key, null, activatedBy);
             } catch (Exception e) {
                 log.warn("Failed to activate module={} for tenant={}: {}",
                         key, tenantId, e.getMessage());
@@ -203,6 +228,7 @@ public class ModuleService {
                 .ifPresent(m -> {
                     m.cancel();
                     tenantModuleRepo.save(m);
+                    closeModuleSubscription(tenantId, moduleKey);
                     log.info("Cancelled module={} tenant={}", moduleKey, tenantId);
                 });
     }
@@ -239,6 +265,7 @@ public class ModuleService {
                         .ifPresent(module -> {
                             module.cancel();
                             tenantModuleRepo.save(module);
+                            closeModuleSubscription(tenantId, moduleKey);
                         });
             } catch (Exception e) {
                 log.warn("Failed to cancel trial module={} for tenant={}: {}", moduleKey, tenantId, e.getMessage());
@@ -278,11 +305,7 @@ public class ModuleService {
 
         // Calculate access until date for display
         var existing = tenantModuleRepo.findByTenantAndKey(tenantId.getValue(), moduleKey);
-        Instant accessUntil = existing.map(m -> {
-            // Simulate cancel to get the grace period end date
-            var sim = TenantModule.createActive(tenantId.getValue(), moduleKey);
-            return sim.calculateEndOfBillingPeriodPublic();
-        }).orElse(null);
+        Instant accessUntil = existing.map(TenantModule::accessUntilIfCancelled).orElse(null);
 
         String moduleName = catalogueRepo.findByKey(moduleKey)
                 .map(ModuleCatalogue::getName).orElse(moduleKey);
@@ -313,7 +336,7 @@ public class ModuleService {
     private ModuleCatalogueResponse toCatalogueResponse(ModuleCatalogue m) {
         return new ModuleCatalogueResponse(m.getId(), m.getKey(), m.getName(),
                 m.getDescription(), m.getMonthlyPrice(), m.getCurrency(),
-                m.getIcon(), m.getCategory(), m.getSortOrder());
+                m.getIcon(), m.getCategory(), m.getSortOrder(), trial.days());
     }
 
     private TenantModuleResponse toTenantModuleResponse(TenantModule m,

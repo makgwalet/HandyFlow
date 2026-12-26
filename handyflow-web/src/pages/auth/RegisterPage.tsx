@@ -1,10 +1,11 @@
 // src/pages/auth/RegisterPage.tsx
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { useAuthStore } from '../../store/auth.store'
 import type { User } from '../../types/auth.types'
+import { CORE_KEYS, priceLabel, signupModules, trialPrefix, type CatalogueEntry } from './signupModules'
 import {
   Building2, User as UserIcon, ChevronRight, ChevronLeft,
   Check, Shield, Fuel, HardHat, Car, Package,
@@ -40,27 +41,6 @@ const MODULE_COLORS: Record<string, { bg: string; color: string }> = {
   expenses:    { bg: '#FDF4FF', color: '#9333EA' },
 }
 
-const ALL_MODULES = [
-  { moduleKey: 'crm',         name: 'CRM',          description: 'Customers & contacts',         monthlyPrice: 0,   category: 'Core' },
-  { moduleKey: 'invoicing',   name: 'Invoicing',     description: 'Quotes & invoices',            monthlyPrice: 0,   category: 'Core' },
-  { moduleKey: 'catalogue',   name: 'Catalogue',     description: 'Products & services',          monthlyPrice: 0,   category: 'Core' },
-  { moduleKey: 'security',    name: 'Security',      description: 'Guards, sites & QR patrols',   monthlyPrice: 299, category: 'Industry' },
-  { moduleKey: 'fuel',        name: 'Fuel',          description: 'Tanks, dispatch & deliveries',  monthlyPrice: 199, category: 'Industry' },
-  { moduleKey: 'earthmoving', name: 'Earthmoving',   description: 'Assets & operators',           monthlyPrice: 299, category: 'Industry' },
-  { moduleKey: 'property',    name: 'Property',      description: 'Units, leases & rent',         monthlyPrice: 249, category: 'Industry' },
-  { moduleKey: 'fleet',       name: 'Fleet',         description: 'Vehicles & trips',             monthlyPrice: 199, category: 'Industry' },
-  { moduleKey: 'clinic',      name: 'Clinic',        description: 'Patients & consultations',     monthlyPrice: 349, category: 'Industry' },
-  { moduleKey: 'hr',          name: 'HR & Payroll',  description: 'Employees & pay runs',         monthlyPrice: 299, category: 'Business' },
-  { moduleKey: 'accounting',  name: 'Accounting',    description: 'Chart of accounts & reports',  monthlyPrice: 249, category: 'Business' },
-  { moduleKey: 'bookings',    name: 'Bookings',      description: 'Appointments & scheduling',    monthlyPrice: 199, category: 'Business' },
-  { moduleKey: 'events',      name: 'Events',        description: 'Ticketing & QR check-in',      monthlyPrice: 299, category: 'Business' },
-  { moduleKey: 'expenses',    name: 'Expenses',      description: 'Staff expense claims',         monthlyPrice: 149, category: 'Business' },
-  { moduleKey: 'contracting', name: 'Contracting',   description: 'Contracts & OTP signing',      monthlyPrice: 299, category: 'Business' },
-]
-
-const CORE_KEYS = ['crm', 'invoicing', 'catalogue']
-const INDUSTRY_MODULES = ALL_MODULES.filter(m => m.category !== 'Core')
-
 type PlanType = 'pilot' | 'paid'
 
 export function RegisterPage() {
@@ -75,6 +55,14 @@ export function RegisterPage() {
   const [agreedToTerms, setAgreedToTerms]     = useState(false)
   const [pilotModule, setPilotModule]         = useState<string | null>(null)
   const [selectedModules, setSelectedModules] = useState<Set<string>>(new Set(CORE_KEYS))
+
+  const { data: catalogue, isError: pricesFailed, refetch: retryPrices, isFetching: pricesLoading } = useQuery<CatalogueEntry[]>({
+    queryKey: ['module-catalogue'],
+    queryFn: async () => (await apiClient.get('/api/v1/billing/modules')).data,
+  })
+  const modules = signupModules(catalogue)
+  const industryModules = modules.filter(m => m.category !== 'Core')
+  const trial = trialPrefix(catalogue)          // "30-day ", from the server's one trial setting
 
   const [company, setCompany] = useState({ companyName: '', slug: '', phone: '' })
   const [account, setAccount] = useState({ firstName: '', lastName: '', email: '', password: '', confirmPassword: '' })
@@ -96,7 +84,7 @@ export function RegisterPage() {
     ? [...CORE_KEYS, ...(pilotModule ? [pilotModule] : [])]
     : Array.from(selectedModules)
 
-  const monthlyTotal = ALL_MODULES
+  const monthlyTotal = modules
     .filter(m => activeModuleKeys.includes(m.moduleKey))
     .reduce((s, m) => s + m.monthlyPrice, 0)
 
@@ -137,6 +125,7 @@ export function RegisterPage() {
     register.mutate({
       companyName: company.companyName,
       slug: company.slug,
+      phone: company.phone.trim() || undefined,
       firstName: account.firstName,
       lastName: account.lastName,
       email: account.email,
@@ -147,6 +136,14 @@ export function RegisterPage() {
 
   const goNext = () => { setError(''); setStep(s => s + 1) }
   const goBack = () => { setError(''); setStep(s => s - 1) }
+
+  // Nobody goes on to agree to a price the page could not show.
+  const pricesNotice = catalogue ? null : pricesFailed && !pricesLoading ? (
+    <div role="alert" style={{ padding: '10px 14px', background: 'var(--hf-danger-soft)', border: '1px solid var(--hf-danger-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-danger-text)', marginBottom: 16 }}>
+      The modules and prices could not be loaded.{' '}
+      <button type="button" onClick={() => retryPrices()} style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>Try again</button>
+    </div>
+  ) : <p role="status" style={{ fontSize: 13, color: 'var(--hf-text-muted)' }}>Loading modules and prices…</p>
 
   const isWide = step === 2 && planType === 'paid'
 
@@ -209,10 +206,10 @@ export function RegisterPage() {
                   {
                     type: 'pilot' as PlanType,
                     icon: Clock, iconBg: '#F0FDF4', iconBorder: '#86EFAC', iconColor: '#0D9488',
-                    title: 'Start a free 60-day pilot',
+                    title: `Start a free ${trial}pilot`,
                     badge: 'No card required', badgeBg: '#DCFCE7', badgeColor: '#166534',
                     desc: 'Try HandyFlow with one industry module of your choice. Core apps (CRM, Invoicing, Catalogue) always included free. Upgrade to add more modules anytime.',
-                    features: ['Core apps included', '1 industry module', '60 days free', 'No commitment'],
+                    features: ['Core apps included', '1 industry module', trial ? `${trial.trim().replace('-day', ' days')} free` : 'Free trial', 'No commitment'],
                     featColor: '#0D9488',
                     selectedBorder: '#0D9488', selectedBg: '#F0FDF4',
                   },
@@ -221,8 +218,8 @@ export function RegisterPage() {
                     icon: Zap, iconBg: '#EFF6FF', iconBorder: '#BFDBFE', iconColor: '#1D4ED8',
                     title: 'Sign up with full module access',
                     badge: 'Choose your modules', badgeBg: '#EFF6FF', badgeColor: '#1D4ED8',
-                    desc: 'Pick the exact modules your business needs. All modules start on a 60-day free trial — no charges until after the trial. Monthly billing, cancel anytime.',
-                    features: ['All 15 modules available', '60-day trial on each', 'Monthly billing', 'Cancel anytime'],
+                    desc: `Pick the exact modules your business needs. All modules start on a ${trial}free trial. Nothing is charged unless you subscribe. Monthly billing, cancel anytime.`,
+                    features: [catalogue ? `${modules.length} modules to choose from` : 'Choose your modules', `${trial ? trial.trim() : 'Free'} trial on each`, 'Monthly billing', 'Cancel anytime'],
                     featColor: '#1D4ED8',
                     selectedBorder: '#1B3A6B', selectedBg: '#EFF6FF',
                   },
@@ -316,11 +313,12 @@ export function RegisterPage() {
               <h2 style={{ fontSize: 22, fontWeight: 800, color: 'var(--hf-text)', margin: '0 0 4px' }}>Choose your pilot module</h2>
               <p style={{ fontSize: 14, color: 'var(--hf-text-muted)', margin: '0 0 8px' }}>Select <strong>one module</strong> to trial. CRM, Invoicing & Catalogue are always free.</p>
               <div style={{ padding: '10px 14px', background: 'var(--hf-success-soft)', border: '1px solid var(--hf-success-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-success-text-strong)', marginBottom: 20 }}>
-                After your 60-day pilot you can add more modules. Your data is always kept safe.
+                After your {trial}pilot you can add more modules. Your data is always kept safe.
               </div>
 
+              {pricesNotice}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 10, marginBottom: 20 }}>
-                {INDUSTRY_MODULES.map(m => {
+                {industryModules.map(m => {
                   const sel = pilotModule === m.moduleKey
                   const Icon = MODULE_ICONS[m.moduleKey] || Package
                   const c = MODULE_COLORS[m.moduleKey] || { bg: '#F8FAFC', color: '#64748B' }
@@ -337,7 +335,7 @@ export function RegisterPage() {
                       </div>
                       <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--hf-text)', marginBottom: 2 }}>{m.name}</div>
                       <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', lineHeight: 1.4, marginBottom: 6 }}>{m.description}</div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: c.color }}>R {m.monthlyPrice}/mo after trial</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: c.color }}>{priceLabel(m.monthlyPrice)}</div>
                     </div>
                   )
                 })}
@@ -347,7 +345,7 @@ export function RegisterPage() {
 
               <div style={{ display: 'flex', gap: 10 }}>
                 <button onClick={goBack} style={btnOutline}><ChevronLeft size={15} /> Back</button>
-                <button onClick={goNext} disabled={!pilotModule}
+                <button onClick={goNext} disabled={!pilotModule || !catalogue}
                   style={{ ...btnPrimary, flex: 1, justifyContent: 'center', opacity: pilotModule ? 1 : 0.4 }}>
                   Continue <ChevronRight size={16} />
                 </button>
@@ -361,10 +359,10 @@ export function RegisterPage() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
                 <div>
                   <h2 style={{ fontSize: 22, fontWeight: 800, color: 'var(--hf-text)', margin: '0 0 4px' }}>Choose your modules</h2>
-                  <p style={{ fontSize: 14, color: 'var(--hf-text-muted)', margin: 0 }}>All modules start on a 60-day free trial. Add or remove anytime in Billing.</p>
+                  <p style={{ fontSize: 14, color: 'var(--hf-text-muted)', margin: 0 }}>All modules start on a {trial}free trial. Add or remove anytime in Billing.</p>
                 </div>
                 <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: 20 }}>
-                  <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginBottom: 2 }}>AFTER 60-DAY TRIAL</div>
+                  <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginBottom: 2 }}>AFTER {trial.toUpperCase()}TRIAL</div>
                   <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--hf-primary-text)' }}>R {monthlyTotal.toLocaleString('en-ZA')}/mo</div>
                   <div style={{ fontSize: 11, color: 'var(--hf-text-faint)' }}>{selectedModules.size} modules · Free now</div>
                 </div>
@@ -374,11 +372,12 @@ export function RegisterPage() {
                 CRM, Invoicing and Catalogue are free in every plan.
               </div>
 
+              {pricesNotice}
               {['Core', 'Industry', 'Business'].map(cat => (
                 <div key={cat} style={{ marginBottom: 20 }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--hf-text-faint)', letterSpacing: '0.06em', marginBottom: 10 }}>{cat.toUpperCase()}</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))', gap: 10 }}>
-                    {ALL_MODULES.filter(m => m.category === cat).map(m => {
+                    {modules.filter(m => m.category === cat).map(m => {
                       const isCore = CORE_KEYS.includes(m.moduleKey)
                       const sel = selectedModules.has(m.moduleKey)
                       const Icon = MODULE_ICONS[m.moduleKey] || Package
@@ -397,8 +396,8 @@ export function RegisterPage() {
                           </div>
                           <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--hf-text)', marginBottom: 2 }}>{m.name}</div>
                           <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', lineHeight: 1.4, marginBottom: 6 }}>{m.description}</div>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: m.monthlyPrice === 0 ? 'var(--hf-success-text-strong)' : c.color }}>
-                            {m.monthlyPrice === 0 ? 'Included free' : `R ${m.monthlyPrice}/mo after trial`}
+                          <div style={{ fontSize: 12, fontWeight: 700, color: isCore ? 'var(--hf-success-text-strong)' : c.color }}>
+                            {isCore ? 'Included free' : priceLabel(m.monthlyPrice)}
                           </div>
                         </div>
                       )
@@ -411,7 +410,7 @@ export function RegisterPage() {
 
               <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
                 <button onClick={goBack} style={btnOutline}><ChevronLeft size={15} /> Back</button>
-                <button onClick={goNext} style={{ ...btnPrimary, flex: 1, justifyContent: 'center' }}>
+                <button onClick={goNext} disabled={!catalogue} style={{ ...btnPrimary, flex: 1, justifyContent: 'center', opacity: catalogue ? 1 : 0.4 }}>
                   Continue with {selectedModules.size} modules <ChevronRight size={16} />
                 </button>
               </div>
@@ -470,9 +469,9 @@ export function RegisterPage() {
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--hf-text-muted)', marginBottom: 10, letterSpacing: '0.05em' }}>YOUR PLAN SUMMARY</div>
                 {[
                   ['Company', company.companyName],
-                  ['Plan type', planType === 'pilot' ? '60-day Pilot (1 industry module)' : 'Full signup'],
+                  ['Plan type', planType === 'pilot' ? `${trial}pilot (1 industry module)` : 'Full signup'],
                   ['Modules', `${activeModuleKeys.length} modules`],
-                  ['Trial period', '60 days free on all modules'],
+                  ['Trial period', `${trial}free trial on all modules`],
                 ].map(([label, value]) => (
                   <div key={label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 5 }}>
                     <span style={{ color: 'var(--hf-text-muted)' }}>{label}</span>
@@ -499,7 +498,7 @@ export function RegisterPage() {
                   {' '}and{' '}
                   <a href="/privacy" target="_blank" onClick={e => e.stopPropagation()} style={{ color: 'var(--hf-primary-text)', fontWeight: 600, textDecoration: 'none' }}>Privacy Policy <ExternalLink size={10} style={{ display: 'inline', verticalAlign: 'middle' }} /></a>.
                   {' '}My data will be processed in accordance with POPIA.
-                  {planType === 'paid' && ' After the 60-day trial, selected modules will be billed monthly.'}
+                  {planType === 'paid' && ' When the trial ends, a module switches off unless you subscribe to it. Nothing is charged before then.'}
                 </div>
               </div>
 

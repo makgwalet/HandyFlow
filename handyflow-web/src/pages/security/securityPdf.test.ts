@@ -17,7 +17,7 @@ describe("readBlobError", () => {
   it("turns a JSON error blob back into an object so the page shows the server's message", async () => {
     const e = { response: { data: new Blob([JSON.stringify({ message: "Site not found" })], { type: "application/json" }) } }
     await readBlobError(e)
-    expect((e.response.data as { message: string }).message).toBe("Site not found")
+    expect((e.response.data as unknown as { message: string }).message).toBe("Site not found")
   })
   it("leaves a non-JSON body alone", async () => {
     const blob = new Blob(["<html>bad gateway</html>"])

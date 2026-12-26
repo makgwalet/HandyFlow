@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { useAuth } from "../../hooks/useAuth"
-import { usePermission, usePermissions } from "../../hooks/usePermission"
+import { usePermissions } from "../../hooks/usePermission"
 import { requestProblem, canRequest, canDecide, isRequester, extendedLabel, needsHeadOfAudit, type ExtensionRow } from "./actionExtension.logic"
 
 export interface ActionPlan {

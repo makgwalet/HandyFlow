@@ -1,0 +1,17 @@
+# Secret scan rules for .github/workflows/ci.yml. Everything gitleaks knows by default, minus words it mistakes for secrets here.
+# Do not add a real key to this list: remove the key and replace it where it was used.
+title = "HandyFlow"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Checked by hand on 26 Dec 2026: invented values in tests, and method names in two domain classes"
+regexTarget = "line"
+paths = ['''(^|/)node_modules/''']
+regexes = [
+  '''tok-0123456789abcdefghijklmnopqrstuvwxyz''',
+  '''hfk_l_(ab12cd34|zz99yy88)_(S1?|NEWSECRET)"''',
+  '''abcDEF1234567890-_xyz''',
+  '''linkedInvoiceIds|linkedIncidentId''',
+]

@@ -50,6 +50,10 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
     out-of-order: true
+    # Indexes on busy tables are built with CREATE INDEX CONCURRENTLY, which waits for every open transaction. Flyway's own lock is one by
+    # default, so the build would wait for itself for ever. A session lock protects against two servers migrating at once just as well.
+    postgresql:
+      transactional-lock: false
     # The demo seed migrations moved to db/seed. Databases that already applied them would otherwise fail
     # validation ("applied but missing"). Missing is tolerated; pending or changed migrations still fail.
     ignore-migration-patterns: "*:missing,*:future"
@@ -226,6 +230,9 @@ contracting:
 # The dev OTP endpoint has its own switch (below) and is OFF unless DEV_OTP_ENDPOINT=true.
 
 handyflow:
+  # Free trial length in days, for a new company and for a module it adds later (owner decision D-03: 30). Running trials keep the date they have.
+  billing:
+    trial-days: ${BILLING_TRIAL_DAYS:30}
   # First platform admin, created at start-up only when no active admin exists. See docs/platform/ADMIN_SIGN_IN.md. Remove the password afterwards.
   admin:
     bootstrap:

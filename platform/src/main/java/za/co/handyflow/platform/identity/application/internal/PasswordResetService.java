@@ -28,6 +28,7 @@ public class PasswordResetService {
     private final PasswordResetTokenRepository resetTokenRepository;
     private final PasswordEncoder             passwordEncoder;
     private final EmailService                emailService;
+    private final RefreshTokenSecuritySweep    sessions;
 
     /** Optional so a hand-built service still works; without it (or with the lockout off) nothing extra happens. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -122,6 +123,9 @@ public class PasswordResetService {
 
         prt.markUsed();
         resetTokenRepository.save(prt);
+
+        // Whoever knew the old password may still be signed in: end every session (H9).
+        sessions.revokeAllActiveSessionsForUser(user.getId());
 
         // A reset link goes to the mailbox of the account, so it proves who is asking: any pause after wrong passwords ends now. The reset is already
         // done, so a failure here must never undo it.

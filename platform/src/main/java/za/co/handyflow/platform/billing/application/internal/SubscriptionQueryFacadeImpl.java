@@ -18,6 +18,8 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 class SubscriptionQueryFacadeImpl implements SubscriptionQueryFacade {
+
+    private final TrialSettings trial;
     private final SubscriptionRepository subscriptionRepository;
     private final PlanRepository planRepository;
 
@@ -85,4 +87,7 @@ class SubscriptionQueryFacadeImpl implements SubscriptionQueryFacade {
                 plan.getFeatures()
         );
     }
+
+    @Override
+    public int getTrialDays() { return trial.days(); }
 }

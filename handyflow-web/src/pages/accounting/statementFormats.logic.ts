@@ -26,7 +26,9 @@ export function detectFormat(text: string): "CSV" | "OFX" | "QIF" {
   return "CSV"
 }
 
-/** "20261015", "20261015120000", "20261015120000.000[-2:SAST]" → "2026-10-15"; null when it is not a date. */
+// A bank may add milliseconds and a time zone in square brackets. The bracket form is not written out here: Tailwind reads it as a class name
+// and the build then fails on the CSS it makes from it (see tailwindSafeSource.test.ts).
+/** "20261015", "20261015120000", or the same with a time zone after it → "2026-10-15"; null when it is not a date. */
 export function ofxDate(raw: string): string | null {
   const m = /^(\d{4})(\d{2})(\d{2})/.exec(raw.trim())
   if (!m) return null

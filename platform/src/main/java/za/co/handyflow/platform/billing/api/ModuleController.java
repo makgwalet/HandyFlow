@@ -39,12 +39,12 @@ public class ModuleController {
 
     @PostMapping("/activate")
     @PreAuthorize("hasAuthority('BILLING_MANAGE')")
-    @Operation(summary = "Activate a module — starts 60-day trial if not already active")
+    @Operation(summary = "Activate a module — starts a free trial the first time, otherwise billing starts at once")
     public ResponseEntity<ApiResponse<TenantModuleResponse>> activateModule(
             @Valid @RequestBody ActivateModuleRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Module activated",
                 moduleService.activateModule(
-                        TenantContext.getTenantIdAsObject(), req.moduleKey(), 60,
+                        TenantContext.getTenantIdAsObject(), req.moduleKey(),
                         null, TenantContext.getCurrentUserId())));
     }
 
@@ -55,8 +55,7 @@ public class ModuleController {
     public ResponseEntity<ApiResponse<List<TenantModuleResponse>>> activateBatch(
             @Valid @RequestBody OnboardingModuleSelection req) {
         var tenantId = TenantContext.getTenantIdAsObject();
-        int trialDays = req.trialDays() > 0 ? req.trialDays() : 60;
-        moduleService.activateModules(tenantId, req.moduleKeys(), trialDays, TenantContext.getCurrentUserId());
+        moduleService.activateModules(tenantId, req.moduleKeys(), TenantContext.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success("Modules activated",
                 moduleService.getTenantModules(tenantId)));
     }
@@ -83,6 +82,14 @@ public class ModuleController {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 moduleService.hasAccess(
                         TenantContext.getTenantIdAsObject(), moduleKey)));
+    }
+
+    @GetMapping("/{moduleKey}/activation-preview")
+    @PreAuthorize("hasAuthority('BILLING_READ')")
+    @Operation(summary = "What adding a module would mean today — when its trial would end, or that billing starts at once")
+    public ResponseEntity<ApiResponse<ActivationPreviewResponse>> activationPreview(@PathVariable String moduleKey) {
+        return ResponseEntity.ok(ApiResponse.success("Success",
+                moduleService.getActivationPreview(TenantContext.getTenantIdAsObject(), moduleKey)));
     }
 
     @GetMapping("/{moduleKey}/cancel-preview")

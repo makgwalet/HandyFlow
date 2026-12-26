@@ -16,6 +16,7 @@ public interface TenantModuleRepository extends JpaRepository<TenantModule, UUID
     @Query("SELECT m FROM TenantModule m WHERE m.tenantId = :tenantId AND m.moduleKey = :moduleKey")
     Optional<TenantModule> findByTenantAndKey(UUID tenantId, String moduleKey);
 
-    @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM TenantModule m WHERE m.tenantId = :tenantId AND m.moduleKey = :moduleKey AND (m.status IN ('TRIAL','ACTIVE') OR (m.status = 'CANCELLED' AND m.accessUntil > CURRENT_TIMESTAMP))")
+    /** A trial counts only until its end date; one with no end date counts as over. Same rule as {@link TenantModule#isAccessible()}. */
+    @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM TenantModule m WHERE m.tenantId = :tenantId AND m.moduleKey = :moduleKey AND (m.status = 'ACTIVE' OR (m.status = 'TRIAL' AND m.trialEndsAt > CURRENT_TIMESTAMP) OR (m.status = 'CANCELLED' AND m.accessUntil > CURRENT_TIMESTAMP))")
     boolean hasAccess(UUID tenantId, String moduleKey);
 }

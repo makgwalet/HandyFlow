@@ -34,13 +34,13 @@ public class TenantModule {
     String discountSource;
 
     public static TenantModule createTrial(UUID tenantId, String moduleKey,
-                                            int trialDays) {
+                                            Instant endsAt) {
         TenantModule m = new TenantModule();
         m.id               = UUID.randomUUID();
         m.tenantId         = tenantId;
         m.moduleKey        = moduleKey;
         m.status           = "TRIAL";
-        m.trialEndsAt      = Instant.now().plusSeconds((long) trialDays * 86400);
+        m.trialEndsAt      = endsAt;
         m.activatedAt      = Instant.now();
         m.activationCount  = 1;
         m.billingAnchor    = ZonedDateTime.now(ZoneOffset.UTC).getDayOfMonth();
@@ -87,16 +87,17 @@ public class TenantModule {
         // until the end of their billing period, not immediately.
         // billingAnchor = day they first activated (e.g. day 13).
         // Grace = next occurrence of that day after today.
+        // A trial was never paid for, so it keeps only what is left of the trial, not a billing month.
+        this.accessUntil = accessUntilIfCancelled();
         this.status      = "CANCELLED";
         this.cancelledAt = Instant.now();
-        this.accessUntil = calculateEndOfBillingPeriod();
         this.updatedAt   = Instant.now();
     }
 
     public boolean isAccessible() {
         return switch (status) {
             case "ACTIVE" -> true;
-            case "TRIAL"  -> trialEndsAt == null || Instant.now().isBefore(trialEndsAt);
+            case "TRIAL"  -> trialEndsAt != null && Instant.now().isBefore(trialEndsAt);
             case "CANCELLED" -> accessUntil != null && Instant.now().isBefore(accessUntil);
             default -> false;  // SUSPENDED
         };
@@ -135,7 +136,13 @@ public class TenantModule {
         return endOfPeriod.toInstant();
     }
 
-    public Instant calculateEndOfBillingPeriodPublic() {
-        return calculateEndOfBillingPeriod();
+    /** The last moment of access if this were cancelled now. */
+    public Instant accessUntilIfCancelled() {
+        return switch (status) {
+            case "ACTIVE"    -> calculateEndOfBillingPeriod();
+            case "TRIAL"     -> trialEndsAt != null ? trialEndsAt : Instant.now();
+            case "CANCELLED" -> accessUntil;   // cancelling twice must not buy another month
+            default          -> Instant.now();
+        };
     }
 }

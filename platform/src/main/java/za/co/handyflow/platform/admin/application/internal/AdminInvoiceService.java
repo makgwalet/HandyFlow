@@ -2,6 +2,7 @@ package za.co.handyflow.platform.admin.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -85,6 +86,13 @@ public class AdminInvoiceService {
         String tenantName  = (String) tenant.get("name");
         String tenantEmail = (String) tenant.get("email");
 
+        // One live invoice per company and month (H5). The unique index in V1520 is the guarantee; this gives a readable answer first.
+        List<String> already = jdbc.queryForList("""
+            SELECT invoice_number FROM admin_tenant_invoices
+            WHERE tenant_id = ? AND period_year = ? AND period_month = ? AND status <> 'VOID'
+            """, String.class, tenantId, year, month);
+        if (!already.isEmpty()) throw invoiceExists(already.get(0));
+
         // Collect active/trial modules for this tenant
         List<Map<String, Object>> modules = jdbc.queryForList("""
             SELECT tm.module_key, tm.status, tm.trial_ends_at,
@@ -162,7 +170,8 @@ public class AdminInvoiceService {
 
         // Persist
         UUID invoiceId = UUID.randomUUID();
-        jdbc.update("""
+        try {
+            jdbc.update("""
             INSERT INTO admin_tenant_invoices
             (id, invoice_number, tenant_id, tenant_name, tenant_email,
              period_year, period_month, period_label,
@@ -176,6 +185,9 @@ public class AdminInvoiceService {
                 subtotal, vat, total, vatRateProvider.rateFraction(),
                 lineItems.toString(), dueDate, pdfBase64,
                 adminId, adminEmail);
+        } catch (DuplicateKeyException e) {   // two people, or two servers, at the same moment
+            throw invoiceExists(null);
+        }
 
         if (moduleTierService != null && !prorationsBilled.isEmpty()) moduleTierService.markProrationInvoiced(prorationsBilled);
 
@@ -371,7 +383,7 @@ public class AdminInvoiceService {
             WHERE s.status = 'ACTIVE'
             """);
 
-        int generated = 0, failed = 0;
+        int generated = 0, skipped = 0, failed = 0;
         for (Map<String, Object> t : tenants) {
             String slug = (String) t.get("slug");
             try {
@@ -382,13 +394,17 @@ public class AdminInvoiceService {
                 UUID invoiceId = (UUID) inv.get("id");
                 sendInvoice(invoiceId, sysAdmin, "billing-scheduler@handyflow.co.za");
                 generated++;
+            } catch (HandyFlowException e) {
+                if ("INVOICE_EXISTS".equals(e.getErrorCode())) { skipped++; continue; }   // a second run, or one made by hand
+                failed++;
+                log.error("[BILLING-SCHEDULER] Failed for tenant {}: {}", slug, e.getMessage());
             } catch (Exception e) {
                 failed++;
                 log.error("[BILLING-SCHEDULER] Failed for tenant {}: {}", slug, e.getMessage());
             }
         }
 
-        log.info("[BILLING-SCHEDULER] Completed: {} generated, {} failed", generated, failed);
+        log.info("[BILLING-SCHEDULER] Completed: {} generated, {} already invoiced, {} failed", generated, skipped, failed);
     }
 
     // ── PDF generation (HTML template, see resources/documents/platform-invoice.html) ──────────────
@@ -408,6 +424,11 @@ public class AdminInvoiceService {
             log.error("PDF generation failed for invoice: {}", e.getMessage(), e);
             throw new HandyFlowException("PDF generation failed", HttpStatus.INTERNAL_SERVER_ERROR, "PDF_ERROR");
         }
+    }
+
+    private static HandyFlowException invoiceExists(String number) {
+        return new HandyFlowException("This company already has an invoice for that month" + (number == null ? "" : " (" + number + ")")
+                + ". Void it first to make a new one.", HttpStatus.CONFLICT, "INVOICE_EXISTS");
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

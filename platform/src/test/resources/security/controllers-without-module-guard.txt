@@ -16,6 +16,7 @@ za/co/handyflow/platform/accounting/api/MonthEndController.java
 za/co/handyflow/platform/accounting/api/ProfitabilityController.java
 za/co/handyflow/platform/accounting/api/RecurringJournalController.java
 za/co/handyflow/platform/admin/api/AdminAuthController.java
+za/co/handyflow/platform/admin/api/AdminBillingChecksController.java
 za/co/handyflow/platform/admin/api/AdminController.java
 za/co/handyflow/platform/admin/api/AdminDiscountController.java
 za/co/handyflow/platform/admin/api/AdminInvoiceController.java

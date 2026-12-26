@@ -7,6 +7,9 @@ import za.co.handyflow.platform.shared.TenantId;
 import java.util.List;
 
 public interface SubscriptionQueryFacade {
+    /** How many days a new company's free trial lasts. */
+    int getTrialDays();
+
     SubscriptionResponse getSubscription(TenantId tenantId);
     List<PlanResponse> getAvailablePlans();
     int getMaxUsers(TenantId tenantId);

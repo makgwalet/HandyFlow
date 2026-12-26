@@ -2,6 +2,7 @@ package za.co.handyflow.platform.billing.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.billing.domain.model.Plan;
@@ -10,6 +11,7 @@ import za.co.handyflow.platform.billing.domain.repository.PlanRepository;
 import za.co.handyflow.platform.billing.domain.repository.SubscriptionRepository;
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.EmailTemplates;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.Instant;
@@ -30,6 +32,7 @@ public class SubscriptionService {
     // NEW: backs the fix to notifySuspended() below.
     private final za.co.handyflow.platform.notifications.application.BillingRecipients billingRecipients;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final TrialSettings trial;
 
     // ── Create trial ──────────────────────────────────────────────────────────
 
@@ -43,9 +46,9 @@ public class SubscriptionService {
                 .orElseThrow(() -> new IllegalStateException(
                         "ESSENTIAL plan not found — check V5 migration ran correctly"));
 
-        Subscription subscription = Subscription.createPilot(tenantId, essentialPlan);
+        Subscription subscription = Subscription.createPilot(tenantId, essentialPlan, trial.length());
         subscriptionRepository.save(subscription);
-        log.info("Created 60-day pilot subscription for tenant={}", tenantId);
+        log.info("Created {}-day pilot subscription for tenant={}", trial.days(), tenantId);
     }
 
     // ── Activate ──────────────────────────────────────────────────────────────
@@ -163,6 +166,12 @@ public class SubscriptionService {
                 .filter(Plan::isActive)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "No active plan found with id: " + newPlanId));
+
+        // Unlimited modules are negotiated, not picked from a list (C3): choosing one here would switch every module on at no charge.
+        if (newPlan.includesAllModules()) {
+            throw new HandyFlowException("The " + newPlan.getDisplayName() + " plan is arranged with HandyFlow. Please contact us to move to it.",
+                    HttpStatus.FORBIDDEN, "PLAN_NOT_SELF_SERVICE");
+        }
 
         if (sub.getPlan().getId().equals(newPlan.getId())) {
             throw new IllegalArgumentException(

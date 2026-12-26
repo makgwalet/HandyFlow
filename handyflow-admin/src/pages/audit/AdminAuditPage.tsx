@@ -1,7 +1,5 @@
 // src/pages/audit/AdminAuditPage.tsx
 // Full implementation — see phase output
-import { adminApi } from '../../api/client'
-import { useQuery } from '@tanstack/react-query'
 import { ScrollText } from 'lucide-react'
 
 export function AdminAuditPage() {

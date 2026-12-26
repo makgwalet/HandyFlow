@@ -46,7 +46,7 @@ interface Case {
   closedDate: string | null; closureReason: string | null; assignedToUserId: string | null
   assignedToUserName: string | null; linkedContractId: string | null
   lastContactDate: string | null; nextActionDate: string | null
-  writeOffAmount: number | null; notes: string | null; createdAt: string; updatedAt: string
+  writeOffAmount: number | null; notes: string | null; createdAt: string; updatedAt: string; teamId?: string | null
 }
 interface ContactLog {
   id: string; caseId: string; contactDate: string; contactMethod: string; outcome: string

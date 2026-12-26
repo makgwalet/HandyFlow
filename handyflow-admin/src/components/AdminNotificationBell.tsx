@@ -2,7 +2,7 @@
 // Drop-in component for AdminLayout header — shows unread badge + popover list
 // Uses EventSource (SSE) for real-time push, falls back to polling.
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../api/client'
 import { Bell, X, Building2, AlertTriangle, CheckCircle, TrendingUp, Package, FileText, Clock } from 'lucide-react'
@@ -85,7 +85,7 @@ export function AdminNotificationBell() {
       )
       esRef.current = es
 
-      es.addEventListener('notification', (e) => {
+      es.addEventListener('notification', () => {
         // New notification pushed — add to list and refetch count
         qc.invalidateQueries({ queryKey: ['admin-notifications'] })
         qc.invalidateQueries({ queryKey: ['admin-unread-count'] })
@@ -127,8 +127,6 @@ export function AdminNotificationBell() {
     mutationFn: () => adminApi.post('/notifications/read-all'),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-notifications'] }); qc.invalidateQueries({ queryKey: ['admin-unread-count'] }) },
   })
-
-  const unreadNotifs = notifications.filter(n => n.unread)
 
   return (
     <div ref={popoverRef} style={{ position: 'relative' as const }}>

@@ -5,7 +5,7 @@ import { authStore } from '../store/auth'
 import {
   LayoutDashboard, Building2, CreditCard, AlertTriangle,
   FileText, BarChart2, LogOut, Shield, ChevronDown,
-  Bell, Package, ScrollText, Menu, X,
+  Package, ScrollText, Menu, X,
   Database,
   UserPlus, Warehouse, Landmark, ShieldCheck,
 } from 'lucide-react'

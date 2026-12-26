@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { auditSettingsApi, type AuditSettingValues } from "../../api/auditSettings.api"
-import { usePermission, usePermissions } from "../../hooks/usePermission"
+import { usePermissions } from "../../hooks/usePermission"
 import { DocumentMigrationPanel } from "./DocumentMigrationPanel"
 import { Panel, Pill } from "./auditUi"
 import { RetentionPanel } from "./RetentionPanel"

@@ -4,9 +4,9 @@ import { adminApi } from '../../api/client'
 import { authStore } from '../../store/auth'
 import { useNavigate } from 'react-router-dom'
 import {
-  Building2, TrendingUp, AlertTriangle, Clock,
-  Users, Package, CheckCircle, ArrowRight,
-  RefreshCw, DollarSign,
+  AlertTriangle, Clock,
+  Users, CheckCircle, ArrowRight,
+  RefreshCw,
 } from 'lucide-react'
 
 const fmtR    = (n: any) => n != null ? `R ${Number(n).toLocaleString('en-ZA', { minimumFractionDigits: 0 })}` : 'R 0'

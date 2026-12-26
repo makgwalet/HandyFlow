@@ -92,7 +92,7 @@ describe("voiding an invoice", () => {
   })
 })
 
-import { ACCOUNT_TYPES, typeLabel, accountProblem } from "./practice.logic"
+import { ACCOUNT_TYPES, typeLabel } from "./practice.logic"
 describe("account types match the server", () => {
   it("offers Revenue (shown as Income), never the old Income value", () => {
     expect(ACCOUNT_TYPES.map(t => t.value)).toEqual(["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"])

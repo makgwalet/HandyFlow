@@ -99,6 +99,13 @@ public class RefreshTokenService {
                         "Invalid session. Please log in again.",
                         HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN"));
 
+        // Signed out from somewhere else (a password change, "sign out everywhere", a logout): that device must sign in again, and nothing more.
+        // Treating it as theft would end every session, including the one the person has just kept or opened.
+        if (existing.isRevoked() && !existing.wasRotated()) {
+            throw new HandyFlowException("You have been signed out. Please log in again.",
+                    HttpStatus.UNAUTHORIZED, "SESSION_ENDED");
+        }
+
         if (existing.isRevoked()) {
             // A token that was already rotated away is being presented
             // again — the legitimate client should never do this, since

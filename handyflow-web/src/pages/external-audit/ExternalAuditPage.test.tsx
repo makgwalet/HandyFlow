@@ -77,7 +77,7 @@ describe("External Audit (the business) and Auditor Practice (the firm) are sepa
   })
 })
 
-import { sectionsForPath, AUDITOR_PRACTICE_SECTIONS } from "../../navigation/moduleSections"
+import { sectionsForPath } from "../../navigation/moduleSections"
 describe("sidebar menus for the two audit modules", () => {
   it("finds the Auditor Practice menu for every one of its pages, so the sidebar shows its sections", () => {
     for (const g of AUDITOR_PRACTICE_SECTIONS.groups) for (const s of g.sections) expect(sectionsForPath(`/auditor-practice/${s.id}`)).toBe(AUDITOR_PRACTICE_SECTIONS)

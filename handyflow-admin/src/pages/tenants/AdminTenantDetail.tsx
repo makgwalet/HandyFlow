@@ -1,7 +1,5 @@
 // src/pages/tenants/AdminTenantDetail.tsx
 // Full implementation — see phase output
-import { adminApi } from '../../api/client'
-import { useQuery } from '@tanstack/react-query'
 import { Building2 } from 'lucide-react'
 
 export function AdminTenantDetail() {

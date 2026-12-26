@@ -58,6 +58,8 @@ export interface ModuleSection {
    * `permission`, this only avoids showing a dead end: the server enforces divisions on every route.
    */
   divisions?: string[]
+  /** Contracting feature switch this section belongs to. Hidden while a company has it off; the server enforces it too. */
+  feature?: string
 }
 
 export interface ModuleSectionGroup {

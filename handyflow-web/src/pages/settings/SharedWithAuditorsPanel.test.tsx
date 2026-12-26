@@ -14,7 +14,7 @@ const ex = (o: any = {}) => ({ id: "11111111-aaaa", description: "Payment above 
 const share = (o: any = {}) => ({ id: "s1", itemType: "CONTROL_EXCEPTION", itemId: "22222222-bbbb", reason: "Audit request", sharedByName: "Thandi", sharedAt: "2026-12-05T00:00:00Z", withdrawnAt: null, withdrawnByName: null, withdrawnReason: null, live: true, engagementId: null, ...o })
 const eng = (o: any = {}) => ({ id: "en1", name: "FY2026 audit", firmName: "Smith & Co", status: "ACTIVE", ...o })
 function wire(shares: any[], exceptions: any[], files: any[] = [], engagements: any[] = []) {
-  api.get.mockImplementation((u: string, cfg?: any) => {
+  api.get.mockImplementation((u: string) => {
     if (u === "/api/v1/auditors/shares") return ok(shares)
     if (u === "/api/v1/auditors/engagements") return ok(engagements)
     if (u === "/api/v1/evidence") return ok(files)

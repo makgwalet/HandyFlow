@@ -18,8 +18,8 @@ import java.util.Set;
  * <p>
  * WHY THIS EXISTS: registration previously validated only email format
  * (@Email on RegisterRequest), with no check against throwaway providers.
- * Combined with the auto-granted 60-day free pilot on signup (see
- * EmailTemplates' welcome-email copy: "Your 60-day free pilot has
+ * Combined with the auto-granted free trial on signup (see
+ * EmailTemplates' welcome-email copy: "Your free trial has
  * started"), that's a real, live abuse vector — scripted signups with
  * disposable addresses can generate unlimited free trial windows. See
  * HandyFlow BOS Discovery doc, Section 19.2.

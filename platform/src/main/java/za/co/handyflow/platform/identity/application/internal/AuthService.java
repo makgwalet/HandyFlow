@@ -68,7 +68,7 @@ public class AuthService {
     public AuthResponse register(RegisterRequest request) {
         // FIX: registration previously validated only email format, with
         // no check against disposable/throwaway providers — a real abuse
-        // vector given the auto-granted 60-day free pilot below. Checked
+        // vector given the auto-granted free trial below. Checked
         // first, before any database uniqueness queries, so an obviously
         // invalid signup fails as cheaply as possible.
         if (disposableEmailChecker.isDisposable(request.email())) {
@@ -134,7 +134,7 @@ public class AuthService {
                     "Welcome to HandyFlow — your account is ready",
                     EmailTemplates.registrationConfirmation(
                             owner.getFirstName(), tenant.getName(), tenant.getSlug(),
-                            request.moduleKeys(), verifyLink));
+                            request.moduleKeys(), verifyLink, subscriptionQueryFacade.getTrialDays()));
         } catch (Exception e) {
             log.error("Failed to send registration confirmation to={}: {}", owner.getEmail(), e.getMessage());
         }

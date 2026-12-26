@@ -259,6 +259,8 @@ public class SecurityConfig {
                                 // Rate limited per client in RateLimitFilter.
                                 "/api/v1/public/payment-events/**"
                         ).permitAll()
+                        // Module names and list prices, read by the sign-up page before anyone has an account. This exact GET only.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/billing/modules").permitAll()
                         // Everything else requires authentication
                         .anyRequest().authenticated()
                 )

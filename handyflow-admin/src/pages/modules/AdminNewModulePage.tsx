@@ -1,12 +1,12 @@
 // src/pages/modules/AdminNewModulePage.tsx
 import { useState, useEffect } from 'react'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { adminApi } from '../../api/client'
 import {
-  Package, Plus, CheckCircle, AlertTriangle, ArrowLeft,
+  Package, Plus, CheckCircle, ArrowLeft,
   ChevronRight, Zap, Shield, Eye, Settings, X,
-  RefreshCw, Tag, DollarSign,
+  RefreshCw,
 } from 'lucide-react'
 
 const inp: React.CSSProperties = {
@@ -90,11 +90,6 @@ export function AdminNewModulePage() {
   // Standard permissions always created
   const stdPerms = key ? [key + '_READ', key + '_MANAGE', key + '_ADMIN'] : ['KEY_READ','KEY_MANAGE','KEY_ADMIN']
   const allPerms = [...stdPerms, ...extraPerms]
-
-  const { data: existingPerms = [] } = useQuery<any[]>({
-    queryKey: ['admin-all-permissions'],
-    queryFn: async () => { const r = await adminApi.get('/permissions'); return r.data?.data ?? r.data ?? [] },
-  })
 
   const createModule = useMutation({
     mutationFn: () => adminApi.post('/modules', {

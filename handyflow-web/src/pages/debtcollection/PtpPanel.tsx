@@ -112,7 +112,7 @@ export default function PtpPanel({ caseId, canManage, onChanged }: { caseId: str
                   {isOpenPtp(p.status) && <button style={btn} onClick={() => { closeAct(); setActing({ id: p.id, kind: "cancel" }) }}>Cancel promise</button>}
                 </div>
               )}
-              {acting?.id === p.id && acting.kind === "receipt" && (
+              {acting && acting.id === p.id && acting.kind === "receipt" && (
                 <div style={{ marginTop: 8 }}>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 6 }}>
                     <input aria-label="Amount received" type="number" placeholder="Amount received" value={amount} onChange={e => setAmount(e.target.value)} style={inp} />
@@ -126,7 +126,7 @@ export default function PtpPanel({ caseId, canManage, onChanged }: { caseId: str
                   </div>
                 </div>
               )}
-              {acting?.id === p.id && acting.kind === "cancel" && (
+              {acting && acting.id === p.id && acting.kind === "cancel" && (
                 <div style={{ marginTop: 8 }}>
                   <input aria-label="Reason for cancelling" placeholder="Reason for cancelling" value={reason} onChange={e => setReason(e.target.value)} style={{ ...inp, marginBottom: 6 }} />
                   <div style={{ display: "flex", gap: 8 }}>

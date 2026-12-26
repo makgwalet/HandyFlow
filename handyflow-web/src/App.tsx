@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ThemeProvider } from "./theme/ThemeProvider"
 import { LoginPage }                    from "./pages/auth/LoginPage"
 import { RegisterPage }                 from "./pages/auth/RegisterPage"
+import { LegalPage }                    from "./pages/legal/LegalPage"
+import { PRIVACY, TERMS }               from "./pages/legal/legalText"
 import { DashboardPage }                from "./pages/dashboard/DashboardPage"
 import { CrmPage }                      from "./pages/customers/CrmPage"
 import CustomerRecordPage            from "./pages/customers/CustomerRecordPage"
@@ -336,6 +338,8 @@ export default function App() {
 {/* Public routes */}
           <Route path="/login"    element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/terms"    element={<LegalPage text={TERMS} />} />
+          <Route path="/privacy"  element={<LegalPage text={PRIVACY} />} />
           <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
           <Route path="/forgot-password"           element={<ForgotPasswordPage />} />
           <Route path="/reset-password"            element={<ResetPasswordPage />} />

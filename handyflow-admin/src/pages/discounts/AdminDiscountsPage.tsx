@@ -3,9 +3,9 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../../api/client'
 import {
-  Tag, TrendingDown, Users, Plus, Trash2, Edit3,
+  Tag, TrendingDown, Plus, Trash2, Edit3,
   CheckCircle, X, AlertTriangle, RefreshCw,
-  Save, ChevronRight, DollarSign, Handshake,
+  Save, Handshake,
   BarChart2,
 } from 'lucide-react'
 

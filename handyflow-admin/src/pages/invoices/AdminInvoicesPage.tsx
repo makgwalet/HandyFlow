@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../../api/client'
 import {
   FileText, Plus, Send, CheckCircle, X, Download,
-  AlertTriangle, RefreshCw, Search, ChevronDown,
+  AlertTriangle, RefreshCw, Search,
 } from 'lucide-react'
 
 const fmtR    = (n: any) => n != null ? `R ${Number(n).toLocaleString('en-ZA', { minimumFractionDigits: 2 })}` : '—'
@@ -118,7 +118,7 @@ function GenerateModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
 
 export function AdminInvoicesPage() {
   const qc = useQueryClient()
-  const [tenantFilter, setTenantFilter] = useState('')
+  const [tenantFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [search,       setSearch]       = useState('')
   const [showGenerate, setShowGenerate] = useState(false)
@@ -253,7 +253,7 @@ export function AdminInvoicesPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((inv: any, i: number) => {
+              {filtered.map((inv: any) => {
                 const sc = STATUS[inv.status] ?? STATUS.DRAFT
                 return (
                   <tr key={inv.id} style={{ borderBottom: '1px solid #1E2532' }}

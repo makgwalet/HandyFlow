@@ -5,7 +5,7 @@ import { adminApi } from '../../api/client'
 import {
   Calendar, Calculator, Tag, Package,
   Plus, Trash2, Edit3, CheckCircle, X,
-  AlertTriangle, RefreshCw, ChevronDown, ChevronUp,
+  AlertTriangle, RefreshCw,
   Save, Eye, EyeOff,
 } from 'lucide-react'
 
@@ -33,7 +33,6 @@ const btnS: React.CSSProperties = {
 }
 const fmtR    = (n: any) => n != null ? `R ${Number(n).toLocaleString('en-ZA', { minimumFractionDigits: 2 })}` : '—'
 const fmtDate = (d: any) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
-const fmtPct  = (n: any) => n != null ? `${Number(n).toFixed(0)}%` : '—'
 
 type Tab = 'holidays' | 'tax' | 'discounts' | 'modules'
 
@@ -516,7 +515,7 @@ function ModulesTab() {
             <div style={{ background: '#13161E', border: '1px solid #1E2532', borderRadius: 12, overflow: 'hidden' }}>
               {(mods as any[]).map((m: any, i: number) => (
                 <div key={m.key}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', borderBottom: i < mods.length - 1 ? '1px solid #1E2532' : 'none', opacity: m.is_active === false ? 0.5 : 1 }}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', borderBottom: i < (mods as any[]).length - 1 ? '1px solid #1E2532' : 'none', opacity: m.is_active === false ? 0.5 : 1 }}
                     onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#1A202C'}
                     onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'transparent'}>
                     <div style={{ flex: 1 }}>
@@ -550,7 +549,7 @@ function ModulesTab() {
                       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
                         <div style={{ flex: 1 }}>
                           <label style={lbl}>Internal admin note</label>
-                          <input value={editNotes.notes} onChange={e => setEditNotes(p => p ? { ...p, notes: e.target.value } : null)} placeholder="e.g. Being renegotiated — hold off activating" style={inp} autoFocus />
+                          <input value={editNotes?.notes ?? ''} onChange={e => setEditNotes(p => p ? { ...p, notes: e.target.value } : null)} placeholder="e.g. Being renegotiated — hold off activating" style={inp} autoFocus />
                         </div>
                         <button onClick={() => saveNotes.mutate()} style={{ ...btnP, padding: '9px 12px' }}><Save size={13} /></button>
                         <button onClick={() => setEditNotes(null)} style={{ ...btnS, padding: '9px 12px' }}><X size={13} /></button>

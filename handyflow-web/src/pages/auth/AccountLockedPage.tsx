@@ -47,7 +47,7 @@ export function AccountLockedPage() {
       }
     : {
         title: 'Your trial has ended',
-        body: 'Your 60-day trial (plus grace period) has ended without an active subscription. Your data is retained for 90 days — subscribe any time to pick up right where you left off.',
+        body: 'Your free trial has ended without an active subscription. Your data is retained for 90 days — subscribe any time to pick up right where you left off.',
         cta: 'Choose a plan',
       }
 

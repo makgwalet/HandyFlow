@@ -36,7 +36,7 @@ export function DiaryTab({ client, data, version, date, onDate, onOpen, onNew, o
   const [closures, setClosures] = useState<Closure[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
-  const [view, setView] = useState<"grid" | "week" | "list">(() => (window.matchMedia("(max-width: 860px)").matches ? "list" : "grid"))
+  const [view, setView] = useState<"grid" | "week" | "list">(() => (window.matchMedia?.("(max-width: 860px)").matches ? "list" : "grid"))
   const [showCancelled, setShowCancelled] = useState(false)
   const [closuresOpen, setClosuresOpen] = useState(false)
   const [person, setPerson] = useState<string>("")

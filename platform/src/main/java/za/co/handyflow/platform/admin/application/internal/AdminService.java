@@ -217,19 +217,29 @@ public class AdminService {
 
     // ── Tenant actions ────────────────────────────────────────────────────────
 
+    /** Counted from the end date, or from today when that has already passed, so "7 more days" always means at least 7 days from now. */
+    static final String EXTEND_ACCOUNT_SQL = """
+            UPDATE subscriptions
+               SET pilot_ends_at      = GREATEST(COALESCE(pilot_ends_at, NOW()), NOW()) + make_interval(days => ?),
+                   current_period_end = GREATEST(COALESCE(pilot_ends_at, NOW()), NOW()) + make_interval(days => ?),
+                   updated_at = NOW(), version = version + 1
+             WHERE tenant_id = (SELECT id FROM tenants WHERE slug = ?) AND status = 'PILOT'
+            """;
+    static final String EXTEND_MODULES_SQL = """
+            UPDATE tenant_modules
+               SET trial_ends_at = GREATEST(COALESCE(trial_ends_at, NOW()), NOW()) + make_interval(days => ?), updated_at = NOW()
+             WHERE tenant_id = (SELECT id FROM tenants WHERE slug = ?) AND status = 'TRIAL'
+            """;
+
     @Transactional
     public void extendPilot(UUID adminId, String adminEmail, String tenantSlug,
                             int days, String ipAddress) {
-        int updated = jdbc.update("""
-            UPDATE tenant_modules
-            SET trial_ends_at = COALESCE(trial_ends_at, NOW()) + (? || ' days')::INTERVAL,
-                updated_at = NOW()
-            WHERE tenant_id = (SELECT id FROM tenants WHERE slug = ?)
-            AND status = 'TRIAL'
-            """, String.valueOf(days), tenantSlug);
+        // Both dates, or the nightly job still suspends the company on the old one (H1).
+        int account = jdbc.update(EXTEND_ACCOUNT_SQL, days, days, tenantSlug);
+        int modules = jdbc.update(EXTEND_MODULES_SQL, days, tenantSlug);
 
-        if (updated == 0) throw new HandyFlowException(
-                "No trial modules found for tenant: " + tenantSlug,
+        if (account + modules == 0) throw new HandyFlowException(
+                "No running trial found for tenant: " + tenantSlug + ". If the trial has already ended, reactivate the company instead.",
                 HttpStatus.NOT_FOUND, "NOT_FOUND");
 
         audit(adminId, adminEmail, "EXTEND_PILOT", "TENANT", tenantSlug, tenantSlug,
@@ -331,12 +341,22 @@ public class AdminService {
     @Transactional
     public void forceDeactivateModule(UUID adminId, String adminEmail, String tenantSlug,
                                       String moduleKey, String ipAddress) {
+        // access_until is cleared: an old cancellation could have left a later date there, which would keep the module open.
         jdbc.update("""
             UPDATE tenant_modules
-            SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+            SET status = 'CANCELLED', cancelled_at = NOW(), access_until = NULL, updated_at = NOW()
             WHERE tenant_id = (SELECT id FROM tenants WHERE slug = ?)
             AND module_key = ?
             """, tenantSlug, moduleKey);
+        // forceActivateModule writes this second record, so switching off must close it too.
+        jdbc.update("""
+            UPDATE module_subscriptions
+            SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW(), version = version + 1
+            WHERE tenant_id = (SELECT id FROM tenants WHERE slug = ?)
+            AND LOWER(module_key) = LOWER(?) AND status = 'ACTIVE'
+            """, tenantSlug, moduleKey);
+        // Tokens already issued still carry the module's rights: make them stale.
+        jdbc.update("UPDATE tenants SET token_version = token_version + 1 WHERE slug = ?", tenantSlug);
 
         audit(adminId, adminEmail, "FORCE_DEACTIVATE_MODULE", "MODULE",
                 moduleKey, tenantSlug + "/" + moduleKey,

@@ -1,5 +1,5 @@
 // src/App.tsx
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AdminLoginPage }     from './pages/login/AdminLoginPage'
@@ -23,7 +23,7 @@ import { AdminDataProtectionPage } from './pages/dataprotection/AdminDataProtect
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
 
-function RequireAuth({ children }: { children: JSX.Element }) {
+function RequireAuth({ children }: { children: ReactNode }) {
   if (!authStore.isLoggedIn()) return <Navigate to="/login" replace />
   return children
 }

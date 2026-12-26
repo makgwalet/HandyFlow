@@ -1,7 +1,7 @@
 // src/pages/reports/AdminReportsPage.tsx
 import { useQuery } from '@tanstack/react-query'
 import { adminApi } from '../../api/client'
-import { BarChart2, TrendingUp, Users, Package, RefreshCw, Download } from 'lucide-react'
+import { BarChart2, RefreshCw, Download } from 'lucide-react'
 
 const fmtR = (n: any) => n != null ? `R ${Number(n).toLocaleString('en-ZA', { minimumFractionDigits: 0 })}` : '—'
 const pct  = (n: any) => n != null ? `${Number(n).toFixed(1)}%` : '—'

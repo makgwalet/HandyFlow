@@ -1,7 +1,5 @@
 // src/pages/billing/AdminBillingPage.tsx
 // Full implementation — see phase output
-import { adminApi } from '../../api/client'
-import { useQuery } from '@tanstack/react-query'
 import { CreditCard } from 'lucide-react'
 
 export function AdminBillingPage() {

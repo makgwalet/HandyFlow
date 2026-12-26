@@ -116,7 +116,7 @@ export default function NoticesPanel({ caseId, canManage, canAdmin, onChanged }:
                   {canAdmin && canReview(n.reviewStatus, n.deliveryStatus) && <button style={btn} onClick={() => { closeAct(); setActing({ id: n.id, kind: "review" }) }}>Legal review</button>}
                 </div>
               )}
-              {acting?.id === n.id && acting.kind === "delivery" && (
+              {acting && acting.id === n.id && acting.kind === "delivery" && (
                 <div style={{ marginTop: 8 }}>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 6 }}>
                     <select aria-label="What happened" value={dStatus} onChange={e => setDStatus(e.target.value)} style={inp}>
@@ -134,7 +134,7 @@ export default function NoticesPanel({ caseId, canManage, canAdmin, onChanged }:
                   </div>
                 </div>
               )}
-              {acting?.id === n.id && acting.kind === "review" && (
+              {acting && acting.id === n.id && acting.kind === "review" && (
                 <div style={{ marginTop: 8 }}>
                   <select aria-label="Review decision" value={outcome} onChange={e => setOutcome(e.target.value)} style={{ ...inp, marginBottom: 6 }}>
                     <option value="">Decision…</option>

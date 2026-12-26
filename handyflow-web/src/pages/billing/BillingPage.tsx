@@ -22,8 +22,10 @@ interface TenantModule {
 }
 interface CatalogueModule {
   id: string; key: string; name: string; description: string
-  monthlyPrice: number; currency: string; category: string; sortOrder: number
+  monthlyPrice: number; currency: string; category: string; sortOrder: number; trialDays?: number
 }
+/** What adding a module means today: a trial until this date, or null when billing starts at once. */
+interface ActivationPreview { moduleKey: string; trialEndsAt: string | null }
 interface CancelPreview {
   moduleKey: string; moduleName: string
   affectedRecords: number; message: string; accessUntil: string
@@ -86,6 +88,12 @@ export function BillingPage() {
   const { data: catalogue = [] } = useQuery<CatalogueModule[]>({
     queryKey: ['module-catalogue'],
     queryFn: async () => (await apiClient.get('/api/v1/billing/modules')).data,
+  })
+
+  const { data: activation, isError: activationFailed } = useQuery<ActivationPreview>({
+    queryKey: ['activation-preview', confirmActivate?.key],
+    queryFn: async () => (await apiClient.get(`/api/v1/billing/modules/${confirmActivate!.key}/activation-preview`)).data,
+    enabled: !!confirmActivate, staleTime: 0, gcTime: 0,
   })
 
   const invalidate = () => {
@@ -323,7 +331,7 @@ export function BillingPage() {
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <div>
                             <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--hf-text)' }}>R {Number(m.monthlyPrice).toLocaleString('en-ZA')}/mo</div>
-                            <div style={{ fontSize: 11, color: 'var(--hf-accent-text)', fontWeight: 500 }}>60-day free trial</div>
+                            <div style={{ fontSize: 11, color: 'var(--hf-accent-text)', fontWeight: 500 }}>{m.trialDays ? `${m.trialDays}-day free trial` : 'Free trial'} the first time</div>
                           </div>
                           <button
                             onClick={() => setConfirmActivate(m)}
@@ -426,9 +434,14 @@ export function BillingPage() {
                 <div style={{ display: 'flex', gap: 8 }}>
                   <Zap size={15} style={{ color: 'var(--hf-success-text)', marginTop: 1, flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--hf-success-text-strong)' }}>60 days free, then R {Number(confirmActivate.monthlyPrice).toLocaleString('en-ZA')}/mo</div>
+                    <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--hf-success-text-strong)' }}>
+                      {!activation ? (activationFailed ? 'The trial could not be checked. Please close this and try again.' : 'Checking your trial…')
+                        : activation.trialEndsAt ? `Free until ${fmtDate(activation.trialEndsAt)}, then R ${Number(confirmActivate.monthlyPrice).toLocaleString('en-ZA')}/mo if you subscribe`
+                        : `R ${Number(confirmActivate.monthlyPrice).toLocaleString('en-ZA')}/mo, starting now`}
+                    </div>
                     <div style={{ fontSize: 12, color: 'var(--hf-success-text-strong)', marginTop: 2 }}>
-                      You won't be charged until the trial ends. Remove it any time before then at no cost.
+                      {activation?.trialEndsAt ? 'Nothing is charged when the trial ends: the app switches off until you subscribe, and your data is kept.'
+                        : activation ? 'Your free trial of this app has been used. You can remove it any time.' : ''}
                     </div>
                   </div>
                 </div>
@@ -445,7 +458,7 @@ export function BillingPage() {
                 </button>
                 <button
                   onClick={() => activate.mutate(confirmActivate.key)}
-                  disabled={activate.isPending}
+                  disabled={activate.isPending || !activation}
                   style={{ padding: '10px 20px', background: 'var(--hf-primary)', color: 'var(--hf-text-on-solid)', border: 'none', borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
                   {activate.isPending ? 'Adding...' : 'Yes, add app'}
                 </button>

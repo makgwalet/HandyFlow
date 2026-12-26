@@ -626,6 +626,9 @@ public class UserManagementService {
 
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         userRepository.save(user);
+        // Every session ends (H9). The controller then opens a new one for the device that made the change: the refresh cookie is only sent to
+        // /api/v1/auth, so this request cannot say which of the old sessions is its own.
+        securitySweep.revokeAllActiveSessionsForUser(userId);
         log.info("User changed password: userId={}", userId);
     }
 }

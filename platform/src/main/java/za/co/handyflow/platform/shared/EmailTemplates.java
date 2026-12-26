@@ -219,7 +219,7 @@ public class EmailTemplates {
     // V_email_verification.sql for why this is non-blocking.
     public static String registrationConfirmation(String firstName, String companyName,
                                                   String slug, java.util.List<String> moduleKeys,
-                                                  String verifyLink) {
+                                                  String verifyLink, int trialDays) {
         String modulesList = (moduleKeys != null && !moduleKeys.isEmpty())
                 ? moduleKeys.stream().map(m -> "&bull; " + m).collect(java.util.stream.Collectors.joining("<br/>"))
                 : "&bull; Core CRM &amp; Invoicing";
@@ -231,7 +231,7 @@ public class EmailTemplates {
                  You'll need this every time you sign in — worth bookmarking your login page now.</p>
             </div>
             <p>Modules on your account:<br/>%s</p>
-            <p>Your 60-day free pilot has started — no charges until it ends.</p>
+            <p>Your %d-day free trial has started — no charges until it ends.</p>
             <p><a href="%s" class="btn">Verify your email address</a></p>
             <p>Getting started:<br/>
                &bull; Add your team under Settings &rarr; Users<br/>
@@ -239,7 +239,21 @@ public class EmailTemplates {
                &bull; Explore the modules you signed up for</p>
             """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(firstName),
                 org.springframework.web.util.HtmlUtils.htmlEscape(companyName),
-                slug, modulesList, verifyLink));
+                slug, modulesList, trialDays, verifyLink));
+    }
+
+    /** Sent once, the morning after a module trial ended. */
+    public static String moduleTrialEnded(String companyName, java.util.List<String> moduleNames) {
+        String list = moduleNames.stream().map(n -> "&bull; " + org.springframework.web.util.HtmlUtils.htmlEscape(n))
+                .collect(java.util.stream.Collectors.joining("<br/>"));
+        return wrap("""
+            <p>Hi,</p>
+            <p>The free trial for <strong>%s</strong> has ended for:</p>
+            <p>%s</p>
+            <p>You have not been charged. Everything you captured is kept, and comes back as you left it when you subscribe.</p>
+            <p><a href="https://app.handyflow.co.za/billing" class="btn">Open Billing</a></p>
+            <p>If you do not want to continue, you do not need to do anything.</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(companyName), list));
     }
 
     // Purpose-built for the support-action framework's ResendVerificationEmailAction

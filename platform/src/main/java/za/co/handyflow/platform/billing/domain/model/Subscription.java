@@ -64,7 +64,7 @@ public class Subscription {
 
     // ── Factory Methods ───────────────────────────────────────────────────────
 
-    public static Subscription createPilot(TenantId tenantId, Plan plan) {
+    public static Subscription createPilot(TenantId tenantId, Plan plan, java.time.Duration trial) {
         Subscription sub = new Subscription();
         sub.tenantId           = tenantId;
         sub.plan               = plan;
@@ -73,7 +73,7 @@ public class Subscription {
         sub.createdAt          = Instant.now();
         sub.updatedAt          = Instant.now();
         sub.currentPeriodStart = Instant.now();
-        sub.pilotEndsAt        = Instant.now().plus(60, ChronoUnit.DAYS);
+        sub.pilotEndsAt        = sub.currentPeriodStart.plus(trial);
         sub.currentPeriodEnd   = sub.pilotEndsAt;
         return sub;
     }

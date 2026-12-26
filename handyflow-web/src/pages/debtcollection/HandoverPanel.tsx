@@ -143,7 +143,7 @@ export default function HandoverPanel({ caseId, canManage, canAdmin, onChanged }
                   </div>
                 )}
 
-                {acting?.id === h.id && (
+                {acting && acting.id === h.id && (
                   <div style={{ marginTop: 8 }}>
                     <textarea aria-label={acting.kind === "prescription" ? "Prescription review note" : "Reason"} rows={2}
                       placeholder={acting.kind === "prescription" ? "Period considered, any interruption, and your conclusion" : "Reason"}

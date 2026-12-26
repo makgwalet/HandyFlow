@@ -604,6 +604,19 @@ class UserManagementServiceTest {
     class ChangePassword {
 
         @Test
+        @DisplayName("ends every session once the password has changed (H9)")
+        void endsEverySession() {
+            UUID userId = UUID.randomUUID();
+            User user = activeUser(role("EMPLOYEE"));
+            when(userRepository.findByIdAndTenantId(userId, TENANT)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("OldPass1", "hashed")).thenReturn(true);
+
+            service.changePassword(userId, TENANT, new ChangePasswordRequest("OldPass1", "NewSecurePass1"));
+
+            verify(securitySweep).revokeAllActiveSessionsForUser(userId);
+        }
+
+        @Test
         @DisplayName("rejects an incorrect current password")
         void rejectsWrongCurrentPassword() {
             UUID userId = UUID.randomUUID();

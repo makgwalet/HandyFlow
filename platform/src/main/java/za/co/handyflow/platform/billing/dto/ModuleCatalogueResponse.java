@@ -12,5 +12,6 @@ public record ModuleCatalogueResponse(
         String currency,
         String icon,
         String category,
-        int sortOrder
+        int sortOrder,
+        int trialDays      // length of a first trial, from the one trial setting
 ) {}

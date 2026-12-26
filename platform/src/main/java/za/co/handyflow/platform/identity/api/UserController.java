@@ -261,14 +261,16 @@ public class UserController {
     // ── B3: Change own password ───────────────────────────────────────────────
 
     @PostMapping("/me/password")
-    @Operation(summary = "Change own password — requires current password for verification")
+    @Operation(summary = "Change own password — requires the current one; signs out every other device")
     public ResponseEntity<ApiResponse<Void>> changePassword(
-            @Valid @RequestBody ChangePasswordRequest req) {
+            @Valid @RequestBody ChangePasswordRequest req,
+            HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         userService.changePassword(
                 TenantContext.getCurrentUserId(),
                 TenantContext.getTenantIdAsObject(),
                 req);
-        return ResponseEntity.ok(ApiResponse.success("Password changed successfully", null));
+        issueRefreshCookie(TenantContext.getCurrentUserId(), TenantContext.getTenantIdAsObject().getValue(), httpRequest, httpResponse);
+        return ResponseEntity.ok(ApiResponse.success("Password changed. Your other devices have been signed out.", null));
     }
 
     // ── Internal ─────────────────────────────────────────────────────────────
@@ -277,8 +279,13 @@ public class UserController {
 
     private void issueRefreshCookie(AuthResponse response, HttpServletRequest request,
                                     HttpServletResponse httpResponse) {
+        issueRefreshCookie(response.userId(), response.tenantId(), request, httpResponse);
+    }
+
+    private void issueRefreshCookie(UUID userId, UUID tenantId, HttpServletRequest request,
+                                    HttpServletResponse httpResponse) {
         RefreshTokenService.IssuedToken issued = refreshTokenService.issue(
-                response.userId(), response.tenantId(),
+                userId, tenantId,
                 extractDeviceFingerprint(request), extractIp(request),
                 request.getHeader("User-Agent"));
         ResponseCookie cookie = refreshCookieUtil.build(issued.rawToken(), issued.expiresAt());

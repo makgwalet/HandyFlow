@@ -73,6 +73,8 @@ public class RefreshToken {
 
     public boolean isExpired() { return Instant.now().isAfter(expiresAt); }
     public boolean isRevoked() { return revokedAt != null; }
+    /** Swapped for a newer token. Only this kind of revoked token means theft when it is presented again; one that was signed out does not. */
+    public boolean wasRotated() { return replacedByTokenHash != null; }
     public boolean isActive()  { return !isExpired() && !isRevoked(); }
 
     /** Called the moment a token is rotated away — not a hard delete, so the reuse-detection check below still has something to find. */

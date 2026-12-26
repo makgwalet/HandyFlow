@@ -1,5 +1,5 @@
 // src/pages/onboarding/AdminOnboardingPage.tsx
-import { useState, useRef } from 'react'
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../../api/client'
 import {
@@ -60,7 +60,6 @@ function ChecklistItem({ done, label, sub, onClick, active }: { done: boolean; l
 
 // ── Session Detail ──────────────────────────────────────────────────────────
 function SessionDetail({ session, onBack, onRefresh }: { session: any; onBack: () => void; onRefresh: () => void }) {
-  const qc = useQueryClient()
   const [activeStep, setActiveStep]   = useState<string | null>(null)
   const [toast,      setToast]        = useState<{ msg: string; ok: boolean } | null>(null)
   const [csvText,    setCsvText]      = useState('')
@@ -158,7 +157,7 @@ function SessionDetail({ session, onBack, onRefresh }: { session: any; onBack: (
           <ChecklistItem done={s.company_seeded}  label="Seed company profile" sub="Reg number, VAT, address, industry" onClick={() => setActiveStep('company')} active={activeStep === 'company'} />
           <ChecklistItem done={s.users_imported}  label="Import users" sub="Bulk add team members via CSV" onClick={() => setActiveStep('users')} active={activeStep === 'users'} />
           <ChecklistItem done={s.modules_enabled} label="Enable modules" sub="Activate the subscribed modules" onClick={() => setActiveStep('modules')} active={activeStep === 'modules'} />
-          <ChecklistItem done={s.data_seeded}     label="Seed reference data" sub="Chart of accounts, tax tables, etc." sub2="" onClick={() => setActiveStep('data')} active={activeStep === 'data'} />
+          <ChecklistItem done={s.data_seeded}     label="Seed reference data" sub="Chart of accounts, tax tables, etc." onClick={() => setActiveStep('data')} active={activeStep === 'data'} />
           <ChecklistItem done={s.welcome_sent}    label="Send welcome email" sub="First-login instructions to admin user" onClick={() => setActiveStep('welcome')} active={activeStep === 'welcome'} />
 
           {/* Progress bar */}
