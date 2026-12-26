@@ -41,6 +41,9 @@
 .hf-ag table tbody tr { transition: background-color .12s ease; }
 .hf-ag table tbody tr:hover { background: var(--hf-surface-muted); }
 
+/* A tab bar that is wider than the screen scrolls sideways with a slim bar, not a thick one under the tabs. */
+.hf-ag [role="tablist"] { scrollbar-width: thin; }
+
 /* Forms with a fixed number of columns collapse to what fits on a tablet or phone. */
 @media (max-width: 860px) {
   .hf-ag [style*="grid-template-columns: 1fr 1fr"],
@@ -49,6 +52,8 @@
   .hf-ag [style*="grid-template-columns: repeat(5"] { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important; }
 }
 @media (max-width: 560px) {
+  /* A row of headline figures (dashboard, crops) shows two to a line instead of one tall column of cards. */
+  .hf-ag [style*="minmax(170px, 1fr)"], .hf-ag [style*="minmax(150px, 1fr)"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
   /* A row with a name on the left and buttons on the right puts the buttons under the name instead of off the edge. */
   .hf-ag [style*="justify-content: space-between"] { flex-wrap: wrap; row-gap: 8px; }
   .hf-ag input:not([type="checkbox"]):not([type="radio"]), .hf-ag select, .hf-ag button { min-height: 38px; }

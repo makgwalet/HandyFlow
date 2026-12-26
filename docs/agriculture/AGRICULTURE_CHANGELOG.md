@@ -288,3 +288,15 @@ Reviewed from real screenshots of the screens in light, dark and phone width (a 
 - **Checked and left as is:** job cards list and production areas in light and dark (already consistent).
 - **Ran:** budget tab tests 17 (4 new); 13 deliberate breaks, 2 missed at first, all caught after adding Tile tests; Agriculture and navigation web tests 377 pass; type-check at the usual 38.
 - **Not looked at yet:** the dashboard, crop, livestock, finance and registers screens, and the other modules.
+
+## 1041: look pass, round two (web only)
+
+Same method as 1040 (screenshots of the dashboard, farm, crops, animals and stock screens with made-up data; nothing of the harness is committed). Same layout, no behaviour change.
+
+- **Farm tab bar:** a stray vertical scroll arrow and a thick bar showed under the tabs when they were wider than the screen; the bar now scrolls sideways only, with a slim scrollbar.
+- **Phone:** rows of headline figures (dashboard, crops) show two to a line instead of one tall column of cards.
+- **Stock list:** an item below its reorder level now says "Low stock" in words on its own row (before, only the icon colour changed).
+- **Crops:** the status legend beside the figures no longer wraps its count onto a separate line.
+- **Checked and left as is:** dashboard on desktop, farms list, animals, stock list layout.
+- **Ran:** 4 new tests (AgLooks.test.tsx); 6 of 6 deliberate breaks caught; Agriculture web tests 334 pass; tsc compared with the baseline of 38.
+- **Not looked at yet:** groups, sales, cost ledger, profitability, and the other modules. The crop legend wrap is checked by eye only.

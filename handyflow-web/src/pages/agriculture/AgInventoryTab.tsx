@@ -185,6 +185,7 @@ export default function AgInventoryTab({ farmId }: { farmId: string }) {
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  {it.belowReorderLevel && <span style={statusBadge("PENDING")}>Low stock</span>}
                   <span style={statusBadge(it.status)}>{it.status}</span>
                   <AgManage area="inventory">
                   <button onClick={() => setActing({ item: it, kind: "receive" })} title="Receive stock" style={iconBtn}><ArrowDownToLine size={13} /></button>

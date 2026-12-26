@@ -148,7 +148,7 @@ export default function AgCropCyclesTab({ farmId }: { farmId: string }) {
                 <Tooltip formatter={(v, n) => [v, STATUS_LABEL[n as CycleStatus]]} />
               </PieChart>
               <div style={{ fontSize: 11, color: "var(--hf-text-muted)", lineHeight: 1.6 }}>
-                {counts.map(c => <div key={c.status}><span aria-hidden style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: STATUS_FILL[c.status], marginRight: 6 }} />{STATUS_LABEL[c.status]} {c.count}</div>)}
+                {counts.map(c => <div key={c.status} style={{ whiteSpace: "nowrap" }}><span aria-hidden style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: STATUS_FILL[c.status], marginRight: 6 }} />{STATUS_LABEL[c.status]} {c.count}</div>)}
               </div>
             </>
           ) : <p style={{ ...kpiLabel, margin: 0 }}>No cycles yet</p>}

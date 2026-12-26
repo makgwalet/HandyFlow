@@ -61,7 +61,7 @@ export function AgTabs<K extends string>({ tabs, active, onChange, label, size =
   }
   const pad = size === "sm" ? "9px 14px" : "10px 16px"
   return (
-    <div role="tablist" aria-label={label} style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--hf-border)", marginBottom: spacing, overflowX: "auto" }}>
+    <div role="tablist" aria-label={label} style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--hf-border)", marginBottom: spacing, overflowX: "auto", overflowY: "hidden" }}>
       {tabs.map((t, i) => {
         const on = t.key === active
         return (
