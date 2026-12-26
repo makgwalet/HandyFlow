@@ -55,6 +55,9 @@
  * <p>
  * allowedDependencies:
  *   shared        — TenantId/TenantSequenceService/etc.
+ *   identity      — TenantFacade only, read-only: the operator's logo,
+ *                   colour, address, VAT number and bank details for the
+ *                   PDFs (WhseLetterhead).
  *   billing       — FeatureGuard.requireModule(), same as every other
  *                   separately-subscribable module.
  *   accounting    — AccountingFacade, for posting storage+handling revenue
@@ -68,11 +71,9 @@
  *                   scheduler in this codebase.
  * <p>
  * Deliberately NOT a dependency: `supplychain` (see above — no dependency
- * in either direction) or `identity` (this module's own WhseProfile
- * already carries the warehouse operator's own display name, same reason
- * `collectionsagency` skipped `identity` too).
+ * in either direction).
  */
 @org.springframework.modulith.ApplicationModule(
-        allowedDependencies = {"shared", "billing", "accounting", "accounting::*", "evidence", "evidence::*", "notifications", "notifications::*"}
+        allowedDependencies = {"shared", "identity", "billing", "accounting", "accounting::*", "evidence", "evidence::*", "notifications", "notifications::*"}
 )
 package za.co.handyflow.platform.warehousing;

@@ -20,20 +20,16 @@ import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.warehousing.application.internal.WhseClientService;
-import za.co.handyflow.platform.warehousing.application.internal.WhseItemService;
 import za.co.handyflow.platform.warehousing.application.internal.WhseOutboundOrderService;
 import za.co.handyflow.platform.warehousing.application.internal.WhseOutboundOrderService.OutboundLine;
 import za.co.handyflow.platform.warehousing.application.internal.WhsePdfService;
 import za.co.handyflow.platform.warehousing.domain.model.WhseClient;
-import za.co.handyflow.platform.warehousing.domain.model.WhseItem;
 import za.co.handyflow.platform.warehousing.domain.model.WhseOutboundOrder;
 import za.co.handyflow.platform.warehousing.domain.model.WhseOutboundOrderLine;
 import za.co.handyflow.platform.warehousing.dto.*;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /** The fulfilment workflow: order creation, picking/packing/shipping, cancellation, packing-slip PDF, and its supporting evidence (proof of delivery, ...). */
 @RestController
@@ -47,7 +43,6 @@ public class WhseOutboundOrderController {
     private final WhseOutboundOrderService orderService;
     private final za.co.handyflow.platform.warehousing.application.internal.WhseLotAllocationService lotAllocationService;
     private final WhseClientService clientService;
-    private final WhseItemService itemService;
     private final WhsePdfService pdfService;
     private final EvidenceFacade evidenceFacade;
     private final FeatureGuard featureGuard;
@@ -170,17 +165,8 @@ public class WhseOutboundOrderController {
         TenantId tenantId = TenantContext.getTenantIdAsObject();
         WhseOutboundOrder order = orderService.get(tenantId, id);
         WhseClient client = clientService.get(tenantId, order.getClientId());
-        List<WhseOutboundOrderLine> lines = orderService.listLines(tenantId, id);
-        Map<UUID, WhseItem> itemsById = itemService.listAllActiveForClient(tenantId, order.getClientId()).stream()
-                .collect(Collectors.toMap(WhseItem::getId, i -> i));
-        byte[] pdf = pdfService.generatePackingSlip(null, client, order, lines, itemsById);
-        return ResponseEntity.ok()
-                .header("Content-Disposition", "attachment; filename=\"packing-slip-" + nullSafe(order.getOrderReference()) + ".pdf\"")
-                .body(pdf);
-    }
-
-    private static String nullSafe(String s) {
-        return s != null ? s : "order";
+        WhsePdfService.PdfFile file = pdfService.packingSlip(tenantId, client, order);
+        return ResponseEntity.ok().header("Content-Disposition", file.contentDisposition()).body(file.bytes());
     }
 
     // ── Evidence (proof of delivery, signed POD, ...) ───────────────────────────

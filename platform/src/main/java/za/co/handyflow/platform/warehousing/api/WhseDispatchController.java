@@ -15,8 +15,6 @@ import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.warehousing.application.internal.WhseDispatchService;
 import za.co.handyflow.platform.warehousing.application.internal.WhsePdfService;
-import za.co.handyflow.platform.warehousing.application.internal.WhseProfileService;
-import za.co.handyflow.platform.warehousing.domain.model.WhseProfile;
 import za.co.handyflow.platform.warehousing.dto.CancelManifestRequest;
 import za.co.handyflow.platform.warehousing.dto.CreateManifestRequest;
 import za.co.handyflow.platform.warehousing.dto.ManifestOrderRequest;
@@ -37,7 +35,6 @@ public class WhseDispatchController {
 
     private final WhseDispatchService service;
     private final WhsePdfService pdfService;
-    private final WhseProfileService profileService;
     private final FeatureGuard featureGuard;
 
     private TenantId tenant() { return TenantContext.getTenantIdAsObject(); }
@@ -119,11 +116,8 @@ public class WhseDispatchController {
     public ResponseEntity<byte[]> pdf(@PathVariable UUID id) {
         featureGuard.requireModule("warehousing");
         WhseDispatchService.ManifestDetail detail = service.get(tenant(), id);
-        WhseProfile profile = profileService.get(tenant());
-        byte[] bytes = pdfService.generateManifest(profile != null ? profile.getWarehouseName() : null, detail);
-        return ResponseEntity.ok()
-                .header("Content-Disposition", "attachment; filename=\"manifest-" + detail.manifest().manifestNumber() + ".pdf\"")
-                .body(bytes);
+        WhsePdfService.PdfFile file = pdfService.manifest(tenant(), detail);
+        return ResponseEntity.ok().header("Content-Disposition", file.contentDisposition()).body(file.bytes());
     }
 
     @PostMapping("/outbound-orders/{id}/delivery")

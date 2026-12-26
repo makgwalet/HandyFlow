@@ -2,6 +2,16 @@
 
 Earlier history (patches up to 0727, migrations V599 to V637) is in the project documents and the migrations themselves.
 
+## 1032 — New design for the five PDFs (server only, no migration)
+Client invoice, packing slip, dispatch manifest, stock statement and package label are printed on the shared HTML renderer (OpenHTMLtoPDF) with the company's logo, colour, address, VAT number and bank details from Settings. OpenPDF is no longer used in this module. New package `application/internal/documents`; the module may now depend on `identity` (TenantFacade, read only).
+- Invoice: amount due and how to pay, the charges, then the storage worked out per item and rate, position fees and handling charges. It says "Tax invoice" only when VAT is charged and the company has a VAT number. DRAFT and REJECTED have a watermark and no payment details. The billing period starts the day after the previous period's end, which is the first day charged.
+- Packing slip: lots, expiry dates, serials, quantity to follow, packages, handling notes, order barcode, receipt panel. The internal status is not shown.
+- Manifest: packages and weight per delivery, a place for each receiver to sign, load list, hazardous and temperature flags, sign-off by loader, driver and gate.
+- Stock statement: lot, expiry and condition, subtotals per item. Expired stock and blocked lots do not count as available. Items made inactive keep their name.
+- Label: 100 x 150 mm, black only, Code 128 with the same text as the ZPL label.
+Still open: billing always sets VAT to 0 and a client has no VAT number field, so today every invoice prints as "Invoice". The label barcode is not a GS1 SSCC; that needs a GS1 company prefix.
+Checks: 19 tests on the page text, invoice lines and barcode rules pass; every query run on a PostgreSQL copy with all migrations, including as another tenant. Not run: Maven, Spring, and `WhseDocumentsRenderTest` (the real PDF engine and barcode scan).
+
 ## 1012 — Move a plate with its stock (server and web, no migration)
 New endpoint `POST /api/v1/warehousing/plate-stock/{plateId}/move` with `{ toLocationId }`. It needs PICK_PACK, MANAGE or ADMIN (receiving alone is not enough). The plate and every stock line recorded on it go to the new location in one step. Each line is a TRANSFER through the normal stock ledger (one row out, one row in, reference type LICENCE_PLATE and the plate number, note "Plate moved"), and the plate line follows the stock to its new position. The destination must be an active storage location of the plate's warehouse, not the plate's current location, with room (if a capacity is set) and not holding another client's stock. If any line has less free stock than the plate says (on hand less allocated), or any location check fails, nothing moves and the message says which. Voided plates and empty plates cannot be moved. Audited as WHSE_PLATE_MOVED.
 Recording stock on a plate (0986) still changes no quantity. On Labels, Pallet plates, Stock, an issued plate with stock now has a "Move plate" section: choose the new location and press "Move plate and its stock". The old words "it does not move stock" are replaced.

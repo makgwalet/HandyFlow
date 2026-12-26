@@ -1,22 +1,24 @@
 package za.co.handyflow.platform.warehousing.application.internal;
 
-import com.lowagie.text.pdf.PdfReader;
-import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import za.co.handyflow.platform.warehousing.application.internal.documents.WhseDocModels.HandlingLine;
+import za.co.handyflow.platform.warehousing.application.internal.documents.WhseDocModels.SummaryLine;
 import za.co.handyflow.platform.warehousing.domain.model.WhseBillingInvoice;
-import za.co.handyflow.platform.warehousing.domain.model.WhseClient;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/** The lines WhsePdfService puts on an invoice. How the pages look is tested in the documents package. */
 class WhsePdfServiceInvoiceTest {
-
-    private final WhsePdfService pdf = new WhsePdfService();
 
     private static WhseBillingInvoice invoice(String storage, String topUp) {
         WhseBillingInvoice inv = WhseBillingInvoice.create(UUID.randomUUID(), UUID.randomUUID(), "WH-0001",
@@ -26,16 +28,20 @@ class WhsePdfServiceInvoiceTest {
         return inv;
     }
 
+    private static void sameMoney(String expected, BigDecimal actual) { assertEquals(0, new BigDecimal(expected).compareTo(actual), () -> expected + " but was " + actual); }
+
+    private static BigDecimal sum(List<SummaryLine> lines) { return lines.stream().map(SummaryLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add); }
+
     @Test
     @DisplayName("with a top-up, storage is split into goods held and the minimum-charge top-up")
     void topUpIsItsOwnLine() {
-        List<WhsePdfService.InvoiceLine> lines = WhsePdfService.invoiceLines(invoice("900.00", "620.00"));
+        WhseBillingInvoice inv = invoice("900.00", "620.00");
+        List<SummaryLine> lines = WhsePdfService.chargeLines(inv);
         assertEquals("Storage of goods held", lines.get(0).label());
-        assertEquals(0, new BigDecimal("280.00").compareTo(lines.get(0).amount()));
-        assertTrue(lines.get(1).label().startsWith("Storage minimum charge top-up"));
-        assertEquals(0, new BigDecimal("620.00").compareTo(lines.get(1).amount()));
-        // the split never changes what is charged
-        assertEquals(0, new BigDecimal("900.00").compareTo(lines.get(0).amount().add(lines.get(1).amount())));
+        sameMoney("280.00", lines.get(0).amount());
+        assertEquals("Storage minimum charge top-up", lines.get(1).label());
+        sameMoney("620.00", lines.get(1).amount());
+        sameMoney(inv.getSubtotal().toPlainString(), sum(lines));
     }
 
     @Test
@@ -43,34 +49,19 @@ class WhsePdfServiceInvoiceTest {
     void positionFeesLine() {
         WhseBillingInvoice inv = invoice("900.00", "100.00");
         inv.recordLocationFees(new BigDecimal("300.00"));
-        List<WhsePdfService.InvoiceLine> lines = WhsePdfService.invoiceLines(inv);
-        assertEquals(0, new BigDecimal("500.00").compareTo(lines.get(0).amount()));
-        assertEquals("Pallet / bin position fees", lines.get(1).label());
-        assertEquals(0, new BigDecimal("300.00").compareTo(lines.get(1).amount()));
+        List<SummaryLine> lines = WhsePdfService.chargeLines(inv);
+        sameMoney("500.00", lines.get(0).amount());
+        assertEquals("Pallet and bin position fees", lines.get(1).label());
+        sameMoney("300.00", lines.get(1).amount());
         assertTrue(lines.get(2).label().contains("top-up"));
+        sameMoney(inv.getSubtotal().toPlainString(), sum(lines));
     }
 
     @Test
     @DisplayName("with no top-up there is a single storage line and no top-up row")
     void noTopUp() {
-        List<WhsePdfService.InvoiceLine> lines = WhsePdfService.invoiceLines(invoice("900.00", null));
-        assertEquals("Storage", lines.get(0).label());
-        assertTrue(lines.stream().noneMatch(l -> l.label().contains("top-up")));
-        assertEquals("Total", lines.get(lines.size() - 1).label());
-    }
-
-    @Test
-    @DisplayName("the PDF is produced and shows the top-up line and the draft warning")
-    void pdfText() throws Exception {
-        WhseClient client = WhseClient.create(UUID.randomUUID(), "Acme Traders", null, null, null, null, null, null, null, null, null);
-        byte[] bytes = pdf.generateBillingInvoice("Cape Cold Store", "2019/123456/07", client, invoice("900.00", "620.00"));
-        assertTrue(bytes.length > 500);
-        PdfReader reader = new PdfReader(bytes);
-        String text = new PdfTextExtractor(reader).getTextFromPage(1);
-        assertTrue(text.contains("WH-0001"));
-        assertTrue(text.contains("Storage minimum charge top-up"));
-        assertTrue(text.contains("620.00"));
-        assertTrue(text.contains("NOT A TAX INVOICE"), "a DRAFT invoice must not read as an issued tax invoice");
+        List<SummaryLine> lines = WhsePdfService.chargeLines(invoice("900.00", null));
+        assertEquals(List.of("Storage", "Handling"), lines.stream().map(SummaryLine::label).toList());
     }
 
     private static WhseActivityBillingService.ChargeRow charge(String type, String desc, String qty, String price, String amount) {
@@ -79,24 +70,38 @@ class WhsePdfServiceInvoiceTest {
     }
 
     @Test
-    @DisplayName("the PDF lists the activity charges behind the handling fee, with their total")
-    void pdfListsActivityCharges() throws Exception {
-        WhseClient client = WhseClient.create(UUID.randomUUID(), "Acme Traders", null, null, null, null, null, null, null, null, null);
-        byte[] bytes = pdf.generateBillingInvoice("Cape Cold Store", "2019/123456/07", client, invoice("900.00", null),
-                List.of(charge("UNIT_PICKED", null, "40", "0.75", "30.00"), charge("MANUAL", "Labelling pallets", "4", "5.00", "20.00")));
-        String text = new PdfTextExtractor(new PdfReader(bytes)).getTextFromPage(1);
-        assertTrue(text.contains("Handling charges"));
-        assertTrue(text.contains("Units picked"));
-        assertTrue(text.contains("Labelling pallets"));
-        assertTrue(text.contains("Total of the charges above: 50.00"));
-        assertFalse(text.contains("the handling fee on this invoice is"), "the list matches the 50.00 handling fee, so no note");
+    @DisplayName("the activity charges behind the handling fee are listed with their total")
+    void listsActivityCharges() {
+        List<HandlingLine> out = new ArrayList<>();
+        String note = WhsePdfService.handlingLines(invoice("900.00", null),
+                List.of(charge("UNIT_PICKED", null, "40", "0.75", "30.00"), charge("MANUAL", "Labelling pallets", "4", "5.00", "20.00")), out);
+        assertEquals(List.of("Units picked", "Labelling pallets", "Total handling"), out.stream().map(HandlingLine::description).toList());
+        assertEquals("50.00", out.get(2).amount());
+        assertNull(note, "the list matches the 50.00 handling fee, so no note");
+        assertNotNull(WhsePdfService.handlingLines(invoice("900.00", null), List.of(charge("MANUAL", "Other", "1", "20", "20.00")), new ArrayList<>()));
     }
 
     @Test
-    @DisplayName("with no activity charges the PDF has no charge section (the four-argument form is unchanged)")
-    void pdfWithoutCharges() throws Exception {
-        WhseClient client = WhseClient.create(UUID.randomUUID(), "Acme Traders", null, null, null, null, null, null, null, null, null);
-        String text = new PdfTextExtractor(new PdfReader(pdf.generateBillingInvoice("Cape Cold Store", null, client, invoice("900.00", null)))).getTextFromPage(1);
-        assertFalse(text.contains("Handling charges"));
+    void noChargesMeansNoLines() {
+        List<HandlingLine> out = new ArrayList<>();
+        assertNull(WhsePdfService.handlingLines(invoice("900.00", null), List.of(), out));
+        assertNull(WhsePdfService.handlingLines(invoice("900.00", null), null, out));
+        assertTrue(out.isEmpty());
+    }
+
+    @Test
+    @DisplayName("a client name can not break the file name")
+    void fileNames() {
+        assertEquals("Stock statement AB Foods.pdf", WhsePdfService.fileName("Stock statement A\"B\r\n Foods"));
+        assertEquals("Packing slip PO-1-2.pdf", WhsePdfService.fileName("Packing slip PO/1/2"));
+        assertEquals("document.pdf", WhsePdfService.fileName("\"\""));
+    }
+
+    @Test
+    @DisplayName("no Warehousing class uses the old PDF library")
+    void openPdfIsGone() throws Exception {
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java/za/co/handyflow/platform/warehousing"))) {
+            for (Path p : files.filter(f -> f.toString().endsWith(".java")).toList()) assertFalse(Files.readString(p).contains("com.lowagie"), p.toString());
+        }
     }
 }

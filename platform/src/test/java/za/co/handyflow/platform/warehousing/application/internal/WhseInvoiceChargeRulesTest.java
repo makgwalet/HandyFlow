@@ -81,7 +81,7 @@ class WhseInvoiceChargeRulesTest {
         String pdf = strip(Files.readString(Path.of(ROOT + "application/internal/WhsePdfService.java")));
         assertThat(pdf.contains("WhseInvoiceChargeRules.rows(")).isTrue();
         assertThat(pdf.contains("WhseInvoiceChargeRules.mismatchNote(")).isTrue();
-        assertThat(pdf.contains("if (activityCharges == null || activityCharges.isEmpty()) return;")).isTrue();
+        assertThat(pdf.contains("if (activityCharges == null || activityCharges.isEmpty()) return null;")).isTrue();
         String ctl = strip(Files.readString(Path.of(ROOT + "api/WhseBillingController.java")));
         assertThat(ctl.contains("activityBilling.invoiceCharges(tenantId, id)")).isTrue();
     }

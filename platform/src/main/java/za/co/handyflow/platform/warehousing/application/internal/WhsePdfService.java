@@ -1,481 +1,215 @@
 package za.co.handyflow.platform.warehousing.application.internal;
 
-import com.lowagie.text.Document;
-import com.lowagie.text.Element;
-import com.lowagie.text.Font;
-import com.lowagie.text.FontFactory;
-import com.lowagie.text.PageSize;
-import com.lowagie.text.Paragraph;
-import com.lowagie.text.Phrase;
-import com.lowagie.text.pdf.ColumnText;
-import com.lowagie.text.pdf.PdfPCell;
-import com.lowagie.text.pdf.PdfPTable;
-import com.lowagie.text.pdf.PdfPageEventHelper;
-import com.lowagie.text.pdf.PdfWriter;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
-import za.co.handyflow.platform.warehousing.domain.model.WhseClient;
-import za.co.handyflow.platform.warehousing.domain.model.WhseInventory;
-import za.co.handyflow.platform.warehousing.domain.model.WhseItem;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ContentDisposition;
+import org.springframework.stereotype.Service;
+import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.document.DocumentFormat;
+import za.co.handyflow.platform.shared.document.DocumentRenderer;
+import za.co.handyflow.platform.warehousing.application.internal.documents.WhseDocModels;
+import za.co.handyflow.platform.warehousing.application.internal.documents.WhseDocumentReader;
+import za.co.handyflow.platform.warehousing.application.internal.documents.WhseDocuments;
+import za.co.handyflow.platform.warehousing.application.internal.documents.WhseLetterhead;
 import za.co.handyflow.platform.warehousing.domain.model.WhseBillingInvoice;
-import za.co.handyflow.platform.warehousing.domain.model.WhseLocation;
+import za.co.handyflow.platform.warehousing.domain.model.WhseClient;
 import za.co.handyflow.platform.warehousing.domain.model.WhseOutboundOrder;
-import za.co.handyflow.platform.warehousing.domain.model.WhseOutboundOrderLine;
 
-import java.awt.Color;
-import java.io.ByteArrayOutputStream;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
- * Warehousing document generation. Built on OpenPDF (com.lowagie.text.*),
- * same structure/brand colors/footer technique as every other PDF service
- * in this codebase (e.g. CollAgencyPdfService) — see that class's own
- * Javadoc for why OpenPDF and not iText7/OpenHTMLtoPDF.
- * <p>
- * Two documents:
- * <ul>
- *   <li>{@link #generateInventoryStatement} — a client's current stock
- *   position across every location, the downloadable/printable version of
- *   the same data the client portal's own inventory view is built from
- *   (see WhsePortalDataService.getMyInventory()).</li>
- *   <li>{@link #generatePackingSlip} — a delivery note for one outbound
- *   order: what was ordered, where it shipped to, and (once shipped)
- *   carrier/tracking details. This is the module's proof-of-fulfilment
- *   document — a client-facing companion to the physical shipment, and
- *   a natural candidate to also attach as Evidence against the order (see
- *   the API layer's evidence wiring).</li>
- * </ul>
+ * Prints the Warehousing PDFs (client invoice, packing slip, dispatch manifest, stock statement, package label) on the
+ * shared HTML renderer ({@code documents/whse-document.html}, OpenHTMLtoPDF) in the operator's own logo and colour.
+ *
+ * <p>Callers load the main record and so check it belongs to the tenant; {@link WhseDocumentReader} reads the related rows
+ * for the same tenant, and {@link WhseDocuments} builds the page.
  */
-@Slf4j
-@Component
+@Service
+@RequiredArgsConstructor
 public class WhsePdfService {
 
-    private static final Color BRAND_COLOR = new Color(30, 41, 59);
-    private static final Font TITLE_FONT = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16, Color.WHITE);
-    private static final Font SUBTITLE_FONT = FontFactory.getFont(FontFactory.HELVETICA, 10, Color.WHITE);
-    private static final Font TABLE_HEADER_FONT = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.WHITE);
-    private static final Font TABLE_CELL_FONT = FontFactory.getFont(FontFactory.HELVETICA, 9);
-    private static final Font FOOTER_FONT = FontFactory.getFont(FontFactory.HELVETICA, 8, Color.GRAY);
-    private static final Font BODY_FONT = FontFactory.getFont(FontFactory.HELVETICA, 11);
-    private static final Font BODY_BOLD_FONT = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11);
-    private static final Font SECTION_FONT = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12);
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy");
+    static final String TEMPLATE = "whse-document";
+    private static final DateTimeFormatter ISSUED = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH);
 
-    public byte[] generateInventoryStatement(String warehouseName, WhseClient client, List<WhseInventory> positions,
-                                              Map<java.util.UUID, WhseItem> itemsById,
-                                              Map<java.util.UUID, WhseLocation> locationsById) {
-        Document doc = new Document(PageSize.A4.rotate(), 30, 30, 60, 40);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            PdfWriter writer = PdfWriter.getInstance(doc, out);
-            writer.setPageEvent(new FooterHandler("Inventory Statement — " + client.getTradingName()));
-            doc.open();
-            addHeader(doc, warehouseName, "Inventory Statement — " + client.getTradingName(), positions.size());
+    private final WhseLetterhead     letterhead;
+    private final WhseDocumentReader reader;
+    private final DocumentRenderer   renderer;
 
-            String[] headers = {"SKU", "Description", "Location", "Qty On Hand", "Qty Allocated", "Available"};
-            float[] widths = {1.3f, 2.4f, 1.2f, 1.2f, 1.2f, 1.2f};
-            PdfPTable table = new PdfPTable(widths);
-            table.setWidthPercentage(100);
-            table.setSpacingBefore(10);
-            for (String h : headers) {
-                PdfPCell cell = new PdfPCell(new Phrase(h, TABLE_HEADER_FONT));
-                cell.setBackgroundColor(BRAND_COLOR);
-                cell.setPadding(5);
-                table.addCell(cell);
-            }
-            for (WhseInventory p : positions) {
-                WhseItem item = itemsById.get(p.getItemId());
-                WhseLocation location = locationsById.get(p.getLocationId());
-                for (String value : new String[]{
-                        item != null ? nullSafe(item.getSku()) : p.getItemId().toString(),
-                        item != null ? nullSafe(item.getDescription()) : "",
-                        location != null ? nullSafe(location.getCode()) : p.getLocationId().toString(),
-                        p.getQtyOnHand().toPlainString(),
-                        p.getQtyAllocated().toPlainString(),
-                        p.available().toPlainString()
-                }) {
-                    PdfPCell cell = new PdfPCell(new Phrase(value, TABLE_CELL_FONT));
-                    cell.setPadding(4);
-                    table.addCell(cell);
-                }
-            }
-            if (positions.isEmpty()) {
-                PdfPCell empty = new PdfPCell(new Phrase("No stock currently held", TABLE_CELL_FONT));
-                empty.setColspan(headers.length);
-                empty.setPadding(8);
-                empty.setHorizontalAlignment(Element.ALIGN_CENTER);
-                table.addCell(empty);
-            }
-            doc.add(table);
-            doc.close();
-            return out.toByteArray();
-        } catch (Exception e) {
-            log.error("Failed to generate inventory statement for client {}: {}", client.getId(), e.getMessage(), e);
-            throw new RuntimeException("Failed to generate inventory statement", e);
+    @Value("${handyflow.warehousing.billing-zone:Africa/Johannesburg}")
+    private String zone = "Africa/Johannesburg";
+
+    /** A rendered document and the file name to download it as. */
+    public record PdfFile(byte[] bytes, String fileName) {
+        /** {@code attachment; filename="…"; filename*=UTF-8''…}, so a client's name can never break the header. */
+        public String contentDisposition() {
+            return ContentDisposition.attachment().filename(fileName, StandardCharsets.UTF_8).build().toString();
         }
     }
 
-    public byte[] generatePackingSlip(String warehouseName, WhseClient client, WhseOutboundOrder order,
-                                       List<WhseOutboundOrderLine> lines, Map<java.util.UUID, WhseItem> itemsById) {
-        Document doc = new Document(PageSize.A4, 50, 50, 60, 50);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            PdfWriter writer = PdfWriter.getInstance(doc, out);
-            String reportTitle = "Packing Slip — " + nullSafe(order.getOrderReference());
-            writer.setPageEvent(new FooterHandler(reportTitle));
-            doc.open();
-
-            PdfPTable header = new PdfPTable(1);
-            header.setWidthPercentage(100);
-            PdfPCell headerCell = new PdfPCell();
-            headerCell.setBackgroundColor(BRAND_COLOR);
-            headerCell.setPadding(12);
-            headerCell.setBorder(0);
-            headerCell.addElement(new Paragraph(reportTitle, TITLE_FONT));
-            headerCell.addElement(new Paragraph(
-                    (warehouseName != null ? warehouseName : "HandyFlow") + " · " + client.getTradingName()
-                            + " · generated " + LocalDate.now().format(DATE_FMT), SUBTITLE_FONT));
-            header.addCell(headerCell);
-            doc.add(header);
-            doc.add(new Paragraph(" "));
-
-            doc.add(new Paragraph("Ship To", SECTION_FONT));
-            doc.add(new Paragraph(nullSafe(order.getShipToName()), BODY_BOLD_FONT));
-            if (order.getShipToAddress() != null) doc.add(new Paragraph(order.getShipToAddress(), BODY_FONT));
-            doc.add(new Paragraph(" "));
-
-            doc.add(new Paragraph("Order Details", SECTION_FONT));
-            doc.add(new Paragraph("Status: " + order.getStatus(), BODY_FONT));
-            if (order.getRequestedShipDate() != null) {
-                doc.add(new Paragraph("Requested ship date: " + order.getRequestedShipDate().format(DATE_FMT), BODY_FONT));
-            }
-            if (order.getCarrier() != null) doc.add(new Paragraph("Carrier: " + order.getCarrier(), BODY_FONT));
-            if (order.getTrackingNumber() != null) doc.add(new Paragraph("Tracking: " + order.getTrackingNumber(), BODY_FONT));
-            doc.add(new Paragraph(" "));
-
-            String[] headers = {"SKU", "Description", "Qty Ordered", "Qty Picked", "Short"};
-            float[] widths = {1.2f, 2.2f, 0.9f, 0.9f, 0.8f};
-            PdfPTable table = new PdfPTable(widths);
-            table.setWidthPercentage(100);
-            table.setSpacingBefore(6);
-            for (String h : headers) {
-                PdfPCell cell = new PdfPCell(new Phrase(h, TABLE_HEADER_FONT));
-                cell.setBackgroundColor(BRAND_COLOR);
-                cell.setPadding(5);
-                table.addCell(cell);
-            }
-            for (WhseOutboundOrderLine line : lines) {
-                WhseItem item = itemsById.get(line.getItemId());
-                for (String value : new String[]{
-                        item != null ? nullSafe(item.getSku()) : line.getItemId().toString(),
-                        item != null ? nullSafe(item.getDescription()) : "",
-                        line.getQtyOrdered().toPlainString(),
-                        line.getQtyPicked().toPlainString(),
-                        line.getQtyShort().signum() > 0 ? line.getQtyShort().toPlainString() : "-"
-                }) {
-                    PdfPCell cell = new PdfPCell(new Phrase(value, TABLE_CELL_FONT));
-                    cell.setPadding(4);
-                    table.addCell(cell);
-                }
-            }
-            doc.add(table);
-            doc.close();
-            return out.toByteArray();
-        } catch (Exception e) {
-            log.error("Failed to generate packing slip for order {}: {}", order.getId(), e.getMessage(), e);
-            throw new RuntimeException("Failed to generate packing slip", e);
-        }
-    }
-
-    /** One row of the invoice's amounts table. {@code emphasis} rows (totals) are drawn bold. */
-    record InvoiceLine(String label, BigDecimal amount, boolean emphasis) {}
+    // ── client invoice ────────────────────────────────────────────────────────
 
     /**
-     * The amounts on an invoice, in order. The storage fee is shown as stored goods plus, when the contract minimum
-     * lifted it, a separate "minimum charge top-up" line, so the client can see why storage is more than the goods held.
+     * The charges on the invoice. A contract-minimum top-up and pallet/bin position fees are part of the stored storage
+     * fee, so they are split out as their own lines; the lines always add up to the invoice's subtotal.
      */
-    static List<InvoiceLine> invoiceLines(WhseBillingInvoice inv) {
-        BigDecimal topUp = inv.getStorageMinimumTopup() == null ? BigDecimal.ZERO : inv.getStorageMinimumTopup();
-        BigDecimal positionFees = inv.getStorageLocationFees() == null ? BigDecimal.ZERO : inv.getStorageLocationFees();
-        List<InvoiceLine> lines = new ArrayList<>();
-        BigDecimal goods = inv.getStorageFee().subtract(topUp).subtract(positionFees);
+    static List<WhseDocModels.SummaryLine> chargeLines(WhseBillingInvoice inv) {
+        BigDecimal topUp = nz(inv.getStorageMinimumTopup()), positionFees = nz(inv.getStorageLocationFees());
+        List<WhseDocModels.SummaryLine> lines = new ArrayList<>();
         if (topUp.signum() > 0 || positionFees.signum() > 0) {
-            lines.add(new InvoiceLine("Storage of goods held", goods, false));
-            if (positionFees.signum() > 0) lines.add(new InvoiceLine("Pallet / bin position fees", positionFees, false));
-            if (topUp.signum() > 0) lines.add(new InvoiceLine("Storage minimum charge top-up (contract minimum)", topUp, false));
+            lines.add(new WhseDocModels.SummaryLine("Storage of goods held", goodsStorage(inv)));
+            if (positionFees.signum() > 0) lines.add(new WhseDocModels.SummaryLine("Pallet and bin position fees", positionFees));
+            if (topUp.signum() > 0) lines.add(new WhseDocModels.SummaryLine("Storage minimum charge top-up", topUp));
         } else {
-            lines.add(new InvoiceLine("Storage", inv.getStorageFee(), false));
+            lines.add(new WhseDocModels.SummaryLine("Storage", nz(inv.getStorageFee())));
         }
-        lines.add(new InvoiceLine("Handling", inv.getHandlingFee(), false));
-        lines.add(new InvoiceLine("Subtotal", inv.getSubtotal(), true));
-        lines.add(new InvoiceLine("VAT", inv.getVatAmount(), false));
-        lines.add(new InvoiceLine("Total", inv.getTotal(), true));
-        BigDecimal paid = inv.getAmountPaid() == null ? BigDecimal.ZERO : inv.getAmountPaid();
-        if (paid.signum() > 0) {
-            lines.add(new InvoiceLine("Paid", paid, false));
-            lines.add(new InvoiceLine("Balance due", inv.getTotal().subtract(paid), true));
-        }
+        lines.add(new WhseDocModels.SummaryLine("Handling", nz(inv.getHandlingFee())));
         return lines;
     }
 
-    public byte[] generateBillingInvoice(String warehouseName, String warehouseRegistration, WhseClient client, WhseBillingInvoice inv) {
-        return generateBillingInvoice(warehouseName, warehouseRegistration, client, inv, List.of());
+    private static BigDecimal goodsStorage(WhseBillingInvoice inv) {
+        return nz(inv.getStorageFee()).subtract(nz(inv.getStorageMinimumTopup())).subtract(nz(inv.getStorageLocationFees()));
     }
 
-    /** As above, and when the invoice's handling fee is made of activity charges, a second table lists them. */
-    public byte[] generateBillingInvoice(String warehouseName, String warehouseRegistration, WhseClient client, WhseBillingInvoice inv,
-                                         List<WhseActivityBillingService.ChargeRow> activityCharges) {
-        Document doc = new Document(PageSize.A4, 50, 50, 60, 50);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            PdfWriter writer = PdfWriter.getInstance(doc, out);
-            String title = "Invoice " + nullSafe(inv.getInvoiceNumber());
-            writer.setPageEvent(new FooterHandler(title));
-            doc.open();
+    public PdfFile invoice(TenantId tenantId, WhseClient client, WhseBillingInvoice inv, List<WhseActivityBillingService.ChargeRow> activityCharges) {
+        var lh = letterhead.forTenant(tenantId);
+        List<WhseDocModels.HandlingLine> handling = new ArrayList<>();
+        String note = handlingLines(inv, activityCharges, handling);
 
-            PdfPTable header = new PdfPTable(1);
-            header.setWidthPercentage(100);
-            PdfPCell headerCell = new PdfPCell();
-            headerCell.setBackgroundColor(BRAND_COLOR);
-            headerCell.setPadding(12);
-            headerCell.setBorder(0);
-            headerCell.addElement(new Paragraph(title, TITLE_FONT));
-            headerCell.addElement(new Paragraph((warehouseName != null ? warehouseName : "HandyFlow")
-                    + (warehouseRegistration != null && !warehouseRegistration.isBlank() ? " · Reg " + warehouseRegistration : ""), SUBTITLE_FONT));
-            header.addCell(headerCell);
-            doc.add(header);
-            doc.add(new Paragraph(" "));
-
-            if ("DRAFT".equals(inv.getStatus()) || "REJECTED".equals(inv.getStatus())) {
-                // Not an issued tax document until a second person has approved it.
-                doc.add(new Paragraph(("REJECTED".equals(inv.getStatus()) ? "REJECTED" : "DRAFT") + " — NOT YET APPROVED, NOT A TAX INVOICE",
-                        FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, new Color(180, 40, 40))));
-                doc.add(new Paragraph(" "));
-            }
-
-            doc.add(new Paragraph("Billed to", SECTION_FONT));
-            doc.add(new Paragraph(nullSafe(client.getTradingName()), BODY_BOLD_FONT));
-            if (client.getRegistrationNumber() != null) doc.add(new Paragraph("Reg " + client.getRegistrationNumber(), BODY_FONT));
-            if (client.getAddress() != null) doc.add(new Paragraph(client.getAddress(), BODY_FONT));
-            doc.add(new Paragraph(" "));
-
-            doc.add(new Paragraph("Invoice date: " + inv.getInvoiceDate().format(DATE_FMT), BODY_FONT));
-            doc.add(new Paragraph("Period: " + inv.getPeriodStart().format(DATE_FMT) + " to " + inv.getPeriodEnd().format(DATE_FMT), BODY_FONT));
-            doc.add(new Paragraph("Due: " + inv.getDueDate().format(DATE_FMT), BODY_FONT));
-            doc.add(new Paragraph(" "));
-
-            PdfPTable table = new PdfPTable(new float[]{3.4f, 1.2f});
-            table.setWidthPercentage(100);
-            for (String h : new String[]{"Description", "Amount (ZAR)"}) {
-                PdfPCell cell = new PdfPCell(new Phrase(h, TABLE_HEADER_FONT));
-                cell.setBackgroundColor(BRAND_COLOR);
-                cell.setPadding(5);
-                if (!"Description".equals(h)) cell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                table.addCell(cell);
-            }
-            Font bold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9);
-            for (InvoiceLine l : invoiceLines(inv)) {
-                PdfPCell label = new PdfPCell(new Phrase(l.label(), l.emphasis() ? bold : TABLE_CELL_FONT));
-                label.setPadding(4);
-                PdfPCell amount = new PdfPCell(new Phrase(l.amount().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(), l.emphasis() ? bold : TABLE_CELL_FONT));
-                amount.setPadding(4);
-                amount.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                table.addCell(label);
-                table.addCell(amount);
-            }
-            doc.add(table);
-            BigDecimal topUp = inv.getStorageMinimumTopup() == null ? BigDecimal.ZERO : inv.getStorageMinimumTopup();
-            if (topUp.signum() > 0) {
-                doc.add(new Paragraph(" "));
-                doc.add(new Paragraph("The top-up brings this period's storage up to the minimum storage charge agreed for your account.", FOOTER_FONT));
-            }
-            addActivityCharges(doc, inv, activityCharges);
-            doc.close();
-            return out.toByteArray();
-        } catch (Exception e) {
-            log.error("Failed to generate invoice {}: {}", inv.getId(), e.getMessage(), e);
-            throw new RuntimeException("Failed to generate invoice", e);
-        }
+        List<String> to = new ArrayList<>(lines(client.getAddress()));
+        if (notBlank(client.getRegistrationNumber())) to.add("Reg " + client.getRegistrationNumber().trim());
+        // Storage is charged for the days after the previous invoice's last day, so the first day billed is the day after periodStart.
+        LocalDate firstDay = inv.getPeriodStart() == null ? null : inv.getPeriodStart().plusDays(1);
+        var model = new WhseDocModels.Invoice(inv.getInvoiceNumber(), inv.getStatus(), inv.getInvoiceDate(), inv.getDueDate(), firstDay, inv.getPeriodEnd(),
+                lh.site(), new WhseDocModels.Party("Billed to", client.getTradingName(), to),
+                null,   // the client record has no VAT number yet; the page prints one as soon as it is passed here
+                chargeLines(inv), inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(),
+                goodsStorage(inv), nz(inv.getStorageLocationFees()),
+                reader.storage(tenantId, inv.getId()), reader.positions(tenantId, inv.getId()), handling, note,
+                nz(inv.getStorageMinimumTopup()).signum() > 0);
+        return print(WhseDocuments.invoice(lh.brand(), lh.company(), model, now().toLocalDate(), issued()), "Invoice " + inv.getInvoiceNumber());
     }
 
-    /** The charges behind the handling fee, when there are any. Listed as they were written; nothing is recalculated. */
-    private void addActivityCharges(Document doc, WhseBillingInvoice inv, List<WhseActivityBillingService.ChargeRow> activityCharges) throws Exception {
-        if (activityCharges == null || activityCharges.isEmpty()) return;
+    /** Adds the frozen handling charges to {@code out} and returns the note to print when they do not add up to the invoice's handling fee. */
+    static String handlingLines(WhseBillingInvoice inv, List<WhseActivityBillingService.ChargeRow> activityCharges, List<WhseDocModels.HandlingLine> out) {
+        if (activityCharges == null || activityCharges.isEmpty()) return null;
         List<WhseInvoiceChargeRules.Charge> charges = activityCharges.stream()
                 .map(c -> new WhseInvoiceChargeRules.Charge(c.eventDate(), c.eventType(), c.description(), c.quantity(), c.unitPrice(), c.amount())).toList();
-        doc.add(new Paragraph(" "));
-        doc.add(new Paragraph("Handling charges", SECTION_FONT));
-        PdfPTable t = new PdfPTable(new float[]{1.3f, 3.1f, 0.9f, 1.2f, 1.3f});
-        t.setWidthPercentage(100);
-        String[] heads = {"Date", "Work done", "Qty", "Price (ZAR)", "Amount (ZAR)"};
-        for (int i = 0; i < heads.length; i++) {
-            PdfPCell cell = new PdfPCell(new Phrase(heads[i], TABLE_HEADER_FONT));
-            cell.setBackgroundColor(BRAND_COLOR);
-            cell.setPadding(5);
-            if (i >= 2) cell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            t.addCell(cell);
-        }
         for (WhseInvoiceChargeRules.Row r : WhseInvoiceChargeRules.rows(charges)) {
-            String[] cells = {r.date(), r.description(), r.quantity(), r.unitPrice(), r.amount()};
-            for (int i = 0; i < cells.length; i++) {
-                PdfPCell cell = new PdfPCell(new Phrase(cells[i], TABLE_CELL_FONT));
-                cell.setPadding(4);
-                if (i >= 2) cell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                t.addCell(cell);
-            }
+            out.add(new WhseDocModels.HandlingLine(r.date(), r.description(), grouped(r.quantity()), grouped(r.unitPrice()), grouped(r.amount())));
         }
-        doc.add(t);
-        doc.add(new Paragraph("Total of the charges above: " + WhseInvoiceChargeRules.total(charges).toPlainString(), BODY_BOLD_FONT));
-        String note = WhseInvoiceChargeRules.mismatchNote(charges, inv.getHandlingFee());
-        if (note != null) doc.add(new Paragraph(note, FOOTER_FONT));
+        out.add(WhseDocModels.HandlingLine.total(grouped(WhseInvoiceChargeRules.total(charges).toPlainString())));
+        return WhseInvoiceChargeRules.mismatchNote(charges, inv.getHandlingFee());
     }
 
-    /** The dispatch manifest: what is on the vehicle, order by order, with sign-off lines for the dispatcher and the driver. */
-    public byte[] generateManifest(String warehouseName, WhseDispatchService.ManifestDetail detail) {
+    /** The same number with its thousands grouped; its decimals are kept as they are. */
+    private static String grouped(String plain) {
+        if (plain == null || plain.isEmpty()) return "";
+        BigDecimal n = new BigDecimal(plain);
+        return DocumentFormat.number(n, Math.max(0, n.scale()));
+    }
+
+    // ── packing slip ──────────────────────────────────────────────────────────
+
+    public PdfFile packingSlip(TenantId tenantId, WhseClient client, WhseOutboundOrder order) {
+        var lh = letterhead.forTenant(tenantId);
+        var extra = reader.order(tenantId, order.getId());
+        LocalDate ordered = order.getCreatedAt() == null ? null : order.getCreatedAt().atZone(zoneId()).toLocalDate();
+        List<String> sender = new ArrayList<>();
+        if (notBlank(client.getContactPhone())) sender.add(client.getContactPhone().trim());
+        if (notBlank(client.getContactEmail())) sender.add(client.getContactEmail().trim());
+        var model = new WhseDocModels.PackingSlip(order.getOrderReference(), order.getStatus(), ordered, order.getRequestedShipDate(), order.getShippedDate(),
+                order.getCarrier(), order.getTrackingNumber(),
+                new WhseDocModels.Party("Deliver to", order.getShipToName(), lines(order.getShipToAddress())),
+                new WhseDocModels.Party("Sender", client.getTradingName(), sender),
+                from("Dispatched from", lh, extra.warehouse(), extra.warehouseAddress()),
+                reader.slipLines(tenantId, order.getId()), reader.packages(tenantId, order.getId()), extra.receivedBy(), extra.deliveredAt());
+        return print(WhseDocuments.packingSlip(lh.brand(), lh.company(), model, zoneId(), issued()),
+                "Packing slip " + (notBlank(order.getOrderReference()) ? order.getOrderReference() : ""));
+    }
+
+    private static WhseDocModels.Party from(String label, WhseLetterhead.Letterhead lh, String warehouse, String address) {
+        List<String> at = lines(address);
+        return new WhseDocModels.Party(label, notBlank(warehouse) ? warehouse : lh.company().name(), at.isEmpty() ? lh.company().lines() : at);
+    }
+
+    // ── dispatch manifest ─────────────────────────────────────────────────────
+
+    public PdfFile manifest(TenantId tenantId, WhseDispatchService.ManifestDetail detail) {
+        var lh = letterhead.forTenant(tenantId);
         WhseDispatchService.ManifestRow m = detail.manifest();
-        Document doc = new Document(PageSize.A4, 50, 50, 60, 50);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            PdfWriter writer = PdfWriter.getInstance(doc, out);
-            String title = "Dispatch Manifest " + nullSafe(m.manifestNumber());
-            writer.setPageEvent(new FooterHandler(title));
-            doc.open();
-
-            PdfPTable header = new PdfPTable(1);
-            header.setWidthPercentage(100);
-            PdfPCell headerCell = new PdfPCell();
-            headerCell.setBackgroundColor(BRAND_COLOR);
-            headerCell.setPadding(12);
-            headerCell.setBorder(0);
-            headerCell.addElement(new Paragraph(title, TITLE_FONT));
-            headerCell.addElement(new Paragraph((warehouseName != null ? warehouseName : "HandyFlow") + " · status " + m.status(), SUBTITLE_FONT));
-            header.addCell(headerCell);
-            doc.add(header);
-            doc.add(new Paragraph(" "));
-
-            doc.add(new Paragraph("Carrier: " + (m.carrier() == null ? "-" : m.carrier()), BODY_FONT));
-            doc.add(new Paragraph("Vehicle: " + (m.vehicleRegistration() == null ? "-" : m.vehicleRegistration()), BODY_FONT));
-            doc.add(new Paragraph("Driver: " + (m.driverName() == null ? "-" : m.driverName()), BODY_FONT));
-            if (m.notes() != null) doc.add(new Paragraph("Notes: " + m.notes(), BODY_FONT));
-            doc.add(new Paragraph(detail.orders().size() + " order(s) · " + detail.orders().stream().map(WhseDispatchService.OrderRow::units)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add).stripTrailingZeros().toPlainString() + " unit(s)", BODY_BOLD_FONT));
-            doc.add(new Paragraph(" "));
-
-            for (WhseDispatchService.OrderRow o : detail.orders()) {
-                doc.add(new Paragraph(nullSafe(o.orderReference()) + " · " + nullSafe(o.clientName()), SECTION_FONT));
-                doc.add(new Paragraph("Deliver to: " + nullSafe(o.shipToName()) + (o.shipToAddress() == null ? "" : ", " + o.shipToAddress()), BODY_FONT));
-                PdfPTable table = new PdfPTable(new float[]{1.3f, 2.8f, 0.9f});
-                table.setWidthPercentage(100);
-                table.setSpacingBefore(4);
-                for (String h : new String[]{"SKU", "Description", "Qty"}) {
-                    PdfPCell cell = new PdfPCell(new Phrase(h, TABLE_HEADER_FONT));
-                    cell.setBackgroundColor(BRAND_COLOR);
-                    cell.setPadding(4);
-                    table.addCell(cell);
-                }
-                for (WhseDispatchService.LineRow l : o.lines()) {
-                    for (String v : new String[]{nullSafe(l.sku()), nullSafe(l.description()), l.qty().stripTrailingZeros().toPlainString()}) {
-                        PdfPCell cell = new PdfPCell(new Phrase(v, TABLE_CELL_FONT));
-                        cell.setPadding(3);
-                        table.addCell(cell);
-                    }
-                }
-                doc.add(table);
-                doc.add(new Paragraph(" "));
-            }
-
-            doc.add(new Paragraph(" "));
-            doc.add(new Paragraph("Loaded and checked by (warehouse): ______________________   Date / time: ______________", BODY_FONT));
-            doc.add(new Paragraph(" "));
-            doc.add(new Paragraph("Received on vehicle by (driver): ______________________   Signature: ______________", BODY_FONT));
-            doc.close();
-            return out.toByteArray();
-        } catch (Exception e) {
-            log.error("Failed to generate manifest {}: {}", m.id(), e.getMessage(), e);
-            throw new RuntimeException("Failed to generate manifest", e);
-        }
+        Map<UUID, WhseDocumentReader.Load> loads = reader.loads(tenantId, m.id());
+        Map<UUID, List<WhseDocModels.ManifestLine>> lines = reader.manifestLines(tenantId, m.id());
+        List<WhseDocModels.ManifestOrder> orders = detail.orders().stream().map(o -> {
+            var load = loads.getOrDefault(o.orderId(), new WhseDocumentReader.Load(0, null, null));
+            return new WhseDocModels.ManifestOrder(o.orderReference(), o.clientName(), o.shipToName(), o.shipToAddress(), load.packages(), load.grossKg(),
+                    lines.getOrDefault(o.orderId(), List.of()));
+        }).toList();
+        String site = String.join(", ", loads.values().stream().map(WhseDocumentReader.Load::warehouse).filter(WhsePdfService::notBlank).distinct().sorted().toList());
+        var model = new WhseDocModels.Manifest(m.manifestNumber(), m.status(), m.carrier(), m.vehicleRegistration(), m.driverName(), m.notes(),
+                site.isEmpty() ? lh.site() : site, m.createdAt(), m.dispatchedAt(), orders);
+        return print(WhseDocuments.manifest(lh.brand(), lh.company(), model, zoneId(), issued()), "Dispatch manifest " + m.manifestNumber());
     }
 
-    private void addHeader(Document doc, String warehouseName, String reportTitle, int rowCount) throws Exception {
-        PdfPTable header = new PdfPTable(1);
-        header.setWidthPercentage(100);
-        PdfPCell cell = new PdfPCell();
-        cell.setBackgroundColor(BRAND_COLOR);
-        cell.setPadding(12);
-        cell.setBorder(0);
-        cell.addElement(new Paragraph(reportTitle, TITLE_FONT));
-        cell.addElement(new Paragraph(
-                (warehouseName != null ? warehouseName : "HandyFlow") + " · " + rowCount + " position(s) · generated "
-                        + LocalDate.now().format(DATE_FMT), SUBTITLE_FONT));
-        header.addCell(cell);
-        doc.add(header);
+    // ── stock statement ───────────────────────────────────────────────────────
+
+    public PdfFile stockStatement(TenantId tenantId, WhseClient client) {
+        var lh = letterhead.forTenant(tenantId);
+        ZonedDateTime now = now();
+        var model = new WhseDocModels.StockStatement(new WhseDocModels.Party("Stock owner", client.getTradingName(), lines(client.getAddress())),
+                now.toLocalDate(), CLOCK.format(now), reader.stock(tenantId, client.getId()));
+        return print(WhseDocuments.stockStatement(lh.brand(), lh.company(), model, issued()),
+                "Stock statement " + client.getTradingName() + " " + now.toLocalDate());
     }
 
-    /** A 100 x 150 mm shipping label for one package: where it goes, which package of how many, the weight and a Code 128 barcode of order/package. */
-    public byte[] generatePackageLabel(WhsePackingService.LabelData d) {
-        Document doc = new Document(new com.lowagie.text.Rectangle(283.5f, 425.2f), 14, 14, 14, 14);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            PdfWriter writer = PdfWriter.getInstance(doc, out);
-            doc.open();
-            Font big = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 22, Color.BLACK);
-            Font mid = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, Color.BLACK);
-            Font small = FontFactory.getFont(FontFactory.HELVETICA, 9, Color.BLACK);
-            doc.add(new Paragraph("SHIP TO", small));
-            doc.add(new Paragraph(nullSafe(d.shipToName()), mid));
-            if (d.shipToAddress() != null) doc.add(new Paragraph(d.shipToAddress(), small));
-            doc.add(new Paragraph(" ", small));
-            doc.add(new Paragraph("Package " + d.packageNo() + " of " + d.packageCount(), big));
-            doc.add(new Paragraph(d.type() + " · " + d.grossKg().stripTrailingZeros().toPlainString() + " kg"
-                    + (d.lengthMm() != null && d.widthMm() != null && d.heightMm() != null ? " · " + d.lengthMm() + "x" + d.widthMm() + "x" + d.heightMm() + " mm" : ""), small));
-            doc.add(new Paragraph(" ", small));
-            doc.add(new Paragraph("Order " + nullSafe(d.orderReference()), mid));
-            doc.add(new Paragraph("From " + nullSafe(d.clientName()), small));
-            doc.add(new Paragraph(" ", small));
-            for (WhsePackingService.PackedItem it : d.items()) {
-                doc.add(new Paragraph(it.qty().stripTrailingZeros().toPlainString() + " × " + it.sku(), small));
-            }
-            com.lowagie.text.pdf.Barcode128 bc = new com.lowagie.text.pdf.Barcode128();
-            bc.setCode(nullSafe(d.orderReference()) + "/P" + d.packageNo());
-            bc.setCodeType(com.lowagie.text.pdf.Barcode128.CODE128);
-            bc.setBarHeight(40f);
-            com.lowagie.text.Image img = bc.createImageWithBarcode(writer.getDirectContent(), Color.BLACK, Color.BLACK);
-            doc.add(new Paragraph(" ", small));
-            doc.add(img);
-            doc.close();
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to generate package label", e);
-        }
-        return out.toByteArray();
+    // ── package label ─────────────────────────────────────────────────────────
+
+    public PdfFile packageLabel(TenantId tenantId, WhsePackingService.LabelData d) {
+        var lh = letterhead.forTenant(tenantId);
+        var extra = reader.label(tenantId, d.packageId());
+        var from = from("From", lh, extra.warehouse(), extra.warehouseAddress());
+        // Contact details have their own line on the label, so only the address is taken from the letterhead.
+        String fromAddress = String.join("\n", from.lines().stream().filter(l -> !l.contains("@") && !l.equals(lh.company().phone())).toList());
+        var model = new WhseDocModels.PackageLabel(d.orderReference(), d.packageNo(), d.packageCount(), d.type(), d.grossKg(), d.lengthMm(), d.widthMm(), d.heightMm(),
+                d.shipToName(), d.shipToAddress(), d.clientName(), lh.company().name(), fromAddress, lh.company().phone(), extra.carrier(), extra.trackingNumber(),
+                extra.care(), d.items().stream().map(i -> new WhseDocModels.LabelItem(i.sku(), i.qty())).toList());
+        return print(WhseDocuments.packageLabel(model), "Label " + (notBlank(d.orderReference()) ? d.orderReference() : "order") + "-P" + d.packageNo());
     }
 
-    private static String nullSafe(String s) {
-        return s != null ? s : "";
+    // ── shared ────────────────────────────────────────────────────────────────
+
+    private PdfFile print(String html, String name) {
+        return new PdfFile(renderer.pdf(TEMPLATE, Map.of("html", html)), fileName(name));
     }
 
-    private static class FooterHandler extends PdfPageEventHelper {
-        private final String reportTitle;
-
-        FooterHandler(String reportTitle) {
-            this.reportTitle = reportTitle;
-        }
-
-        @Override
-        public void onEndPage(PdfWriter writer, Document document) {
-            try {
-                com.lowagie.text.pdf.PdfContentByte cb = writer.getDirectContent();
-                Phrase footer = new Phrase(
-                        "HandyFlow · " + reportTitle + " · Page " + writer.getPageNumber(), FOOTER_FONT);
-                ColumnText.showTextAligned(cb, Element.ALIGN_LEFT, footer,
-                        document.leftMargin(), document.bottomMargin() - 20, 0);
-            } catch (Exception ignored) {
-                // A broken footer must never take down PDF generation for an otherwise-valid document.
-            }
-        }
+    /** Letters, digits, spaces and {@code . _ -} only, so the name is safe on any computer. */
+    static String fileName(String base) {
+        String clean = base == null ? "" : base.replaceAll("[/\\\\]", "-").replaceAll("[^\\p{L}\\p{N} ._-]", "").replaceAll("\\s+", " ").trim();
+        if (clean.length() > 80) clean = clean.substring(0, 80).trim();
+        return (clean.isEmpty() ? "document" : clean) + ".pdf";
     }
+
+    private static List<String> lines(String text) {
+        return text == null ? List.of() : text.lines().map(String::trim).filter(s -> !s.isEmpty()).toList();
+    }
+
+    private static boolean notBlank(String s) { return s != null && !s.isBlank(); }
+
+    private static BigDecimal nz(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
+
+    private ZoneId zoneId() { return ZoneId.of(zone); }
+
+    private ZonedDateTime now() { return ZonedDateTime.now(zoneId()); }
+
+    private String issued() { return ISSUED.format(now()); }
 }

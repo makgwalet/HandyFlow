@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
+import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.warehousing.application.internal.WhsePackingService;
 import za.co.handyflow.platform.warehousing.application.internal.WhsePdfService;
 
@@ -106,9 +107,8 @@ public class WhsePackingController {
     @Operation(summary = "Shipping label for a closed package")
     public ResponseEntity<byte[]> label(@PathVariable UUID packageId) {
         featureGuard.requireModule("warehousing");
-        WhsePackingService.LabelData d = service.label(TenantContext.getTenantIdAsObject(), packageId);
-        return ResponseEntity.ok()
-                .header("Content-Disposition", "attachment; filename=\"label-" + (d.orderReference() == null ? "order" : d.orderReference().replaceAll("[^A-Za-z0-9._-]", "_")) + "-P" + d.packageNo() + ".pdf\"")
-                .body(pdfService.generatePackageLabel(d));
+        TenantId tenantId = TenantContext.getTenantIdAsObject();
+        WhsePdfService.PdfFile file = pdfService.packageLabel(tenantId, service.label(tenantId, packageId));
+        return ResponseEntity.ok().header("Content-Disposition", file.contentDisposition()).body(file.bytes());
     }
 }
