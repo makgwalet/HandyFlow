@@ -7,13 +7,14 @@ import { useAgAccess } from "./useAgAccess"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAgToastMutation } from "./agMutation"
-import { MapPin, Plus, Pencil, Trash2 } from "lucide-react"
+import { Map as MapIcon, MapPin, Plus, Pencil, Trash2 } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { AG_ACCENT_TEXT, statusBadge, inp, btnPrimary, btnGhost } from "./constants"
 import { agConfirm } from "./agConfirm"
 import { Field, QueryError } from "./agUi"
 import AgManage from "./AgManage"
 import AgOwnerOnly from "./AgOwnerOnly"
+import AgAreaMapPanel from "./AgAreaMapPanel"
 import { SOIL_TYPES, withCurrent } from "./agLookups"
 
 export interface ProductionAreaResponse {
@@ -72,11 +73,12 @@ function AreaForm({ farmId, initial, saving, onCancel, onSave }: {
   )
 }
 
-export default function AgProductionAreasTab({ farmId }: { farmId: string }) {
+export default function AgProductionAreasTab({ farmId, farmCentre = null }: { farmId: string; farmCentre?: [number, number] | null }) {
   const canManage = useAgAccess("farmSetup")
   const qc = useQueryClient()
   const [showCreate, setShowCreate] = useState(false)
   const [editing, setEditing] = useState<ProductionAreaResponse | null>(null)
+  const [showMap, setShowMap] = useState(false)
 
   const { data, isLoading, isError, refetch } = useQuery<Page<ProductionAreaResponse>>({
     queryKey: ["ag-production-areas", farmId],
@@ -111,8 +113,12 @@ export default function AgProductionAreasTab({ farmId }: { farmId: string }) {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
         <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: 0 }}>{areas.length} production area{areas.length === 1 ? "" : "s"}.</p>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <button type="button" aria-pressed={showMap} onClick={() => setShowMap(v => !v)} style={btnGhost}><MapIcon size={14} style={{ marginRight: 5, verticalAlign: -2 }} />{showMap ? "Hide map" : "Map"}</button>
         {!showCreate && <AgManage area="farmSetup"><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Add area</button></AgManage>}
+        </div>
       </div>
+      {showMap && <AgAreaMapPanel farmId={farmId} areas={areas} farmCentre={farmCentre} />}
       {showCreate && <AreaForm farmId={farmId} saving={createMut.isPending} onCancel={() => setShowCreate(false)} onSave={v => createMut.mutate(v)} />}
       {isLoading ? <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</p> : isError ? <QueryError onRetry={() => void refetch()} /> :
         areas.length === 0 ? <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>No production areas yet.</p> : (

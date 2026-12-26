@@ -261,3 +261,12 @@ Livestock is not tied to a season, so season budgets (1035) could not hold it. D
 - **No server change, no new route or right.** Last saved lines are what print; the screen says so while editing.
 - **Ran:** export tests 11, budget tab tests 13; 13 of 13 web mutations caught (after adding an escape test for the notes).
 - **Not run:** a real browser print / PDF save.
+
+## 1038: fields and camps on a map (server and web)
+
+- **Added:** outlines for production areas. `V1517` (`ag_area_outlines`, empty, no permission), `AgOutlineRules`, `AgAreaOutline`, `AgAreaOutlineService`, 3 routes, and a "Map" on the Areas tab (draw, drag, redraw, remove).
+- **Typed size never changed;** the mapped area is shown beside it. No gap limit.
+- **Pinned route counts moved on purpose:** 221 to 224 (FARM 52, RECORD 143; A 44, C 153).
+- See `AGRICULTURE-AREA-OUTLINES-2026-12-26.md`.
+- **Ran:** outline rules 8, entity 3, wiring 6, route-count replica 224; 44 of 45 server breaks caught (the one left is a harmless duplicate filter); V1517 applied twice on a scratch Postgres, with the checks, foreign key and one-per-area index tried; web 16 new tests, 10 of 10 breaks caught; type-check 38 (same as before, none in these files); Agriculture and navigation web tests 368 pass.
+- **Not run:** Maven, the JPA queries, the real security chain, and a browser with a real map.

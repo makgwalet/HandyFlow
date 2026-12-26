@@ -84,12 +84,12 @@ class AgricultureFarmRouteAuditTest {
     }
 
     @Test
-    @DisplayName("221 routes: 43 with a farmId, 8 on /farms/{id}, 151 with a farm-owned record id, 19 with no id")
+    @DisplayName("224 routes: 44 with a farmId, 8 on /farms/{id}, 153 with a farm-owned record id, 19 with no id")
     void everyRouteIsClassified() throws IOException {
         Map<String, Long> n = new TreeMap<>();
         routes().values().forEach(p -> n.merge(kind(p), 1L, Long::sum));
-        assertThat(routes()).hasSize(221);
-        assertThat(n).containsEntry("A", 43L).containsEntry("B", 8L).containsEntry("C", 151L).containsEntry("D", 19L);
+        assertThat(routes()).hasSize(224);
+        assertThat(n).containsEntry("A", 44L).containsEntry("B", 8L).containsEntry("C", 153L).containsEntry("D", 19L);
     }
 
     @Test

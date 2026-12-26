@@ -12,6 +12,7 @@ import { AG_ACCENT } from "./constants"
 import { AgTabs } from "./agUi"
 import type { FarmResponse } from "./AgFarmsTab"
 import AgProductionAreasTab from "./AgProductionAreasTab"
+import { farmCentreOf } from "./agOutlines.logic"
 import AgEnterprisesTab from "./AgEnterprisesTab"
 import AgAnimalsTab, { type AnimalResponse } from "./AgAnimalsTab"
 import AgAnimalDetail from "./AgAnimalDetail"
@@ -80,7 +81,7 @@ export default function AgFarmDetail({ farm, onBack, link }: { farm: FarmRespons
       {tab === "animals" && <AgAnimalsTab farmId={farm.id} onSelectAnimal={setSelectedAnimal} />}
       {tab === "groups" && <AgGroupsTab farmId={farm.id} onSelectGroup={setSelectedGroup} />}
       {tab === "calendar" && <AgCalendarTab farmId={farm.id} onOpenAnimal={setLinkedAnimalId} onOpenGroup={setLinkedGroupId} onOpenCrops={() => setTab("crops")} />}
-      {tab === "areas" && <AgProductionAreasTab farmId={farm.id} />}
+      {tab === "areas" && <AgProductionAreasTab farmId={farm.id} farmCentre={farmCentreOf(farm.gpsLatitude, farm.gpsLongitude)} />}
       {tab === "enterprises" && <AgEnterprisesTab farmId={farm.id} />}
       {tab === "inventory" && <AgInventoryTab farmId={farm.id} />}
       {tab === "crops" && <AgCropCyclesTab farmId={farm.id} />}
