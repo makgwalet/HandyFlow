@@ -69,7 +69,7 @@ class CreditNoteRulesTest {
         int sum = s.indexOf("SELECT COALESCE(SUM(amount), 0) FROM clinic_credit_notes WHERE tenant_id = ? AND claim_id = ?");
         int check = s.indexOf("CreditNoteRules.checkAmount(");
         int num = s.indexOf("SELECT COALESCE(MAX(number), 0) + 1 FROM clinic_credit_notes WHERE tenant_id = ?");
-        int ins = s.indexOf("INSERT INTO clinic_credit_notes (id, tenant_id, number, patient_id, claim_id, amount, reason, issued_by) VALUES (?,?,?,?,?,?,?,?)");
+        int ins = s.indexOf("INSERT INTO clinic_credit_notes (id, tenant_id, number, patient_id, claim_id, amount, reason, issued_by, approved_by) VALUES (?,?,?,?,?,?,?,?,?)");
         assertThat(lock > 0 && lock < sum && sum < check && check < num && num < ins).isTrue();
         assertThat(s.contains("pg_advisory_xact_lock")).isTrue();
         assertThat(s.contains("\"REJECTED\".equals(status) || \"VOIDED\".equals(status) || \"DRAFT\".equals(status)")).isTrue();

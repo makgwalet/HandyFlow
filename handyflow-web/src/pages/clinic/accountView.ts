@@ -133,3 +133,32 @@ export function totalCredited(notes: CreditNote[]): number {
 
 /** The sentence over the credit note list. */
 export const CREDIT_NOTE_NOTE = "A credit note lowers what the patient owes on a visit. It is already in the figures above and cannot be changed afterwards. The reason is for the practice and is not printed."
+
+// ── Credit note requests (patch 1022): a second person approves every credit note ───────────────────────────────
+
+export interface CreditNoteRequest {
+  id: string; patientId: string; patientName?: string | null; claimId: string; amount: number; reason?: string | null
+  requestedBy: string; requestedAt?: string | null; status: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN"
+  decidedBy?: string | null; decidedAt?: string | null; decisionNote?: string | null; creditNoteLabel?: string | null
+}
+export const REQUEST_NOTE_MIN = 10
+export const REQUEST_NOTE_MAX = 500
+export const REQUEST_NOTE = "A credit note takes effect only when a second person approves it. Until then nothing on the account changes. The reason is for the practice and is not printed."
+
+export function requestStatusLabel(r: CreditNoteRequest): string {
+  if (r.status === "PENDING") return "Waiting for a second person"
+  if (r.status === "APPROVED") return r.creditNoteLabel ? `Approved · ${r.creditNoteLabel}` : "Approved"
+  if (r.status === "REJECTED") return "Turned down"
+  return "Taken back"
+}
+/** Only the person who asked can take a request back; they can never decide it. */
+export function canWithdraw(r: CreditNoteRequest, me: string | null | undefined, mayAsk: boolean): boolean { return r.status === "PENDING" && mayAsk && !!me && r.requestedBy === me }
+export function canDecide(r: CreditNoteRequest, me: string | null | undefined, mayApprove: boolean): boolean { return r.status === "PENDING" && mayApprove && !!me && r.requestedBy !== me }
+/** Why a request cannot be turned down yet, or null. */
+export function turnDownProblem(note: string): string | null {
+  const n = note.trim().length
+  if (n < REQUEST_NOTE_MIN) return `Say why, in at least ${REQUEST_NOTE_MIN} characters.`
+  if (n > REQUEST_NOTE_MAX) return `The note can be at most ${REQUEST_NOTE_MAX} characters.`
+  return null
+}
+export const pendingCount = (rs: CreditNoteRequest[]): number => rs.filter(r => r.status === "PENDING").length

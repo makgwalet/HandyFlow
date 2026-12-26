@@ -334,13 +334,47 @@ public class ClinicBillingController {
 
     public record CreditNoteRequest(UUID claimId, java.math.BigDecimal amount, String reason) {}
 
-    /** CLINIC-DEC-005: a credit note reduces what a patient owes on one visit. Nothing is posted to the books from here. */
+    /**
+     * CLINIC-DEC-005 and the 26 Dec 2026 decision: a credit note reduces what a patient owes on one visit, and a second person must approve it.
+     * This asks for one; nothing on the account changes until a different person approves it. Nothing is posted to the books from here.
+     */
     @PostMapping("/credit-notes")
     @PreAuthorize("hasAuthority('CLINIC_CREDIT_NOTE_ISSUE')")
-    @Operation(summary = "Issue a credit note that reduces what a patient owes on one visit (never more than is left on it)")
-    public ResponseEntity<ApiResponse<za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService.CreditNote>> issueCreditNote(@RequestBody CreditNoteRequest body) {
-        var saved = creditNotes.issue(TenantContext.getTenantIdAsObject(), body.claimId(), body.amount(), body.reason(), TenantContext.getCurrentUserId());
-        return ResponseEntity.ok(ApiResponse.success("Credit note issued", saved));
+    @Operation(summary = "Ask for a credit note on one visit (never more than is left on it). It takes effect when a second person approves")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService.Request>> issueCreditNote(@RequestBody CreditNoteRequest body) {
+        var saved = creditNotes.request(TenantContext.getTenantIdAsObject(), body.claimId(), body.amount(), body.reason(), TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success("Credit note asked for. It takes effect when a second person approves it.", saved));
+    }
+
+    public record DecisionBody(String note) {}
+
+    @GetMapping("/credit-note-requests")
+    @PreAuthorize("hasAnyAuthority('CLINIC_CREDIT_NOTE_APPROVE', 'CLINIC_CREDIT_NOTE_ISSUE')")
+    @Operation(summary = "Requests for credit notes, newest first; one state or all, one patient or all")
+    public ResponseEntity<ApiResponse<List<za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService.Request>>> creditNoteRequests(
+            @RequestParam(required = false) String status, @RequestParam(required = false) UUID patientId) {
+        return ResponseEntity.ok(ApiResponse.success("Success", creditNotes.requests(TenantContext.getTenantIdAsObject(), status, patientId)));
+    }
+
+    @PostMapping("/credit-note-requests/{id}/approve")
+    @PreAuthorize("hasAuthority('CLINIC_CREDIT_NOTE_APPROVE')")
+    @Operation(summary = "Approve a credit note someone else asked for: the credit note is issued now")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService.CreditNote>> approveCreditNote(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Credit note issued", creditNotes.approve(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/credit-note-requests/{id}/reject")
+    @PreAuthorize("hasAuthority('CLINIC_CREDIT_NOTE_APPROVE')")
+    @Operation(summary = "Turn down a credit note someone else asked for, with a reason. Nothing on the account changes")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService.Request>> rejectCreditNote(@PathVariable UUID id, @RequestBody DecisionBody body) {
+        return ResponseEntity.ok(ApiResponse.success("Turned down", creditNotes.reject(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), body == null ? null : body.note())));
+    }
+
+    @PostMapping("/credit-note-requests/{id}/withdraw")
+    @PreAuthorize("hasAuthority('CLINIC_CREDIT_NOTE_ISSUE')")
+    @Operation(summary = "Take back a credit note request you made")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.clinic.application.internal.ClinicCreditNoteService.Request>> withdrawCreditNote(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Taken back", creditNotes.withdraw(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
     }
 
     @GetMapping("/patients/{patientId}/credit-notes")

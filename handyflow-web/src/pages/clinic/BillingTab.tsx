@@ -2,6 +2,8 @@
 // Billing & Reports — who paid, who owes, revenue by period/doctor, payment recording
 import ModalShell from "./ModalShell"
 import PatientPicker, { type PickerPatient } from "./PatientPicker"
+import CreditNoteRequestsPanel from "./CreditNoteRequestsPanel"
+import { usePermission } from "../../hooks/usePermission"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
@@ -45,6 +47,7 @@ const PAYMENT_METHODS = ["CASH","EFT","CARD","MEDICAL_AID","FAMILY_ACCOUNT"]
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function BillingTab() {
+  const mayApproveCreditNotes = usePermission("CLINIC_CREDIT_NOTE_APPROVE")
   const qc = useQueryClient()
   const [activeView, setActiveView] = useState<"outstanding"|"payments"|"revenue">("outstanding")
   const [period, setPeriod]         = useState("month")
@@ -117,6 +120,7 @@ export default function BillingTab() {
 
   return (
     <div>
+      {mayApproveCreditNotes && <CreditNoteRequestsPanel />}
       {/* ── KPI strip ───────────────────────────────────────────────────── */}
       <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12,marginBottom:24}}>
         {[

@@ -414,6 +414,10 @@ Practice configuration; everything the Practice Manager has, plus restricted-rec
 | Billing | GET | `/billing/patients/{patientId}/refunds` | `CLINIC_PAYMENT_READ` |
 | Billing | GET | `/billing/refund-banks` | `CLINIC_PAYMENT_REVERSE` |
 | Billing | POST | `/billing/credit-notes` | `CLINIC_CREDIT_NOTE_ISSUE` |
+| Billing | GET | `/billing/credit-note-requests` | `CLINIC_CREDIT_NOTE_ISSUE` or `CLINIC_CREDIT_NOTE_APPROVE` |
+| Billing | POST | `/billing/credit-note-requests/{id}/approve` | `CLINIC_CREDIT_NOTE_APPROVE` (not the person who asked) |
+| Billing | POST | `/billing/credit-note-requests/{id}/reject` | `CLINIC_CREDIT_NOTE_APPROVE` (not the person who asked) |
+| Billing | POST | `/billing/credit-note-requests/{id}/withdraw` | `CLINIC_CREDIT_NOTE_ISSUE` (only the person who asked) |
 | Billing | GET | `/billing/patients/{patientId}/credit-notes` | `CLINIC_PAYMENT_READ` |
 | Billing | GET | `/billing/patients/{patientId}/credit-notes/{id}/pdf` | `CLINIC_PAYMENT_READ` |
 | Reports | GET | `/reports` | `CLINIC_REPORT_READ` |

@@ -2,6 +2,25 @@
 
 Newest first. The plan this follows is `10-CLINIC-MODULE-PLAN` (P0 list). Clinic stays parked for new features until the owner unparks it; these are fixes.
 
+## 1022 — Credit notes need a second person
+
+**What changed** (owner decision, 26 Dec 2026: always; the Practice Manager and Clinic Administrator approve)
+- Asking for a credit note (`POST /billing/credit-notes`, right `CLINIC_CREDIT_NOTE_ISSUE`) now writes a **request** and nothing else. The account, the statement, the outstanding list and the PDF do not change until a different person approves.
+- New right `CLINIC_CREDIT_NOTE_APPROVE` (money control; never granted by any coarse right). Migration V1511 grants it to every role that already holds `CLINIC_REPORT_READ`, and the Practice Manager and Clinic Administrator templates carry it.
+- `POST /billing/credit-note-requests/{id}/approve`: a different person; the amount is checked again against what is left on the visit; the credit note is then issued exactly as before (numbered `PCN-`, never edited), with the asker recorded as `issued_by` and the approver as `approved_by`.
+- `POST .../{id}/reject` (a different person, with a reason of at least 10 characters) and `POST .../{id}/withdraw` (only the person who asked). `GET /billing/credit-note-requests` lists requests (one patient or the waiting ones of the practice).
+- What is already waiting counts against what can be asked for on a visit, so two requests cannot add up to more than is left.
+- The database refuses a decision by the person who asked, an approval without a credit note, a short turn-down note, any change to what was asked for, any change after a decision, and any delete.
+- Audit: `CLINIC_CREDIT_NOTE_REQUESTED`, `_APPROVED`, `_REJECTED`, `_WITHDRAWN`, plus the existing `CLINIC_PATIENT_CREDIT_NOTE` (now recorded under the approver). No reason text goes in the audit entries or the log.
+- Screen: "Ask for a credit note" on the patient account, a **Credit note requests** list (Approve, Turn down, Take back), and the waiting requests of every patient at the top of Billing for people who can approve.
+
+**What this does not do**
+- Credit notes issued before this patch are untouched (their `approved_by` is empty).
+- The reason, and the note for a turn-down, stay internal and are never printed.
+- Nothing is posted to the books; the accountant still records credit notes.
+- Existing practices: roles that already hold `CLINIC_REPORT_READ` receive the approve right. A practice that wants a different set of approvers changes it under roles.
+- Someone who holds both rights can still never approve their own request.
+
 ## 1009 — Credit notes: screen and PDF
 
 **What changed**

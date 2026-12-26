@@ -48,4 +48,28 @@ final class CreditNoteRules {
 
     /** A visit's patient portion after its credit notes. */
     static BigDecimal net(BigDecimal patientPortion, BigDecimal credited) { return z(patientPortion).subtract(z(credited)).max(BigDecimal.ZERO); }
+
+    // ── Second-person approval (patch 1022) ─────────────────────────────────────────────────────────────
+
+    static final int MIN_NOTE = 10, MAX_NOTE = 500;
+
+    /** Null when this person may decide the request; the person who asked cannot. */
+    static String secondPersonProblem(java.util.UUID requester, java.util.UUID decider) {
+        if (decider == null) return "Your user could not be identified, so this cannot be recorded.";
+        if (decider.equals(requester)) return "A second person must decide this; you asked for it.";
+        return null;
+    }
+
+    /** The reason for turning a request down, or a plain refusal. */
+    static String decisionNote(String raw) {
+        String t = raw == null ? "" : raw.trim();
+        if (t.length() < MIN_NOTE) throw new IllegalArgumentException("Say why it is turned down, in at least " + MIN_NOTE + " characters");
+        if (t.length() > MAX_NOTE) throw new IllegalArgumentException("Keep the note under " + MAX_NOTE + " characters");
+        return t;
+    }
+
+    /** What can still be asked for on a visit: what can be credited, less what is already waiting for a decision. */
+    static BigDecimal askable(BigDecimal patientPortion, BigDecimal alreadyCredited, BigDecimal waiting) {
+        return creditable(patientPortion, z(alreadyCredited).add(z(waiting)));
+    }
 }

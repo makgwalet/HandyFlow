@@ -312,7 +312,9 @@ public enum ClinicPermission {
     CLINIC_REPORT_READ(Group.BILLING, Kind.READ, null, true,
             "View the practice reports (takings, claim outcomes, activity, debtors by scheme); totals only, no patient names"),
     CLINIC_CREDIT_NOTE_ISSUE(Group.BILLING, Kind.MANAGE, null, true,
-            "Issue a credit note that reduces what a patient owes on a visit (Clinic Administrator tier)"),
+            "Ask for a credit note that reduces what a patient owes on a visit (Clinic Administrator tier); it takes effect when a second person approves"),
+    CLINIC_CREDIT_NOTE_APPROVE(Group.BILLING, Kind.MANAGE, null, true,
+            "Approve or turn down a credit note that someone else asked for (Practice Manager and Clinic Administrator)"),
     ;
 
     public enum Group { PATIENT, CLINICAL_SUMMARY, NOTES, SCHEDULING, CONSULTATION, NURSE_WORKFLOW, PRESCRIPTION, SICK_NOTE, REFERRAL, GROWTH, RESULTS, DOCUMENTS, CONSENT, RESTRICTED, BILLING, CONTENT, AUDIT }

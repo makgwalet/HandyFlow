@@ -191,16 +191,17 @@ describe("credit notes", () => {
     if (u.endsWith("/refunds")) return { data: { data: [] } }
     return { data: { data: account } }
   })
-  it("offers Credit note only on a visit that can be credited and only with the right", async () => {
+  it("offers asking for a credit note only on a visit that can be credited and only with the right", async () => {
     serve(); show(); await screen.findByText("Scheme accepted")
-    expect(screen.queryByRole("button", { name: /Issue a credit note/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Ask for a credit note/ })).toBeNull()
     cleanup(); perms.CLINIC_CREDIT_NOTE_ISSUE = true; serve(); show()
-    expect(await screen.findAllByRole("button", { name: /Issue a credit note for the visit of/ })).toHaveLength(1)
+    expect(await screen.findAllByRole("button", { name: /Ask for a credit note for the visit of/ })).toHaveLength(1)
   })
-  it("sends the visit, amount and trimmed reason, then reloads the account and the list", async () => {
+  it("sends the visit, amount and trimmed reason, then reloads the requests", async () => {
     perms.CLINIC_CREDIT_NOTE_ISSUE = true; serve(); post.mockResolvedValue({ data: {} }); show()
-    fireEvent.click(await screen.findByRole("button", { name: /Issue a credit note for the visit of/ }))
-    const save = screen.getByRole("button", { name: "Issue credit note" }) as HTMLButtonElement
+    fireEvent.click(await screen.findByRole("button", { name: /Ask for a credit note for the visit of/ }))
+    expect(screen.getByText(/Nothing changes until a second person approves it/)).toBeTruthy()
+    const save = screen.getByRole("button", { name: "Ask for credit note" }) as HTMLButtonElement
     expect(save.disabled).toBe(true)
     fireEvent.change(screen.getByLabelText("Amount (R)"), { target: { value: "30" } })
     fireEvent.change(screen.getByLabelText("Reason (not printed)"), { target: { value: "  Billed twice by mistake  " } })
@@ -208,14 +209,14 @@ describe("credit notes", () => {
     const before = get.mock.calls.length
     fireEvent.click(save)
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/clinic/billing/credit-notes", { claimId: "k1", amount: 30, reason: "Billed twice by mistake" }))
-    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(before + 1))
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(before))
   })
   it("shows the server's refusal in the window", async () => {
     perms.CLINIC_CREDIT_NOTE_ISSUE = true; serve(); post.mockRejectedValue({ response: { data: { message: "This visit has nothing left to credit." } } }); show()
-    fireEvent.click(await screen.findByRole("button", { name: /Issue a credit note for the visit of/ }))
+    fireEvent.click(await screen.findByRole("button", { name: /Ask for a credit note for the visit of/ }))
     fireEvent.change(screen.getByLabelText("Amount (R)"), { target: { value: "30" } })
     fireEvent.change(screen.getByLabelText("Reason (not printed)"), { target: { value: "Billed twice by mistake" } })
-    fireEvent.click(screen.getByRole("button", { name: "Issue credit note" }))
+    fireEvent.click(screen.getByRole("button", { name: "Ask for credit note" }))
     expect((await screen.findByRole("alert")).textContent).toBe("This visit has nothing left to credit.")
   })
   it("lists credit notes for someone who can read payments, with a PDF button and the total", async () => {
