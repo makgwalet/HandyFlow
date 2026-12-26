@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import AgBudgetsTab from "./AgBudgetsTab"
+import AgBudgetsTab, { Tile } from "./AgBudgetsTab"
 
 const h = vi.hoisted(() => ({ confirm: vi.fn(), get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), perms: [] as string[], userId: "bob" }))
 
@@ -138,6 +138,24 @@ describe("AgBudgetsTab", () => {
     expect((screen.getByRole("button", { name: "Start budget" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it("a budget shows the whole-budget direct costs and gross margin up top, with the difference in words", async () => {
+    serve(summary({ status: "APPROVED", approvedByName: "Bob" }))
+    await openBudget()
+    expect(await screen.findByText("Whole budget: direct costs")).toBeTruthy()
+    expect(screen.getByText("Whole budget: gross margin")).toBeTruthy()
+    expect(screen.getByText(/500,00 above budget/)).toBeTruthy()       // costs 1 500 against 1 000
+    expect(screen.getByText(/1.500,00 below budget|1 500,00 below budget/)).toBeTruthy()   // margin 2 500 against 4 000
+  })
+
+  it("the list shows each status as a word in a chip, and every table says what its first column is", async () => {
+    serve(summary({ status: "APPROVED", approvedByName: "Bob" }))
+    await openBudget()
+    const approved = (await screen.findAllByText("Approved"))[0]
+    expect(approved.tagName).toBe("SPAN")
+    expect(approved.style.borderRadius).toBe("999px")
+    expect((await screen.findAllByText("Category")).length).toBeGreaterThanOrEqual(2)
+  })
+
   it("Print opens the printable budget, and says so when the browser blocks the window", async () => {
     serve(summary({ status: "APPROVED", approvedByName: "Bob" }))
     const write = vi.fn()
@@ -176,5 +194,23 @@ describe("AgBudgetsTab", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Delete draft" }))
     await waitFor(() => expect(h.confirm).toHaveBeenCalled())
     expect(h.del).not.toHaveBeenCalled()
+  })
+})
+
+describe("Tile", () => {
+  it("a cost above budget and a margin below budget are the bad direction (red, bold); the other directions are not", () => {
+    render(<div><Tile label="c1" budget={100} actual={150} higherIsBetter={false} /><Tile label="c2" budget={100} actual={80} higherIsBetter={false} />
+      <Tile label="m1" budget={100} actual={80} higherIsBetter /><Tile label="m2" budget={100} actual={150} higherIsBetter /></div>)
+    const spans = screen.getAllByText(/budget$/).filter(e => e.tagName === "SPAN")
+    const [c1, c2, m1, m2] = spans
+    expect(c1.textContent).toContain("above budget"); expect(c1.style.color).not.toBe("")
+    expect(c2.textContent).toContain("below budget"); expect(c2.style.color).toBe("")
+    expect(m1.textContent).toContain("below budget"); expect(m1.style.color).not.toBe("")
+    expect(m2.textContent).toContain("above budget"); expect(m2.style.color).toBe("")
+  })
+  it("equal figures say on budget, in normal weight", () => {
+    render(<Tile label="x" budget={100} actual={100} higherIsBetter={false} />)
+    const s = screen.getByText("on budget")
+    expect(s.style.fontWeight).toBe("400"); expect(s.style.color).toBe("")
   })
 })

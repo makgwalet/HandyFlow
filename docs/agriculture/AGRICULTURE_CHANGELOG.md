@@ -278,3 +278,13 @@ Livestock is not tied to a season, so season budgets (1035) could not hold it. D
 - **Pinned route counts moved on purpose:** 224 to 227 (FARM 55; A 47).
 - **Ran:** entity 3, wiring 8, route-count replica 227; all 19 server breaks caught (after one pin added); V1518 applied twice on a scratch Postgres, with the checks, foreign key and one-per-farm index tried; web 20 tests across outline files, 14 of 15 web breaks caught (the one left is a hidden menu option, which the test browser cannot see); type-check 38 (same as before); Agriculture and navigation web tests 373 pass.
 - **Not run:** Maven, the JPA queries, the real security chain, and a browser with a real map.
+
+## 1040: look pass, round one (web only)
+
+Reviewed from real screenshots of the screens in light, dark and phone width (a scratch harness with made-up data, not part of the app). Same layout, cleaner look. No server change, no behaviour change.
+
+- **Budgets:** status is a coloured chip with the word (Draft, Approved, Replaced) in the list and on an open budget; the first column of every table is headed "Category"; enterprise names are real headings; a summary strip at the top of an open budget shows the whole budget's direct costs and gross margin against budget, with the difference in words (red only in the bad direction).
+- **All Agriculture tables on a phone:** dates and amounts stay on one line (the table scrolls sideways) instead of breaking at the hyphen; the name column still wraps.
+- **Checked and left as is:** job cards list and production areas in light and dark (already consistent).
+- **Ran:** budget tab tests 17 (4 new); 13 deliberate breaks, 2 missed at first, all caught after adding Tile tests; Agriculture and navigation web tests 377 pass; type-check at the usual 38.
+- **Not looked at yet:** the dashboard, crop, livestock, finance and registers screens, and the other modules.

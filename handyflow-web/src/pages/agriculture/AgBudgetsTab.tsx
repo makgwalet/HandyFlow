@@ -3,6 +3,7 @@
 // Season budgets of one farm next to what actually happened. A budget is for one season; its lines are money planned per enterprise and
 // category. The actuals are the Profitability figures for that season's crop cycles, worked out by the server each time (never stored).
 // A draft is edited in the table; approving (by a different person from the one who wrote the lines) locks it; revising copies it to a new draft.
+import type React from "react"
 import { useState } from "react"
 import { Download, Plus, Printer } from "lucide-react"
 import { useAuthStore } from "../../store/auth.store"
@@ -18,7 +19,36 @@ import { todayISO, toCsv } from "./agCrops.logic"
 import { openPrintWindow } from "./agProfitability.print"
 import { Empty, Warn } from "./agCropsUi"
 import { Field, QueryError } from "./agUi"
-import { btnDanger, btnGhost, btnPrimary, card, fmtMoney, grid as gridStyle, inp, panel, statusBadge, td, theadStyle } from "./constants"
+import { btnDanger, btnGhost, btnPrimary, card, fmtMoney, grid as gridStyle, inp, panel, td, theadStyle } from "./constants"
+
+/** One colour per budget status, like the chips on job cards and areas. The word is always written, so colour is never the only signal. */
+const STATUS_CHIP: Record<string, [string, string]> = {
+  DRAFT: ["var(--hf-warning-soft)", "var(--hf-warning-text)"],
+  APPROVED: ["var(--hf-success-soft-strong)", "var(--hf-success-text-strong)"],
+  SUPERSEDED: ["var(--hf-surface-sunken)", "var(--hf-text-muted)"],
+}
+const chip = (status: string): React.CSSProperties => {
+  const [bg, fg] = STATUS_CHIP[status] ?? STATUS_CHIP.SUPERSEDED
+  return { display: "inline-block", padding: "2px 9px", borderRadius: 999, fontSize: 11, fontWeight: 700, background: bg, color: fg, whiteSpace: "nowrap" }
+}
+
+/** A headline figure: what was budgeted, what happened, and the difference in words. */
+export function Tile({ label, budget, actual, higherIsBetter }: { label: string; budget: number; actual: number; higherIsBetter: boolean }) {
+  const diff = actual - budget
+  const worse = higherIsBetter ? diff < 0 : diff > 0
+  return (
+    <div style={{ flex: "1 1 220px", border: "1px solid var(--hf-border)", borderRadius: 12, padding: "10px 14px", background: "var(--hf-surface-muted)" }}>
+      <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--hf-text-faint)" }}>{label}</div>
+      <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{fmtMoney(actual)}</div>
+      <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>
+        Budget {fmtMoney(budget)} ·{" "}
+        <span style={{ fontWeight: diff === 0 ? 400 : 700, color: worse ? TONE.bad : undefined }}>
+          {diff === 0 ? "on budget" : `${fmtMoney(Math.abs(diff))} ${diff > 0 ? "above" : "below"} budget`}
+        </span>
+      </div>
+    </div>
+  )
+}
 
 const TONE: Record<"bad" | "muted" | "ok", string> = { bad: "var(--hf-danger-text, #b42318)", muted: "var(--hf-text-faint)", ok: "var(--hf-text-muted)" }
 
@@ -67,9 +97,9 @@ function EnterpriseTable({ e, editable, cells, setCell }: {
 }) {
   return (
     <div style={{ marginTop: 12 }}>
-      <h4 style={{ fontSize: 13, margin: "0 0 6px" }}>{e.enterpriseName}</h4>
+      <h4 style={{ fontSize: 14, fontWeight: 700, margin: "0 0 6px", paddingBottom: 4, borderBottom: "2px solid var(--hf-border)" }}>{e.enterpriseName}</h4>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
-        <thead><tr style={theadStyle}>{["", "Budget", "Actual", "Difference", "Used", ""].map((h, i) => <th key={i} style={{ ...td, textAlign: i === 0 || i === 5 ? "left" : "right" }}>{h}</th>)}</tr></thead>
+        <thead><tr style={theadStyle}>{["Category", "Budget", "Actual", "Difference", "Used", "State"].map((h, i) => <th key={i} style={{ ...td, textAlign: i === 0 || i === 5 ? "left" : "right" }}>{h}</th>)}</tr></thead>
         <tbody>
           {e.categories.map(c => {
             const k = key(e.enterpriseId, c.category)
@@ -147,7 +177,7 @@ function Detail({ farmId, farmName, id, onClose }: { farmId: string; farmName: s
             ? <input aria-label="Budget name" style={{ ...inp, fontWeight: 700, width: 320 }} maxLength={200} value={nameText} onChange={e => setName(e.target.value)} />
             : <h3 style={{ margin: 0, fontSize: 15 }}>{s.name}</h3>}
           <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginTop: 4 }}>
-            {coversText(s)} · revision {s.revision} · <span style={statusBadge("")}>{STATUS_LABEL[s.status]}</span>
+            {coversText(s)} · revision {s.revision} · <span style={chip(s.status)}>{STATUS_LABEL[s.status]}</span>
             {s.preparedByName ? ` · lines by ${s.preparedByName}` : ""}{s.approvedByName ? ` · approved by ${s.approvedByName}` : ""}
           </div>
         </div>
@@ -160,6 +190,11 @@ function Detail({ farmId, farmName, id, onClose }: { farmId: string; farmName: s
       {printBlocked && <p role="alert" style={{ fontSize: 12.5, color: "var(--hf-danger-text)", margin: "6px 0 0" }}>Your browser blocked the print window. Allow pop-ups for this site, then try again.</p>}
       {editable && cells !== null && <p style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "6px 0 0" }}>The printout and file show the last saved lines, not what you have typed since.</p>}
       {data.notes && <p style={{ fontSize: 12.5, margin: "8px 0 0" }}>{data.notes}</p>}
+
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
+        <Tile label="Whole budget: direct costs" budget={data.total.budgetCost} actual={data.total.actualCost} higherIsBetter={false} />
+        <Tile label="Whole budget: gross margin" budget={data.total.budgetMargin} actual={data.total.actualMargin} higherIsBetter />
+      </div>
 
       {shown.map(e => <EnterpriseTable key={e.enterpriseId ?? "none"} e={e} editable={editable} cells={typed} setCell={(k, v) => setCells({ ...typed, [k]: v })} />)}
       <EnterpriseTable e={data.total} editable={false} cells={{}} setCell={() => undefined} />
@@ -212,7 +247,7 @@ export default function AgBudgetsTab({ farmId, farmName = "" }: { farmId: string
               {rows.map(b => (
                 <tr key={b.id} style={{ borderTop: "1px solid var(--hf-border-subtle)", background: b.id === openId ? "var(--hf-surface-muted)" : undefined }}>
                   <td style={td}><button type="button" onClick={() => setOpenId(b.id === openId ? null : b.id)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--hf-link, inherit)", fontWeight: 600, textAlign: "left" }}>{b.name}</button></td>
-                  <td style={td}>{coversText(b)}</td><td style={td}>{b.revision}</td><td style={td}>{STATUS_LABEL[b.status]}</td>
+                  <td style={td}>{coversText(b)}</td><td style={td}>{b.revision}</td><td style={td}><span style={chip(b.status)}>{STATUS_LABEL[b.status]}</span></td>
                   <td style={td}>{b.preparedByName ?? "—"}</td><td style={td}>{b.approvedByName ?? "—"}</td>
                 </tr>
               ))}

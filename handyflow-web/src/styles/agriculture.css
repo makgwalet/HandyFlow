@@ -53,6 +53,8 @@
   .hf-ag [style*="justify-content: space-between"] { flex-wrap: wrap; row-gap: 8px; }
   .hf-ag input:not([type="checkbox"]):not([type="radio"]), .hf-ag select, .hf-ag button { min-height: 38px; }
   .hf-ag table { display: block; overflow-x: auto; }
+  /* The table scrolls sideways, so a date or an amount stays on one line instead of breaking at its hyphen or space. The first column (the name) still wraps. */
+  .hf-ag table td:not(:first-child), .hf-ag table th:not(:first-child) { white-space: nowrap; }
 }
 
 /* The app's own confirm question (AgConfirmHost). */
