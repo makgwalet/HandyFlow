@@ -726,20 +726,16 @@ public class AccountantService {
         List<TimeEntry> entries;
         if (!req.timeEntryIds().isEmpty()) {
             entries = req.timeEntryIds().stream().distinct()
-                    .map(id -> timeEntryRepo.findByTenantIdAndId(tenantId.getValue(), id)
+                    .map(id -> timeEntryRepo.lockForBilling(tenantId.getValue(), id)
                             .orElseThrow(() -> new ResourceNotFoundException("TimeEntry", id.toString())))
                     .toList();
         } else if (req.fixedFee() == null) {
-            entries = timeEntryRepo.findUnbilledByClient(tenantId.getValue(), req.clientId());
+            entries = timeEntryRepo.lockUnbilledForBilling(tenantId.getValue(), req.clientId());
         } else {
             entries = List.of();
         }
-        for (TimeEntry e : entries) {
-            if (!req.clientId().equals(e.getClientId()))
-                throw new HandyFlowException("Time entry " + e.getId() + " belongs to a different client.", HttpStatus.BAD_REQUEST, "TIME_ENTRY_OTHER_CLIENT");
-            if (!"UNBILLED".equals(e.getStatus()))
-                throw new HandyFlowException("Time entry " + e.getId() + " is not available to bill (it is " + e.getStatus() + ").", HttpStatus.BAD_REQUEST, "TIME_ENTRY_NOT_UNBILLED");
-        }
+        for (TimeEntry e : entries)
+            FeeNoteRules.checkTimeEntry(req.clientId(), e.getId(), e.getClientId(), e.getStatus());
 
         BigDecimal subtotal = req.fixedFee() != null
                 ? req.fixedFee()

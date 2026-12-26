@@ -73,4 +73,58 @@ class FeeNoteRulesTest {
         assertEquals("PAID", FeeNoteRules.statusAfterPayment("PARTIAL", r("100"), r("40"), r("60")));
         assertEquals("OVERDUE", FeeNoteRules.statusAfterPayment("OVERDUE", r("100"), r("0"), r("0")));
     }
+
+    // ── Time entries on a fee note (audit ACT-01, patch 1026) ──
+    private static final java.util.UUID CLIENT = java.util.UUID.fromString("00000000-0000-0000-0000-0000000000c1");
+    private static final java.util.UUID OTHER = java.util.UUID.fromString("00000000-0000-0000-0000-0000000000c2");
+    private static final java.util.UUID ENTRY = java.util.UUID.fromString("00000000-0000-0000-0000-0000000000e1");
+
+    @Test void anUnbilledEntryOfTheSameClientMayBeBilled() {
+        FeeNoteRules.checkTimeEntry(CLIENT, ENTRY, CLIENT, "UNBILLED");
+    }
+
+    @Test void anotherClientsEntryIsRefusedWithABadRequest() {
+        HandyFlowException e = assertThrows(HandyFlowException.class, () -> FeeNoteRules.checkTimeEntry(CLIENT, ENTRY, OTHER, "UNBILLED"));
+        assertEquals("TIME_ENTRY_OTHER_CLIENT", e.getErrorCode());
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, e.getStatus());
+        assertTrue(e.getMessage().contains(ENTRY.toString()));
+    }
+
+    @Test void anEntryWithNoClientOrNoFeeNoteClientIsRefused() {
+        assertEquals("TIME_ENTRY_OTHER_CLIENT", code(() -> FeeNoteRules.checkTimeEntry(CLIENT, ENTRY, null, "UNBILLED")));
+        assertEquals("TIME_ENTRY_OTHER_CLIENT", code(() -> FeeNoteRules.checkTimeEntry(null, ENTRY, CLIENT, "UNBILLED")));
+    }
+
+    @Test void billedNonBillableAndUnknownEntriesAreRefused() {
+        for (String st : new String[]{"BILLED", "NON_BILLABLE", "WRITTEN_OFF", null}) {
+            HandyFlowException e = assertThrows(HandyFlowException.class, () -> FeeNoteRules.checkTimeEntry(CLIENT, ENTRY, CLIENT, st));
+            assertEquals("TIME_ENTRY_NOT_UNBILLED", e.getErrorCode());
+            assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, e.getStatus());
+        }
+    }
+
+    @Test void theOtherClientIsReportedBeforeTheStatus() {
+        assertEquals("TIME_ENTRY_OTHER_CLIENT", code(() -> FeeNoteRules.checkTimeEntry(CLIENT, ENTRY, OTHER, "BILLED")));
+    }
+
+    private static String stripped(String path) throws Exception {
+        return java.nio.file.Files.readString(java.nio.file.Path.of(path)).replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)//.*$", "");
+    }
+
+    @Test void feeNoteBuildingLocksTheTimeItBillsAndUsesTheRule() throws Exception {
+        String base = "src/main/java/za/co/handyflow/platform/accountant/";
+        String svc = stripped(base + "application/internal/AccountantService.java");
+        String gen = svc.substring(svc.indexOf("public FeeNoteResponse generateFeeNote"));
+        gen = gen.substring(0, gen.indexOf("feeNoteRepo.save(feeNote);"));
+        assertTrue(gen.contains("timeEntryRepo.lockForBilling(tenantId.getValue(), id)"));
+        assertTrue(gen.contains("timeEntryRepo.lockUnbilledForBilling(tenantId.getValue(), req.clientId())"));
+        assertTrue(gen.contains("FeeNoteRules.checkTimeEntry(req.clientId(), e.getId(), e.getClientId(), e.getStatus());"));
+        assertFalse(gen.contains("findByTenantIdAndId"));
+        assertFalse(gen.contains("findUnbilledByClient"));
+        String repo = stripped(base + "domain/repository/TimeEntryRepository.java");
+        assertEquals(2, repo.split("LockModeType.PESSIMISTIC_WRITE", -1).length - 1);
+        assertTrue(repo.contains("Optional<TimeEntry> lockForBilling(@Param(\"tenantId\") UUID tenantId, @Param(\"id\") UUID id);"));
+        assertTrue(repo.contains("t.tenantId = :tenantId AND t.id = :id"));
+        assertTrue(repo.contains("List<TimeEntry> lockUnbilledForBilling("));
+    }
 }

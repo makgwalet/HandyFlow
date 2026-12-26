@@ -33,6 +33,24 @@ public interface TimeEntryRepository extends JpaRepository<TimeEntry, UUID> {
     """)
     List<TimeEntry> findUnbilledByClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId);
 
+    /**
+     * The same rows, locked until the transaction ends, for building a fee note. Two fee notes asked for at once
+     * cannot both read an entry as UNBILLED: the second waits, then sees it BILLED and is refused.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT t FROM AccountantTimeEntry t
+        WHERE t.tenantId = :tenantId
+          AND t.clientId = :clientId
+          AND t.status = 'UNBILLED'
+        ORDER BY t.entryDate ASC
+    """)
+    List<TimeEntry> lockUnbilledForBilling(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM AccountantTimeEntry t WHERE t.tenantId = :tenantId AND t.id = :id")
+    java.util.Optional<TimeEntry> lockForBilling(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
+
     /** Every unbilled (WIP) entry in the practice, oldest first. Callers must filter by the clients the user may see. */
     @Query("""
         SELECT t FROM AccountantTimeEntry t

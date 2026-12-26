@@ -24,6 +24,14 @@ public final class FeeNoteRules {
             throw bad("There is nothing to bill: the amount must be more than zero.", "NOTHING_TO_BILL");
     }
 
+    /** A time entry may go on a fee note only if it is this client's own and still unbilled. */
+    public static void checkTimeEntry(java.util.UUID feeNoteClientId, java.util.UUID entryId, java.util.UUID entryClientId, String entryStatus) {
+        if (feeNoteClientId == null || !feeNoteClientId.equals(entryClientId))
+            throw new HandyFlowException("Time entry " + entryId + " belongs to a different client.", HttpStatus.BAD_REQUEST, "TIME_ENTRY_OTHER_CLIENT");
+        if (!"UNBILLED".equals(entryStatus))
+            throw new HandyFlowException("Time entry " + entryId + " is not available to bill (it is " + entryStatus + ").", HttpStatus.BAD_REQUEST, "TIME_ENTRY_NOT_UNBILLED");
+    }
+
     /** What the client has overpaid once credits are counted: paid + credited above the total. Owed back to them. */
     public static BigDecimal refundDue(BigDecimal total, BigDecimal paid, BigDecimal credited) {
         BigDecimal extra = nz(paid).add(nz(credited)).subtract(total);
