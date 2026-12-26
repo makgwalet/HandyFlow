@@ -126,6 +126,12 @@ npx vitest run src/pages/accountant/usage.logic.test.ts
 | Screens | Usage, Risk rules and FICA profile rendered in a real browser at desktop and phone width, light and dark. The other polished screens were only type-checked | Sandbox |
 | Frontend type check | Clean at last run | Sandbox |
 
+### Checking the SQL against a real schema (patch 1028)
+
+`docs/accountant/tools/check-sql-against-schema.py DBNAME` runs `EXPLAIN` on every literal SQL string the Accountant services pass to `jdbc` (232 at the time, 2 skipped as dynamic) and checks every mapped entity column against the real tables. It writes nothing. Point it at a scratch database with all migrations applied, or at a restored copy of real data, never at production.
+
+Result on 26 Dec 2026, against a scratch database built from all 1,476 migration files (one file, `V375_10`, errored only because of file ordering in the script): 230 statements fine, 0 with errors; 17 entities and 272 mapped columns, 0 problems. Renaming one column on purpose made it report 20 statements and 1 entity, and renaming it back cleared them. It cannot see wrong values or a statement that fails only for certain parameters, so it does not replace running the screens.
+
 ## 6. Known issues
 
 - **11 failing frontend tests that are not from this work**: `ClientSignoffPanel.test.tsx` and `PracticeServices.test.tsx` fail with "document is not defined". They already failed seven commits earlier, so the Vitest environment for component tests (a jsdom setup) is the likely cause. The pure logic tests are unaffected. Check it on your machine and, if it reproduces, fix the test environment before relying on component tests.
