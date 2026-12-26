@@ -8,6 +8,7 @@ import {
   CalendarCheck, HeartPulse, PartyPopper, FileText,
   Package, Wallet, FilePen, Users, Building2,
 } from 'lucide-react'
+import { CardSection } from './CardSection'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Subscription {
@@ -199,6 +200,8 @@ export function BillingPage() {
           An invoice is overdue since {fmtDate(overview.overdue.since)}. {overview.overdue.access === 'FULL' ? `Please pay ${rand(overview.balance)} before ${fmtDate(overview.overdue.readOnlyFrom)} to keep full use of your apps.` : `Pay ${rand(overview.balance)} to get full use of your apps back.`}
         </div>
       )}
+
+      <CardSection />
 
       {(overview?.changes ?? []).map(c => (
         <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--hf-info-soft)', borderRadius: 12, padding: '10px 18px', marginBottom: 12, fontSize: 13, color: 'var(--hf-info-text)' }}>

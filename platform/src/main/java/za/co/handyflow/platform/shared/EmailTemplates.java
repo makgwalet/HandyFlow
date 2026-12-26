@@ -324,6 +324,34 @@ public class EmailTemplates {
             """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(tenantName), gracePeriodDaysUsed));
     }
 
+    /** Card payments for HandyFlow's own invoices. They name the invoice, never the card. */
+    public static String cardPaymentReceived(String tenantName, String invoiceNumber) {
+        return wrap("""
+            <p>Hi,</p>
+            <p>Thank you. We received the card payment of <strong>%s</strong> for HandyFlow invoice <strong>%s</strong>.</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(tenantName), invoiceNumber));
+    }
+
+    public static String cardPaymentConfirm(String tenantName, String invoiceNumber) {
+        return wrap("""
+            <p>Hi,</p>
+            <p>Your bank asks you to confirm the card payment of <strong>%s</strong> for HandyFlow invoice <strong>%s</strong>.</p>
+            <p>Sign in to HandyFlow, open Billing and choose Pay by card. Nothing has been charged yet.</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(tenantName), invoiceNumber));
+    }
+
+    /** @param next the day of the next try, or null when this was the last */
+    public static String cardPaymentFailed(String tenantName, String invoiceNumber, String reason, java.time.LocalDate next) {
+        String then = next == null ? "We will not try this card again. Please pay by EFT or with another card, so that your apps keep working in full."
+                : "We will try again on " + next.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)) + ". You can also pay sooner: open Billing in HandyFlow and choose Pay by card.";
+        return wrap("""
+            <p>Hi,</p>
+            <p>We could not charge the saved card of <strong>%s</strong> for HandyFlow invoice <strong>%s</strong>.</p>
+            <div class="highlight-amber"><p>The bank said: %s</p></div>
+            <p>%s</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(tenantName), invoiceNumber, org.springframework.web.util.HtmlUtils.htmlEscape(reason), then));
+    }
+
     // NEW: SubscriptionService.changePlan() previously had no notification
     // at all — no way for a tenant to know their plan/price actually
     // changed besides noticing a different number whenever billing

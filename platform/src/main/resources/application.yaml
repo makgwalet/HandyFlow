@@ -238,6 +238,15 @@ handyflow:
     auto-send: ${BILLING_AUTO_SEND:false}
     overdue-enforce: ${BILLING_OVERDUE_ENFORCE:false}
     due-days: ${BILLING_DUE_DAYS:30}
+    # Charge saved cards on the due date and retry 1, 3 and 5 days after a failure. OFF: only when staff press Charge.
+    auto-charge: ${BILLING_AUTO_CHARGE:false}
+  # Card payments (docs/payments/PAYMENTS.md). NONE: nothing is offered and the notification address answers 404. With PAYSTACK both keys are needed, or the
+  # server does not start. sk_test_ is test mode, sk_live_ takes real money. Two webhook secrets, separated by a comma, while one is replaced.
+  payments:
+    provider: ${PAYMENTS_PROVIDER:NONE}
+    paystack:
+      secret-key: ${PAYSTACK_SECRET_KEY:}
+      webhook-secrets: ${PAYSTACK_WEBHOOK_SECRETS:}
   # First platform admin, created at start-up only when no active admin exists. See docs/platform/ADMIN_SIGN_IN.md. Remove the password afterwards.
   admin:
     bootstrap:

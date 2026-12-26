@@ -67,7 +67,7 @@ The view `billing_monthly_revenue` is the only definition: lines of this month's
 
 ## Not built
 
-Extra legal entities, refunds and card payments. The old `plans` (R599, R1,299, R2,999) are not charged; `/billing/subscription/change-plan` still exists and has no effect on an invoice.
+Extra legal entities. (Card payments, retries and refunds: `docs/payments/PAYMENTS.md`.) The old `plans` (R599, R1,299, R2,999) are not charged; `/billing/subscription/change-plan` still exists and has no effect on an invoice.
 
 ## How this was tested where it was written
 

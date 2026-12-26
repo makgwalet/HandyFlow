@@ -6,6 +6,7 @@ import {
   FileText, Plus, Send, CheckCircle, X, Download,
   AlertTriangle, RefreshCw, Search,
 } from 'lucide-react'
+import { PaymentsToHandle } from './PaymentsToHandle'
 
 const fmtR    = (n: any) => n != null ? `R ${Number(n).toLocaleString('en-ZA', { minimumFractionDigits: 2 })}` : '—'
 const fmtDate = (d: any) => d ? new Date(d).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
@@ -150,6 +151,15 @@ export function AdminInvoicesPage() {
     onError: (e: any) => showToast(e.response?.data?.message || 'Action failed', false),
   })
 
+  const charge = useMutation({
+    mutationFn: async (id: string) => (await adminApi.post(`/invoices/${id}/charge`)).data?.data as { status: string; failure: string | null },
+    onSuccess: r => {
+      ['admin-invoices', 'admin-payment-reviews', 'admin-card-payments'].forEach(k => qc.invalidateQueries({ queryKey: [k] }))
+      showToast(r.status === 'SUCCEEDED' ? 'Card charged: the invoice is paid' : r.status === 'FAILED' ? `Card declined: ${r.failure ?? 'no reason given'}` : r.status === 'REVIEW' ? 'Money came in that does not fit. See below' : 'No answer from the bank yet. It is checked every few minutes', r.status === 'SUCCEEDED')
+    },
+    onError: (e: any) => showToast(e.response?.data?.message || 'The card was not charged', false),
+  })
+
   const downloadPdf = async (id: string, num: string) => {
     try {
       const r = await adminApi.get(`/invoices/${id}/pdf`, { responseType: 'blob' })
@@ -208,6 +218,8 @@ export function AdminInvoicesPage() {
           </div>
         ))}
       </div>
+
+      <PaymentsToHandle notify={showToast} />
 
       {/* Filters */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -297,6 +309,13 @@ export function AdminInvoicesPage() {
                             title="Mark as paid"
                             style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', background: '#16653420', border: '1px solid #16653440', borderRadius: 6, cursor: 'pointer', color: '#68D391', fontSize: 11, fontWeight: 700 }}>
                             <CheckCircle size={11} /> Paid
+                          </button>
+                        )}
+                        {inv.status === 'SENT' && (
+                          <button onClick={() => { if (confirm(`Charge the saved card of ${inv.tenant_name} for ${fmtR(inv.balance)}?`)) charge.mutate(inv.id) }} disabled={charge.isPending}
+                            title="Charge the saved card"
+                            style={{ padding: '5px 10px', background: '#0D948820', border: '1px solid #0D948840', borderRadius: 6, cursor: 'pointer', color: '#2DD4BF', fontSize: 11, fontWeight: 700 }}>
+                            Charge card
                           </button>
                         )}
                         {/* Void */}

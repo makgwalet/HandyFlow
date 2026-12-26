@@ -257,7 +257,9 @@ public class SecurityConfig {
                                 // Payment notifications (PaymentEventPublicController, patch 1017): the token in the address picks the endpoint and the
                                 // signature proves the sender. Answers 404 to everything unless handyflow.payment-events.public-enabled is true.
                                 // Rate limited per client in RateLimitFilter.
-                                "/api/v1/public/payment-events/**"
+                                "/api/v1/public/payment-events/**",
+                                // Notifications of HandyFlow's own payment provider. The signature proves the sender; 404 while no provider is chosen.
+                                "/api/v1/public/provider-payments/**"
                         ).permitAll()
                         // Module names and list prices, read by the sign-up page before anyone has an account. This exact GET only.
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/billing/modules").permitAll()

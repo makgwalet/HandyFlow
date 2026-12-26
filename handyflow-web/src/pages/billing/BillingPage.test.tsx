@@ -16,7 +16,7 @@ beforeEach(() => {
   api.get.mockImplementation((u: string) => Promise.resolve({ data:
     u.endsWith('/activation-preview') ? { moduleKey: 'fleet', trialEndsAt }
     : u.endsWith('/modules') ? [{ id: '1', key: 'fleet', name: 'Fleet', description: 'Vehicles', monthlyPrice: 299, currency: 'ZAR', category: 'Industry', sortOrder: 1, trialDays: 30 }]
-    : u.endsWith('/overview') ? overview : u.endsWith('/mine') ? mine : { status: 'ACTIVE', planDisplayName: 'Essential', currentPeriodEnd: '2027-01-01T00:00:00Z', priceInRands: 599 } }))
+    : u.endsWith('/card') ? { available: false, method: null } : u.endsWith('/overview') ? overview : u.endsWith('/mine') ? mine : { status: 'ACTIVE', planDisplayName: 'Essential', currentPeriodEnd: '2027-01-01T00:00:00Z', priceInRands: 599 } }))
 })
 afterEach(cleanup)
 

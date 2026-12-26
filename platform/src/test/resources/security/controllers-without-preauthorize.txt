@@ -35,3 +35,6 @@ za/co/handyflow/platform/events/api/PaymentWebhookController.java
 # Supplier portal register/login: public by design; the invite token or password is the proof of identity (permitAll under /auth/**, rate limited).
 za/co/handyflow/platform/supplychain/api/SupplierPortalAuthController.java
 feat(scm-web): approval limits, budget sub-budgets, supplier portal access and supplier portal pages
+
+# Notifications of HandyFlow's own payment provider: no signed-in user. The signature over the exact bytes proves the sender; 404 while no provider is chosen; rate limited.
+za/co/handyflow/platform/payments/api/PaymentEventsPublicController.java

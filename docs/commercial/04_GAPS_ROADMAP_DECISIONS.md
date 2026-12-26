@@ -58,7 +58,7 @@ Rollback: each phase ships behind a configuration flag where behaviour changes (
 | D-12 | Full feature matrix for 38 modules | per-module audits | Scripted draft then review | none |
 | D-13 | Seat definition and limits per tier | section 5 of `02` | Approve | Phase C | **[5 Nov 18:07: 5 / 20 / 50 approved]**
 | D-14 | Withdraw Payroll Bureau from sale | yes/no | Yes until rebuilt | none |
-| D-15 | Payment gateway | PayFast / Peach / Paystack / Netcash / Ozow | Evaluate fees and recurring support | Phase E |
+| D-15 | Payment gateway | PayFast / Peach / Paystack / Netcash / Ozow | **Decided 26 Dec 2026: Paystack** for HandyFlow's own invoices (docs/payments/PAYMENTS.md) | Phase E |
 | D-16 | Invoicing posting to Accounting without a subscription | allow / gate | Allow (accounting engine is the system of record), but show a paywall to *view* ledger reports | Phase B |
 | D-17 | Annual billing | now / later | Later (June 2026: 17% base, 15% add-ons) | none |
 | D-18 | Retention and closure policy | | Needs tax/legal advice | Phase D |

@@ -40,7 +40,9 @@ za/co/handyflow/platform/auditor/api/ExternalAuditEngagementController.java
 za/co/handyflow/platform/audittrail/api/AuditTrailController.java
 za/co/handyflow/platform/billing/api/AccessController.java
 za/co/handyflow/platform/billing/api/AdminInvoiceController.java
+za/co/handyflow/platform/billing/api/AdminPaymentsController.java
 za/co/handyflow/platform/billing/api/BillingChangesController.java
+za/co/handyflow/platform/billing/api/CardController.java
 za/co/handyflow/platform/billing/api/ModuleController.java
 za/co/handyflow/platform/billing/api/SubscriptionController.java
 za/co/handyflow/platform/bookingagency/api/BookingAgencyPortalAuthController.java
@@ -263,3 +265,4 @@ za/co/handyflow/platform/fuel/api/FuelTransactionIngestController.java
 za/co/handyflow/platform/supplychain/api/SupplierPortalAuthController.java
 za/co/handyflow/platform/supplychain/api/SupplierPortalController.java
 feat(scm-web): approval limits, budget sub-budgets, supplier portal access and supplier portal pages
+za/co/handyflow/platform/payments/api/PaymentEventsPublicController.java
