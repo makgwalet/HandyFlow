@@ -228,3 +228,17 @@ First item of the attached module plan (B1) that was not already in the code. De
 - **Not run:** Maven, Spring, Hibernate (entities, the list query, the service against a database), a request through the real security chain, a browser, a phone. V1514 was run twice on a scratch Postgres (second run changes nothing; the CHECK limits were tested); the SQL strings in the service were checked against the real schema.
 - **Not done:** crews, recurring cards, phone app screens and offline queueing, overdue reminders, any link to payroll or labour costing.
 
+## 1035: season budgets (server and web)
+
+Item B9 of the attached module plan. Design, rights, routes and limits: `AGRICULTURE-BUDGETS-2026-12-26.md`.
+
+- **What it is:** a budget for one season of a farm, with amounts per enterprise and category (revenue; feed, health, seed and inputs; labour; equipment; fuel; other direct costs), shown beside the actuals. Draft, approved (locked) or replaced; revising makes a new draft.
+- **New right, granted to nobody:** `AGRICULTURE_BUDGET_MANAGE`, and one role starting point ("Season budget planner"). Seeing a budget needs `AGRICULTURE_FINANCE` and `INVOICE_READ`, like Profitability.
+- **Actuals are the Profitability report of the season**, grouped by the enterprise on each crop cycle, computed each time and never stored. Livestock is not tied to a season, so it is not in a season budget.
+- **Approval:** the person who last wrote the lines cannot approve them (separation-of-duties check).
+- **Farm access:** budget URLs are placed by `AgFarmRouteRules` (new `BUDGET` record kind) and found by `AgFarmResolver` (now built with `Map.ofEntries`, since it passed ten entries).
+- **Pinned counts moved on purpose:** 214 to 221 routes (A 43, B 8, C 151, D 19; FARM 51). `AgricultureFarmRouteCoverageTest`, `AgricultureFarmRouteAuditTest` and the role template test were updated.
+- **Web:** a "Budgets" section with the list, a new-budget form, an editable draft table (budget, actual, difference, percent used, state in words) and approve / revise / delete.
+- **Tests:** server `AgBudgetRulesTest` (9), `AgBudgetCompareTest` (7), `AgBudgetTest` (5), `AgBudgetWiringTest` (9); web `agBudgets.logic.test.ts` (11) and `AgBudgetsTab.test.tsx` (10). Deliberate breaks: 47 of 47 server and 17 of 17 web caught.
+- **Not run:** Maven, Spring, Hibernate (entities, the repository queries, the service against a database), a request through the real security chain, a browser. V1515 was run twice on a scratch Postgres (second run changes nothing; all CHECK limits and the one-draft / one-approved indexes were tried and refused bad rows).
+

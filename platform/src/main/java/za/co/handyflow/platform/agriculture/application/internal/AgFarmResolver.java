@@ -25,11 +25,12 @@ public class AgFarmResolver {
     private static final Map<RecordType, String> SQL = new EnumMap<>(RecordType.class);
 
     static {
-        for (var e : Map.of(
-                RecordType.ANIMAL, "ag_animals", RecordType.GROUP, "ag_groups", RecordType.CROP_CYCLE, "ag_crop_cycles",
-                RecordType.SEASON, "ag_seasons", RecordType.ENTERPRISE, "ag_enterprises", RecordType.PRODUCTION_AREA, "ag_production_areas",
-                RecordType.INVENTORY_ITEM, "ag_inventory_items", RecordType.SALES_ALLOCATION, "ag_sales_allocations",
-                RecordType.MOVEMENT_RECORD, "ag_movement_records", RecordType.JOB_CARD, "ag_job_cards").entrySet()) {
+        for (var e : Map.ofEntries(
+                Map.entry(RecordType.ANIMAL, "ag_animals"), Map.entry(RecordType.GROUP, "ag_groups"), Map.entry(RecordType.CROP_CYCLE, "ag_crop_cycles"),
+                Map.entry(RecordType.SEASON, "ag_seasons"), Map.entry(RecordType.ENTERPRISE, "ag_enterprises"),
+                Map.entry(RecordType.PRODUCTION_AREA, "ag_production_areas"), Map.entry(RecordType.INVENTORY_ITEM, "ag_inventory_items"),
+                Map.entry(RecordType.SALES_ALLOCATION, "ag_sales_allocations"), Map.entry(RecordType.MOVEMENT_RECORD, "ag_movement_records"),
+                Map.entry(RecordType.JOB_CARD, "ag_job_cards"), Map.entry(RecordType.BUDGET, "ag_budgets")).entrySet()) {
             SQL.put(e.getKey(), "SELECT farm_id FROM " + e.getValue() + " WHERE tenant_id = ? AND id = ?");
         }
         // records of an animal or of a group (exactly one is set)

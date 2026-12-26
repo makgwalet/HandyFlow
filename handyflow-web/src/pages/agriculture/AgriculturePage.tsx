@@ -25,6 +25,7 @@ import AgSalesTab from "./AgSalesTab"
 import AgLabourTab from "./AgLabourTab"
 import AgEquipmentFuelTab from "./AgEquipmentFuelTab"
 import AgProfitabilityTab from "./AgProfitabilityTab"
+import AgBudgetsTab from "./AgBudgetsTab"
 import AgJobCardsTab from "./AgJobCardsTab"
 import AgLinkedFarm from "./AgLinkedFarm"
 import AgConfirmHost from "./AgConfirmHost"
@@ -76,6 +77,7 @@ export default function AgriculturePage() {
           {section.id === "seasons" && <AgFarmScope>{farm => <AgSeasonsTab farmId={farm.id} />}</AgFarmScope>}
           {section.id === "crop-types" && <AgCropTypesTab />}
           {section.id === "trends" && <AgTrendsTab />}
+          {section.id === "budgets" && <AgFarmScope>{farm => <AgBudgetsTab key={farm.id} farmId={farm.id} />}</AgFarmScope>}
           {section.id === "profitability" && <AgFarmScope>{farm => <AgProfitabilityTab key={farm.id} farmId={farm.id} farmName={farm.name} />}</AgFarmScope>}
           {section.id === "equipment" && <AgFarmScope>{farm => <AgEquipmentFuelTab farmId={farm.id} />}</AgFarmScope>}
           {section.id === "labour" && <AgFarmScope>{farm => <AgLabourTab farmId={farm.id} />}</AgFarmScope>}

@@ -1,0 +1,201 @@
+// src/pages/agriculture/AgBudgetsTab.tsx
+//
+// Season budgets of one farm next to what actually happened. A budget is for one season; its lines are money planned per enterprise and
+// category. The actuals are the Profitability figures for that season's crop cycles, worked out by the server each time (never stored).
+// A draft is edited in the table; approving (by a different person from the one who wrote the lines) locks it; revising copies it to a new draft.
+import { useState } from "react"
+import { Plus } from "lucide-react"
+import { useAuthStore } from "../../store/auth.store"
+import { agConfirm } from "./agConfirm"
+import { budgetApi, useBudget, useBudgetAction, useBudgets } from "./agBudgets.api"
+import {
+  CATEGORIES, CATEGORY_LABEL, STATE_LABEL, STATUS_LABEL, budgetActions, budgetRightsOf, gridFromLines, gridProblem, key, linesFromGrid,
+  newBudgetProblem, percentText, sortBudgets, stateTone, amountProblem, type BudgetAction, type EnterpriseResult,
+} from "./agBudgets.logic"
+import { useEnterprises, useSeasons } from "./agCrops.api"
+import { Empty, Warn } from "./agCropsUi"
+import { Field, QueryError } from "./agUi"
+import { btnDanger, btnGhost, btnPrimary, card, fmtMoney, grid as gridStyle, inp, panel, statusBadge, td, theadStyle } from "./constants"
+
+const TONE: Record<"bad" | "muted" | "ok", string> = { bad: "var(--hf-danger-text, #b42318)", muted: "var(--hf-text-faint)", ok: "var(--hf-text-muted)" }
+
+function NewBudget({ farmId, onDone }: { farmId: string; onDone: (id: string) => void }) {
+  const seasons = useSeasons(farmId)
+  const [f, setF] = useState({ seasonId: "", name: "", notes: "" })
+  const problem = newBudgetProblem(f)
+  const create = useBudgetAction(farmId, null, () => budgetApi.create(farmId, { seasonId: f.seasonId, name: f.name.trim(), notes: f.notes.trim() || undefined }))
+  return (
+    <div style={panel}>
+      <div style={gridStyle}>
+        <Field label="Season *">
+          <select style={inp} value={f.seasonId} onChange={e => setF({ ...f, seasonId: e.target.value })}>
+            <option value="">Pick a season</option>{(seasons.data ?? []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Name *"><input style={inp} value={f.name} maxLength={200} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
+      </div>
+      <div style={{ marginTop: 10 }}><Field label="Notes"><textarea style={{ ...inp, minHeight: 50, resize: "vertical" }} maxLength={1000} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></Field></div>
+      {problem && f.name !== "" && <Warn tone="danger">{problem}</Warn>}
+      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+        <button type="button" style={{ ...btnPrimary, opacity: !problem && !create.isPending ? 1 : 0.5 }} disabled={!!problem || create.isPending}
+          onClick={() => create.mutate(undefined, { onSuccess: r => onDone(((r as { data?: { summary?: { id?: string } } })?.data?.summary?.id) ?? "") })}>{create.isPending ? "Saving…" : "Start budget"}</button>
+        <button type="button" style={btnGhost} onClick={() => onDone("")}>Cancel</button>
+      </div>
+    </div>
+  )
+}
+
+function EnterpriseTable({ e, editable, cells, setCell }: {
+  e: EnterpriseResult; editable: boolean; cells: Record<string, string>; setCell: (k: string, v: string) => void
+}) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      <h4 style={{ fontSize: 13, margin: "0 0 6px" }}>{e.enterpriseName}</h4>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+        <thead><tr style={theadStyle}>{["", "Budget", "Actual", "Difference", "Used", ""].map((h, i) => <th key={i} style={{ ...td, textAlign: i === 0 || i === 5 ? "left" : "right" }}>{h}</th>)}</tr></thead>
+        <tbody>
+          {e.categories.map(c => {
+            const k = key(e.enterpriseId, c.category)
+            const typed = cells[k]
+            const bad = editable && typed !== undefined && amountProblem(typed)
+            return (
+              <tr key={c.category} style={{ borderTop: "1px solid var(--hf-border-subtle)" }}>
+                <td style={td}>{CATEGORY_LABEL[c.category]}</td>
+                <td style={{ ...td, textAlign: "right" }}>
+                  {editable
+                    ? <input aria-label={`${e.enterpriseName} ${CATEGORY_LABEL[c.category]} budget`} inputMode="decimal" style={{ ...inp, width: 120, textAlign: "right", borderColor: bad ? "var(--hf-danger-text, #b42318)" : undefined }}
+                        value={typed ?? ""} onChange={ev => setCell(k, ev.target.value)} />
+                    : c.budget == null ? "—" : fmtMoney(c.budget)}
+                </td>
+                <td style={{ ...td, textAlign: "right" }}>{fmtMoney(c.actual)}</td>
+                <td style={{ ...td, textAlign: "right" }}>{c.budget == null ? "—" : fmtMoney(c.difference)}</td>
+                <td style={{ ...td, textAlign: "right" }}>{percentText(c.percent)}</td>
+                <td style={{ ...td, color: TONE[stateTone(c.state)], fontWeight: stateTone(c.state) === "bad" ? 700 : 400 }}>{STATE_LABEL[c.state]}</td>
+              </tr>
+            )
+          })}
+          <tr style={{ borderTop: "2px solid var(--hf-border-subtle)", fontWeight: 600 }}>
+            <td style={td}>Direct costs</td><td style={{ ...td, textAlign: "right" }}>{fmtMoney(e.budgetCost)}</td><td style={{ ...td, textAlign: "right" }}>{fmtMoney(e.actualCost)}</td>
+            <td style={{ ...td, textAlign: "right" }}>{fmtMoney(e.actualCost - e.budgetCost)}</td><td style={td} /><td style={td} />
+          </tr>
+          <tr style={{ fontWeight: 600 }}>
+            <td style={td}>Gross margin</td><td style={{ ...td, textAlign: "right" }}>{fmtMoney(e.budgetMargin)}</td><td style={{ ...td, textAlign: "right" }}>{fmtMoney(e.actualMargin)}</td>
+            <td style={{ ...td, textAlign: "right" }}>{fmtMoney(e.actualMargin - e.budgetMargin)}</td><td style={td} /><td style={td} />
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function Detail({ farmId, id, onClose }: { farmId: string; id: string; onClose: () => void }) {
+  const user = useAuthStore(s => s.user)
+  const rights = budgetRightsOf(user?.permissions)
+  const { data, isLoading, isError, refetch } = useBudget(id)
+  const farmEnterprises = useEnterprises(farmId)
+  const [cells, setCells] = useState<Record<string, string> | null>(null)
+  const [name, setName] = useState<string | null>(null)
+  const save = useBudgetAction(farmId, id, (body: { name: string; lines: { enterpriseId: string | null; category: string; amount: number }[] }) => budgetApi.saveLines(id, body))
+  const approve = useBudgetAction(farmId, id, () => budgetApi.approve(id))
+  const revise = useBudgetAction(farmId, id, () => budgetApi.revise(id))
+  const remove = useBudgetAction(farmId, id, () => budgetApi.remove(id))
+
+  if (isLoading) return <p style={{ fontSize: 13, color: "var(--hf-text-faint)" }}>Loading…</p>
+  if (isError || !data) return <QueryError onRetry={() => void refetch()} what="this budget" onBack={onClose} />
+  const s = data.summary
+  const can = new Set<BudgetAction>(budgetActions(s, rights, user?.userId))
+  const editable = can.has("editLines")
+  const typed = cells ?? gridFromLines(data.lines)
+  const problem = gridProblem(typed)
+  const nameText = name ?? s.name
+
+  // While editing, show every enterprise of the farm, even those with no line yet, so a line can be added for any of them.
+  const known = new Map(data.enterprises.map(e => [e.enterpriseId ?? "none", e]))
+  const blank = (enterpriseId: string | null, enterpriseName: string): EnterpriseResult => ({
+    enterpriseId, enterpriseName, budgetCost: 0, actualCost: 0, budgetMargin: 0, actualMargin: 0,
+    categories: CATEGORIES.map(category => ({ category, budget: null, actual: 0, difference: 0, percent: null, state: "NOTHING" as const })),
+  })
+  const shown: EnterpriseResult[] = [...data.enterprises]
+  if (editable) {
+    for (const en of farmEnterprises.data ?? []) if (!known.has(en.id)) shown.push(blank(en.id, en.name))
+    if (!known.has("none")) shown.push(blank(null, "No enterprise"))
+  }
+
+  return (
+    <div style={{ ...card, marginTop: 14 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+        <div>
+          {editable
+            ? <input aria-label="Budget name" style={{ ...inp, fontWeight: 700, width: 320 }} maxLength={200} value={nameText} onChange={e => setName(e.target.value)} />
+            : <h3 style={{ margin: 0, fontSize: 15 }}>{s.name}</h3>}
+          <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginTop: 4 }}>
+            {s.seasonName ?? "Season"} · revision {s.revision} · <span style={statusBadge("")}>{STATUS_LABEL[s.status]}</span>
+            {s.preparedByName ? ` · lines by ${s.preparedByName}` : ""}{s.approvedByName ? ` · approved by ${s.approvedByName}` : ""}
+          </div>
+        </div>
+        <button type="button" style={btnGhost} onClick={onClose}>Close</button>
+      </div>
+      {data.notes && <p style={{ fontSize: 12.5, margin: "8px 0 0" }}>{data.notes}</p>}
+
+      {shown.map(e => <EnterpriseTable key={e.enterpriseId ?? "none"} e={e} editable={editable} cells={typed} setCell={(k, v) => setCells({ ...typed, [k]: v })} />)}
+      <EnterpriseTable e={data.total} editable={false} cells={{}} setCell={() => undefined} />
+
+      {problem && editable && <Warn tone="danger">{problem}</Warn>}
+      <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+        {can.has("editLines") && (
+          <button type="button" style={{ ...btnPrimary, opacity: !problem && !save.isPending ? 1 : 0.5 }} disabled={!!problem || save.isPending || !nameText.trim()}
+            onClick={() => save.mutate({ name: nameText.trim(), lines: linesFromGrid(typed) }, { onSuccess: () => { setCells(null); setName(null) } })}>{save.isPending ? "Saving…" : "Save lines"}</button>
+        )}
+        {can.has("approve") && (
+          <button type="button" style={btnGhost} disabled={approve.isPending || cells !== null}
+            title={cells !== null ? "Save your changes first" : undefined}
+            onClick={async () => { if (await agConfirm({ title: "Approve this budget? It locks and can only be changed by revising it.", confirmLabel: "Approve" })) approve.mutate() }}>Approve</button>
+        )}
+        {can.has("revise") && <button type="button" style={btnGhost} disabled={revise.isPending} onClick={() => revise.mutate(undefined, { onSuccess: onClose })}>Revise (new draft)</button>}
+        {can.has("delete") && (
+          <button type="button" style={btnDanger} disabled={remove.isPending}
+            onClick={async () => { if (await agConfirm({ title: "Delete this draft budget?", confirmLabel: "Delete", danger: true })) remove.mutate(undefined, { onSuccess: onClose }) }}>Delete draft</button>
+        )}
+      </div>
+      <div style={{ marginTop: 12 }}>{data.notesAboutActuals.map((n, i) => <p key={i} style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: "2px 0" }}>{n}</p>)}</div>
+    </div>
+  )
+}
+
+export default function AgBudgetsTab({ farmId }: { farmId: string }) {
+  const user = useAuthStore(s => s.user)
+  const rights = budgetRightsOf(user?.permissions)
+  const [adding, setAdding] = useState(false)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const { data, isLoading, isError, refetch } = useBudgets(farmId, rights.see)
+  const rows = sortBudgets(data ?? [])
+
+  if (!rights.see) return <Empty>Budgets show revenue, so they need the finance and invoice rights. Ask the farm owner.</Empty>
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 12 }}>
+        <div style={{ flex: 1, fontSize: 12.5, color: "var(--hf-text-muted)" }}>A budget is for one season. It is compared with that season&apos;s crop cycles.</div>
+        {rights.manage && !adding && <button type="button" style={btnPrimary} onClick={() => setAdding(true)}><Plus size={13} /> New budget</button>}
+      </div>
+      {adding && <NewBudget farmId={farmId} onDone={id => { setAdding(false); if (id) setOpenId(id) }} />}
+      {isLoading ? <p style={{ fontSize: 13, color: "var(--hf-text-faint)" }}>Loading…</p>
+        : isError ? <QueryError onRetry={() => void refetch()} what="the budgets" />
+        : rows.length === 0 ? <Empty>{rights.manage ? "No budgets yet. Start one for a season." : "No budgets yet."}</Empty>
+        : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+            <thead><tr style={theadStyle}>{["Budget", "Season", "Revision", "Status", "Lines by", "Approved by"].map(h => <th key={h} style={{ ...td, textAlign: "left" }}>{h}</th>)}</tr></thead>
+            <tbody>
+              {rows.map(b => (
+                <tr key={b.id} style={{ borderTop: "1px solid var(--hf-border-subtle)", background: b.id === openId ? "var(--hf-surface-muted)" : undefined }}>
+                  <td style={td}><button type="button" onClick={() => setOpenId(b.id === openId ? null : b.id)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--hf-link, inherit)", fontWeight: 600, textAlign: "left" }}>{b.name}</button></td>
+                  <td style={td}>{b.seasonName ?? "—"}</td><td style={td}>{b.revision}</td><td style={td}>{STATUS_LABEL[b.status]}</td>
+                  <td style={td}>{b.preparedByName ?? "—"}</td><td style={td}>{b.approvedByName ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      {openId && <Detail key={openId} farmId={farmId} id={openId} onClose={() => setOpenId(null)} />}
+    </div>
+  )
+}

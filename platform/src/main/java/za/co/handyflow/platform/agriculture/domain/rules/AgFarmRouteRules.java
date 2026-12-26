@@ -35,7 +35,7 @@ public final class AgFarmRouteRules {
     public enum RecordType {
         ANIMAL, GROUP, CROP_CYCLE, SEASON, ENTERPRISE, PRODUCTION_AREA, INVENTORY_ITEM, SALES_ALLOCATION, MOVEMENT_RECORD,
         HEALTH_EVENT, BREEDING_RECORD, SCOUTING_RECORD, WEIGHT_RECORD, MORTALITY_RECORD, FEED_RECORD, HARVEST_RECORD, INPUT_APPLICATION,
-        COST_ALLOCATION_GROUP, EVIDENCE, JOB_CARD
+        COST_ALLOCATION_GROUP, EVIDENCE, JOB_CARD, BUDGET
     }
 
     /** For FARM the id is the farm; for RECORD each id is a record of {@code record}. */
@@ -63,7 +63,7 @@ public final class AgFarmRouteRules {
             Map.entry("inventory-items", RecordType.INVENTORY_ITEM), Map.entry("sales-allocations", RecordType.SALES_ALLOCATION),
             Map.entry("movement-records", RecordType.MOVEMENT_RECORD), Map.entry("health-events", RecordType.HEALTH_EVENT),
             Map.entry("breeding-records", RecordType.BREEDING_RECORD), Map.entry("scouting-records", RecordType.SCOUTING_RECORD),
-            Map.entry("job-cards", RecordType.JOB_CARD));
+            Map.entry("job-cards", RecordType.JOB_CARD), Map.entry("budgets", RecordType.BUDGET));
 
     private static final Target UNKNOWN = new Target(Kind.UNKNOWN, null, List.of());
     private static Target of(Kind k) { return new Target(k, null, List.of()); }

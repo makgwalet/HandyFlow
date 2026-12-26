@@ -56,6 +56,9 @@ public final class AgricultureRoleTemplates {
         add("JOB_SUPERVISOR", "Job card supervisor",
                 "Creates and gives out job cards, approves handed-in cards or sends them back, and sees every card on the farms the person may use. The person who did the work cannot approve it.",
                 "AGRICULTURE_READ", "AGRICULTURE_TASK_MANAGE", "AGRICULTURE_TASK_EXECUTE");
+        add("BUDGET_PLANNER", "Season budget planner",
+                "Writes season budgets and revises them, and sees them next to what actually happened. Also needs the Invoicing right to read invoices to open a budget, because the actuals include revenue. Cannot approve a budget they wrote themselves.",
+                "AGRICULTURE_READ", "AGRICULTURE_FINANCE", "AGRICULTURE_BUDGET_MANAGE");
         add("AG_ADMIN", "Agriculture owner",
                 "Deletes records and decides which farms each person may use. Add a farm manager and farm accounts template to this role if the owner also works in the screens.",
                 "AGRICULTURE_READ", "AGRICULTURE_ADMIN");

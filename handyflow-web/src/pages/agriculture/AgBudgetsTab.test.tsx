@@ -1,0 +1,141 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import AgBudgetsTab from "./AgBudgetsTab"
+
+const h = vi.hoisted(() => ({ confirm: vi.fn(), get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), perms: [] as string[], userId: "bob" }))
+
+vi.mock("../../api/client", () => ({ apiClient: { get: h.get, post: h.post, put: h.put, patch: vi.fn(), delete: h.del } }))
+vi.mock("../../store/auth.store", () => ({
+  useAuthStore: (sel: (s: unknown) => unknown) => sel({ user: { userId: h.userId, permissions: h.perms } }),
+}))
+vi.mock("./agConfirm", () => ({ agConfirm: h.confirm }))
+vi.mock("../../store/toast.store", () => ({ toast: { error: vi.fn(), success: vi.fn() }, errorMessage: (_e: unknown, f: string) => f }))
+
+const ALL = ["AGRICULTURE_READ", "AGRICULTURE_FINANCE", "INVOICE_READ", "AGRICULTURE_BUDGET_MANAGE"]
+
+const cats = (over: Record<string, Partial<{ budget: number | null; actual: number; difference: number; percent: number | null; state: string }>> = {}) =>
+  ["REVENUE", "RECORDED_COSTS", "LABOUR", "EQUIPMENT", "FUEL", "OTHER_DIRECT"].map(category => ({
+    category, budget: null, actual: 0, difference: 0, percent: null, state: "NOTHING", ...(over[category] ?? {}),
+  }))
+
+const maize = (o: Record<string, unknown> = {}) => ({
+  enterpriseId: "e1", enterpriseName: "Maize", budgetCost: 1000, actualCost: 1500, budgetMargin: 4000, actualMargin: 2500,
+  categories: cats({ FUEL: { budget: 1000, actual: 1500, difference: 500, percent: 150, state: "OVER" }, REVENUE: { budget: 5000, actual: 4000, difference: -1000, percent: 80, state: "BELOW_PLAN" } }), ...o,
+})
+
+const summary = (o: Record<string, unknown> = {}) => ({
+  id: "b1", farmId: "f1", seasonId: "s1", seasonName: "2027", name: "Maize 2027", revision: 1, status: "DRAFT", preparedBy: "alice",
+  preparedByName: "Alice", approvedByName: null, approvedAt: null, updatedAt: "2026-12-26T08:00:00Z", ...o,
+})
+
+function serve(sum: Record<string, unknown>) {
+  const detail = { summary: sum, notes: null, lines: [{ enterpriseId: "e1", category: "FUEL", amount: 1000 }], enterprises: [maize()], total: maize({ enterpriseId: null, enterpriseName: "Whole season" }), notesAboutActuals: ["Actuals are worked out each time."] }
+  h.get.mockImplementation((url: string) => {
+    if (url.endsWith("/budgets")) return Promise.resolve({ data: [sum] })
+    if (url.includes("/budgets/")) return Promise.resolve({ data: detail })
+    if (url.endsWith("/seasons")) return Promise.resolve({ data: { content: [{ id: "s1", name: "2027" }] } })
+    if (url.endsWith("/enterprises")) return Promise.resolve({ data: { content: [{ id: "e1", name: "Maize" }, { id: "e2", name: "Soya" }] } })
+    return Promise.resolve({ data: [] })
+  })
+}
+
+function show() {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AgBudgetsTab farmId="f1" /></QueryClientProvider>)
+}
+const open = async () => { show(); await userEvent.click(await screen.findByRole("button", { name: "Maize 2027" })) }
+
+afterEach(cleanup)
+beforeEach(() => { vi.clearAllMocks(); h.confirm.mockResolvedValue(true); h.perms = ALL; h.userId = "bob"; h.post.mockResolvedValue({ data: { summary: { id: "b1" } } }); h.put.mockResolvedValue({ data: {} }); h.del.mockResolvedValue({ data: null }) })
+
+describe("AgBudgetsTab", () => {
+  it("without the finance and invoice rights it explains and asks the server for nothing", async () => {
+    h.perms = ["AGRICULTURE_READ", "AGRICULTURE_BUDGET_MANAGE"]
+    show()
+    expect(await screen.findByText(/need the finance and invoice rights/i)).toBeTruthy()
+    expect(h.get).not.toHaveBeenCalled()
+  })
+
+  it("shows the budgets of the farm", async () => {
+    serve(summary())
+    show()
+    expect(await screen.findByRole("button", { name: "Maize 2027" })).toBeTruthy()
+    expect(screen.getByText("Draft")).toBeTruthy()
+  })
+
+  it("shows over budget and below plan in words, not only colour", async () => {
+    serve(summary({ status: "APPROVED", approvedByName: "Bob" }))
+    await open()
+    expect((await screen.findAllByText("Over budget")).length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Below plan").length).toBeGreaterThan(0)
+  })
+
+  it("someone else's draft offers Approve, and approving asks first", async () => {
+    serve(summary())
+    await open()
+    await userEvent.click(await screen.findByRole("button", { name: "Approve" }))
+    await waitFor(() => expect(h.confirm).toHaveBeenCalled())
+    await waitFor(() => expect(h.post).toHaveBeenCalledWith("/api/v1/agriculture/budgets/b1/approve"))
+  })
+
+  it("your own draft is not offered Approve", async () => {
+    h.userId = "alice"
+    serve(summary())
+    await open()
+    await screen.findByRole("button", { name: "Save lines" })
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
+  })
+
+  it("saving sends only the cells that have an amount, for the enterprise and category they were typed in", async () => {
+    serve(summary())
+    await open()
+    const cell = await screen.findByLabelText("Soya Labour budget")
+    await userEvent.type(cell, "250,50")
+    await userEvent.click(screen.getByRole("button", { name: "Save lines" }))
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    const [url, body] = h.put.mock.calls[0] as [string, { lines: unknown[]; name: string }]
+    expect(url).toBe("/api/v1/agriculture/budgets/b1/lines")
+    expect(body.name).toBe("Maize 2027")
+    expect(body.lines).toEqual(expect.arrayContaining([{ enterpriseId: "e2", category: "LABOUR", amount: 250.5 }, { enterpriseId: "e1", category: "FUEL", amount: 1000 }]))
+    expect(body.lines).toHaveLength(2)
+  })
+
+  it("saving after only renaming the budget keeps the lines already held", async () => {
+    serve(summary())
+    await open()
+    const name = await screen.findByLabelText("Budget name")
+    await userEvent.type(name, " v2")
+    await userEvent.click(screen.getByRole("button", { name: "Save lines" }))
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    const body = h.put.mock.calls[0][1] as { name: string; lines: unknown[] }
+    expect(body.name).toBe("Maize 2027 v2")
+    expect(body.lines).toEqual([{ enterpriseId: "e1", category: "FUEL", amount: 1000 }])
+  })
+
+  it("a bad amount blocks saving", async () => {
+    serve(summary())
+    await open()
+    await userEvent.type(await screen.findByLabelText("Soya Fuel budget"), "-5")
+    expect((screen.getByRole("button", { name: "Save lines" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it("an approved budget is read-only and can be revised", async () => {
+    serve(summary({ status: "APPROVED", approvedByName: "Bob" }))
+    await open()
+    await screen.findByRole("button", { name: /Revise/ })
+    expect(screen.queryByLabelText("Soya Labour budget")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Save lines" })).toBeNull()
+    await userEvent.click(screen.getByRole("button", { name: /Revise/ }))
+    await waitFor(() => expect(h.post).toHaveBeenCalledWith("/api/v1/agriculture/budgets/b1/revise"))
+  })
+
+  it("deleting a draft asks first and does nothing if the person says no", async () => {
+    serve(summary())
+    h.confirm.mockResolvedValue(false)
+    await open()
+    await userEvent.click(await screen.findByRole("button", { name: "Delete draft" }))
+    await waitFor(() => expect(h.confirm).toHaveBeenCalled())
+    expect(h.del).not.toHaveBeenCalled()
+  })
+})
