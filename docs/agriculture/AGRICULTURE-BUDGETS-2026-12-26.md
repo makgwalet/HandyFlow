@@ -1,4 +1,4 @@
-# Agriculture budgets: season and date range (patches 1035 and 1036)
+# Agriculture budgets: season and date range (patches 1035 to 1037)
 
 A budget is the money a farm plans to earn and spend in one season, per enterprise, set beside what actually happened. This is item B9 of the module plan ("budgets vs actual"). It does not replace the Profitability screen: it uses the same figures.
 
@@ -83,3 +83,15 @@ Pinned counts moved on purpose in 1035: 214 to 221 routes (A 43, B 8, C 151, D 1
 ## Not built
 
 Monthly phasing; a single budget that mixes crops and livestock; budget alerts or notifications; copying a budget to another season; printing a budget; a link to Accounting budgets (Agriculture budgets are a planning view, not a ledger).
+
+## Print and export (patch 1037)
+
+An open budget has **Print / PDF** and **Export CSV** buttons. Web only: no server change, no new route, no new right. Anyone who can see the budget can print it.
+
+- Both carry the farm, budget name, what it covers (season or date range), revision, approval line (who and when, or "Draft, not approved"), the budget, actual, difference and used % per category for each enterprise and for the whole budget, direct costs and gross margin, the budget notes, the notes about the actuals, and the warning that overheads, finance costs, depreciation and tax are not included and that it is not net profit.
+- Over budget and below plan are written as words, so a black-and-white printout reads correctly. A category with no budget line shows a dash, not zero.
+- The printout escapes every typed value. The CSV writes money as plain numbers to two places and guards text that starts with = + - or @ against spreadsheet formulas. The file name is letters, digits and dashes only.
+- The printout and file show the **last saved** lines, not what has been typed since. The screen says so while lines are being edited.
+- If the browser blocks the print window the tab says so.
+- Not run: a real browser print or a PDF save.
+

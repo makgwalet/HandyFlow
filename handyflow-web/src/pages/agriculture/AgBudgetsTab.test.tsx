@@ -44,7 +44,7 @@ function serve(sum: Record<string, unknown>) {
 function show() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AgBudgetsTab farmId="f1" /></QueryClientProvider>)
 }
-const open = async () => { show(); await userEvent.click(await screen.findByRole("button", { name: "Maize 2027" })) }
+const openBudget = async () => { show(); await userEvent.click(await screen.findByRole("button", { name: "Maize 2027" })) }
 
 afterEach(cleanup)
 beforeEach(() => { vi.clearAllMocks(); h.confirm.mockResolvedValue(true); h.perms = ALL; h.userId = "bob"; h.post.mockResolvedValue({ data: { summary: { id: "b1" } } }); h.put.mockResolvedValue({ data: {} }); h.del.mockResolvedValue({ data: null }) })
@@ -66,14 +66,14 @@ describe("AgBudgetsTab", () => {
 
   it("shows over budget and below plan in words, not only colour", async () => {
     serve(summary({ status: "APPROVED", approvedByName: "Bob" }))
-    await open()
+    await openBudget()
     expect((await screen.findAllByText("Over budget")).length).toBeGreaterThan(0)
     expect(screen.getAllByText("Below plan").length).toBeGreaterThan(0)
   })
 
   it("someone else's draft offers Approve, and approving asks first", async () => {
     serve(summary())
-    await open()
+    await openBudget()
     await userEvent.click(await screen.findByRole("button", { name: "Approve" }))
     await waitFor(() => expect(h.confirm).toHaveBeenCalled())
     await waitFor(() => expect(h.post).toHaveBeenCalledWith("/api/v1/agriculture/budgets/b1/approve"))
@@ -82,14 +82,14 @@ describe("AgBudgetsTab", () => {
   it("your own draft is not offered Approve", async () => {
     h.userId = "alice"
     serve(summary())
-    await open()
+    await openBudget()
     await screen.findByRole("button", { name: "Save lines" })
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
   })
 
   it("saving sends only the cells that have an amount, for the enterprise and category they were typed in", async () => {
     serve(summary())
-    await open()
+    await openBudget()
     const cell = await screen.findByLabelText("Soya Labour budget")
     await userEvent.type(cell, "250,50")
     await userEvent.click(screen.getByRole("button", { name: "Save lines" }))
@@ -103,7 +103,7 @@ describe("AgBudgetsTab", () => {
 
   it("saving after only renaming the budget keeps the lines already held", async () => {
     serve(summary())
-    await open()
+    await openBudget()
     const name = await screen.findByLabelText("Budget name")
     await userEvent.type(name, " v2")
     await userEvent.click(screen.getByRole("button", { name: "Save lines" }))
@@ -138,16 +138,30 @@ describe("AgBudgetsTab", () => {
     expect((screen.getByRole("button", { name: "Start budget" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it("Print opens the printable budget, and says so when the browser blocks the window", async () => {
+    serve(summary({ status: "APPROVED", approvedByName: "Bob" }))
+    const write = vi.fn()
+    const open = vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() }, focus: vi.fn(), print: vi.fn() } as unknown as Window)
+    await openBudget()
+    await userEvent.click(await screen.findByRole("button", { name: /Print/ }))
+    expect(open).toHaveBeenCalled()
+    expect(String(write.mock.calls[0][0])).toContain("Budget versus actual")
+    open.mockReturnValue(null)
+    await userEvent.click(screen.getByRole("button", { name: /Print/ }))
+    expect(await screen.findByRole("alert")).toBeTruthy()
+    open.mockRestore()
+  })
+
   it("a bad amount blocks saving", async () => {
     serve(summary())
-    await open()
+    await openBudget()
     await userEvent.type(await screen.findByLabelText("Soya Fuel budget"), "-5")
     expect((screen.getByRole("button", { name: "Save lines" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it("an approved budget is read-only and can be revised", async () => {
     serve(summary({ status: "APPROVED", approvedByName: "Bob" }))
-    await open()
+    await openBudget()
     await screen.findByRole("button", { name: /Revise/ })
     expect(screen.queryByLabelText("Soya Labour budget")).toBeNull()
     expect(screen.queryByRole("button", { name: "Save lines" })).toBeNull()
@@ -158,7 +172,7 @@ describe("AgBudgetsTab", () => {
   it("deleting a draft asks first and does nothing if the person says no", async () => {
     serve(summary())
     h.confirm.mockResolvedValue(false)
-    await open()
+    await openBudget()
     await userEvent.click(await screen.findByRole("button", { name: "Delete draft" }))
     await waitFor(() => expect(h.confirm).toHaveBeenCalled())
     expect(h.del).not.toHaveBeenCalled()

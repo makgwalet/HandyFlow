@@ -254,3 +254,10 @@ Livestock is not tied to a season, so season budgets (1035) could not hold it. D
 - **Tests:** server `AgPeriodActualsTest` (7), `AgPeriodBudgetWiringTest` (5), new cases in `AgBudgetRulesTest` and `AgBudgetTest`; web: new cases in `agBudgets.logic.test.ts` and `AgBudgetsTab.test.tsx`. Deliberate breaks: 35 of 37 server breaks caught, the other 2 change nothing (a duplicated check, and a condition added that is always true); 7 of 7 web caught.
 - **Not run:** Maven, Spring, Hibernate (including the five new JPQL queries, which could not be run here), the real security chain, a browser. V1516 was run twice on a scratch Postgres and its CHECK and indexes refused the bad rows tried.
 
+
+## 1037: print and export a budget (web only)
+
+- **Added:** "Print / PDF" and "Export CSV" on an open budget (`agBudgets.export.ts`). Carries approval details, per-enterprise and total lines, both sets of notes and the gross-only warning. Words, not colour, for over budget and below plan. Typed values escaped (print) and formula-guarded (CSV).
+- **No server change, no new route or right.** Last saved lines are what print; the screen says so while editing.
+- **Ran:** export tests 11, budget tab tests 13; 13 of 13 web mutations caught (after adding an escape test for the notes).
+- **Not run:** a real browser print / PDF save.

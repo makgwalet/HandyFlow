@@ -4,7 +4,7 @@
 // category. The actuals are the Profitability figures for that season's crop cycles, worked out by the server each time (never stored).
 // A draft is edited in the table; approving (by a different person from the one who wrote the lines) locks it; revising copies it to a new draft.
 import { useState } from "react"
-import { Plus } from "lucide-react"
+import { Download, Plus, Printer } from "lucide-react"
 import { useAuthStore } from "../../store/auth.store"
 import { agConfirm } from "./agConfirm"
 import { budgetApi, useBudget, useBudgetAction, useBudgets } from "./agBudgets.api"
@@ -12,7 +12,10 @@ import {
   CATEGORIES, CATEGORY_LABEL, STATE_LABEL, STATUS_LABEL, budgetActions, budgetRightsOf, gridFromLines, gridProblem, key, linesFromGrid,
   newBudgetProblem, percentText, sortBudgets, stateTone, amountProblem, coversText, type BudgetAction, type BudgetKind, type EnterpriseResult,
 } from "./agBudgets.logic"
-import { useEnterprises, useSeasons } from "./agCrops.api"
+import { budgetCsvRows, budgetFileName, budgetPrintHtml } from "./agBudgets.export"
+import { downloadCsv, useEnterprises, useSeasons } from "./agCrops.api"
+import { todayISO, toCsv } from "./agCrops.logic"
+import { openPrintWindow } from "./agProfitability.print"
 import { Empty, Warn } from "./agCropsUi"
 import { Field, QueryError } from "./agUi"
 import { btnDanger, btnGhost, btnPrimary, card, fmtMoney, grid as gridStyle, inp, panel, statusBadge, td, theadStyle } from "./constants"
@@ -102,7 +105,7 @@ function EnterpriseTable({ e, editable, cells, setCell }: {
   )
 }
 
-function Detail({ farmId, id, onClose }: { farmId: string; id: string; onClose: () => void }) {
+function Detail({ farmId, farmName, id, onClose }: { farmId: string; farmName: string; id: string; onClose: () => void }) {
   const user = useAuthStore(s => s.user)
   const rights = budgetRightsOf(user?.permissions)
   const { data, isLoading, isError, refetch } = useBudget(id)
@@ -113,6 +116,7 @@ function Detail({ farmId, id, onClose }: { farmId: string; id: string; onClose: 
   const approve = useBudgetAction(farmId, id, () => budgetApi.approve(id))
   const revise = useBudgetAction(farmId, id, () => budgetApi.revise(id))
   const remove = useBudgetAction(farmId, id, () => budgetApi.remove(id))
+  const [printBlocked, setPrintBlocked] = useState(false)
 
   if (isLoading) return <p style={{ fontSize: 13, color: "var(--hf-text-faint)" }}>Loading…</p>
   if (isError || !data) return <QueryError onRetry={() => void refetch()} what="this budget" onBack={onClose} />
@@ -147,8 +151,14 @@ function Detail({ farmId, id, onClose }: { farmId: string; id: string; onClose: 
             {s.preparedByName ? ` · lines by ${s.preparedByName}` : ""}{s.approvedByName ? ` · approved by ${s.approvedByName}` : ""}
           </div>
         </div>
-        <button type="button" style={btnGhost} onClick={onClose}>Close</button>
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+          <button type="button" style={btnGhost} onClick={() => setPrintBlocked(!openPrintWindow(budgetPrintHtml(data, { farm: farmName, generatedOn: todayISO() })))}><Printer size={14} /> Print / PDF</button>
+          <button type="button" style={btnGhost} onClick={() => { const on = todayISO(); downloadCsv(budgetFileName(farmName, s.name, s.revision, on), toCsv(budgetCsvRows(data, { farm: farmName, generatedOn: on }))) }}><Download size={14} /> Export CSV</button>
+          <button type="button" style={btnGhost} onClick={onClose}>Close</button>
+        </div>
       </div>
+      {printBlocked && <p role="alert" style={{ fontSize: 12.5, color: "var(--hf-danger-text)", margin: "6px 0 0" }}>Your browser blocked the print window. Allow pop-ups for this site, then try again.</p>}
+      {editable && cells !== null && <p style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "6px 0 0" }}>The printout and file show the last saved lines, not what you have typed since.</p>}
       {data.notes && <p style={{ fontSize: 12.5, margin: "8px 0 0" }}>{data.notes}</p>}
 
       {shown.map(e => <EnterpriseTable key={e.enterpriseId ?? "none"} e={e} editable={editable} cells={typed} setCell={(k, v) => setCells({ ...typed, [k]: v })} />)}
@@ -176,7 +186,7 @@ function Detail({ farmId, id, onClose }: { farmId: string; id: string; onClose: 
   )
 }
 
-export default function AgBudgetsTab({ farmId }: { farmId: string }) {
+export default function AgBudgetsTab({ farmId, farmName = "" }: { farmId: string; farmName?: string }) {
   const user = useAuthStore(s => s.user)
   const rights = budgetRightsOf(user?.permissions)
   const [adding, setAdding] = useState(false)
@@ -209,7 +219,7 @@ export default function AgBudgetsTab({ farmId }: { farmId: string }) {
             </tbody>
           </table>
         )}
-      {openId && <Detail key={openId} farmId={farmId} id={openId} onClose={() => setOpenId(null)} />}
+      {openId && <Detail key={openId} farmId={farmId} farmName={farmName} id={openId} onClose={() => setOpenId(null)} />}
     </div>
   )
 }
