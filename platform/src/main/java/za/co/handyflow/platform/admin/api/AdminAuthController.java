@@ -33,7 +33,7 @@ public class AdminAuthController {
      */
 
     @PostMapping("/login")
-    @Operation(summary = "Step 1 — Password login. Returns partialToken if TOTP enabled, or TOTP_SETUP_REQUIRED if first login")
+    @Operation(summary = "Step 1 — Password login. Always returns a 5-minute PARTIAL token with state TOTP_REQUIRED or TOTP_SETUP_REQUIRED")
     public ResponseEntity<ApiResponse<AdminLoginResponse>> login(
             @Valid @RequestBody AdminLoginRequest req,
             HttpServletRequest http) {
@@ -42,7 +42,7 @@ public class AdminAuthController {
     }
 
     @PostMapping("/verify-totp")
-    @Operation(summary = "Step 2 — Submit 6-digit TOTP code. Returns full 30-minute JWT on success")
+    @Operation(summary = "Step 2 — Submit 6-digit TOTP code. Returns a 30-minute token, or PASSWORD_CHANGE_REQUIRED")
     public ResponseEntity<ApiResponse<AdminLoginResponse>> verifyTotp(
             @Valid @RequestBody AdminTotpRequest req,
             HttpServletRequest http) {
@@ -50,27 +50,37 @@ public class AdminAuthController {
                 adminAuthService.verifyTotp(req, getIp(http))));
     }
 
+    // Setup, confirm and password: AdminJwtFilter lets in only a token of the right sign-in step, and the admin is always the one in it.
     @PostMapping("/totp/setup")
-    @Operation(summary = "Generate TOTP secret for a new admin — call after password login when state=TOTP_SETUP_REQUIRED")
-    public ResponseEntity<ApiResponse<AdminTotpSetupResponse>> setupTotp(
-            @RequestParam UUID adminId) {
-        return ResponseEntity.ok(ApiResponse.success(
-                adminAuthService.setupTotp(adminId)));
+    @PreAuthorize("hasAuthority('ADMIN_TWO_FACTOR_PENDING')")
+    @Operation(summary = "Generate a TOTP secret — needs the PARTIAL token as Bearer; refused when two-factor is already on")
+    public ResponseEntity<ApiResponse<AdminTotpSetupResponse>> setupTotp() {
+        return ResponseEntity.ok(ApiResponse.success(adminAuthService.setupTotp(getAdminId())));
     }
 
     @PostMapping("/totp/confirm")
-    @Operation(summary = "Confirm TOTP setup by entering first code from authenticator app")
-    public ResponseEntity<ApiResponse<Void>> confirmTotp(
-            @RequestParam UUID adminId,
-            @Valid @RequestBody AdminTotpConfirmRequest req) {
-        adminAuthService.confirmTotpSetup(adminId, req.code());
+    @PreAuthorize("hasAuthority('ADMIN_TWO_FACTOR_PENDING')")
+    @Operation(summary = "Confirm TOTP setup with the first code — needs the PARTIAL token as Bearer; answers like verify-totp")
+    public ResponseEntity<ApiResponse<AdminLoginResponse>> confirmTotp(
+            @Valid @RequestBody AdminTotpConfirmRequest req,
+            HttpServletRequest http) {
         return ResponseEntity.ok(ApiResponse.success(
-                "TOTP enabled. Use Google Authenticator for all future logins.", null));
+                adminAuthService.confirmTotpSetup(getAdminId(), req.code(), getIp(http))));
     }
 
-    // Second lock: AdminJwtFilter already requires a SUPERADMIN token for this path, and this keeps it safe if the filter's path rules ever change.
+    @PostMapping("/password")
+    @PreAuthorize("hasAuthority('ADMIN_PASSWORD_CHANGE_PENDING')")
+    @Operation(summary = "Choose a new password when state=PASSWORD_CHANGE_REQUIRED — needs that step's token as Bearer")
+    public ResponseEntity<ApiResponse<AdminLoginResponse>> changePassword(
+            @Valid @RequestBody AdminPasswordChangeRequest req,
+            HttpServletRequest http) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminAuthService.changeRequiredPassword(getAdminId(), req.newPassword(), getIp(http))));
+    }
+
+    // Second lock: AdminJwtFilter already requires a finished admin sign-in for this path; this adds the role.
     @PostMapping("/impersonate")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_IMPERSONATE')")
     @Operation(summary = "Generate a read-only 15-minute impersonation token for a tenant — logged in audit trail")
     public ResponseEntity<ApiResponse<String>> impersonate(
             @Valid @RequestBody ImpersonateRequest req,

@@ -285,6 +285,10 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>-Djdk.attach.allowAttachSelf=true</argLine>
+                    <!-- Test value only. Tests that start the whole application need it, and the application has no fallback for it on purpose. -->
+                    <systemPropertyVariables>
+                        <app.security.admin-jwt.secret>test-only-admin-secret-at-least-32-bytes-long</app.security.admin-jwt.secret>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <plugin>

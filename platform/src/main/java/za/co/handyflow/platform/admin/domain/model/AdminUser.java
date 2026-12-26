@@ -9,6 +9,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "admin_users")
+@org.hibernate.annotations.DynamicUpdate   // write only what changed, so two requests cannot undo each other's fields
 @Getter
 @NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
 public class AdminUser {
@@ -28,8 +29,11 @@ public class AdminUser {
     // Session
     @Column(name = "last_login_at")  private Instant lastLoginAt;
     @Column(name = "last_login_ip")  private String  lastLoginIp;
-    @Column(name = "failed_attempts") private int    failedAttempts = 0;
-    @Column(name = "locked_until")  private Instant lockedUntil;
+    // Written only by AdminLockoutService, in its own transaction.
+    @Column(name = "failed_attempts", updatable = false) private int    failedAttempts = 0;
+    @Column(name = "locked_until",    updatable = false) private Instant lockedUntil;
+    @Column(name = "must_change_password", nullable = false) private boolean mustChangePassword = false;
+    @Column(name = "password_changed_at") private Instant passwordChangedAt;
     @Column(nullable = false)        private boolean active = true;
     @Column(name = "created_at")    private Instant createdAt;
     @Column(name = "updated_at")    private Instant updatedAt;
@@ -52,19 +56,10 @@ public class AdminUser {
     public void recordLogin(String ip) {
         this.lastLoginAt    = Instant.now();
         this.lastLoginIp    = ip;
-        this.failedAttempts = 0;
-        this.lockedUntil    = null;
         this.updatedAt      = Instant.now();
     }
 
-    public void recordFailedAttempt() {
-        this.failedAttempts++;
-        if (this.failedAttempts >= 5) {
-            this.lockedUntil = Instant.now().plusSeconds(900); // 15 min lockout
-        }
-        this.updatedAt = Instant.now();
-    }
-
+    /** A new, unconfirmed secret. The sign-in itself uses AdminUserRepository.storePendingTotpSecret, which is safe against a late request. */
     public void setupTotp(String secret) {
         this.totpSecret  = secret;
         this.totpEnabled = false; // not enabled until first successful verification
@@ -79,7 +74,20 @@ public class AdminUser {
 
     public void deactivate() { this.active = false; this.updatedAt = Instant.now(); }
 
-    public boolean isLocked() {
-        return lockedUntil != null && Instant.now().isBefore(lockedUntil);
+    /** Two-factor starts again from nothing at the next sign-in. */
+    public void resetTotp() {
+        this.totpSecret     = null;
+        this.totpEnabled    = false;
+        this.totpVerifiedAt = null;
+        this.updatedAt      = Instant.now();
+    }
+
+    public void requirePasswordChange() { this.mustChangePassword = true; this.updatedAt = Instant.now(); }
+
+    public void changePassword(String newHash) {
+        this.passwordHash       = newHash;
+        this.mustChangePassword = false;
+        this.passwordChangedAt  = Instant.now();
+        this.updatedAt          = Instant.now();
     }
 }

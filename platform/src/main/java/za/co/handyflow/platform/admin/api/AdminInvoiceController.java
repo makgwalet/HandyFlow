@@ -19,7 +19,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_INVOICE_MANAGE')")
 @Tag(name = "Admin Invoicing", description = "Generate, send and manage tenant invoices")
 public class AdminInvoiceController {
 
@@ -28,6 +28,7 @@ public class AdminInvoiceController {
     // ── Invoice list ──────────────────────────────────────────────────────────
 
     @GetMapping("/invoices")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "List all tenant invoices — filter by tenant slug or status")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getInvoices(
             @RequestParam(required = false) String tenantSlug,
@@ -39,12 +40,14 @@ public class AdminInvoiceController {
     }
 
     @GetMapping("/invoices/{id}")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "Get invoice detail")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getInvoice(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(invoiceService.getInvoice(id)));
     }
 
     @GetMapping("/invoices/{id}/pdf")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "Download invoice PDF")
     public ResponseEntity<byte[]> getInvoicePdf(@PathVariable UUID id) {
         byte[] pdf = invoiceService.getInvoicePdf(id);
@@ -57,6 +60,7 @@ public class AdminInvoiceController {
     // ── Tenant-scoped invoice list ─────────────────────────────────────────────
 
     @GetMapping("/tenants/{slug}/invoices")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "List invoices for a specific tenant")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getTenantInvoices(
             @PathVariable String slug,
@@ -70,6 +74,7 @@ public class AdminInvoiceController {
     // ── Invoice actions ────────────────────────────────────────────────────────
 
     @PostMapping("/tenants/{slug}/invoices")
+    @PreAuthorize("hasAuthority('ADMIN_INVOICE_MANAGE')")
     @Operation(summary = "Generate a tax invoice for a tenant for the given period")
     public ResponseEntity<ApiResponse<Map<String, Object>>> generateInvoice(
             @PathVariable String slug,
@@ -83,6 +88,7 @@ public class AdminInvoiceController {
     }
 
     @PostMapping("/invoices/{id}/send")
+    @PreAuthorize("hasAuthority('ADMIN_INVOICE_MANAGE')")
     @Operation(summary = "Send invoice to tenant by email — moves status from DRAFT to SENT")
     public ResponseEntity<ApiResponse<Void>> sendInvoice(
             @PathVariable UUID id,
@@ -92,6 +98,7 @@ public class AdminInvoiceController {
     }
 
     @PostMapping("/invoices/{id}/mark-paid")
+    @PreAuthorize("hasAuthority('ADMIN_INVOICE_MANAGE')")
     @Operation(summary = "Mark invoice as paid — restores PAST_DUE subscriptions to ACTIVE")
     public ResponseEntity<ApiResponse<Void>> markPaid(
             @PathVariable UUID id,
@@ -101,6 +108,7 @@ public class AdminInvoiceController {
     }
 
     @PostMapping("/invoices/{id}/void")
+    @PreAuthorize("hasAuthority('ADMIN_INVOICE_MANAGE')")
     @Operation(summary = "Void an invoice — cannot be undone, cannot void a PAID invoice")
     public ResponseEntity<ApiResponse<Void>> voidInvoice(
             @PathVariable UUID id,

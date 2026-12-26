@@ -34,14 +34,14 @@ public class BkEntitlementController {
     }
 
     @GetMapping("/api/v1/admin/bookkeeping/tenants/{tenantId}/entitlement")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     @Operation(summary = "A practice's Bookkeeping tier, limits and usage (platform administrator)")
     public ResponseEntity<ApiResponse<View>> forTenant(@PathVariable UUID tenantId) {
         return ResponseEntity.ok(ApiResponse.success(service.view(TenantId.of(tenantId))));
     }
 
     @PutMapping("/api/v1/admin/bookkeeping/tenants/{tenantId}/entitlement")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     @Operation(summary = "Set whether the tier is only shown (OFF), watched (MONITOR) or enforced (ENFORCE) for client files. The tier itself is assigned with the module tier endpoints.")
     public ResponseEntity<ApiResponse<View>> setMode(@PathVariable UUID tenantId, @RequestBody ModeBody b) {
         var auth = SecurityContextHolder.getContext().getAuthentication();

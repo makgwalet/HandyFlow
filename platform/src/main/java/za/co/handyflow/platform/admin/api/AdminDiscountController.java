@@ -15,7 +15,7 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_DISCOUNT_MANAGE')")
 @Tag(name = "Admin Discounts", description = "Volume discounts, partnership pricing, redemption history")
 public class AdminDiscountController {
 
@@ -24,12 +24,14 @@ public class AdminDiscountController {
     // ── Volume tiers ──────────────────────────────────────────────────────────
 
     @GetMapping("/discounts/volume")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "List all volume discount tiers")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getVolumeTiers() {
         return ResponseEntity.ok(ApiResponse.success(discountService.getVolumeTiers()));
     }
 
     @PostMapping("/discounts/volume")
+    @PreAuthorize("hasAuthority('ADMIN_DISCOUNT_MANAGE')")
     @Operation(summary = "Create a new volume discount tier")
     public ResponseEntity<ApiResponse<Map<String, Object>>> createVolumeTier(
             @RequestBody Map<String, Object> req) {
@@ -42,6 +44,7 @@ public class AdminDiscountController {
     }
 
     @PutMapping("/discounts/volume/{id}")
+    @PreAuthorize("hasAuthority('ADMIN_DISCOUNT_MANAGE')")
     @Operation(summary = "Update a volume discount tier")
     public ResponseEntity<ApiResponse<Void>> updateVolumeTier(
             @PathVariable UUID id,
@@ -56,6 +59,7 @@ public class AdminDiscountController {
     }
 
     @DeleteMapping("/discounts/volume/{id}")
+    @PreAuthorize("hasAuthority('ADMIN_DISCOUNT_MANAGE')")
     @Operation(summary = "Delete a volume discount tier")
     public ResponseEntity<ApiResponse<Void>> deleteVolumeTier(@PathVariable UUID id) {
         discountService.deleteVolumeTier(id, getAdminId(), getAdminEmail());
@@ -65,12 +69,14 @@ public class AdminDiscountController {
     // ── Partnerships ──────────────────────────────────────────────────────────
 
     @GetMapping("/discounts/partnerships")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "List all partnership pricing agreements")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getPartnerships() {
         return ResponseEntity.ok(ApiResponse.success(discountService.getPartnerships()));
     }
 
     @PostMapping("/discounts/partnerships")
+    @PreAuthorize("hasAuthority('ADMIN_DISCOUNT_MANAGE')")
     @Operation(summary = "Create a partnership pricing agreement")
     public ResponseEntity<ApiResponse<Map<String, Object>>> createPartnership(
             @RequestBody Map<String, Object> req) {
@@ -91,6 +97,7 @@ public class AdminDiscountController {
     }
 
     @DeleteMapping("/discounts/partnerships/{id}")
+    @PreAuthorize("hasAuthority('ADMIN_DISCOUNT_MANAGE')")
     @Operation(summary = "Deactivate a partnership agreement")
     public ResponseEntity<ApiResponse<Void>> deactivatePartnership(@PathVariable UUID id) {
         discountService.deactivatePartnership(id, getAdminId(), getAdminEmail());
@@ -100,6 +107,7 @@ public class AdminDiscountController {
     // ── Preview discount for a tenant/module ─────────────────────────────────
 
     @GetMapping("/discounts/preview")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "Preview best discount for a tenant + module — used in admin tenant detail page")
     public ResponseEntity<ApiResponse<Map<String, Object>>> previewDiscount(
             @RequestParam UUID    tenantId,
@@ -122,6 +130,7 @@ public class AdminDiscountController {
     // ── Redemption history ────────────────────────────────────────────────────
 
     @GetMapping("/discounts/redemptions")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "Discount code redemption history — global or per-tenant")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getRedemptions(
             @RequestParam(required = false) UUID tenantId,
@@ -131,6 +140,7 @@ public class AdminDiscountController {
     }
 
     @GetMapping("/discounts/stats")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "Discount program stats — redemption counts, total discount given, top codes")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getStats() {
         return ResponseEntity.ok(ApiResponse.success(discountService.getDiscountStats()));

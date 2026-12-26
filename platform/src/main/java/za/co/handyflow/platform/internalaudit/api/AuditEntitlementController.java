@@ -34,14 +34,14 @@ public class AuditEntitlementController {
     }
 
     @GetMapping("/api/v1/admin/internal-audit/tenants/{tenantId}/entitlement")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     @Operation(summary = "A business's Internal Audit tier, limits and usage (platform administrator)")
     public ResponseEntity<ApiResponse<View>> forTenant(@PathVariable UUID tenantId) {
         return ResponseEntity.ok(ApiResponse.success(service.view(TenantId.of(tenantId))));
     }
 
     @PutMapping("/api/v1/admin/internal-audit/tenants/{tenantId}/entitlement")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     @Operation(summary = "Set whether the tier is only shown (OFF), watched (MONITOR) or enforced (ENFORCE). The tier itself is assigned with the module tier endpoints.")
     public ResponseEntity<ApiResponse<View>> setMode(@PathVariable UUID tenantId, @RequestBody ModeBody b) {
         var auth = SecurityContextHolder.getContext().getAuthentication();

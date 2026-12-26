@@ -21,7 +21,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/pricing")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_PRICING_MANAGE')")
 @Tag(name = "Admin Pricing", description = "Module tier price book and tenant tier subscriptions")
 public class AdminPricingController {
 
@@ -32,18 +32,21 @@ public class AdminPricingController {
     public record CancelRequest(LocalDate endDate, String note) {}
 
     @GetMapping("/modules/{moduleKey}/tiers")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "Tiers defined for a module")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> tiers(@PathVariable String moduleKey) {
         return ResponseEntity.ok(ApiResponse.success(tiers.tiers(moduleKey)));
     }
 
     @GetMapping("/modules/{moduleKey}/prices")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "Price history for a module, approved or not")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> prices(@PathVariable String moduleKey) {
         return ResponseEntity.ok(ApiResponse.success(tiers.prices(moduleKey)));
     }
 
     @PostMapping("/modules/{moduleKey}/prices")
+    @PreAuthorize("hasAuthority('ADMIN_PRICING_MANAGE')")
     @Operation(summary = "Propose a tier price. It is not billed until approved.")
     public ResponseEntity<ApiResponse<Map<String, Object>>> propose(@PathVariable String moduleKey,
                                                                     @RequestBody PriceRequest req, Authentication auth) {
@@ -53,6 +56,7 @@ public class AdminPricingController {
     }
 
     @PostMapping("/prices/{id}/approve")
+    @PreAuthorize("hasAuthority('ADMIN_PRICING_MANAGE')")
     @Operation(summary = "Approve a proposed price so it can be billed")
     public ResponseEntity<ApiResponse<Void>> approve(@PathVariable UUID id, Authentication auth) {
         tiers.approvePrice(id, adminId(auth));
@@ -60,6 +64,7 @@ public class AdminPricingController {
     }
 
     @DeleteMapping("/prices/{id}")
+    @PreAuthorize("hasAuthority('ADMIN_PRICING_MANAGE')")
     @Operation(summary = "Withdraw an unapproved price")
     public ResponseEntity<ApiResponse<Void>> withdraw(@PathVariable UUID id) {
         tiers.withdrawPrice(id);
@@ -67,12 +72,14 @@ public class AdminPricingController {
     }
 
     @GetMapping("/tenants/{tenantId}/modules/{moduleKey}/subscription")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "Tier subscription history for a tenant and module")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> history(@PathVariable UUID tenantId, @PathVariable String moduleKey) {
         return ResponseEntity.ok(ApiResponse.success(tiers.history(tenantId, moduleKey)));
     }
 
     @PostMapping("/tenants/{tenantId}/modules/{moduleKey}/subscription")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     @Operation(summary = "Put a tenant on a tier (upgrade now, downgrade at period end)")
     public ResponseEntity<ApiResponse<Map<String, Object>>> assign(@PathVariable UUID tenantId, @PathVariable String moduleKey,
                                                                    @RequestBody AssignRequest req, Authentication auth) {
@@ -81,6 +88,7 @@ public class AdminPricingController {
     }
 
     @PostMapping("/tenants/{tenantId}/modules/{moduleKey}/subscription/cancel")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     @Operation(summary = "End a tenant's tier subscription on a date")
     public ResponseEntity<ApiResponse<Void>> cancel(@PathVariable UUID tenantId, @PathVariable String moduleKey,
                                                     @RequestBody CancelRequest req, Authentication auth) {

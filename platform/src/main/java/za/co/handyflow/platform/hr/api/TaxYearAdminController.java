@@ -20,13 +20,14 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/hr/tax-years")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_STATUTORY_MANAGE')")
 @Tag(name = "Admin HR tax years", description = "Enter and approve the statutory figures of a tax year")
 public class TaxYearAdminController {
 
     private final TaxYearAdminService service;
 
     @GetMapping
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_READ')")
     @Operation(summary = "Every tax year with its figures, state and any problems")
     public ResponseEntity<ApiResponse<List<TaxYearDetailResponse>>> list() {
         return ResponseEntity.ok(ApiResponse.success(service.list()));

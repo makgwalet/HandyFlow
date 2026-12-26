@@ -70,13 +70,13 @@ public class TasksEmployeePlanController {
     }
 
     @GetMapping("/api/v1/admin/tasks/tenants/{tenantId}/plan-limit")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     public ResponseEntity<ApiResponse<TasksPlanLimitService.View>> forTenant(@PathVariable UUID tenantId) {
         return ResponseEntity.ok(ApiResponse.success(planLimit.view(TenantId.of(tenantId))));
     }
 
     @PutMapping("/api/v1/admin/tasks/tenants/{tenantId}/plan-limit")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     @Operation(summary = "Set a company's Tasks enforcement (OFF, MONITOR, ENFORCE) and number of people (empty = no limit). The number comes from the commercial catalogue")
     public ResponseEntity<ApiResponse<TasksPlanLimitService.View>> setLimit(@PathVariable UUID tenantId, @RequestBody LimitBody b) {
         return ResponseEntity.ok(ApiResponse.success("Saved", planLimit.set(TenantId.of(tenantId), b.enforcement(), b.userLimit(), TenantContext.getCurrentUserId())));

@@ -1,4 +1,3 @@
-za/co/handyflow/platform/admin/api/AdminAuthController.java
 za/co/handyflow/platform/auditor/api/AuditorPortalAuthController.java
 za/co/handyflow/platform/bookingagency/api/BookingAgencyPortalAuthController.java
 za/co/handyflow/platform/bookkeeping/api/BkPortalAuthController.java

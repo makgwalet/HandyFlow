@@ -11,20 +11,21 @@ import {
 } from 'lucide-react'
 import { AdminNotificationBell } from './AdminNotificationBell'
 
+// needs: the staff authority the page's own data asks for on the server.
 const NAV = [
-  { path: '/dashboard',  label: 'Dashboard',    icon: LayoutDashboard },
-  { path: '/tenants',    label: 'Tenants',       icon: Building2       },
-  { path: '/billing',    label: 'Billing',       icon: CreditCard      },
-  { path: '/incidents',  label: 'Incidents',     icon: AlertTriangle   },
-  { path: '/invoices',   label: 'Invoices',      icon: FileText        },
-  { path: '/modules',    label: 'Modules',       icon: Package         },
-  { path: '/reports',    label: 'Reports',       icon: BarChart2       },
-  { path: '/audit',      label: 'Audit Log',     icon: ScrollText      },
-  { path: '/lookups', label: 'Lookups',           icon: Database },
-  { path: '/onboarding', label: 'Onboarding', icon: UserPlus },
-  { path: '/warehousing', label: 'Warehousing', icon: Warehouse },
-  { path: '/tax-years', label: 'Payroll tax years', icon: Landmark },
-  { path: '/hr-data-protection', label: 'HR data protection', icon: ShieldCheck },
+  { path: '/dashboard',  label: 'Dashboard',    icon: LayoutDashboard, needs: 'ADMIN_TENANT_READ' },
+  { path: '/tenants',    label: 'Tenants',       icon: Building2, needs: 'ADMIN_TENANT_READ' },
+  { path: '/billing',    label: 'Billing',       icon: CreditCard, needs: 'ADMIN_BILLING_READ' },
+  { path: '/incidents',  label: 'Incidents',     icon: AlertTriangle, needs: 'ADMIN_INBOX_USE' },
+  { path: '/invoices',   label: 'Invoices',      icon: FileText, needs: 'ADMIN_BILLING_READ' },
+  { path: '/modules',    label: 'Modules',       icon: Package, needs: 'ADMIN_CATALOGUE_READ' },
+  { path: '/reports',    label: 'Reports',       icon: BarChart2, needs: 'ADMIN_BILLING_READ' },
+  { path: '/audit',      label: 'Audit Log',     icon: ScrollText, needs: 'ADMIN_AUDIT_READ' },
+  { path: '/lookups', label: 'Lookups',           icon: Database, needs: 'ADMIN_CATALOGUE_READ' },
+  { path: '/onboarding', label: 'Onboarding', icon: UserPlus, needs: 'ADMIN_TENANT_MANAGE' },
+  { path: '/warehousing', label: 'Warehousing', icon: Warehouse, needs: 'ADMIN_TENANT_READ' },
+  { path: '/tax-years', label: 'Payroll tax years', icon: Landmark, needs: 'ADMIN_CATALOGUE_READ' },
+  { path: '/hr-data-protection', label: 'HR data protection', icon: ShieldCheck, needs: 'ADMIN_SYSTEM_READ' },
 ]
 
 export function AdminLayout() {
@@ -73,7 +74,7 @@ export function AdminLayout() {
 
         {/* Nav */}
         <nav style={{ flex: 1, overflowY: 'auto', padding: '12px 8px' }}>
-          {NAV.map(item => {
+          {NAV.filter(item => authStore.can(item.needs)).map(item => {
             const active = location.pathname.startsWith(item.path)
             const Icon   = item.icon
             return (
@@ -110,7 +111,7 @@ export function AdminLayout() {
               <>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 12, fontWeight: 700, color: '#F7FAFC', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>{user?.fullName ?? 'Admin'}</div>
-                  <div style={{ fontSize: 10, color: '#4A5568', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>{user?.role ?? 'SUPERADMIN'}</div>
+                  <div style={{ fontSize: 10, color: '#4A5568', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>{user?.role ?? ''}</div>
                 </div>
                 <ChevronDown size={13} color="#4A5568" />
               </>

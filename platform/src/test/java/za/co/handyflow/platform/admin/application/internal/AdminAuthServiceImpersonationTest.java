@@ -49,6 +49,10 @@ class AdminAuthServiceImpersonationTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private JdbcTemplate jdbc;
+    @Mock
+    private AdminTokenService tokens;
+    @Mock
+    private AdminLockoutService lockout;
 
     @InjectMocks
     private AdminAuthService service;

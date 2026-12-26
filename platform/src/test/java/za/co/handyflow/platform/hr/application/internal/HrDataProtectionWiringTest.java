@@ -114,6 +114,6 @@ class HrDataProtectionWiringTest {
     void whoMayDoWhat() throws IOException {
         String c = read("api/RetentionController.java");
         assertThat(c).contains("canConfigure(authentication)").contains("hasAuthority('HR_MANAGE') and hasAuthority('HR_SENSITIVE_READ')");
-        assertThat(read("api/DataProtectionAdminController.java")).contains("@PreAuthorize(\"hasRole('SUPERADMIN')\")");
+        assertThat(read("api/DataProtectionAdminController.java")).contains("@PreAuthorize(\"hasAuthority('ADMIN_SYSTEM_MANAGE')\")");
     }
 }

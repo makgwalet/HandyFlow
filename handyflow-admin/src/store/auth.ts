@@ -7,6 +7,7 @@ export interface AdminUser {
   role:    string
   token:   string
   expiresAt: string
+  authorities: string[]   // what the menu shows; the server checks every call itself
 }
 
 export const authStore = {
@@ -26,6 +27,10 @@ export const authStore = {
   clear() {
     localStorage.removeItem('hf_admin_token')
     localStorage.removeItem('hf_admin_user')
+  },
+
+  can(authority: string): boolean {
+    return this.get()?.authorities?.includes(authority) ?? false
   },
 
   isLoggedIn(): boolean {

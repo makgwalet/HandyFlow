@@ -21,7 +21,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/admin/document-store")
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_SYSTEM_MANAGE')")
 public class DocumentStoreAdminController {
 
     private final DocumentStore store;
@@ -30,6 +30,7 @@ public class DocumentStoreAdminController {
 
     /** Counts by check status, the last run, and up to 50 failing files (most recently checked first). */
     @GetMapping("/health")
+    @PreAuthorize("hasAuthority('ADMIN_SYSTEM_READ')")
     public ResponseEntity<ApiResponse<DocumentStore.Health>> health() {
         return ResponseEntity.ok(ApiResponse.success(store.health()));
     }

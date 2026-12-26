@@ -66,7 +66,7 @@ class TasksEmployeePlanLimitTest {
         String c = code("api/TasksEmployeePlanController.java");
         int put = c.indexOf("@PutMapping(\"/api/v1/admin/tasks/tenants/{tenantId}/plan-limit\")");
         assertThat(put > 0).isTrue();
-        assertThat(c.substring(put, put + 120).contains("hasRole('SUPERADMIN')")).isTrue();
+        assertThat(c.substring(put, put + 120).contains("hasAuthority('ADMIN_PLAN_MANAGE')")).isTrue();
         assertThat(c.contains("@GetMapping(\"/api/v1/tasks/plan-limit\")")).isTrue();
         String s = code("application/internal/TasksPlanLimitService.java");
         assertThat(s.matches("(?s).*[=(,]\\s*[0-9]{2,}\\s*[,)].*")).as("no number literal for a limit").isFalse();

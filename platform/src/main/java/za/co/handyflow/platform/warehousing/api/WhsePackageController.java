@@ -35,20 +35,20 @@ public class WhsePackageController {
     }
 
     @GetMapping("/api/v1/admin/warehousing/packages")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     public ResponseEntity<ApiResponse<List<WhsePackageService.PackageDef>>> packages() {
         return ResponseEntity.ok(ApiResponse.success(service.packages()));
     }
 
     @GetMapping("/api/v1/admin/warehousing/tenants/{tenantId}/package")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     public ResponseEntity<ApiResponse<WhsePackageService.Usage>> tenantUsage(@PathVariable UUID tenantId) {
         return ResponseEntity.ok(ApiResponse.success(service.usage(TenantId.of(tenantId))));
     }
 
     /** packageCode null/blank clears the package (no limits). */
     @PutMapping("/api/v1/admin/warehousing/tenants/{tenantId}/package")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     public ResponseEntity<ApiResponse<WhsePackageService.Usage>> assign(@PathVariable UUID tenantId, @RequestBody AssignRequest r) {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         UUID actor = auth == null ? null : UUID.fromString(auth.getPrincipal().toString());
@@ -57,7 +57,7 @@ public class WhsePackageController {
 
     /** What each tenant's tier says against what the platform bills for Warehousing. The platform bills one flat catalogue price until tiered billing exists. */
     @GetMapping("/api/v1/admin/warehousing/billing-check")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     public ResponseEntity<ApiResponse<List<WhsePackageService.BillingRow>>> billingCheck() {
         return ResponseEntity.ok(ApiResponse.success(service.billingCheck()));
     }
@@ -68,20 +68,20 @@ public class WhsePackageController {
     }
 
     @GetMapping("/api/v1/admin/warehousing/tenants/{tenantId}/overrides")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     public ResponseEntity<ApiResponse<List<WhsePackageService.Override>>> overrides(@PathVariable UUID tenantId) {
         return ResponseEntity.ok(ApiResponse.success(service.overrides(TenantId.of(tenantId))));
     }
 
     /** A temporary extra allowance on one limit, with a reason. Audited. */
     @PostMapping("/api/v1/admin/warehousing/tenants/{tenantId}/overrides")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     public ResponseEntity<ApiResponse<UUID>> addOverride(@PathVariable UUID tenantId, @RequestBody OverrideRequest r) {
         return ResponseEntity.ok(ApiResponse.success("Saved", service.addOverride(TenantId.of(tenantId), r.limit(), r.extra(), r.validUntil(), r.reason(), actor())));
     }
 
     @DeleteMapping("/api/v1/admin/warehousing/tenants/{tenantId}/overrides/{id}")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> revokeOverride(@PathVariable UUID tenantId, @PathVariable UUID id) {
         service.revokeOverride(TenantId.of(tenantId), id, actor());
         return ResponseEntity.ok(ApiResponse.success("Revoked", null));

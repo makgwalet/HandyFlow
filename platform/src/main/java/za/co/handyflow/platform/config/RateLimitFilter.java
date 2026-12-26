@@ -70,6 +70,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // brute-forcing.
             new Limit("auth:login", "/api/v1/auth/login", 10, 10 * 60 * 1_000L),        // 10/10min
 
+            // Admin portal sign-in: on top of the per-account lockout (AdminLockoutService), so one address cannot work through many accounts.
+            new Limit("admin:login", "/api/v1/admin/auth/login", 10, 10 * 60 * 1_000L),
+            new Limit("admin:verify-totp", "/api/v1/admin/auth/verify-totp", 10, 10 * 60 * 1_000L),
+            new Limit("admin:totp-setup", "/api/v1/admin/auth/totp/setup", 10, 10 * 60 * 1_000L),
+            new Limit("admin:totp-confirm", "/api/v1/admin/auth/totp/confirm", 10, 10 * 60 * 1_000L),
+            new Limit("admin:password", "/api/v1/admin/auth/password", 10, 10 * 60 * 1_000L),
+
             // Native app login and refresh (same brute-force exposure as the web login; a phone refreshes about hourly).
             new Limit("auth:mobile-login", "/api/v1/auth/mobile/login", 10, 10 * 60 * 1_000L),
             new Limit("auth:mobile-refresh", "/api/v1/auth/mobile/refresh", 60, 10 * 60 * 1_000L),

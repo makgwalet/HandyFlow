@@ -37,13 +37,13 @@ public class CollAgencyEntitlementController {
     }
 
     @GetMapping("/api/v1/admin/collections-agency/tenants/{tenantId}/entitlement")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     public ResponseEntity<ApiResponse<View>> forTenant(@PathVariable UUID tenantId) {
         return ResponseEntity.ok(ApiResponse.success(service.view(TenantId.of(tenantId))));
     }
 
     @PutMapping("/api/v1/admin/collections-agency/tenants/{tenantId}/entitlement")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     @Operation(summary = "Set whether the tier is only shown (OFF), watched (MONITOR) or enforced (ENFORCE) for creditor clients and collectors")
     public ResponseEntity<ApiResponse<View>> setMode(@PathVariable UUID tenantId, @RequestBody ModeBody b) {
         var auth = SecurityContextHolder.getContext().getAuthentication();
@@ -52,7 +52,7 @@ public class CollAgencyEntitlementController {
     }
 
     @PutMapping("/api/v1/admin/collections-agency/tiers/{tierCode}")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_PRICING_MANAGE')")
     @Operation(summary = "Define (or rename) a tier. Prices and tier assignment use the existing module tier endpoints")
     public ResponseEntity<ApiResponse<Void>> defineTier(@PathVariable String tierCode, @RequestBody TierBody b) {
         service.defineTier(tierCode, b.name(), b.sortOrder());
@@ -60,7 +60,7 @@ public class CollAgencyEntitlementController {
     }
 
     @PutMapping("/api/v1/admin/collections-agency/tiers/{tierCode}/limits/{limitKey}")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_PRICING_MANAGE')")
     @Operation(summary = "Set a tier's limit (CREDITOR_CLIENTS, COLLECTORS or ACTIVE_ACCOUNTS). An empty value means no limit")
     public ResponseEntity<ApiResponse<Void>> setLimit(@PathVariable String tierCode, @PathVariable String limitKey, @RequestBody LimitBody b) {
         service.setLimit(tierCode, limitKey, b.limitValue(), b.extraUnitPrice());

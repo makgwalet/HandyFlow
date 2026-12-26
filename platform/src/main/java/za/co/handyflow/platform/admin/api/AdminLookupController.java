@@ -18,7 +18,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_CATALOGUE_MANAGE')")
 @Tag(name = "Admin Lookups", description = "Holidays, tax tables, discounts, module catalogue")
 public class AdminLookupController {
 
@@ -27,6 +27,7 @@ public class AdminLookupController {
     // ── Public Holidays ───────────────────────────────────────────────────────
 
     @GetMapping("/lookups/holidays")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_READ')")
     @Operation(summary = "List SA public holidays — optionally filter by year")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getHolidays(
             @RequestParam(required = false) Integer year) {
@@ -34,6 +35,7 @@ public class AdminLookupController {
     }
 
     @PostMapping("/lookups/holidays")
+    @PreAuthorize("hasAuthority('ADMIN_STATUTORY_MANAGE')")
     @Operation(summary = "Add a public holiday — date must be unique")
     public ResponseEntity<ApiResponse<Map<String, Object>>> addHoliday(
             @RequestBody Map<String, String> req) {
@@ -44,6 +46,7 @@ public class AdminLookupController {
     }
 
     @DeleteMapping("/lookups/holidays/{id}")
+    @PreAuthorize("hasAuthority('ADMIN_STATUTORY_MANAGE')")
     @Operation(summary = "Remove a public holiday")
     public ResponseEntity<ApiResponse<Void>> deleteHoliday(@PathVariable UUID id) {
         lookupService.deleteHoliday(id, getAdminId(), getAdminEmail());
@@ -53,6 +56,7 @@ public class AdminLookupController {
     // ── SARS Tax Tables ───────────────────────────────────────────────────────
 
     @GetMapping("/lookups/tax-tables")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_READ')")
     @Operation(summary = "Get SARS tax brackets — defaults to current year")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getTaxTables(
             @RequestParam(required = false) Integer taxYear) {
@@ -60,6 +64,7 @@ public class AdminLookupController {
     }
 
     @GetMapping("/lookups/tax-rebates")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_READ')")
     @Operation(summary = "Get SARS tax rebates — primary, secondary, tertiary")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getTaxRebates(
             @RequestParam(required = false) Integer taxYear) {
@@ -67,6 +72,7 @@ public class AdminLookupController {
     }
 
     @PutMapping("/lookups/tax-tables/{id}")
+    @PreAuthorize("hasAuthority('ADMIN_STATUTORY_MANAGE')")
     @Operation(summary = "Update a tax bracket after budget speech — applies immediately to payroll")
     public ResponseEntity<ApiResponse<Void>> updateTaxBracket(
             @PathVariable UUID id,
@@ -82,6 +88,7 @@ public class AdminLookupController {
     }
 
     @PutMapping("/lookups/tax-rebates/{id}")
+    @PreAuthorize("hasAuthority('ADMIN_STATUTORY_MANAGE')")
     @Operation(summary = "Update a tax rebate amount after budget speech")
     public ResponseEntity<ApiResponse<Void>> updateTaxRebate(
             @PathVariable UUID id,
@@ -95,12 +102,14 @@ public class AdminLookupController {
     // ── Discount Codes ────────────────────────────────────────────────────────
 
     @GetMapping("/billing/discounts")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "List all discount codes — active and inactive")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getDiscounts() {
         return ResponseEntity.ok(ApiResponse.success(lookupService.getDiscounts()));
     }
 
     @PostMapping("/billing/discounts")
+    @PreAuthorize("hasAuthority('ADMIN_DISCOUNT_MANAGE')")
     @Operation(summary = "Create a discount code — PERCENT or FIXED, scoped to ALL/PLAN/MODULE")
     public ResponseEntity<ApiResponse<Map<String, Object>>> createDiscount(
             @RequestBody Map<String, Object> req) {
@@ -119,6 +128,7 @@ public class AdminLookupController {
     }
 
     @DeleteMapping("/billing/discounts/{id}")
+    @PreAuthorize("hasAuthority('ADMIN_DISCOUNT_MANAGE')")
     @Operation(summary = "Deactivate a discount code — soft delete, preserves usage history")
     public ResponseEntity<ApiResponse<Void>> deactivateDiscount(@PathVariable UUID id) {
         lookupService.deactivateDiscount(id, getAdminId(), getAdminEmail());
@@ -128,12 +138,14 @@ public class AdminLookupController {
     // ── Module Catalogue ──────────────────────────────────────────────────────
 
     @GetMapping("/modules/catalogue")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_READ')")
     @Operation(summary = "Full module catalogue with admin notes and active flag")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getModuleCatalogue() {
         return ResponseEntity.ok(ApiResponse.success(lookupService.getModuleCatalogue()));
     }
 
     @PutMapping("/modules/{key}/notes")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_MANAGE')")
     @Operation(summary = "Update internal admin notes for a module")
     public ResponseEntity<ApiResponse<Void>> updateModuleNotes(
             @PathVariable String key,
@@ -143,6 +155,7 @@ public class AdminLookupController {
     }
 
     @PostMapping("/modules/{key}/deactivate")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_MANAGE')")
     @Operation(summary = "Hide a module from the tenant catalogue — existing subscriptions unaffected")
     public ResponseEntity<ApiResponse<Void>> deactivateModule(@PathVariable String key) {
         lookupService.setModuleActive(key, false, getAdminId(), getAdminEmail());
@@ -150,6 +163,7 @@ public class AdminLookupController {
     }
 
     @PostMapping("/modules/{key}/activate")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_MANAGE')")
     @Operation(summary = "Make a module visible in the tenant catalogue again")
     public ResponseEntity<ApiResponse<Void>> activateModuleCatalogue(@PathVariable String key) {
         lookupService.setModuleActive(key, true, getAdminId(), getAdminEmail());
@@ -157,6 +171,7 @@ public class AdminLookupController {
     }
 
     @PostMapping("/modules")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_MANAGE')")
     @Operation(summary = "Create a new platform module — catalogue entry + permissions + ADMIN grants")
     public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> createModule(
             @RequestBody java.util.Map<String, Object> req) {
@@ -180,12 +195,14 @@ public class AdminLookupController {
     }
 
     @GetMapping("/permissions")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_READ')")
     @Operation(summary = "List all system permissions — used by new-module permission picker")
     public ResponseEntity<ApiResponse<java.util.List<java.util.Map<String, Object>>>> getAllPermissions() {
         return ResponseEntity.ok(ApiResponse.success(lookupService.getAllPermissions()));
     }
 
     @GetMapping("/modules/stats")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_READ')")
     @Operation(summary = "Per-module active/trial tenant counts and MRR contribution")
     public ResponseEntity<ApiResponse<java.util.List<java.util.Map<String, Object>>>> getModuleStats() {
         return ResponseEntity.ok(ApiResponse.success(lookupService.getModuleStats()));

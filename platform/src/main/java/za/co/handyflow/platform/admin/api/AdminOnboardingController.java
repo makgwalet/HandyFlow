@@ -14,13 +14,14 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/v1/admin/onboarding")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_TENANT_MANAGE')")
 @Tag(name = "Admin Onboarding", description = "Guided tenant onboarding — seed data, import users, enable modules")
 public class AdminOnboardingController {
 
     private final AdminOnboardingService onboardingService;
 
     @GetMapping
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     @Operation(summary = "List onboarding sessions — filter by status: IN_PROGRESS|COMPLETED|ABANDONED")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getSessions(
             @RequestParam(required = false) String status,
@@ -37,6 +38,7 @@ public class AdminOnboardingController {
     }
 
     @GetMapping("/{sessionId}")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     @Operation(summary = "Get onboarding session detail and checklist progress")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getSession(
             @PathVariable UUID sessionId) {
@@ -84,6 +86,7 @@ public class AdminOnboardingController {
     }
 
     @PostMapping("/{sessionId}/enable-modules")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     @Operation(summary = "Force-activate a list of modules for the tenant")
     public ResponseEntity<ApiResponse<Map<String, Object>>> enableModules(
             @PathVariable UUID sessionId,

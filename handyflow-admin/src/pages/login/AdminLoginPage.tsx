@@ -1,6 +1,7 @@
 // src/pages/login/AdminLoginPage.tsx
 import { useState } from 'react'
-import { authApi } from '../../api/client'
+import QRCode from 'qrcode'
+import { signIn, type SignInStep } from './signIn'
 import { authStore } from '../../store/auth'
 import { Shield, Eye, EyeOff, AlertTriangle, Smartphone } from 'lucide-react'
 
@@ -15,71 +16,67 @@ const lbl: React.CSSProperties = {
 }
 
 export function AdminLoginPage({ onLogin }: { onLogin: () => void }) {
-  const [step,     setStep]     = useState<'password' | 'totp' | 'setup'>('password')
+  const [step,     setStep]     = useState<'password' | 'totp' | 'setup' | 'newPassword'>('password')
   const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
   const [showPw,   setShowPw]   = useState(false)
   const [totpCode, setTotpCode] = useState('')
-  const [partial,  setPartial]  = useState('')
-  const [adminId,  setAdminId]  = useState('')
-  const [qrUri,    setQrUri]    = useState('')
+  const [token,    setToken]    = useState('')   // the five-minute token of the current step; kept in memory only
+  const [qrImage,  setQrImage]  = useState('')
   const [secret,   setSecret]   = useState('')
+  const [newPw,    setNewPw]    = useState('')
+  const [newPw2,   setNewPw2]   = useState('')
   const [loading,  setLoading]  = useState(false)
   const [error,    setError]    = useState('')
 
+  const startAgain = (message = '') => {
+    setStep('password'); setToken(''); setPassword(''); setTotpCode(''); setSecret(''); setQrImage(''); setNewPw(''); setNewPw2('')
+    setError(message)
+  }
+
+  const go = async (next: SignInStep) => {
+    setTotpCode('')
+    if (next.step === 'done') { authStore.set(next.user); onLogin(); return }
+    if (next.step === 'setup') {
+      const s = await signIn.startSetup(next.token)
+      setSecret(s.secret)
+      // Drawn here in the browser: the secret is the second factor and must not be sent to an outside image service.
+      setQrImage(await QRCode.toDataURL(s.otpAuthUri, { width: 180, margin: 2 }))
+    }
+    setToken(next.token)
+    setStep(next.step)
+  }
+
+  const run = async (action: () => Promise<SignInStep>, fallback: string) => {
+    setLoading(true); setError('')
+    try {
+      await go(await action())
+    } catch (e: any) {
+      const code = e.response?.data?.errorCode, status = e.response?.status
+      const message = e.response?.data?.message || (e.response ? fallback : e.message || fallback)
+      setTotpCode('')
+      // The step's token has run out, or the account is locked: only a fresh start helps.
+      if (step !== 'password' && (status === 403 || status === 429 || (status === 401 && code !== 'INVALID_TOTP'))) startAgain(message)
+      else setError(message)
+    } finally { setLoading(false) }
+  }
+
   const handlePassword = async () => {
     if (!email || !password) return
-    setLoading(true); setError('')
-    try {
-      const r = await authApi.post('/login', { email, password })
-      const d = r.data?.data ?? r.data
-      if (d.state === 'TOTP_SETUP_REQUIRED') {
-        // Trigger TOTP setup
-        setAdminId(d.adminId)
-        const s = await authApi.post(`/totp/setup?adminId=${d.adminId}`)
-        const sd = s.data?.data ?? s.data
-        setQrUri(sd.otpAuthUri); setSecret(sd.secret)
-        setStep('setup')
-      } else if (d.state === 'TOTP_REQUIRED') {
-        setPartial(d.token)
-        setStep('totp')
-      }
-    } catch (e: any) {
-      setError(e.response?.data?.message || 'Invalid credentials')
-    } finally { setLoading(false) }
+    await run(() => signIn.password(email, password), 'Invalid credentials')
   }
-
   const handleTotp = async () => {
-    if (!totpCode) return
-    setLoading(true); setError('')
-    try {
-      const r = await authApi.post('/verify-totp', { partialToken: partial, code: totpCode })
-      const d = r.data?.data ?? r.data
-      authStore.set({
-        adminId: d.adminId, email: d.email, fullName: d.fullName,
-        role: d.role, token: d.token, expiresAt: d.expiresAt,
-      })
-      onLogin()
-    } catch (e: any) {
-      setError(e.response?.data?.message || 'Invalid TOTP code')
-      setTotpCode('')
-    } finally { setLoading(false) }
+    if (totpCode.length < 6) return
+    await run(() => signIn.code(token, totpCode), 'Invalid TOTP code')
   }
-
   const handleConfirmSetup = async () => {
-    if (!totpCode) return
-    setLoading(true); setError('')
-    try {
-      await authApi.post(`/totp/confirm?adminId=${adminId}`, { code: totpCode })
-      // Now do a fresh login to get full token
-      const r = await authApi.post('/login', { email, password })
-      const d = r.data?.data ?? r.data
-      setPartial(d.token)
-      setStep('totp')
-    } catch (e: any) {
-      setError(e.response?.data?.message || 'TOTP confirmation failed')
-      setTotpCode('')
-    } finally { setLoading(false) }
+    if (totpCode.length < 6) return
+    await run(() => signIn.confirmSetup(token, totpCode), 'TOTP confirmation failed')
+  }
+  const newPwProblem = newPw.length < 12 ? 'Use at least 12 characters.' : newPw !== newPw2 ? 'The two passwords are not the same.' : ''
+  const handleNewPassword = async () => {
+    if (newPwProblem) { setError(newPwProblem); return }
+    await run(() => signIn.newPassword(token, newPw), 'The password was not changed')
   }
 
   return (
@@ -158,7 +155,7 @@ export function AdminLoginPage({ onLogin }: { onLogin: () => void }) {
                 style={{ width: '100%', marginTop: 18, padding: '12px', background: totpCode.length < 6 ? '#2D3748' : 'linear-gradient(135deg, #065F46, #0D9488)', color: '#fff', border: 'none', borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: totpCode.length < 6 ? 'not-allowed' : 'pointer' }}>
                 {loading ? 'Verifying...' : 'Verify and sign in'}
               </button>
-              <button onClick={() => { setStep('password'); setError(''); setTotpCode('') }} style={{ width: '100%', marginTop: 10, padding: '10px', background: 'none', border: 'none', color: '#718096', fontSize: 13, cursor: 'pointer' }}>
+              <button onClick={() => startAgain()} style={{ width: '100%', marginTop: 10, padding: '10px', background: 'none', border: 'none', color: '#718096', fontSize: 13, cursor: 'pointer' }}>
                 ← Back to password
               </button>
             </>
@@ -170,10 +167,9 @@ export function AdminLoginPage({ onLogin }: { onLogin: () => void }) {
                 <h2 style={{ fontSize: 15, fontWeight: 700, color: '#F7FAFC', marginBottom: 6 }}>Set up two-factor authentication</h2>
                 <div style={{ fontSize: 13, color: '#718096', lineHeight: 1.6 }}>Scan this QR code with Google Authenticator, Authy, or any TOTP app.</div>
               </div>
-              {/* QR code rendered via Google Charts API */}
               <div style={{ textAlign: 'center', marginBottom: 18 }}>
-                <img src={`https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(qrUri)}&size=180x180&bgcolor=1A202C&color=F7FAFC&margin=10`}
-                  alt="TOTP QR Code" style={{ borderRadius: 10, width: 180, height: 180 }} />
+                {qrImage && <img src={qrImage}
+                  alt="TOTP QR Code" style={{ borderRadius: 10, width: 180, height: 180 }} />}
                 <div style={{ marginTop: 10, fontSize: 11, color: '#718096' }}>Can't scan? Manual key:</div>
                 <div style={{ fontFamily: 'monospace', fontSize: 12, color: '#0D9488', background: '#2D3748', padding: '6px 12px', borderRadius: 6, marginTop: 4, letterSpacing: '0.1em' }}>{secret}</div>
               </div>
@@ -191,6 +187,27 @@ export function AdminLoginPage({ onLogin }: { onLogin: () => void }) {
               <button onClick={handleConfirmSetup} disabled={totpCode.length < 6 || loading}
                 style={{ width: '100%', marginTop: 16, padding: '12px', background: totpCode.length < 6 ? '#2D3748' : 'linear-gradient(135deg, #065F46, #0D9488)', color: '#fff', border: 'none', borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: totpCode.length < 6 ? 'not-allowed' : 'pointer' }}>
                 {loading ? 'Confirming...' : 'Confirm and sign in'}
+              </button>
+            </>
+          )}
+
+          {step === 'newPassword' && (
+            <>
+              <h2 style={{ fontSize: 15, fontWeight: 700, color: '#F7FAFC', marginBottom: 6 }}>Choose a new password</h2>
+              <div style={{ fontSize: 13, color: '#718096', lineHeight: 1.6, marginBottom: 18 }}>The password you were given works only once. Use at least 12 characters.</div>
+              <label style={lbl} htmlFor="new-password">New password</label>
+              <input id="new-password" autoFocus type="password" autoComplete="new-password" value={newPw} onChange={e => setNewPw(e.target.value)} style={inp} />
+              <label style={{ ...lbl, marginTop: 14 }} htmlFor="new-password-again">New password again</label>
+              <input id="new-password-again" type="password" autoComplete="new-password" value={newPw2} onChange={e => setNewPw2(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleNewPassword()} style={inp} />
+              {error && (
+                <div role="alert" style={{ marginTop: 12, display: 'flex', gap: 8, padding: '10px 12px', background: '#742A2A', border: '1px solid #FC8181', borderRadius: 8, fontSize: 13, color: '#FEB2B2' }}>
+                  <AlertTriangle size={15} />{error}
+                </div>
+              )}
+              <button onClick={handleNewPassword} disabled={!newPw || !newPw2 || loading}
+                style={{ width: '100%', marginTop: 16, padding: '12px', background: !newPw || !newPw2 ? '#2D3748' : 'linear-gradient(135deg, #065F46, #0D9488)', color: '#fff', border: 'none', borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: !newPw || !newPw2 ? 'not-allowed' : 'pointer' }}>
+                {loading ? 'Saving...' : 'Save and sign in'}
               </button>
             </>
           )}

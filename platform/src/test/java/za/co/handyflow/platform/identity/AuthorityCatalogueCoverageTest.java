@@ -28,6 +28,9 @@ class AuthorityCatalogueCoverageTest {
             "PORTAL_USER"   // PortalJwtFilter: every external portal session
     );
 
+    /** HandyFlow staff authorities: their own catalogue with its own metadata, kept out of the company permissions table on purpose. */
+    private static final Set<String> STAFF = za.co.handyflow.platform.admin.domain.model.AdminAuthority.names();
+
     private static final Pattern PRE_AUTH = Pattern.compile("@PreAuthorize\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*\\)");
     private static final Pattern HAS_AUTH = Pattern.compile("has(?:Any)?Authority\\(([^)]*)\\)");
     private static final Pattern QUOTED = Pattern.compile("'([A-Za-z0-9_:.\\-]+)'");
@@ -94,7 +97,7 @@ class AuthorityCatalogueCoverageTest {
                         while (q.find()) {
                             used++;
                             String name = q.group(1);
-                            if (!catalogue.contains(name) && !SYNTHETIC.contains(name)) {
+                            if (!catalogue.contains(name) && !SYNTHETIC.contains(name) && !STAFF.contains(name)) {
                                 unregistered.computeIfAbsent(name, k -> new TreeSet<>()).add(f.getFileName().toString());
                             }
                         }

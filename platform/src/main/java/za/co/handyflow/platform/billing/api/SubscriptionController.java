@@ -26,8 +26,8 @@ import za.co.handyflow.platform.shared.TenantContext;
  * meant a tenant's own admin could self-reinstate a suspended
  * subscription with no ops involvement at all, despite both methods'
  * own doc comments stating they're meant to be "Called by HandyFlow ops."
- * Changed to hasRole('SUPERADMIN'), matching AdminController's own
- * class-level standard for every other genuine platform-ops action.
+ * They now need a platform staff authority (ADMIN_INVOICE_MANAGE), which only AdminJwtFilter
+ * grants and no company role can hold.
  * <p>
  * CAVEAT: these two endpoints resolve the target tenant via TenantContext,
  * which may not be populated at all under admin authentication (a
@@ -94,7 +94,7 @@ public class SubscriptionController {
     // ── B5: Payment locking ───────────────────────────────────────────────────
 
     @PostMapping("/subscription/past-due")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_INVOICE_MANAGE')")
     @Operation(summary = "Mark subscription past due — starts 7-day grace period. Called by HandyFlow ops when invoice is unpaid. " +
             "PLATFORM-STAFF ONLY — see class-level Javadoc for why this can't be BILLING_MANAGE.")
     public ResponseEntity<ApiResponse<Void>> markPastDue() {
@@ -106,7 +106,7 @@ public class SubscriptionController {
     }
 
     @PostMapping("/subscription/reinstate")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_INVOICE_MANAGE')")
     @Operation(summary = "Reinstate subscription after payment received — restores full access. " +
             "PLATFORM-STAFF ONLY — see class-level Javadoc for why this can't be BILLING_MANAGE.")
     public ResponseEntity<ApiResponse<Void>> reinstate() {

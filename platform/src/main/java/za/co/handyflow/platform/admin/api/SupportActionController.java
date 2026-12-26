@@ -27,7 +27,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/support-actions")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_SUPPORT_ACTION_EXECUTE')")
 @Tag(name = "Admin Portal - Support Actions", description = "The closed, audited list of actions support staff can trigger on a tenant's behalf")
 public class SupportActionController {
 

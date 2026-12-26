@@ -28,7 +28,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/inbox")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_INBOX_USE')")
 @Tag(name = "Platform Inbox", description = "HandyFlow support inbox for INTERNAL Desk tickets — platform staff only")
 public class PlatformInboxController {
 

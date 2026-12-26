@@ -17,7 +17,7 @@ import za.co.handyflow.platform.shared.RlsStatus;
 @RestController
 @RequestMapping("/api/v1/admin/row-level-security")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_SYSTEM_READ')")
 @Tag(name = "Admin Portal - Row-level security")
 public class RlsStatusController {
 

@@ -137,6 +137,8 @@ public class PermissionConsistencyTest {
         Set<String> missing = new TreeSet<>();
         for (String permission : referencedPermissions.keySet()) {
             if (KNOWN_NON_DATABASE_AUTHORITIES.contains(permission)) continue;
+            // HandyFlow staff authorities have their own catalogue and must never be in the company table.
+            if (za.co.handyflow.platform.admin.domain.model.AdminAuthority.names().contains(permission)) continue;
             if (!seededPermissions.contains(permission)) {
                 missing.add(permission);
             }

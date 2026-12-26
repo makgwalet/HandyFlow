@@ -67,7 +67,7 @@ class TaxYearAdminWiringTest {
     void theAdminEndpointsAreForPlatformAdministratorsOnly() throws IOException {
         String c = read("api/TaxYearAdminController.java");
         assertThat(c.contains("@RequestMapping(\"/api/v1/admin/hr/tax-years\")")).isTrue();
-        assertThat(c.contains("@PreAuthorize(\"hasRole('SUPERADMIN')\")")).isTrue();
+        assertThat(c.contains("@PreAuthorize(\"hasAuthority('ADMIN_STATUTORY_MANAGE')\")")).isTrue();
         assertThat(c.contains("service.saveDraft(req, adminId(auth))") && c.contains("service.approve(taxYear, adminId(auth)")).isTrue();
         String h = read("api/HrController.java");
         String m = between(h, "@GetMapping(\"/statutory/outlook\")", "public ResponseEntity");

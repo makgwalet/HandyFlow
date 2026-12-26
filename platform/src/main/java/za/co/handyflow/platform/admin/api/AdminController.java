@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.admin.application.internal.AdminAuthService;
 import za.co.handyflow.platform.admin.application.internal.AdminReportingService;
 import za.co.handyflow.platform.admin.application.internal.AdminService;
 import za.co.handyflow.platform.admin.application.internal.AdminTenantDiagnosticService;
@@ -21,17 +22,19 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_TENANT_MANAGE')")
 @Tag(name = "Admin Portal", description = "HandyFlow superadmin operations — staff only")
 public class AdminController {
 
     private final AdminService adminService;
     private final AdminReportingService adminReportingService;
     private final AdminTenantDiagnosticService adminTenantDiagnosticService;
+    private final AdminAuthService adminAuthService;
 
     // ── Dashboard ─────────────────────────────────────────────────────────────
 
     @GetMapping("/dashboard")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     @Operation(summary = "Platform health snapshot — MRR, tenant counts, pilot expiry, top tenants")
     public ResponseEntity<ApiResponse<AdminDashboardResponse>> getDashboard() {
         return ResponseEntity.ok(ApiResponse.success(adminService.getDashboard()));
@@ -40,6 +43,7 @@ public class AdminController {
     // ── Tenants ───────────────────────────────────────────────────────────────
 
     @GetMapping("/tenants")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     @Operation(summary = "List all tenants — search, filter by status, sort by MRR or signup date")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getTenants(
             @RequestParam(required = false) String search,
@@ -52,6 +56,7 @@ public class AdminController {
     }
 
     @GetMapping("/tenants/{slugOrId}")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     @Operation(summary = "Tenant detail — modules, users, MRR, recent activity")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getTenantDetail(
             @PathVariable String slugOrId) {
@@ -60,6 +65,7 @@ public class AdminController {
     }
 
     @GetMapping("/tenants/{slugOrId}/diagnostics")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     @Operation(summary = "Tenant health diagnostics — read-only checks for support triage")
     public ResponseEntity<ApiResponse<List<TenantDiagnosticCheck>>> getTenantDiagnostics(
             @PathVariable String slugOrId) {
@@ -82,6 +88,7 @@ public class AdminController {
     // the path, not merging or removing either.
 
     @GetMapping("/permissions/read-only-flags")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_READ')")
     @Operation(summary = "List every permission and whether it's flagged read-only "
             + "(the authority set granted to admin impersonation sessions — see migration V287)")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listPermissions() {
@@ -89,6 +96,7 @@ public class AdminController {
     }
 
     @PatchMapping("/permissions/{name}/read-only")
+    @PreAuthorize("hasAuthority('ADMIN_SUPPORT_SCOPE_MANAGE')")
     @Operation(summary = "Set whether a permission is granted to admin impersonation sessions")
     public ResponseEntity<ApiResponse<Void>> setPermissionReadOnly(
             @PathVariable String name,
@@ -100,6 +108,7 @@ public class AdminController {
     }
 
     @PostMapping("/tenants/extend-pilot")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_MANAGE')")
     @Operation(summary = "Extend pilot period for a tenant by N days")
     public ResponseEntity<ApiResponse<Void>> extendPilot(
             @Valid @RequestBody ExtendPilotRequest req,
@@ -111,6 +120,7 @@ public class AdminController {
     }
 
     @PostMapping("/tenants/suspend")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_MANAGE')")
     @Operation(summary = "Suspend a tenant account")
     public ResponseEntity<ApiResponse<Void>> suspendTenant(
             @Valid @RequestBody SuspendTenantRequest req,
@@ -122,6 +132,7 @@ public class AdminController {
     }
 
     @PutMapping("/tenants/{slug}/usage-tier")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     @Operation(summary = "Set or clear a tenant's usage tier (seat and invoice limits shown in report mode)")
     public ResponseEntity<ApiResponse<Void>> setUsageTier(
             @PathVariable String slug,
@@ -132,6 +143,7 @@ public class AdminController {
     }
 
     @PostMapping("/tenants/{slug}/reactivate")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_MANAGE')")
     @Operation(summary = "Reactivate a suspended tenant")
     public ResponseEntity<ApiResponse<Void>> reactivateTenant(
             @PathVariable String slug,
@@ -141,6 +153,7 @@ public class AdminController {
     }
 
     @PostMapping("/tenants/{slug}/modules/{moduleKey}/activate")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     @Operation(summary = "Force-activate a module for a tenant")
     public ResponseEntity<ApiResponse<Void>> forceActivateModule(
             @PathVariable String slug,
@@ -153,6 +166,7 @@ public class AdminController {
     }
 
     @PostMapping("/tenants/{slug}/modules/{moduleKey}/deactivate")
+    @PreAuthorize("hasAuthority('ADMIN_PLAN_MANAGE')")
     @Operation(summary = "Force-deactivate a module for a tenant")
     public ResponseEntity<ApiResponse<Void>> forceDeactivateModule(
             @PathVariable String slug,
@@ -167,6 +181,7 @@ public class AdminController {
     // ── Pilot management ──────────────────────────────────────────────────────
 
     @GetMapping("/pilots/expiring")
+    @PreAuthorize("hasAuthority('ADMIN_TENANT_READ')")
     @Operation(summary = "Tenants with trials expiring within N days (default 7)")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getExpiringPilots(
             @RequestParam(defaultValue = "7") int days) {
@@ -177,18 +192,21 @@ public class AdminController {
     // ── Billing ───────────────────────────────────────────────────────────────
 
     @GetMapping("/billing/mrr")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "MRR breakdown by module — active count, trial count, revenue per module")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getMrrBreakdown() {
         return ResponseEntity.ok(ApiResponse.success(adminReportingService.getModuleMetrics()));
     }
 
     @GetMapping("/billing/overdue")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
     @Operation(summary = "Overdue accounts — days past due, amount owed, grace period status")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getOverdueAccounts() {
         return ResponseEntity.ok(ApiResponse.success(adminService.getOverdueAccounts()));
     }
 
     @PutMapping("/billing/modules/pricing")
+    @PreAuthorize("hasAuthority('ADMIN_PRICING_MANAGE')")
     @Operation(summary = "Update monthly price for a module — applies to new activations only")
     public ResponseEntity<ApiResponse<Void>> updateModulePrice(
             @Valid @RequestBody UpdateModulePriceRequest req,
@@ -202,14 +220,27 @@ public class AdminController {
     // Incidents moved to PlatformInboxController (/api/v1/admin/inbox): the old endpoints bypassed Desk's visibility rules.
 
     @GetMapping("/admin-staff")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF_READ')")
     @Operation(summary = "List all admin users — used by incident assignment dropdown")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getAdminStaff() {
         return ResponseEntity.ok(ApiResponse.success(adminService.getAdminStaff()));
     }
 
+    @PostMapping("/admin-staff/{adminUserId}/totp/reset")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF_MANAGE')")
+    @Operation(summary = "Reset another admin's two-factor sign-in — a different platform owner only, with a reason; audited")
+    public ResponseEntity<ApiResponse<Void>> resetTotp(
+            @PathVariable UUID adminUserId,
+            @Valid @RequestBody AdminTotpResetRequest req,
+            HttpServletRequest http) {
+        adminAuthService.resetTotp(getAdminId(), adminUserId, req.reason(), getIp(http));
+        return ResponseEntity.ok(ApiResponse.success("Two-factor reset. It must be set up again at the next sign-in.", null));
+    }
+
     // ── Reports ───────────────────────────────────────────────────────────────
 
     @GetMapping("/reports/module-adoption")
+    @PreAuthorize("hasAuthority('ADMIN_CATALOGUE_READ')")
     @Operation(summary = "Module adoption report — active, trial, cancelled, conversion rate per module")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getModuleAdoption() {
         return ResponseEntity.ok(ApiResponse.success(adminService.getModuleAdoptionReport()));
@@ -218,6 +249,7 @@ public class AdminController {
     // ── Audit log ─────────────────────────────────────────────────────────────
 
     @GetMapping("/audit-log")
+    @PreAuthorize("hasAuthority('ADMIN_AUDIT_READ')")
     @Operation(summary = "Superadmin audit trail — every admin action logged with who/what/when")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getAuditLog(
             @RequestParam(required = false) String targetId,

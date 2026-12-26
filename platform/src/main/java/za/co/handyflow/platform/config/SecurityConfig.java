@@ -101,8 +101,7 @@ public class SecurityConfig {
                                 "/api/v1/recruiter/portal/**",
                                 "/api/v1/admin/auth/login",
                                 "/api/v1/admin/auth/verify-totp",
-                                "/api/v1/admin/auth/totp/setup",
-                                "/api/v1/admin/auth/totp/confirm",
+                                // totp/setup, totp/confirm and password are NOT public: they need the token of that sign-in step (AdminJwtFilter).
                                 "/api/v1/portal/**",
                                 // NEW: closes the "client portal" gap —
                                 // only /auth/** is public (register,

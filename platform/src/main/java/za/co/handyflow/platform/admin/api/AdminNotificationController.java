@@ -18,7 +18,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/notifications")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_NOTIFICATION_READ')")
 @Tag(name = "Admin Notifications", description = "Real-time SSE notifications for admin portal")
 public class AdminNotificationController {
 

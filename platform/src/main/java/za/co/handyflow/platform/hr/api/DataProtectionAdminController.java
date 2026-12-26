@@ -14,13 +14,14 @@ import za.co.handyflow.platform.shared.ApiResponse;
 @RestController
 @RequestMapping("/api/v1/admin/hr/data-protection")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("hasAuthority('ADMIN_SYSTEM_MANAGE')")
 @Tag(name = "Admin HR data protection", description = "Encrypt HR details that were saved in plain text")
 public class DataProtectionAdminController {
 
     private final HrDataProtectionService service;
 
     @GetMapping
+    @PreAuthorize("hasAuthority('ADMIN_SYSTEM_READ')")
     @Operation(summary = "How many stored values are still in plain text, by column, across every company. Counts only")
     public ResponseEntity<ApiResponse<DataProtectionDtos.Status>> status() {
         return ResponseEntity.ok(ApiResponse.success(service.status()));

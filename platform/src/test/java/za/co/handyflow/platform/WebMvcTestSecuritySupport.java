@@ -95,6 +95,13 @@ public class WebMvcTestSecuritySupport {
         return org.mockito.Mockito.mock(JwtService.class);
     }
 
+    /** AdminJwtFilter reads admin tokens through this. The mock reads none, so every admin route answers 401 unless a test stubs a session. */
+    @Bean
+    @Primary
+    public za.co.handyflow.platform.admin.application.internal.AdminTokenService adminTokenService() {
+        return org.mockito.Mockito.mock(za.co.handyflow.platform.admin.application.internal.AdminTokenService.class);
+    }
+
     @Bean
     @Primary
     public GuardAuthService guardAuthService() {

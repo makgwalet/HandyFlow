@@ -99,6 +99,9 @@ app:
     # random value distinct from JWT_SECRET, and a missing env var
     # should fail startup loudly, not silently reuse or default to
     # anything.
+    # Admin portal tokens only. Must differ from JWT_SECRET (the server refuses to start otherwise). No fallback, like the others.
+    admin-jwt:
+      secret: ${ADMIN_JWT_SECRET}
     portal-jwt:
       secret: ${PORTAL_JWT_SECRET}
       expiration-ms: 604800000  # 7 days — portal sessions are long-lived
@@ -223,6 +226,12 @@ contracting:
 # The dev OTP endpoint has its own switch (below) and is OFF unless DEV_OTP_ENDPOINT=true.
 
 handyflow:
+  # First platform admin, created at start-up only when no active admin exists. See docs/platform/ADMIN_SIGN_IN.md. Remove the password afterwards.
+  admin:
+    bootstrap:
+      email: ${ADMIN_BOOTSTRAP_EMAIL:}
+      password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+      name: ${ADMIN_BOOTSTRAP_NAME:}
   # Platform API keys (patch 1007, owner decision 0800). OFF: no key is accepted, whatever it is. Switch on only after reading docs/platform/PLATFORM_API_KEYS.md.
   # environment: only keys of this environment (LIVE or TEST) are accepted by this server.
   # Routes are listed per integration, e.g.  routes: { shop: ["GET /api/v1/orders/**"] }  (spring: handyflow.api-keys.routes.shop[0]=GET /api/v1/orders/**).
