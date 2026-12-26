@@ -213,3 +213,18 @@ App only. A queued weight, treatment or scouting note was labelled with the reco
 - **Tests:** 4 new (37 in all, pass; `tsc` clean): the labels, the id fallback, what a queued record carries, and that each screen and hook passes the name on. Another record kind added to the queue without the helper, a different kind slipped in, and the name dropped in a hook each failed a test.
 - **Already-queued records** (written by 0811 or earlier, with the id label) keep it until sent.
 - **Not run:** a phone or emulator.
+
+## 1034: job cards (server and web)
+
+First item of the attached module plan (B1) that was not already in the code. Design, rights, routes and what is left out: `AGRICULTURE-JOB-CARDS-2026-12-26.md`.
+
+- **What it is:** farm work given to a worker, with a checklist, hours and photos, handed in, and approved by a supervisor. Open, given out, in progress, handed in, approved (locked) or cancelled; a handed-in card can be sent back with a reason.
+- **New rights, granted to nobody:** `AGRICULTURE_TASK_EXECUTE` (a worker sees only the cards given to them) and `AGRICULTURE_TASK_MANAGE` (a supervisor). Two role starting points added. No role gains or loses anything on the day V1514 runs.
+- **Approval:** the person who did the work cannot approve it, through the platform's separation-of-duties check.
+- **Farm access:** job card URLs are placed by `AgFarmRouteRules` (new `JOB_CARD` record kind), found by `AgFarmResolver`; a person limited to certain farms sees only those farms' cards and cannot give a card to someone not allowed on its farm.
+- **Pinned counts moved on purpose:** 196 to 214 routes (A 41, B 8, C 146, D 19; FARM 49, SUMMARY 4; no-id routes 19). `AgricultureFarmRouteCoverageTest`, `AgricultureFarmRouteAuditTest` and the role template test were updated.
+- **Web:** a "Job cards" section (shown only to people holding either right) with list, create, checklist, hours, photos and approve / send back / cancel.
+- **Tests:** server `AgJobCardRulesTest` (10), `AgJobCardTest` (10), `AgJobCardWiringTest` (10), a job card case in `AgFarmRouteRulesTest`; web `agJobCards.logic.test.ts` (14) and `AgJobCardsTab.test.tsx` (9). Deliberate breaks: 36 of 36 server and 15 of 15 web caught.
+- **Not run:** Maven, Spring, Hibernate (entities, the list query, the service against a database), a request through the real security chain, a browser, a phone. V1514 was run twice on a scratch Postgres (second run changes nothing; the CHECK limits were tested); the SQL strings in the service were checked against the real schema.
+- **Not done:** crews, recurring cards, phone app screens and offline queueing, overdue reminders, any link to payroll or labour costing.
+

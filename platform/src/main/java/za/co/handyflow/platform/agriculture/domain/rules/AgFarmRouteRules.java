@@ -35,7 +35,7 @@ public final class AgFarmRouteRules {
     public enum RecordType {
         ANIMAL, GROUP, CROP_CYCLE, SEASON, ENTERPRISE, PRODUCTION_AREA, INVENTORY_ITEM, SALES_ALLOCATION, MOVEMENT_RECORD,
         HEALTH_EVENT, BREEDING_RECORD, SCOUTING_RECORD, WEIGHT_RECORD, MORTALITY_RECORD, FEED_RECORD, HARVEST_RECORD, INPUT_APPLICATION,
-        COST_ALLOCATION_GROUP, EVIDENCE
+        COST_ALLOCATION_GROUP, EVIDENCE, JOB_CARD
     }
 
     /** For FARM the id is the farm; for RECORD each id is a record of {@code record}. */
@@ -62,7 +62,8 @@ public final class AgFarmRouteRules {
             Map.entry("enterprises", RecordType.ENTERPRISE), Map.entry("production-areas", RecordType.PRODUCTION_AREA),
             Map.entry("inventory-items", RecordType.INVENTORY_ITEM), Map.entry("sales-allocations", RecordType.SALES_ALLOCATION),
             Map.entry("movement-records", RecordType.MOVEMENT_RECORD), Map.entry("health-events", RecordType.HEALTH_EVENT),
-            Map.entry("breeding-records", RecordType.BREEDING_RECORD), Map.entry("scouting-records", RecordType.SCOUTING_RECORD));
+            Map.entry("breeding-records", RecordType.BREEDING_RECORD), Map.entry("scouting-records", RecordType.SCOUTING_RECORD),
+            Map.entry("job-cards", RecordType.JOB_CARD));
 
     private static final Target UNKNOWN = new Target(Kind.UNKNOWN, null, List.of());
     private static Target of(Kind k) { return new Target(k, null, List.of()); }
@@ -92,6 +93,8 @@ public final class AgFarmRouteRules {
             case "species", "crop-types", "suppliers" -> { return of(Kind.EXEMPT); }
             case "finance" -> { return s.size() == 2 && (s.get(1).equals("settings") || s.get(1).equals("equipment")) ? of(Kind.EXEMPT) : UNKNOWN; }
             case "dashboard", "trends" -> { return of(Kind.SUMMARY); }
+            // the job card list: the service shows only the farms the person may use (and checks ?farmId=); one card is a record below
+            case "job-cards" -> { if (s.size() == 1) return of(Kind.SUMMARY); }
             case "profitability" -> { return s.size() == 2 && s.get(1).equals("overview") ? of(Kind.SUMMARY) : UNKNOWN; }
             case "audit" -> { return audit(s, idsParam); }
             case "cost-entries" -> {
@@ -103,7 +106,7 @@ public final class AgFarmRouteRules {
 
         RecordType type = SEGMENT_RECORDS.get(s.get(0));
         if (type == null || s.size() < 2) return UNKNOWN;
-        if (s.get(1).equals("evidence") && s.size() >= 3 && List.of("animals", "groups", "crop-cycles").contains(s.get(0))) {
+        if (s.get(1).equals("evidence") && s.size() >= 3 && List.of("animals", "groups", "crop-cycles", "job-cards").contains(s.get(0))) {
             UUID id = uuid(s.get(2));
             return id == null ? UNKNOWN : new Target(Kind.RECORD, RecordType.EVIDENCE, List.of(id));
         }

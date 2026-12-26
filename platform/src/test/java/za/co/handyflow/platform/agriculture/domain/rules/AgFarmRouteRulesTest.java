@@ -124,4 +124,20 @@ class AgFarmRouteRulesTest {
         assertThat(p("/farm-access").kind()).isEqualTo(Kind.ACCESS);
         assertThat(p("/farm-access/" + X).kind()).isEqualTo(Kind.UNKNOWN);
     }
+
+    @Test
+    @DisplayName("job cards: the list is a summary the service filters, a card is a record of its farm, a card's photo is evidence")
+    void jobCards() {
+        assertThat(p("/job-cards").kind()).isEqualTo(Kind.SUMMARY);
+        assertThat(p("/farms/" + X + "/job-cards").kind()).isEqualTo(Kind.FARM);
+        assertThat(p("/farms/" + X + "/job-cards").ids()).isEqualTo(List.of(X));
+        for (String path : List.of("/job-cards/" + X, "/job-cards/" + X + "/approve", "/job-cards/" + X + "/checklist/" + Y,
+                "/job-cards/" + X + "/time/" + Y, "/job-cards/" + X + "/evidence")) {
+            assertThat(p(path).kind()).as(path).isEqualTo(Kind.RECORD);
+            assertThat(p(path).record()).as(path).isEqualTo(RecordType.JOB_CARD);
+            assertThat(p(path).ids()).as(path).isEqualTo(List.of(X));
+        }
+        assertThat(p("/job-cards/evidence/" + X + "/download").record()).isEqualTo(RecordType.EVIDENCE);
+        assertThat(p("/job-cards/not-a-uuid").kind()).isEqualTo(Kind.UNKNOWN);
+    }
 }

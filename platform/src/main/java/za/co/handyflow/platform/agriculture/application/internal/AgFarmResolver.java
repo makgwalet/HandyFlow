@@ -29,7 +29,7 @@ public class AgFarmResolver {
                 RecordType.ANIMAL, "ag_animals", RecordType.GROUP, "ag_groups", RecordType.CROP_CYCLE, "ag_crop_cycles",
                 RecordType.SEASON, "ag_seasons", RecordType.ENTERPRISE, "ag_enterprises", RecordType.PRODUCTION_AREA, "ag_production_areas",
                 RecordType.INVENTORY_ITEM, "ag_inventory_items", RecordType.SALES_ALLOCATION, "ag_sales_allocations",
-                RecordType.MOVEMENT_RECORD, "ag_movement_records").entrySet()) {
+                RecordType.MOVEMENT_RECORD, "ag_movement_records", RecordType.JOB_CARD, "ag_job_cards").entrySet()) {
             SQL.put(e.getKey(), "SELECT farm_id FROM " + e.getValue() + " WHERE tenant_id = ? AND id = ?");
         }
         // records of an animal or of a group (exactly one is set)
@@ -54,10 +54,11 @@ public class AgFarmResolver {
                 "SELECT farm_id FROM ag_cost_entries WHERE tenant_id = ? AND allocation_group_id = ? LIMIT 1");
         // evidence is stored by the evidence module and points at its owner
         SQL.put(RecordType.EVIDENCE,
-                "SELECT COALESCE(a.farm_id, g.farm_id, c.farm_id) FROM evidence e "
+                "SELECT COALESCE(a.farm_id, g.farm_id, c.farm_id, j.farm_id) FROM evidence e "
                         + "LEFT JOIN ag_animals a ON e.related_entity_type = 'AgAnimal' AND a.id = e.related_entity_id AND a.tenant_id = e.tenant_id "
                         + "LEFT JOIN ag_groups g ON e.related_entity_type = 'AgGroup' AND g.id = e.related_entity_id AND g.tenant_id = e.tenant_id "
                         + "LEFT JOIN ag_crop_cycles c ON e.related_entity_type = 'AgCropCycle' AND c.id = e.related_entity_id AND c.tenant_id = e.tenant_id "
+                        + "LEFT JOIN ag_job_cards j ON e.related_entity_type = 'AgJobCard' AND j.id = e.related_entity_id AND j.tenant_id = e.tenant_id "
                         + "WHERE e.tenant_id = ? AND e.id = ?");
     }
 

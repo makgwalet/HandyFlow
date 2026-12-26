@@ -50,6 +50,12 @@ public final class AgricultureRoleTemplates {
         add("FARM_ACCOUNTS", "Farm accounts",
                 "Cost ledger, labour costing, sales allocation and profitability. Read-only elsewhere. Sales and profitability screens also need INVOICE_READ; equipment and fuel need FLEET_READ and FUEL_MARGIN_READ; suppliers need SCM_READ.",
                 "AGRICULTURE_READ", "AGRICULTURE_FINANCE", "AGRICULTURE_COST_MANAGE", "AGRICULTURE_SALES_MANAGE");
+        add("JOB_WORKER", "Job card worker",
+                "Sees the job cards given to them, starts them, ticks the checklist, adds hours and photos and hands them in. Cannot create or approve cards, and cannot see another worker's cards.",
+                "AGRICULTURE_READ", "AGRICULTURE_TASK_EXECUTE");
+        add("JOB_SUPERVISOR", "Job card supervisor",
+                "Creates and gives out job cards, approves handed-in cards or sends them back, and sees every card on the farms the person may use. The person who did the work cannot approve it.",
+                "AGRICULTURE_READ", "AGRICULTURE_TASK_MANAGE", "AGRICULTURE_TASK_EXECUTE");
         add("AG_ADMIN", "Agriculture owner",
                 "Deletes records and decides which farms each person may use. Add a farm manager and farm accounts template to this role if the owner also works in the screens.",
                 "AGRICULTURE_READ", "AGRICULTURE_ADMIN");

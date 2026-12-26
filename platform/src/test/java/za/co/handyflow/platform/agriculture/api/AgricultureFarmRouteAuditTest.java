@@ -39,6 +39,7 @@ class AgricultureFarmRouteAuditTest {
             "AgDashboardController.getDashboard",
             "AgEquipmentFuelController.equipment",
             "AgFarmAccessController.getAccess",
+            "AgJobCardController.list",
             "AgFarmAccessController.setAccess",
             "AgFarmController.createFarm",
             "AgricultureRoleTemplateController.list",
@@ -83,12 +84,12 @@ class AgricultureFarmRouteAuditTest {
     }
 
     @Test
-    @DisplayName("196 routes: 39 with a farmId, 8 on /farms/{id}, 131 with a farm-owned record id, 18 with no id")
+    @DisplayName("214 routes: 41 with a farmId, 8 on /farms/{id}, 146 with a farm-owned record id, 19 with no id")
     void everyRouteIsClassified() throws IOException {
         Map<String, Long> n = new TreeMap<>();
         routes().values().forEach(p -> n.merge(kind(p), 1L, Long::sum));
-        assertThat(routes()).hasSize(196);
-        assertThat(n).containsEntry("A", 39L).containsEntry("B", 8L).containsEntry("C", 131L).containsEntry("D", 18L);
+        assertThat(routes()).hasSize(214);
+        assertThat(n).containsEntry("A", 41L).containsEntry("B", 8L).containsEntry("C", 146L).containsEntry("D", 19L);
     }
 
     @Test
@@ -98,6 +99,6 @@ class AgricultureFarmRouteAuditTest {
         routes().forEach((k, p) -> { if (kind(p).equals("D")) found.add(k); });
         assertThat(found).containsAll(NO_ID_ROUTES);
         assertThat(NO_ID_ROUTES).containsAll(found);
-        assertThat(found).hasSize(18);
+        assertThat(found).hasSize(19);
     }
 }

@@ -25,6 +25,7 @@ import AgSalesTab from "./AgSalesTab"
 import AgLabourTab from "./AgLabourTab"
 import AgEquipmentFuelTab from "./AgEquipmentFuelTab"
 import AgProfitabilityTab from "./AgProfitabilityTab"
+import AgJobCardsTab from "./AgJobCardsTab"
 import AgLinkedFarm from "./AgLinkedFarm"
 import AgConfirmHost from "./AgConfirmHost"
 import { parseFarmLink } from "./agDeepLink.logic"
@@ -70,6 +71,7 @@ export default function AgriculturePage() {
           {section.id === "dashboard" && <AgDashboard />}
           {section.id === "farms" && <AgFarmsTab onSelectFarm={farm => setOpenFarm({ farm, locationKey: location.key })} />}
           {section.id === "species" && <AgSpeciesTab />}
+          {section.id === "job-cards" && <AgFarmScope>{farm => <AgJobCardsTab farmId={farm.id} />}</AgFarmScope>}
           {section.id === "crop-cycles" && <AgFarmScope>{farm => <AgCropCyclesTab farmId={farm.id} />}</AgFarmScope>}
           {section.id === "seasons" && <AgFarmScope>{farm => <AgSeasonsTab farmId={farm.id} />}</AgFarmScope>}
           {section.id === "crop-types" && <AgCropTypesTab />}

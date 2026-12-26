@@ -160,6 +160,7 @@ export const AGRICULTURE_SECTIONS: ModuleSections = {
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'farms', label: 'Farms', icon: Tractor },
         { id: 'species', label: 'Species', icon: PawPrint },
+        { id: 'job-cards', label: 'Job cards', icon: ClipboardCheck, anyPermission: ['AGRICULTURE_TASK_EXECUTE', 'AGRICULTURE_TASK_MANAGE'] },
       ],
     },
     {
