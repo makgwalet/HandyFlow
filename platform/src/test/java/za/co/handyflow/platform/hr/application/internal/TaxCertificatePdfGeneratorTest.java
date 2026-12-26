@@ -33,7 +33,7 @@ class TaxCertificatePdfGeneratorTest {
 
     @Test
     void aCancelledCertificateIsStillMadeButIsMarked() {
-        assertThat(generator.generate(certificate("CANCELLED"), null, null).length).isGreaterThan(1000);
+        assertThat(generator.generate(certificate("CANCELLED"), (String) null, (String) null).length).isGreaterThan(1000);
     }
 
     @Test
