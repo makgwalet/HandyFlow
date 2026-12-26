@@ -31,7 +31,10 @@ class AgAreaOutlineWiringTest {
     private static final List<String> TABLE = List.of(
             "forFarm=hasAuthority('AGRICULTURE_READ')",
             "save=hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')",
-            "remove=hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')");
+            "remove=hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')",
+            "boundary=hasAuthority('AGRICULTURE_READ')",
+            "saveBoundary=hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')",
+            "removeBoundary=hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')");
 
     @Test
     @DisplayName("seeing outlines needs the read right; drawing or removing one needs the right that edits a production area")
@@ -50,7 +53,7 @@ class AgAreaOutlineWiringTest {
             boolean ok = found.stream().anyMatch(f -> f[0].equals(method) && f[1].equals(want));
             assertTrue(ok, method + " should ask for " + want);
         }
-        assertEquals(3, source.split("featureGuard.requireModule\\(\"agriculture\"\\)", -1).length - 1);
+        assertEquals(6, source.split("featureGuard.requireModule\\(\"agriculture\"\\)", -1).length - 1);
     }
 
     @Test
@@ -59,6 +62,7 @@ class AgAreaOutlineWiringTest {
         String c = code("api/AgAreaOutlineController.java");
         assertTrue(c.contains("\"/farms/{farmId}/area-outlines\""));
         assertEquals(2, c.split("\"/production-areas/\\{id\\}/outline\"", -1).length - 1);
+        assertEquals(3, c.split("\"/farms/\\{farmId\\}/boundary\"", -1).length - 1);
     }
 
     @Test
@@ -112,5 +116,41 @@ class AgAreaOutlineWiringTest {
         while (m.find()) { n++; assertTrue(sql.contains(m.group(1) + " "), m.group(1)); }
         assertTrue(n >= 6);
         for (String c : List.of("created_by", "created_by_name", "updated_by", "updated_by_name", "version", "points")) assertTrue(sql.contains(c + " "), c);
+    }
+
+    private static final Path BOUNDARY_MIGRATION = Path.of("src/main/resources/db/migration/V1518__agriculture_farm_boundaries.sql");
+
+    @Test
+    @DisplayName("the farm boundary service finds the farm of this tenant, never changes the farm or its typed hectares, and removing it keeps the farm")
+    void boundaryService() throws IOException {
+        String s = code("application/internal/AgFarmBoundaryService.java");
+        assertTrue(s.contains("farms.findActiveById(tenantId, farmId)"));
+        assertTrue(s.contains("references.requireActiveFarm(tenantId, farmId)"));
+        assertTrue(s.contains("boundaries.findByTenantAndFarm(tenantId, farmId).orElse(null)"));
+        assertTrue(s.contains("farm.getTotalHectares()"));   // the typed size is shown beside the mapped one
+        assertFalse(s.contains("farms.save"));
+        assertFalse(s.contains("farms.delete"));
+        assertFalse(s.contains("setTotalHectares"));
+        assertTrue(s.contains("boundaries.delete(boundary)"));
+        assertTrue(code("domain/repository/AgFarmBoundaryRepository.java").contains("WHERE b.tenantId = :tenantId AND b.farmId = :farmId"));
+    }
+
+    @Test
+    @DisplayName("the boundary migration adds one empty table, no permission, one boundary per farm, and its columns match the entity")
+    void boundaryMigration() throws IOException {
+        String live = Files.readString(BOUNDARY_MIGRATION).replaceAll("(?m)--.*$", "");
+        assertTrue(live.contains("CREATE TABLE IF NOT EXISTS ag_farm_boundaries"));
+        assertFalse(live.contains("INSERT INTO"));
+        assertFalse(live.contains("permissions"));
+        assertTrue(live.contains("CREATE UNIQUE INDEX IF NOT EXISTS ux_ag_farm_boundaries_farm ON ag_farm_boundaries (tenant_id, farm_id)"));
+        assertTrue(live.contains("CHECK (point_count BETWEEN 3 AND 200)"));
+        assertTrue(live.contains("CHECK (area_hectares > 0)"));
+        assertTrue(live.contains("REFERENCES ag_farms (id)"));
+        String e = code("domain/model/AgFarmBoundary.java");
+        assertTrue(e.contains("@Table(name = \"ag_farm_boundaries\")"));
+        Matcher m = Pattern.compile("@Column\\(name = \"(\\w+)\"").matcher(e);
+        int n = 0;
+        while (m.find()) { n++; assertTrue(live.contains(m.group(1) + " "), m.group(1)); }
+        assertTrue(n >= 5);
     }
 }

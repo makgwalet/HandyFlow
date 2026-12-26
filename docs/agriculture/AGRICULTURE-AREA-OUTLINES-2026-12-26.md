@@ -1,4 +1,4 @@
-# Agriculture area outlines: fields and camps on a map (patch 1038)
+# Agriculture area outlines: fields, camps and the farm boundary on a map (patches 1038 and 1039)
 
 Owner choices (26 Dec 2026): draw **production areas** (fields and camps), not a farm boundary; **click corners on the map**; the **mapped area is shown beside the typed size and changes nothing**; the map shows **outlines and names only**.
 
@@ -27,3 +27,14 @@ Owner choices (26 Dec 2026): draw **production areas** (fields and camps), not a
 
 - A farm boundary, colouring by crop or herd, importing outlines from a file, drawing on a phone, and offline use.
 - Not run: Maven, JPA queries, the real security chain, a browser and a real map.
+
+## Farm boundary (patch 1039)
+
+Owner choices (26 Dec 2026): **no check** that a field lies inside the boundary (it is only shown); the **same right** as fields (`AGRICULTURE_FARM_SETUP_MANAGE`, no new permission); the mapped farm area is **shown beside the typed total hectares and changes nothing**.
+
+- The same Map has "Whole farm boundary" in the "Draw the outline of" list. It is drawn as a green dashed line with no fill, so fields stay visible. Same corner rules (`AgOutlineRules`). One boundary per farm; drawing again replaces it; **Redraw boundary** starts from the saved corners; **Remove boundary** removes only the boundary.
+- Migration `V1518`: one new table `ag_farm_boundaries` (unique per tenant + farm, linked to the farm, same checks), empty, no permission.
+- 3 routes: `GET`, `PUT`, `DELETE /farms/{farmId}/boundary`. Pinned counts move on purpose from 224 to 227 (FARM 55; A 47, B 8, C 153, D 19). The GET returns nothing when no boundary is drawn.
+- Saving needs a usable farm (not archived); reading works for any farm of the tenant.
+- Not done: any check of fields against the boundary, and the sum of field areas next to the boundary area.
+

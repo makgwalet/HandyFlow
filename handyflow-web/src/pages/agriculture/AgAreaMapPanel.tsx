@@ -9,8 +9,8 @@ import { btnGhost, btnPrimary, inp } from "./constants"
 import { agConfirm } from "./agConfirm"
 import { apiErrorMessage } from "./agErrors"
 import { Field, QueryError } from "./agUi"
-import { outlineApi, useAreaOutlines, useOutlineAction } from "./agOutlines.api"
-import { addCorner, areaCompareText, drawProblem, moveCorner, removeCorner, toLatLngs, type LatLng } from "./agOutlines.logic"
+import { outlineApi, useAreaOutlines, useFarmBoundary, useOutlineAction } from "./agOutlines.api"
+import { addCorner, areaCompareText, drawProblem, FARM_KEY, moveCorner, removeCorner, toLatLngs, type LatLng } from "./agOutlines.logic"
 
 const AgAreasMap = lazy(() => import("./AgAreasMap"))
 
@@ -19,6 +19,8 @@ interface AreaRef { id: string; name: string; sizeHectares: number | null }
 export default function AgAreaMapPanel({ farmId, areas, farmCentre }: { farmId: string; areas: AreaRef[]; farmCentre: LatLng | null }) {
   const canDraw = useAgAccess("farmSetup")
   const { data, isLoading, isError, refetch } = useAreaOutlines(farmId, true)
+  const boundaryQ = useFarmBoundary(farmId, true)
+  const boundary = boundaryQ.data ?? null
   const outlines = data ?? []
   const [drawingId, setDrawingId] = useState<string | null>(null)
   const [draft, setDraft] = useState<LatLng[]>([])
@@ -26,20 +28,20 @@ export default function AgAreaMapPanel({ farmId, areas, farmCentre }: { farmId: 
   const [problem, setProblem] = useState<string | null>(null)
 
   const stop = () => { setDrawingId(null); setDraft([]); setProblem(null) }
-  const save = useOutlineAction(farmId, (v: { id: string; corners: LatLng[] }) => outlineApi.save(v.id, v.corners), stop)
-  const remove = useOutlineAction(farmId, (id: string) => outlineApi.remove(id))
+  const save = useOutlineAction(farmId, (v: { id: string; corners: LatLng[] }) => (v.id === FARM_KEY ? outlineApi.saveBoundary(farmId, v.corners) : outlineApi.save(v.id, v.corners)), stop)
+  const remove = useOutlineAction(farmId, (id: string) => (id === FARM_KEY ? outlineApi.removeBoundary(farmId) : outlineApi.remove(id)))
 
   const start = (id: string) => {
-    const existing = outlines.find(o => o.areaId === id)
+    const existing = id === FARM_KEY ? boundary : outlines.find(o => o.areaId === id)
     setDrawingId(id); setDraft(existing ? toLatLngs(existing.points) : []); setProblem(null)
   }
-  const drawing = areas.find(a => a.id === drawingId) ?? null
+  const drawing = drawingId === FARM_KEY ? { id: FARM_KEY, name: "the farm boundary", sizeHectares: null } : areas.find(a => a.id === drawingId) ?? null
   const blocked = drawProblem(draft)
   const undrawn = areas.filter(a => !outlines.some(o => o.areaId === a.id))
   const muted = { fontSize: 12.5, color: "var(--hf-text-muted)", margin: 0 } as const
 
-  if (isLoading) return <p style={muted}>Loading the map…</p>
-  if (isError) return <QueryError onRetry={() => void refetch()} />
+  if (isLoading || boundaryQ.isLoading) return <p style={muted}>Loading the map…</p>
+  if (isError || boundaryQ.isError) return <QueryError onRetry={() => { void refetch(); void boundaryQ.refetch() }} />
 
   return (
     <div style={{ display: "grid", gap: 12, marginBottom: 16 }}>
@@ -48,6 +50,7 @@ export default function AgAreaMapPanel({ farmId, areas, farmCentre }: { farmId: 
           <Field label="Draw the outline of">
             <select aria-label="Area to draw" value={pick} onChange={e => setPick(e.target.value)} style={{ ...inp, width: 240 }}>
               <option value="">Choose an area…</option>
+              <option value={FARM_KEY}>Whole farm boundary{boundary ? " (drawn)" : ""}</option>
               {areas.map(a => <option key={a.id} value={a.id}>{a.name}{outlines.some(o => o.areaId === a.id) ? " (drawn)" : ""}</option>)}
             </select>
           </Field>
@@ -69,12 +72,27 @@ export default function AgAreaMapPanel({ farmId, areas, farmCentre }: { farmId: 
       {problem && <p role="alert" style={{ fontSize: 12.5, color: "var(--hf-danger-text)", margin: 0 }}>{problem}</p>}
 
       <Suspense fallback={<p style={muted}>Loading map…</p>}>
-        <AgAreasMap outlines={outlines} drawingAreaId={drawingId} draft={draft} farmCentre={farmCentre}
+        <AgAreasMap outlines={outlines} boundary={boundary} drawingAreaId={drawingId} draft={draft} farmCentre={farmCentre}
           onClick={p => setDraft(d => addCorner(d, p))} onMove={(i, p) => setDraft(d => moveCorner(d, i, p))} onRemove={i => setDraft(d => removeCorner(d, i))} />
       </Suspense>
 
+      {boundary && (
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", padding: "10px 14px", border: "1px solid var(--hf-border)", borderRadius: 12 }}>
+          <div>
+            <p style={{ fontSize: 13, fontWeight: 700, margin: 0 }}>Farm boundary</p>
+            <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: 0 }}>{areaCompareText(boundary.typedHectares, boundary.mappedHectares)}</p>
+          </div>
+          {canDraw && (
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" style={btnGhost} disabled={!!drawing} onClick={() => start(FARM_KEY)}>Redraw boundary</button>
+              <button type="button" style={btnGhost} disabled={!!drawing || remove.isPending}
+                onClick={async () => { if (await agConfirm({ title: "Remove the farm boundary?", confirmLabel: "Remove boundary", danger: true })) remove.mutate(FARM_KEY) }}>Remove boundary</button>
+            </div>
+          )}
+        </div>
+      )}
       {outlines.length === 0
-        ? <p style={muted}>No outlines drawn yet.{canDraw ? " Choose an area above and click its corners on the map." : ""}</p>
+        ? <p style={muted}>No field or camp outlines drawn yet.{canDraw ? " Choose an area above and click its corners on the map." : ""}</p>
         : (
           <div style={{ border: "1px solid var(--hf-border)", borderRadius: 12, overflow: "hidden" }}>
             {outlines.map((o, i) => (

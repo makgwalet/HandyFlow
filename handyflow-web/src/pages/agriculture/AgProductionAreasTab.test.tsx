@@ -18,7 +18,7 @@ function show() {
 afterEach(cleanup)
 beforeEach(() => {
   vi.clearAllMocks(); h.perms = ["AGRICULTURE_READ"]
-  h.get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("/area-outlines") ? [] : { content: [{ id: "a1", farmId: "f1", name: "Camp 1", areaType: "CAMP", sizeHectares: 10, capacity: null, soilType: null, status: "ACTIVE", notes: null, createdAt: "x", updatedAt: "x" }], totalElements: 1 } }))
+  h.get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("/boundary") ? null : url.endsWith("/area-outlines") ? [] : { content: [{ id: "a1", farmId: "f1", name: "Camp 1", areaType: "CAMP", sizeHectares: 10, capacity: null, soilType: null, status: "ACTIVE", notes: null, createdAt: "x", updatedAt: "x" }], totalElements: 1 } }))
 })
 
 describe("AgProductionAreasTab map", () => {

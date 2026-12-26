@@ -7,7 +7,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.agriculture.application.internal.AgAreaOutlineService;
+import za.co.handyflow.platform.agriculture.application.internal.AgFarmBoundaryService;
 import za.co.handyflow.platform.agriculture.dto.AreaOutlineDtos;
+import za.co.handyflow.platform.agriculture.dto.AreaOutlineDtos.Boundary;
 import za.co.handyflow.platform.agriculture.dto.AreaOutlineDtos.Outline;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -23,6 +25,7 @@ import java.util.UUID;
 public class AgAreaOutlineController {
 
     private final AgAreaOutlineService outlineService;
+    private final AgFarmBoundaryService boundaryService;
     private final FeatureGuard featureGuard;
 
     @GetMapping("/farms/{farmId}/area-outlines")
@@ -48,5 +51,30 @@ public class AgAreaOutlineController {
         featureGuard.requireModule("agriculture");
         outlineService.remove(TenantContext.getTenantIdAsObject(), id);
         return ResponseEntity.ok(ApiResponse.success("Outline removed", null));
+    }
+
+    @GetMapping("/farms/{farmId}/boundary")
+    @PreAuthorize("hasAuthority('AGRICULTURE_READ')")
+    @Operation(summary = "The outline of the whole farm, or nothing when none is drawn")
+    public ResponseEntity<ApiResponse<Boundary>> boundary(@PathVariable UUID farmId) {
+        featureGuard.requireModule("agriculture");
+        return ResponseEntity.ok(ApiResponse.success(boundaryService.get(TenantContext.getTenantIdAsObject(), farmId)));
+    }
+
+    @PutMapping("/farms/{farmId}/boundary")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
+    @Operation(summary = "Draw or replace the outline of the whole farm")
+    public ResponseEntity<ApiResponse<Boundary>> saveBoundary(@PathVariable UUID farmId, @RequestBody AreaOutlineDtos.Save request) {
+        featureGuard.requireModule("agriculture");
+        return ResponseEntity.ok(ApiResponse.success("Boundary saved", boundaryService.save(TenantContext.getTenantIdAsObject(), farmId, request)));
+    }
+
+    @DeleteMapping("/farms/{farmId}/boundary")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
+    @Operation(summary = "Remove the outline of the whole farm (the farm itself stays)")
+    public ResponseEntity<ApiResponse<Void>> removeBoundary(@PathVariable UUID farmId) {
+        featureGuard.requireModule("agriculture");
+        boundaryService.remove(TenantContext.getTenantIdAsObject(), farmId);
+        return ResponseEntity.ok(ApiResponse.success("Boundary removed", null));
     }
 }

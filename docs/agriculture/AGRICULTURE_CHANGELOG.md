@@ -270,3 +270,11 @@ Livestock is not tied to a season, so season budgets (1035) could not hold it. D
 - See `AGRICULTURE-AREA-OUTLINES-2026-12-26.md`.
 - **Ran:** outline rules 8, entity 3, wiring 6, route-count replica 224; 44 of 45 server breaks caught (the one left is a harmless duplicate filter); V1517 applied twice on a scratch Postgres, with the checks, foreign key and one-per-area index tried; web 16 new tests, 10 of 10 breaks caught; type-check 38 (same as before, none in these files); Agriculture and navigation web tests 368 pass.
 - **Not run:** Maven, the JPA queries, the real security chain, and a browser with a real map.
+
+## 1039: farm boundary on the map (server and web)
+
+- **Added:** the outline of a whole farm. `V1518` (`ag_farm_boundaries`, empty, no permission), `AgFarmBoundary`, `AgFarmBoundaryService`, 3 routes (`/farms/{farmId}/boundary`), and "Whole farm boundary" on the same map.
+- **Farm's typed total hectares never changed;** shown beside the mapped area. Fields are not checked against the boundary.
+- **Pinned route counts moved on purpose:** 224 to 227 (FARM 55; A 47).
+- **Ran:** entity 3, wiring 8, route-count replica 227; all 19 server breaks caught (after one pin added); V1518 applied twice on a scratch Postgres, with the checks, foreign key and one-per-farm index tried; web 20 tests across outline files, 14 of 15 web breaks caught (the one left is a hidden menu option, which the test browser cannot see); type-check 38 (same as before); Agriculture and navigation web tests 373 pass.
+- **Not run:** Maven, the JPA queries, the real security chain, and a browser with a real map.

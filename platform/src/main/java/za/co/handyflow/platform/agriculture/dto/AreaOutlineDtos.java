@@ -21,4 +21,7 @@ public final class AreaOutlineDtos {
      */
     public record Outline(UUID areaId, String name, String areaType, String status, BigDecimal typedHectares,
                           BigDecimal mappedHectares, List<PointDto> points, Instant updatedAt) {}
+
+    /** The outline of a whole farm. typedHectares is the farm's typed total and may be null; neither number changes the other. */
+    public record Boundary(UUID farmId, BigDecimal typedHectares, BigDecimal mappedHectares, List<PointDto> points, Instant updatedAt) {}
 }

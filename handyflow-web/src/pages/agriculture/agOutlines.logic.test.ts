@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { addCorner, farmCentreOf, areaCompareText, drawProblem, focusPoints, MAX_CORNERS, MIN_CORNERS, moveCorner, removeCorner, toBody, toLatLngs, type AreaOutline, type LatLng } from "./agOutlines.logic"
+import { addCorner, FARM_KEY, farmCentreOf, areaCompareText, drawProblem, focusPoints, MAX_CORNERS, MIN_CORNERS, moveCorner, removeCorner, toBody, toLatLngs, type AreaOutline, type LatLng } from "./agOutlines.logic"
 
 const o = (areaId: string, pts: [number, number][]): AreaOutline => ({
   areaId, name: areaId, areaType: "CAMP", status: "ACTIVE", typedHectares: null, mappedHectares: 1, updatedAt: "x",
@@ -60,5 +60,8 @@ describe("focusPoints", () => {
     expect(focusPoints(saved, "a", [])).toEqual([[5, 5], [6, 6], [7, 5]])
     expect(focusPoints(saved, "a", [[9, 9]])[0]).toEqual([9, 9])
     expect(focusPoints([], null, [])).toEqual([])
+    const boundary = { farmId: "f", typedHectares: null, mappedHectares: 5, updatedAt: "x", points: [{ latitude: 8, longitude: 8 }, { latitude: 9, longitude: 9 }, { latitude: 8, longitude: 9 }] }
+    expect(focusPoints(saved, null, [], boundary)).toHaveLength(9)
+    expect(focusPoints(saved, FARM_KEY, [], boundary)).toHaveLength(6)
   })
 })

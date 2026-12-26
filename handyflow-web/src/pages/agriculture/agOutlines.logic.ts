@@ -23,6 +23,12 @@ export function farmCentreOf(lat: number | null, lng: number | null): LatLng | n
   return lat != null && lng != null ? [lat, lng] : null
 }
 
+/** The outline of a whole farm. typedHectares is the farm's typed total; neither number changes the other. */
+export interface FarmBoundary { farmId: string; typedHectares: number | null; mappedHectares: number; points: OutlinePoint[]; updatedAt: string }
+
+/** What the drawing state holds while the whole farm's boundary (not one area) is being drawn. */
+export const FARM_KEY = "__farm__"
+
 export const MAX_CORNERS = 200
 export const MIN_CORNERS = 3
 
@@ -60,7 +66,8 @@ export function areaCompareText(typed: number | null, mapped: number): string {
 }
 
 /** Every corner on the map, to fit the view. A drawing in progress counts, and so does a saved outline being redrawn is left out. */
-export function focusPoints(saved: AreaOutline[], drawingAreaId: string | null, draft: LatLng[]): LatLng[] {
-  const shown = saved.filter(o => o.areaId !== drawingAreaId).flatMap(o => toLatLngs(o.points))
+export function focusPoints(saved: AreaOutline[], drawingAreaId: string | null, draft: LatLng[], boundary: FarmBoundary | null = null): LatLng[] {
+  const areas = saved.filter(o => o.areaId !== drawingAreaId).flatMap(o => toLatLngs(o.points))
+  const shown = boundary && drawingAreaId !== FARM_KEY ? [...toLatLngs(boundary.points), ...areas] : areas
   return draft.length > 0 ? [...draft, ...shown] : shown
 }
