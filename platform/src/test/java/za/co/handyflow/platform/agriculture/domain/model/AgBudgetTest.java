@@ -74,4 +74,22 @@ class AgBudgetTest {
         assertThrows(IllegalArgumentException.class, () -> AgBudgetLine.create(T, budget, null, "NOPE", BigDecimal.ONE));
         assertThrows(IllegalArgumentException.class, () -> AgBudgetLine.create(T, budget, null, "FUEL", new BigDecimal("-1")));
     }
+
+    @Test
+    @DisplayName("a date-range budget has dates and no season, is a period, and follows the same state moves")
+    void period() {
+        java.time.LocalDate a = java.time.LocalDate.of(2027, 3, 1), z = java.time.LocalDate.of(2028, 2, 28);
+        AgBudget b = AgBudget.createPeriod(T, FARM, a, z, "Livestock FY28", null, 1, ALICE, "Alice");
+        assertTrue(b.isPeriod());
+        assertEquals("PERIOD", b.getKind());
+        assertNull(b.getSeasonId());
+        assertEquals(a, b.getPeriodStart());
+        assertEquals(z, b.getPeriodEnd());
+        b.approve(BOB, "Bob");
+        assertThrows(IllegalStateException.class, () -> b.linesWritten("x", null, ALICE, "Alice"));
+        assertThrows(IllegalArgumentException.class, () -> AgBudget.createPeriod(T, FARM, z, a, "x", null, 1, ALICE, "Alice"));
+        assertThrows(IllegalArgumentException.class, () -> AgBudget.createPeriod(T, FARM, null, z, "x", null, 1, ALICE, "Alice"));
+        assertFalse(draft().isPeriod());
+        assertEquals("SEASON", draft().getKind());
+    }
 }

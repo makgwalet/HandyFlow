@@ -94,7 +94,9 @@ class AgBudgetWiringTest {
         assertTrue(s.contains("filter(s -> farmId.equals(s.getFarmId()))"));
         assertTrue(s.contains("findForSeasonWithStatus(tenantId, req.seasonId(), AgBudgetRules.APPROVED).isPresent()"));
         assertTrue(s.contains("findForSeasonWithStatus(tenantId, req.seasonId(), AgBudgetRules.DRAFT).isPresent()"));
-        assertTrue(s.contains("findForSeasonWithStatus(tenantId, old.getSeasonId(), AgBudgetRules.DRAFT).isPresent()"));
+        assertTrue(s.contains("openBudget(tenantId, old, AgBudgetRules.DRAFT).isPresent()"));
+        assertTrue(s.contains("findForPeriodWithStatus(tenantId, farmId, req.periodStart(), req.periodEnd(), AgBudgetRules.DRAFT).isPresent()"));
+        assertTrue(s.contains("findForPeriodWithStatus(tenantId, farmId, req.periodStart(), req.periodEnd(), AgBudgetRules.APPROVED).isPresent()"));
     }
 
     @Test

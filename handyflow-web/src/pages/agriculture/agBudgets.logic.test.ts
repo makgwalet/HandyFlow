@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest"
 import {
-  amountProblem, budgetActions, budgetRightsOf, gridFromLines, gridProblem, key, linesFromGrid, newBudgetProblem, percentText, sortBudgets, stateTone,
+  amountProblem, budgetActions, budgetRightsOf, gridFromLines, gridProblem, key, linesFromGrid, newBudgetProblem, coversText, percentText, sortBudgets, stateTone,
   type BudgetSummary,
 } from "./agBudgets.logic"
 
 const b = (o: Partial<BudgetSummary>): BudgetSummary => ({
-  id: "b1", farmId: "f1", seasonId: "s1", seasonName: "2027", name: "Maize", revision: 1, status: "DRAFT", preparedBy: "alice", preparedByName: "Alice",
+  id: "b1", farmId: "f1", kind: "SEASON", seasonId: "s1", seasonName: "2027", periodStart: null, periodEnd: null, name: "Maize", revision: 1, status: "DRAFT", preparedBy: "alice", preparedByName: "Alice",
   approvedByName: null, approvedAt: null, updatedAt: "2026-12-26T08:00:00Z", ...o,
 })
 const all = budgetRightsOf(["AGRICULTURE_READ", "AGRICULTURE_FINANCE", "INVOICE_READ", "AGRICULTURE_BUDGET_MANAGE"])
@@ -65,6 +65,20 @@ describe("small helpers", () => {
     expect(newBudgetProblem({ seasonId: "s", name: " " })).not.toBeNull()
     expect(newBudgetProblem({ seasonId: "s", name: "x".repeat(201) })).not.toBeNull()
     expect(newBudgetProblem({ seasonId: "s", name: "Maize" })).toBeNull()
+  })
+  it("a date-range budget needs both dates, in order, within two years", () => {
+    const f = { kind: "PERIOD" as const, seasonId: "", name: "Livestock", periodStart: "2027-03-01", periodEnd: "2028-02-28" }
+    expect(newBudgetProblem(f)).toBeNull()
+    expect(newBudgetProblem({ ...f, periodEnd: "" })).not.toBeNull()
+    expect(newBudgetProblem({ ...f, periodStart: "" })).not.toBeNull()
+    expect(newBudgetProblem({ ...f, periodEnd: "2027-02-28" })).not.toBeNull()
+    expect(newBudgetProblem({ ...f, periodStart: "2027-03-01", periodEnd: "2029-03-01" })).not.toBeNull()
+    expect(newBudgetProblem({ ...f, periodStart: "2027-03-01", periodEnd: "2029-02-28" })).toBeNull()   // 730 days
+    expect(newBudgetProblem({ ...f, periodStart: "2027-03-01", periodEnd: "2029-03-01" })).toContain("731")
+  })
+  it("says in words what a budget covers", () => {
+    expect(coversText(b({}))).toBe("Crops, 2027")
+    expect(coversText(b({ kind: "PERIOD", seasonName: null, periodStart: "2027-03-01", periodEnd: "2028-02-28" }))).toBe("Livestock, 2027-03-01 to 2028-02-28")
   })
   it("sorts by season and the newest revision first", () => {
     const out = sortBudgets([b({ id: "1", revision: 1 }), b({ id: "2", revision: 2 }), b({ id: "3", seasonName: "2026" })])

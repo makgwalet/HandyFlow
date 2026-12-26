@@ -10,7 +10,7 @@ import { agConfirm } from "./agConfirm"
 import { budgetApi, useBudget, useBudgetAction, useBudgets } from "./agBudgets.api"
 import {
   CATEGORIES, CATEGORY_LABEL, STATE_LABEL, STATUS_LABEL, budgetActions, budgetRightsOf, gridFromLines, gridProblem, key, linesFromGrid,
-  newBudgetProblem, percentText, sortBudgets, stateTone, amountProblem, type BudgetAction, type EnterpriseResult,
+  newBudgetProblem, percentText, sortBudgets, stateTone, amountProblem, coversText, type BudgetAction, type BudgetKind, type EnterpriseResult,
 } from "./agBudgets.logic"
 import { useEnterprises, useSeasons } from "./agCrops.api"
 import { Empty, Warn } from "./agCropsUi"
@@ -21,17 +21,31 @@ const TONE: Record<"bad" | "muted" | "ok", string> = { bad: "var(--hf-danger-tex
 
 function NewBudget({ farmId, onDone }: { farmId: string; onDone: (id: string) => void }) {
   const seasons = useSeasons(farmId)
-  const [f, setF] = useState({ seasonId: "", name: "", notes: "" })
+  const [f, setF] = useState({ kind: "SEASON" as BudgetKind, seasonId: "", periodStart: "", periodEnd: "", name: "", notes: "" })
   const problem = newBudgetProblem(f)
-  const create = useBudgetAction(farmId, null, () => budgetApi.create(farmId, { seasonId: f.seasonId, name: f.name.trim(), notes: f.notes.trim() || undefined }))
+  const create = useBudgetAction(farmId, null, () => budgetApi.create(farmId, {
+    ...(f.kind === "SEASON" ? { seasonId: f.seasonId } : { periodStart: f.periodStart, periodEnd: f.periodEnd }), name: f.name.trim(), notes: f.notes.trim() || undefined,
+  }))
   return (
     <div style={panel}>
       <div style={gridStyle}>
-        <Field label="Season *">
-          <select style={inp} value={f.seasonId} onChange={e => setF({ ...f, seasonId: e.target.value })}>
-            <option value="">Pick a season</option>{(seasons.data ?? []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        <Field label="Budget for *" hint={f.kind === "PERIOD" ? "Livestock: feed, health, purchases and costs and sales aimed at animals, groups or enterprises, dated inside the range." : "Crops: the crop cycles of one season."}>
+          <select style={inp} value={f.kind} onChange={e => setF({ ...f, kind: e.target.value as BudgetKind })}>
+            <option value="SEASON">A season (crops)</option><option value="PERIOD">A date range (livestock)</option>
           </select>
         </Field>
+        {f.kind === "SEASON" ? (
+          <Field label="Season *">
+            <select style={inp} value={f.seasonId} onChange={e => setF({ ...f, seasonId: e.target.value })}>
+              <option value="">Pick a season</option>{(seasons.data ?? []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </Field>
+        ) : (
+          <>
+            <Field label="From *"><input type="date" style={inp} value={f.periodStart} onChange={e => setF({ ...f, periodStart: e.target.value })} /></Field>
+            <Field label="To *"><input type="date" style={inp} value={f.periodEnd} onChange={e => setF({ ...f, periodEnd: e.target.value })} /></Field>
+          </>
+        )}
         <Field label="Name *"><input style={inp} value={f.name} maxLength={200} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
       </div>
       <div style={{ marginTop: 10 }}><Field label="Notes"><textarea style={{ ...inp, minHeight: 50, resize: "vertical" }} maxLength={1000} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></Field></div>
@@ -129,7 +143,7 @@ function Detail({ farmId, id, onClose }: { farmId: string; id: string; onClose: 
             ? <input aria-label="Budget name" style={{ ...inp, fontWeight: 700, width: 320 }} maxLength={200} value={nameText} onChange={e => setName(e.target.value)} />
             : <h3 style={{ margin: 0, fontSize: 15 }}>{s.name}</h3>}
           <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginTop: 4 }}>
-            {s.seasonName ?? "Season"} · revision {s.revision} · <span style={statusBadge("")}>{STATUS_LABEL[s.status]}</span>
+            {coversText(s)} · revision {s.revision} · <span style={statusBadge("")}>{STATUS_LABEL[s.status]}</span>
             {s.preparedByName ? ` · lines by ${s.preparedByName}` : ""}{s.approvedByName ? ` · approved by ${s.approvedByName}` : ""}
           </div>
         </div>
@@ -174,7 +188,7 @@ export default function AgBudgetsTab({ farmId }: { farmId: string }) {
   return (
     <div>
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 12 }}>
-        <div style={{ flex: 1, fontSize: 12.5, color: "var(--hf-text-muted)" }}>A budget is for one season. It is compared with that season&apos;s crop cycles.</div>
+        <div style={{ flex: 1, fontSize: 12.5, color: "var(--hf-text-muted)" }}>A budget covers one season of crops, or a date range of livestock, and is compared with what actually happened.</div>
         {rights.manage && !adding && <button type="button" style={btnPrimary} onClick={() => setAdding(true)}><Plus size={13} /> New budget</button>}
       </div>
       {adding && <NewBudget farmId={farmId} onDone={id => { setAdding(false); if (id) setOpenId(id) }} />}
@@ -183,12 +197,12 @@ export default function AgBudgetsTab({ farmId }: { farmId: string }) {
         : rows.length === 0 ? <Empty>{rights.manage ? "No budgets yet. Start one for a season." : "No budgets yet."}</Empty>
         : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
-            <thead><tr style={theadStyle}>{["Budget", "Season", "Revision", "Status", "Lines by", "Approved by"].map(h => <th key={h} style={{ ...td, textAlign: "left" }}>{h}</th>)}</tr></thead>
+            <thead><tr style={theadStyle}>{["Budget", "Covers", "Revision", "Status", "Lines by", "Approved by"].map(h => <th key={h} style={{ ...td, textAlign: "left" }}>{h}</th>)}</tr></thead>
             <tbody>
               {rows.map(b => (
                 <tr key={b.id} style={{ borderTop: "1px solid var(--hf-border-subtle)", background: b.id === openId ? "var(--hf-surface-muted)" : undefined }}>
                   <td style={td}><button type="button" onClick={() => setOpenId(b.id === openId ? null : b.id)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--hf-link, inherit)", fontWeight: 600, textAlign: "left" }}>{b.name}</button></td>
-                  <td style={td}>{b.seasonName ?? "—"}</td><td style={td}>{b.revision}</td><td style={td}>{STATUS_LABEL[b.status]}</td>
+                  <td style={td}>{coversText(b)}</td><td style={td}>{b.revision}</td><td style={td}>{STATUS_LABEL[b.status]}</td>
                   <td style={td}>{b.preparedByName ?? "—"}</td><td style={td}>{b.approvedByName ?? "—"}</td>
                 </tr>
               ))}

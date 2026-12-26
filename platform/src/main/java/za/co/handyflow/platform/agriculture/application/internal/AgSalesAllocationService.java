@@ -159,6 +159,31 @@ public class AgSalesAllocationService {
         return new SalesTotalsResponse(revenue, page.getContent().size(), notCounted, rows);
     }
 
+    /**
+     * Revenue of the sales allocations sold inside a date range, per target (the same revenue as {@link #totals}: ex-VAT, net of credit notes,
+     * counted only while the invoice counts). At most {@value #TOTALS_LIMIT} allocations; {@code capped} says when there were that many.
+     */
+    @Transactional(readOnly = true)
+    public PeriodRevenue revenueBetween(TenantId tenantId, UUID farmId, java.time.LocalDate from, java.time.LocalDate to) {
+        requireFarm(tenantId, farmId);
+        Page<AgSalesAllocation> page = allocationRepository.findActiveForFarmBetween(tenantId, farmId, from, to, Pageable.ofSize(TOTALS_LIMIT));
+        Map<String, BigDecimal> byTarget = new LinkedHashMap<>();
+        Map<String, String[]> keys = new HashMap<>();
+        int notCounted = 0;
+        for (SalesAllocationResponse r : toResponses(tenantId, page.getContent())) {
+            if (!r.counted()) notCounted++;
+            String key = r.targetType() + ":" + r.targetId();
+            byTarget.merge(key, r.revenue(), BigDecimal::add);
+            keys.put(key, new String[] {r.targetType(), r.targetId().toString()});
+        }
+        List<TargetRevenue> rows = new ArrayList<>();
+        for (Map.Entry<String, BigDecimal> e : byTarget.entrySet())
+            rows.add(new TargetRevenue(keys.get(e.getKey())[0], UUID.fromString(keys.get(e.getKey())[1]), BigDecimal.ZERO, e.getValue()));
+        return new PeriodRevenue(rows, notCounted, page.getContent().size() >= TOTALS_LIMIT);
+    }
+
+    public record PeriodRevenue(List<TargetRevenue> byTarget, int notCounted, boolean capped) {}
+
     /** Takes an allocation out of revenue. It stays on record as REMOVED. */
     @Transactional
     public void remove(TenantId tenantId, UUID id, UUID userId) {

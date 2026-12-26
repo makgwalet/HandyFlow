@@ -64,6 +64,7 @@ public class AgBudgetService {
     private final AgCropCycleRepository cropCycles;
     private final AgReferenceChecker references;
     private final AgProfitabilityService profitability;
+    private final AgPeriodActualsService periodActuals;
     private final SeparationOfDutiesChecker separation;
 
     // ── reading ──────────────────────────────────────────────────────────
@@ -89,15 +90,26 @@ public class AgBudgetService {
     @Transactional
     public Detail create(TenantId tenantId, Caller caller, UUID farmId, BudgetDtos.Create req) {
         references.requireActiveFarm(tenantId, farmId);
-        requireSeasonOfFarm(tenantId, farmId, req.seasonId());
-        if (budgets.findForSeasonWithStatus(tenantId, req.seasonId(), AgBudgetRules.DRAFT).isPresent())
-            throw new IllegalStateException("This season already has a draft budget. Open it to carry on.");
-        if (budgets.findForSeasonWithStatus(tenantId, req.seasonId(), AgBudgetRules.APPROVED).isPresent())
-            throw new IllegalStateException("This season already has an approved budget. Revise it to make a new draft.");
-        int revision = budgets.maxRevision(tenantId, req.seasonId()) + 1;
-        AgBudget b = AgBudget.create(tenantId, farmId, req.seasonId(), req.name(), req.notes(), revision, caller.id(), caller.name());
+        String kind = AgBudgetRules.kindOf(req.seasonId(), req.periodStart(), req.periodEnd());
+        AgBudget b;
+        if (AgBudgetRules.PERIOD_KIND.equals(kind)) {
+            if (budgets.findForPeriodWithStatus(tenantId, farmId, req.periodStart(), req.periodEnd(), AgBudgetRules.DRAFT).isPresent())
+                throw new IllegalStateException("This date range already has a draft budget. Open it to carry on.");
+            if (budgets.findForPeriodWithStatus(tenantId, farmId, req.periodStart(), req.periodEnd(), AgBudgetRules.APPROVED).isPresent())
+                throw new IllegalStateException("This date range already has an approved budget. Revise it to make a new draft.");
+            b = AgBudget.createPeriod(tenantId, farmId, req.periodStart(), req.periodEnd(), req.name(), req.notes(),
+                    budgets.maxPeriodRevision(tenantId, farmId, req.periodStart(), req.periodEnd()) + 1, caller.id(), caller.name());
+        } else {
+            requireSeasonOfFarm(tenantId, farmId, req.seasonId());
+            if (budgets.findForSeasonWithStatus(tenantId, req.seasonId(), AgBudgetRules.DRAFT).isPresent())
+                throw new IllegalStateException("This season already has a draft budget. Open it to carry on.");
+            if (budgets.findForSeasonWithStatus(tenantId, req.seasonId(), AgBudgetRules.APPROVED).isPresent())
+                throw new IllegalStateException("This season already has an approved budget. Revise it to make a new draft.");
+            b = AgBudget.create(tenantId, farmId, req.seasonId(), req.name(), req.notes(),
+                    budgets.maxRevision(tenantId, req.seasonId()) + 1, caller.id(), caller.name());
+        }
         budgets.save(b);
-        log.info("Budget created id={} farm={} season={} tenant={}", b.getId(), farmId, req.seasonId(), tenantId.getValue());
+        log.info("Budget created id={} farm={} kind={} tenant={}", b.getId(), farmId, kind, tenantId.getValue());
         return detail(tenantId, b);
     }
 
@@ -131,7 +143,7 @@ public class AgBudgetService {
         AgBudgetRules.require(b.getStatus(), Action.APPROVE);
         separation.require(tenantId, MANAGE_PERMISSION, b.getPreparedBy(), caller.id(),
                 "The person who wrote the budget lines cannot approve them", ENTITY_TYPE, id, "approve own budget");
-        budgets.findForSeasonWithStatus(tenantId, b.getSeasonId(), AgBudgetRules.APPROVED).ifPresent(old -> {
+        openBudget(tenantId, b, AgBudgetRules.APPROVED).ifPresent(old -> {
             old.supersede();
             budgets.saveAndFlush(old);   // the one-approved-per-season index must see this before the new approval
         });
@@ -146,10 +158,13 @@ public class AgBudgetService {
     public Detail revise(TenantId tenantId, Caller caller, UUID id) {
         AgBudget old = find(tenantId, id);
         old.requireRevisable();
-        if (budgets.findForSeasonWithStatus(tenantId, old.getSeasonId(), AgBudgetRules.DRAFT).isPresent())
-            throw new IllegalStateException("This season already has a draft budget. Open it to carry on.");
-        AgBudget draft = AgBudget.create(tenantId, old.getFarmId(), old.getSeasonId(), old.getName(), old.getNotes(),
-                budgets.maxRevision(tenantId, old.getSeasonId()) + 1, caller.id(), caller.name());
+        if (openBudget(tenantId, old, AgBudgetRules.DRAFT).isPresent())
+            throw new IllegalStateException(old.isPeriod() ? "This date range already has a draft budget. Open it to carry on." : "This season already has a draft budget. Open it to carry on.");
+        AgBudget draft = old.isPeriod()
+                ? AgBudget.createPeriod(tenantId, old.getFarmId(), old.getPeriodStart(), old.getPeriodEnd(), old.getName(), old.getNotes(),
+                        budgets.maxPeriodRevision(tenantId, old.getFarmId(), old.getPeriodStart(), old.getPeriodEnd()) + 1, caller.id(), caller.name())
+                : AgBudget.create(tenantId, old.getFarmId(), old.getSeasonId(), old.getName(), old.getNotes(),
+                        budgets.maxRevision(tenantId, old.getSeasonId()) + 1, caller.id(), caller.name());
         budgets.save(draft);
         for (AgBudgetLine l : lines.findForBudget(tenantId, old.getId()))
             lines.save(AgBudgetLine.create(tenantId, draft.getId(), l.getEnterpriseId(), l.getCategory(), l.getAmount()));
@@ -167,6 +182,13 @@ public class AgBudgetService {
 
     // ── helpers ──────────────────────────────────────────────────────────
 
+    /** The budget of the same season (or the same date range) that is in the given status, if any. */
+    private java.util.Optional<AgBudget> openBudget(TenantId tenantId, AgBudget like, String status) {
+        return like.isPeriod()
+                ? budgets.findForPeriodWithStatus(tenantId, like.getFarmId(), like.getPeriodStart(), like.getPeriodEnd(), status)
+                : budgets.findForSeasonWithStatus(tenantId, like.getSeasonId(), status);
+    }
+
     private AgBudget find(TenantId tenantId, UUID id) {
         return budgets.findByTenantAndId(tenantId, id).orElseThrow(() -> new ResourceNotFoundException("Budget", id.toString()));
     }
@@ -177,9 +199,9 @@ public class AgBudgetService {
     }
 
     private Summary summary(TenantId tenantId, AgBudget b, Map<UUID, String> seasonNames) {
-        String seasonName = seasonNames.computeIfAbsent(b.getSeasonId(),
+        String seasonName = b.getSeasonId() == null ? null : seasonNames.computeIfAbsent(b.getSeasonId(),
                 s -> seasons.findActiveById(tenantId, s).map(AgSeason::getName).orElse(null));
-        return new Summary(b.getId(), b.getFarmId(), b.getSeasonId(), seasonName, b.getName(), b.getRevision(), b.getStatus(),
+        return new Summary(b.getId(), b.getFarmId(), b.getKind(), b.getSeasonId(), seasonName, b.getPeriodStart(), b.getPeriodEnd(), b.getName(), b.getRevision(), b.getStatus(),
                 b.getPreparedBy(), b.getPreparedByName(), b.getApprovedByName(), b.getApprovedAt(), b.getUpdatedAt());
     }
 
@@ -191,20 +213,33 @@ public class AgBudgetService {
             out.add(new LineOut(l.getEnterpriseId(), l.getCategory(), l.getAmount()));
             forCompare.add(new AgBudgetCompare.Line(l.getEnterpriseId(), l.getCategory(), l.getAmount()));
         }
-        Map<UUID, UUID> enterpriseOfCycle = new HashMap<>();
-        for (AgCropCycle c : cropCycles.findAllActiveForSeason(tenantId, b.getSeasonId(), Pageable.ofSize(UNIT_LIMIT)).getContent())
-            if (b.getFarmId().equals(c.getFarmId())) enterpriseOfCycle.put(c.getId(), c.getEnterpriseId());
-        ProfitabilityResponse actual = profitability.farm(tenantId, b.getFarmId(), b.getSeasonId());
-        AgBudgetCompare.Result r = AgBudgetCompare.compare(forCompare, enterpriseOfCycle, actual.units());
+        Map<UUID, UUID> enterpriseOfUnit = new HashMap<>();
+        List<za.co.handyflow.platform.agriculture.dto.ProfitabilityDtos.UnitProfit> unitRows;
+        List<String> actualNotes = new ArrayList<>();
+        if (b.isPeriod()) {
+            AgPeriodActualsService.Loaded loaded = periodActuals.load(tenantId, b.getFarmId(), b.getPeriodStart(), b.getPeriodEnd());
+            enterpriseOfUnit.putAll(loaded.result().enterpriseOf());
+            unitRows = loaded.result().units();
+            actualNotes.addAll(loaded.notes());
+        } else {
+            for (AgCropCycle c : cropCycles.findAllActiveForSeason(tenantId, b.getSeasonId(), Pageable.ofSize(UNIT_LIMIT)).getContent())
+                if (b.getFarmId().equals(c.getFarmId())) enterpriseOfUnit.put(c.getId(), c.getEnterpriseId());
+            ProfitabilityResponse actual = profitability.farm(tenantId, b.getFarmId(), b.getSeasonId());
+            unitRows = actual.units();
+            actualNotes.addAll(actual.notes().stream().skip(1).toList());   // the profitability report's own notes (the first is its standard note, covered below)
+        }
+        AgBudgetCompare.Result r = AgBudgetCompare.compare(forCompare, enterpriseOfUnit, unitRows);
 
         Map<UUID, String> names = new HashMap<>();
         for (AgEnterprise e : enterprises.findAllActiveForFarm(tenantId, b.getFarmId(), Pageable.ofSize(UNIT_LIMIT)).getContent()) names.put(e.getId(), e.getName());
         List<EnterpriseResult> rows = new ArrayList<>();
         for (EnterpriseRow er : r.enterprises()) rows.add(result(er, er.enterpriseId() == null ? "No enterprise" : names.getOrDefault(er.enterpriseId(), "Removed enterprise")));
         List<String> notes = new ArrayList<>();
-        notes.add("Actuals are worked out each time from the same figures as the farm's Profitability screen for this season, and are not stored. "
-                + "A season covers its crop cycles only; livestock is not tied to a season and is not in a season budget. Overheads, finance costs, depreciation and tax are not included.");
-        notes.addAll(actual.notes().stream().skip(1).toList());   // the profitability report's own notes (the first is its standard note, covered above)
+        notes.add(b.isPeriod()
+                ? "Actuals are worked out each time, are not stored, and cover the farm's livestock in the date range. Crop cycles are in season budgets. Overheads, finance costs, depreciation and tax are not included."
+                : "Actuals are worked out each time from the same figures as the farm's Profitability screen for this season, and are not stored. "
+                + "A season covers its crop cycles only; livestock is in a date-range budget. Overheads, finance costs, depreciation and tax are not included.");
+        notes.addAll(actualNotes);
         return new Detail(summary(tenantId, b, new HashMap<>()), b.getNotes(), out, rows, result(r.total(), "Whole season"), notes);
     }
 

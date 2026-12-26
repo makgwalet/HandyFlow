@@ -1,5 +1,6 @@
 // Season budgets: what the screen offers and how it reads a line. The server decides (and answers 403/404/409); this only keeps the
 // screen from offering buttons that would fail. Mirrors AgBudgetRules on the server.
+export type BudgetKind = "SEASON" | "PERIOD"
 export type BudgetStatus = "DRAFT" | "APPROVED" | "SUPERSEDED"
 export type Category = "REVENUE" | "RECORDED_COSTS" | "LABOUR" | "EQUIPMENT" | "FUEL" | "OTHER_DIRECT"
 export type VarianceState = "WITHIN" | "OVER" | "BELOW_PLAN" | "NOT_BUDGETED" | "NOTHING"
@@ -8,7 +9,7 @@ export const CATEGORIES: readonly Category[] = ["REVENUE", "RECORDED_COSTS", "LA
 export const MAX_AMOUNT = 999999999999.99
 
 export interface BudgetSummary {
-  id: string; farmId: string; seasonId: string; seasonName: string | null; name: string; revision: number; status: BudgetStatus
+  id: string; farmId: string; kind: BudgetKind; seasonId: string | null; seasonName: string | null; periodStart: string | null; periodEnd: string | null; name: string; revision: number; status: BudgetStatus
   preparedBy: string | null; preparedByName: string | null; approvedByName: string | null; approvedAt: string | null; updatedAt: string
 }
 export interface CategoryResult { category: Category; budget: number | null; actual: number; difference: number; percent: number | null; state: VarianceState }
@@ -85,13 +86,25 @@ export const gridFromLines = (lines: BudgetLine[]): Record<string, string> =>
 /** "Used" percentage text for a row. */
 export const percentText = (p: number | null) => (p == null ? "—" : `${p.toLocaleString("en-ZA", { maximumFractionDigits: 1 })}%`)
 
-export function newBudgetProblem(f: { seasonId: string; name: string }): string | null {
-  if (!f.seasonId) return "Pick the season"
+/** The longest date range a period budget may cover, in days (mirrors the server). */
+export const MAX_PERIOD_DAYS = 731
+
+export function newBudgetProblem(f: { kind?: BudgetKind; seasonId: string; periodStart?: string; periodEnd?: string; name: string }): string | null {
+  if ((f.kind ?? "SEASON") === "PERIOD") {
+    if (!f.periodStart || !f.periodEnd) return "Give the start and end dates"
+    if (f.periodEnd < f.periodStart) return "The end date cannot be before the start date"
+    const days = Math.round((Date.parse(f.periodEnd) - Date.parse(f.periodStart)) / 86400000) + 1
+    if (days > MAX_PERIOD_DAYS) return `A date range can cover at most ${MAX_PERIOD_DAYS} days`
+  } else if (!f.seasonId) return "Pick the season"
   if (!f.name.trim()) return "Give the budget a name"
   if (f.name.trim().length > 200) return "The name can be at most 200 characters"
   return null
 }
 
+/** What a budget covers, in words: its season, or its dates. */
+export const coversText = (b: Pick<BudgetSummary, "kind" | "seasonName" | "periodStart" | "periodEnd">) =>
+  b.kind === "PERIOD" ? `Livestock, ${b.periodStart ?? "?"} to ${b.periodEnd ?? "?"}` : `Crops, ${b.seasonName ?? "season"}`
+
 /** Newest season first, and within a season the newest revision first. */
 export const sortBudgets = (rows: BudgetSummary[]): BudgetSummary[] =>
-  [...rows].sort((a, b) => (a.seasonName ?? "").localeCompare(b.seasonName ?? "") || b.revision - a.revision)
+  [...rows].sort((a, b) => coversText(a).localeCompare(coversText(b)) || b.revision - a.revision)

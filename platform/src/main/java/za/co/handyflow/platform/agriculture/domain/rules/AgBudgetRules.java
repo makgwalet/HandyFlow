@@ -22,6 +22,11 @@ public final class AgBudgetRules {
     public static final String APPROVED = "APPROVED";
     public static final String SUPERSEDED = "SUPERSEDED";
 
+    public static final String SEASON_KIND = "SEASON";
+    public static final String PERIOD_KIND = "PERIOD";
+    /** The longest date range a period budget may cover, in days (two years). */
+    public static final int MAX_PERIOD_DAYS = 731;
+
     public static final String REVENUE = "REVENUE";
     public static final String RECORDED_COSTS = "RECORDED_COSTS";
     public static final String LABOUR = "LABOUR";
@@ -53,6 +58,22 @@ public final class AgBudgetRules {
             default -> "This budget is not in a state that allows that.";
         };
         throw new IllegalStateException(why);
+    }
+
+    /**
+     * Which kind of budget the input asks for: a season (a season id and no dates) or a period (both dates and no season).
+     * A period starts on or before it ends and covers at most {@value #MAX_PERIOD_DAYS} days.
+     */
+    public static String kindOf(Object seasonId, java.time.LocalDate start, java.time.LocalDate end) {
+        if (seasonId != null) {
+            if (start != null || end != null) throw new IllegalArgumentException("Pick a season or a date range, not both");
+            return SEASON_KIND;
+        }
+        if (start == null || end == null) throw new IllegalArgumentException("Pick a season, or give the start and end dates");
+        if (end.isBefore(start)) throw new IllegalArgumentException("The end date cannot be before the start date");
+        if (java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1 > MAX_PERIOD_DAYS)
+            throw new IllegalArgumentException("A date range can cover at most " + MAX_PERIOD_DAYS + " days");
+        return PERIOD_KIND;
     }
 
     public static String category(String value) {

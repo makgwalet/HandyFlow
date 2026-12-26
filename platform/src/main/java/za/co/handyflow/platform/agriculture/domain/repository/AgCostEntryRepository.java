@@ -58,4 +58,9 @@ public interface AgCostEntryRepository extends JpaRepository<AgCostEntry, UUID> 
     // Net cost (reversals included) of every target on a farm, by category, in one query (ADR-001 W5). Rows are [targetType, targetId, category, amount].
     @Query("SELECT e.targetType, e.targetId, e.category, SUM(e.amount) FROM AgCostEntry e WHERE e.tenantId = :tenantId AND e.farmId = :farmId GROUP BY e.targetType, e.targetId, e.category")
     List<Object[]> sumByTargetAndCategoryForFarm(TenantId tenantId, UUID farmId);
+
+    /** The same net cost, for entries dated inside a range (a reversal row carries its own date). Rows are [targetType, targetId, category, amount]. */
+    @Query("SELECT e.targetType, e.targetId, e.category, SUM(e.amount) FROM AgCostEntry e WHERE e.tenantId = :tenantId AND e.farmId = :farmId "
+            + "AND e.entryDate >= :from AND e.entryDate <= :to GROUP BY e.targetType, e.targetId, e.category")
+    List<Object[]> sumByTargetAndCategoryBetween(TenantId tenantId, UUID farmId, LocalDate from, LocalDate to);
 }

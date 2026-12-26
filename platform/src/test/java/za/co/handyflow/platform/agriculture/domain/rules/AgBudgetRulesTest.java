@@ -108,4 +108,19 @@ class AgBudgetRulesTest {
         assertNull(AgBudgetRules.compare("OTHER_DIRECT", null, d("100")).percent());
         assertEquals(d("100.00"), AgBudgetRules.compare("OTHER_DIRECT", null, d("100")).difference());
     }
+
+    @Test
+    @DisplayName("a budget is for a season or for a date range, never both and never neither; a range runs forward and is at most two years")
+    void kinds() {
+        java.time.LocalDate a = java.time.LocalDate.of(2027, 3, 1);
+        assertEquals("SEASON", AgBudgetRules.kindOf("s", null, null));
+        assertEquals("PERIOD", AgBudgetRules.kindOf(null, a, a));
+        assertEquals("PERIOD", AgBudgetRules.kindOf(null, a, a.plusDays(730)));
+        assertThrows(IllegalArgumentException.class, () -> AgBudgetRules.kindOf(null, a, a.plusDays(731)));
+        assertThrows(IllegalArgumentException.class, () -> AgBudgetRules.kindOf(null, a, a.minusDays(1)));
+        assertThrows(IllegalArgumentException.class, () -> AgBudgetRules.kindOf("s", a, a));
+        assertThrows(IllegalArgumentException.class, () -> AgBudgetRules.kindOf("s", a, null));
+        assertThrows(IllegalArgumentException.class, () -> AgBudgetRules.kindOf(null, a, null));
+        assertThrows(IllegalArgumentException.class, () -> AgBudgetRules.kindOf(null, null, null));
+    }
 }

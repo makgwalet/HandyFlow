@@ -9,6 +9,7 @@ import za.co.handyflow.platform.agriculture.domain.rules.AgBudgetRules.Action;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -39,8 +40,19 @@ public class AgBudget implements AgAudited {
     @Column(name = "farm_id", nullable = false)
     private UUID farmId;
 
-    @Column(name = "season_id", nullable = false)
+    /** SEASON or PERIOD. */
+    @Column(nullable = false)
+    private String kind = AgBudgetRules.SEASON_KIND;
+
+    /** Set for a SEASON budget, null for a PERIOD budget. */
+    @Column(name = "season_id")
     private UUID seasonId;
+
+    @Column(name = "period_start")
+    private LocalDate periodStart;
+
+    @Column(name = "period_end")
+    private LocalDate periodEnd;
 
     @Column(nullable = false, length = 200)
     private String name;
@@ -80,12 +92,27 @@ public class AgBudget implements AgAudited {
     private Long version;
 
     public static AgBudget create(TenantId tenantId, UUID farmId, UUID seasonId, String name, String notes, int revision, UUID by, String byName) {
+        if (seasonId == null) throw new IllegalArgumentException("farm and season are required");
+        return build(tenantId, farmId, seasonId, null, null, name, notes, revision, by, byName);
+    }
+
+    /** A budget for a date range, for the farm's livestock. */
+    public static AgBudget createPeriod(TenantId tenantId, UUID farmId, LocalDate start, LocalDate end, String name, String notes, int revision, UUID by, String byName) {
+        AgBudgetRules.kindOf(null, start, end);
+        return build(tenantId, farmId, null, start, end, name, notes, revision, by, byName);
+    }
+
+    private static AgBudget build(TenantId tenantId, UUID farmId, UUID seasonId, LocalDate start, LocalDate end, String name, String notes,
+                                  int revision, UUID by, String byName) {
         if (tenantId == null) throw new IllegalArgumentException("tenantId is required");
-        if (farmId == null || seasonId == null) throw new IllegalArgumentException("farm and season are required");
+        if (farmId == null) throw new IllegalArgumentException("farm and season are required");
         AgBudget b = new AgBudget();
         b.tenantId = tenantId;
         b.farmId = farmId;
+        b.kind = AgBudgetRules.kindOf(seasonId, start, end);
         b.seasonId = seasonId;
+        b.periodStart = start;
+        b.periodEnd = end;
         b.name = AgBudgetRules.name(name);
         b.notes = AgBudgetRules.notes(notes);
         b.revision = revision;
@@ -95,6 +122,8 @@ public class AgBudget implements AgAudited {
         b.updatedAt = b.createdAt;
         return b;
     }
+
+    public boolean isPeriod() { return AgBudgetRules.PERIOD_KIND.equals(kind); }
 
     /** Called when the lines of this draft are written: it records who wrote them, and may change the name and notes. */
     public void linesWritten(String name, String notes, UUID by, String byName) {

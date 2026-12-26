@@ -17,6 +17,9 @@ public interface AgSalesAllocationRepository extends JpaRepository<AgSalesAlloca
     @Query("SELECT a FROM AgSalesAllocation a WHERE a.tenantId = :tenantId AND a.farmId = :farmId AND a.status = 'ACTIVE' ORDER BY a.soldOn DESC, a.createdAt DESC, a.id DESC")
     Page<AgSalesAllocation> findActiveForFarm(TenantId tenantId, UUID farmId, Pageable pageable);
 
+    @Query("SELECT a FROM AgSalesAllocation a WHERE a.tenantId = :tenantId AND a.farmId = :farmId AND a.status = 'ACTIVE' AND a.soldOn >= :from AND a.soldOn <= :to ORDER BY a.soldOn DESC, a.createdAt DESC, a.id DESC")
+    Page<AgSalesAllocation> findActiveForFarmBetween(TenantId tenantId, UUID farmId, java.time.LocalDate from, java.time.LocalDate to, Pageable pageable);
+
     @Query("SELECT a FROM AgSalesAllocation a WHERE a.tenantId = :tenantId AND a.targetType = :targetType AND a.targetId = :targetId AND a.status = 'ACTIVE' ORDER BY a.soldOn DESC, a.createdAt DESC, a.id DESC")
     Page<AgSalesAllocation> findActiveForTarget(TenantId tenantId, String targetType, UUID targetId, Pageable pageable);
 

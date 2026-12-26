@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,7 +16,8 @@ public final class BudgetDtos {
 
     private BudgetDtos() {}
 
-    public record Create(@NotNull UUID seasonId, @NotBlank @Size(max = 200) String name, @Size(max = 1000) String notes) {}
+    /** A season budget gives {@code seasonId}; a period (livestock) budget gives {@code periodStart} and {@code periodEnd} instead. */
+    public record Create(UUID seasonId, LocalDate periodStart, LocalDate periodEnd, @NotBlank @Size(max = 200) String name, @Size(max = 1000) String notes) {}
 
     /** {@code enterpriseId} null means "no enterprise" (crop cycles that belong to none). */
     public record LineIn(UUID enterpriseId, @NotBlank String category, @NotNull BigDecimal amount) {}
@@ -24,7 +26,7 @@ public final class BudgetDtos {
     public record SaveLines(@NotBlank @Size(max = 200) String name, @Size(max = 1000) String notes,
                             @NotNull @Size(max = 400) List<@Valid LineIn> lines) {}
 
-    public record Summary(UUID id, UUID farmId, UUID seasonId, String seasonName, String name, int revision, String status,
+    public record Summary(UUID id, UUID farmId, String kind, UUID seasonId, String seasonName, LocalDate periodStart, LocalDate periodEnd, String name, int revision, String status,
                           UUID preparedBy, String preparedByName, String approvedByName, Instant approvedAt, Instant updatedAt) {}
 
     public record LineOut(UUID enterpriseId, String category, BigDecimal amount) {}

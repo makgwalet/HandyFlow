@@ -113,6 +113,13 @@ public interface AgHealthEventRepository extends JpaRepository<AgHealthEvent, UU
     // Backs AgCostReportingService — COALESCE so an animal/group with zero
     // health events returns 0, not null, keeping the arithmetic in the cost
     // service simple, mirroring VehicleServiceRepository.sumCostByVehicle().
+    /** Health cost of a farm's animals and groups dated inside a range. Rows are [animalId, groupId, cost]; exactly one of the two ids is set. */
+    @Query("SELECT e.animalId, e.groupId, SUM(e.cost) FROM AgHealthEvent e WHERE e.tenantId = :tenantId AND e.eventDate >= :from AND e.eventDate <= :to AND e.cost IS NOT NULL "
+            + "AND (e.animalId IN (SELECT a.id FROM AgAnimal a WHERE a.tenantId = :tenantId AND a.farmId = :farmId AND a.deletedAt IS NULL) "
+            + "OR e.groupId IN (SELECT g.id FROM AgGroup g WHERE g.tenantId = :tenantId AND g.farmId = :farmId AND g.deletedAt IS NULL)) "
+            + "GROUP BY e.animalId, e.groupId")
+    List<Object[]> sumCostBetweenForFarm(TenantId tenantId, UUID farmId, LocalDate from, LocalDate to);
+
     @Query("SELECT COALESCE(SUM(e.cost), 0) FROM AgHealthEvent e WHERE e.tenantId = :tenantId AND e.animalId = :animalId")
     BigDecimal sumCostByAnimal(TenantId tenantId, UUID animalId);
 

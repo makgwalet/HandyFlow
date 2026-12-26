@@ -26,7 +26,7 @@ const maize = (o: Record<string, unknown> = {}) => ({
 })
 
 const summary = (o: Record<string, unknown> = {}) => ({
-  id: "b1", farmId: "f1", seasonId: "s1", seasonName: "2027", name: "Maize 2027", revision: 1, status: "DRAFT", preparedBy: "alice",
+  id: "b1", farmId: "f1", kind: "SEASON", seasonId: "s1", seasonName: "2027", periodStart: null, periodEnd: null, name: "Maize 2027", revision: 1, status: "DRAFT", preparedBy: "alice",
   preparedByName: "Alice", approvedByName: null, approvedAt: null, updatedAt: "2026-12-26T08:00:00Z", ...o,
 })
 
@@ -111,6 +111,31 @@ describe("AgBudgetsTab", () => {
     const body = h.put.mock.calls[0][1] as { name: string; lines: unknown[] }
     expect(body.name).toBe("Maize 2027 v2")
     expect(body.lines).toEqual([{ enterpriseId: "e1", category: "FUEL", amount: 1000 }])
+  })
+
+  it("starting a date-range budget sends the dates and no season", async () => {
+    serve(summary())
+    show()
+    await userEvent.click(await screen.findByRole("button", { name: /New budget/ }))
+    await userEvent.selectOptions(screen.getByLabelText(/Budget for/), "PERIOD")
+    await userEvent.type(screen.getByLabelText(/From/), "2027-03-01")
+    await userEvent.type(screen.getByLabelText(/To/), "2028-02-28")
+    await userEvent.type(screen.getByLabelText(/Name/), "Livestock FY28")
+    await userEvent.click(screen.getByRole("button", { name: "Start budget" }))
+    await waitFor(() => expect(h.post).toHaveBeenCalled())
+    expect(h.post.mock.calls[0][0]).toBe("/api/v1/agriculture/farms/f1/budgets")
+    expect(h.post.mock.calls[0][1]).toEqual({ periodStart: "2027-03-01", periodEnd: "2028-02-28", name: "Livestock FY28" })
+  })
+
+  it("a date range that ends before it starts cannot be started", async () => {
+    serve(summary())
+    show()
+    await userEvent.click(await screen.findByRole("button", { name: /New budget/ }))
+    await userEvent.selectOptions(screen.getByLabelText(/Budget for/), "PERIOD")
+    await userEvent.type(screen.getByLabelText(/From/), "2028-03-01")
+    await userEvent.type(screen.getByLabelText(/To/), "2027-02-28")
+    await userEvent.type(screen.getByLabelText(/Name/), "x")
+    expect((screen.getByRole("button", { name: "Start budget" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it("a bad amount blocks saving", async () => {

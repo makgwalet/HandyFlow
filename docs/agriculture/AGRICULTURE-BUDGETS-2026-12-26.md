@@ -1,4 +1,4 @@
-# Agriculture season budgets (patch 1035)
+# Agriculture budgets: season and date range (patches 1035 and 1036)
 
 A budget is the money a farm plans to earn and spend in one season, per enterprise, set beside what actually happened. This is item B9 of the module plan ("budgets vs actual"). It does not replace the Profitability screen: it uses the same figures.
 
@@ -35,12 +35,31 @@ DRAFT --approve (a different person)--> APPROVED (locked) --revise--> a new DRAF
 
 A cost is **over** when the actual is above its budget; at the budget it is on budget. Revenue is **below plan** when under its budgeted amount, which is normal in a season still running. Money where no line was written is **not budgeted**. A line of zero is a budget ("plan to spend nothing"). No warning percentages are used: none were chosen by the owner, so none are invented.
 
-## Limits of this first version (read these)
+## Period budgets for livestock (patch 1036)
 
-- A season covers its **crop cycles only**. Livestock and enterprises are not tied to a season in the data, so they are **not in a season budget**. A livestock or whole-year budget would need a different design and a decision from the owner.
+Livestock is not tied to a season in the data, so a season budget cannot hold it. A **period budget** is the same thing for a **date range** the owner chooses (a financial year, say; at most 731 days, starting on or before it ends). Chosen 26 Dec 2026: date range, lines by enterprise and category, and actuals counted only from records dated inside the range.
+
+What counts in a period budget, each **dated inside the range** (both end dates included):
+
+| Category | Actual is |
+|---|---|
+| Feed, health, seed and inputs | Feed and health costs of the farm's animals and groups; the purchase price of an animal bought in the range. Breeding stock is capital, so its price is left out (as on Profitability) |
+| Labour, Equipment, Fuel, Other direct costs | Cost-ledger entries aimed at an animal, a group or an enterprise, by the entry's date |
+| Revenue | Sales aimed at an animal, a group or an enterprise, by the sale date, ex-VAT and net of credit notes |
+
+- **Crop cycles are left out** of a period budget (their costs and sales belong to a season budget), so nothing is counted in both. The budget says how many such rows it left out.
+- A ledger **reversal counts on its own date**: a cost entered in one range and reversed in the next is a cost in the first range and a negative cost in the second.
+- Animals and groups are placed under the enterprise recorded on them; money aimed straight at an enterprise belongs to that enterprise; the rest is "No enterprise". Only the first 1000 animals, groups and sales are read; the budget says when that limit is reached.
+- A season budget and a period budget follow exactly the same rules for states, approval, revising and locking. One draft and one approved budget per farm and date range (database indexes). Periods may overlap each other; the owner chooses the ranges.
+- No new right: `AGRICULTURE_BUDGET_MANAGE` covers both kinds. V1516 grants nothing and every existing budget stays a season budget.
+- The same revenue caveat applies: it needs the invoicing module, like the Profitability screen.
+
+## Limits (read these)
+
+- A season budget covers its **crop cycles only**; a period budget covers **livestock only**. A farm that wants a whole-farm view makes one of each and adds them by eye. A single combined budget was not asked for.
 - A crop cycle is counted under the enterprise on the cycle; cycles with none are shown under "No enterprise".
-- Labour hours that are recorded but not yet costed are not money, so labour is understated until they are costed. The Profitability notes about this are shown under the budget.
-- Revenue only shows if the invoicing module is on for the tenant (the same as the Profitability screen).
+- Labour hours that are recorded but not yet costed are not money, so labour is understated until they are costed. The Profitability notes about this are shown under a season budget.
+- Revenue only shows if the invoicing module is on for the tenant.
 
 ## Rights
 
@@ -55,12 +74,12 @@ The role starting point "Season budget planner" carries `AGRICULTURE_READ`, `AGR
 
 `GET /farms/{farmId}/budgets`, `GET /budgets/{id}`, `POST /farms/{farmId}/budgets`, `PUT /budgets/{id}/lines`, `POST /budgets/{id}/approve`, `POST /budgets/{id}/revise`, `DELETE /budgets/{id}`.
 
-Pinned counts moved on purpose: 214 to 221 routes (A 43, B 8, C 151, D 19; FARM 51).
+Pinned counts moved on purpose in 1035: 214 to 221 routes (A 43, B 8, C 151, D 19; FARM 51). Patch 1036 adds no routes (the create route takes a season or dates).
 
 ## Tables (V1515)
 
-`ag_budgets` and `ag_budget_lines` (amount `NUMERIC(14,2)` at least 0; category and status limited by CHECK). V1515 registers the permission and grants it to **no role**, so nothing changes for anyone on the day it runs.
+`ag_budgets` and `ag_budget_lines` (V1516 adds `kind`, `period_start`, `period_end` and makes `season_id` optional, tied together by a CHECK) (amount `NUMERIC(14,2)` at least 0; category and status limited by CHECK). V1515 registers the permission and grants it to **no role**, so nothing changes for anyone on the day it runs.
 
 ## Not built
 
-Livestock and whole-year budgets; monthly phasing; budget alerts or notifications; copying a budget to another season; printing a budget; a link to Accounting budgets (Agriculture budgets are a planning view, not a ledger).
+Monthly phasing; a single budget that mixes crops and livestock; budget alerts or notifications; copying a budget to another season; printing a budget; a link to Accounting budgets (Agriculture budgets are a planning view, not a ledger).

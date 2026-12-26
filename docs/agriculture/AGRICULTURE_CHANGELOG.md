@@ -242,3 +242,15 @@ Item B9 of the attached module plan. Design, rights, routes and limits: `AGRICUL
 - **Tests:** server `AgBudgetRulesTest` (9), `AgBudgetCompareTest` (7), `AgBudgetTest` (5), `AgBudgetWiringTest` (9); web `agBudgets.logic.test.ts` (11) and `AgBudgetsTab.test.tsx` (10). Deliberate breaks: 47 of 47 server and 17 of 17 web caught.
 - **Not run:** Maven, Spring, Hibernate (entities, the repository queries, the service against a database), a request through the real security chain, a browser. V1515 was run twice on a scratch Postgres (second run changes nothing; all CHECK limits and the one-draft / one-approved indexes were tried and refused bad rows).
 
+## 1036: livestock (date-range) budgets (server and web)
+
+Livestock is not tied to a season, so season budgets (1035) could not hold it. Design and limits: `AGRICULTURE-BUDGETS-2026-12-26.md`, section "Period budgets".
+
+- **What it is:** a budget for a date range the owner picks (up to 731 days), with the same lines (enterprise and category), states, approval and right as a season budget. The create route takes a season or the two dates.
+- **Actuals, dated inside the range:** feed and health costs of animals and groups; an animal's purchase price when bought in the range (not breeding stock); cost-ledger entries and sales aimed at an animal, group or enterprise. Crop cycle rows are left out and counted, so nothing is in both a season and a period budget.
+- **Migration V1516:** `kind`, `period_start`, `period_end` on `ag_budgets`, `season_id` made optional, a CHECK tying them together, and one-draft / one-approved indexes per farm and range. Grants nothing; no new permission.
+- **New dated queries:** feed, health, cost-ledger and sales allocations between two dates (all tenant-scoped).
+- **Web:** the new-budget form asks "a season (crops)" or "a date range (livestock)"; the list shows what each budget covers.
+- **Tests:** server `AgPeriodActualsTest` (7), `AgPeriodBudgetWiringTest` (5), new cases in `AgBudgetRulesTest` and `AgBudgetTest`; web: new cases in `agBudgets.logic.test.ts` and `AgBudgetsTab.test.tsx`. Deliberate breaks: 35 of 37 server breaks caught, the other 2 change nothing (a duplicated check, and a condition added that is always true); 7 of 7 web caught.
+- **Not run:** Maven, Spring, Hibernate (including the five new JPQL queries, which could not be run here), the real security chain, a browser. V1516 was run twice on a scratch Postgres and its CHECK and indexes refused the bad rows tried.
+

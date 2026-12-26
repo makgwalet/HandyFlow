@@ -27,6 +27,13 @@ public interface AgFeedRecordRepository extends JpaRepository<AgFeedRecord, UUID
     // Backs AgCostReportingService — COALESCE so an animal/group with zero
     // feed records returns 0, not null, mirroring
     // VehicleServiceRepository.sumCostByVehicle().
+    /** Feed cost of a farm's animals and groups dated inside a range. Rows are [animalId, groupId, cost]; exactly one of the two ids is set. */
+    @Query("SELECT f.animalId, f.groupId, SUM(f.totalCost) FROM AgFeedRecord f WHERE f.tenantId = :tenantId AND f.feedDate >= :from AND f.feedDate <= :to AND f.totalCost IS NOT NULL "
+            + "AND (f.animalId IN (SELECT a.id FROM AgAnimal a WHERE a.tenantId = :tenantId AND a.farmId = :farmId AND a.deletedAt IS NULL) "
+            + "OR f.groupId IN (SELECT g.id FROM AgGroup g WHERE g.tenantId = :tenantId AND g.farmId = :farmId AND g.deletedAt IS NULL)) "
+            + "GROUP BY f.animalId, f.groupId")
+    List<Object[]> sumCostBetweenForFarm(TenantId tenantId, UUID farmId, LocalDate from, LocalDate to);
+
     @Query("SELECT COALESCE(SUM(f.totalCost), 0) FROM AgFeedRecord f WHERE f.tenantId = :tenantId AND f.animalId = :animalId")
     BigDecimal sumTotalCostByAnimal(TenantId tenantId, UUID animalId);
 

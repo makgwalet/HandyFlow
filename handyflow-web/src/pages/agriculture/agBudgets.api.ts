@@ -35,7 +35,7 @@ export function useBudgetAction<V = void>(farmId: string, id: string | null, run
 }
 
 export const budgetApi = {
-  create: (farmId: string, body: { seasonId: string; name: string; notes?: string }) => apiClient.post(`${BASE}/farms/${farmId}/budgets`, body),
+  create: (farmId: string, body: { seasonId?: string; periodStart?: string; periodEnd?: string; name: string; notes?: string }) => apiClient.post(`${BASE}/farms/${farmId}/budgets`, body),
   saveLines: (id: string, body: { name: string; notes?: string; lines: { enterpriseId: string | null; category: string; amount: number }[] }) =>
     apiClient.put(`${BASE}/budgets/${id}/lines`, body),
   approve: (id: string) => apiClient.post(`${BASE}/budgets/${id}/approve`),

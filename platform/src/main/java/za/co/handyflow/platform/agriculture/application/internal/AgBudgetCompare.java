@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Puts a budget next to what actually happened. Pure: it is given the budget lines, the crop cycle to enterprise map and the unit rows of the
+ * Puts a budget next to what actually happened. Pure: it is given the budget lines, the unit (crop cycle, animal, group or enterprise) to enterprise map and the unit rows of the
  * farm's season Profitability report, so a budget actual is always the same number as the Profitability screen shows for the same units.
  * Each crop cycle row is counted once, under the enterprise of its cycle (or under "no enterprise"). The Profitability report's categories
  * map straight across: recorded costs, labour, equipment, fuel, other direct, and revenue.
@@ -36,7 +36,7 @@ public final class AgBudgetCompare {
     private static BigDecimal nz(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
     private static BigDecimal money(BigDecimal v) { return v.setScale(2, java.math.RoundingMode.HALF_UP); }
 
-    public static Result compare(List<Line> lines, Map<UUID, UUID> enterpriseOfCycle, List<UnitProfit> units) {
+    public static Result compare(List<Line> lines, Map<UUID, UUID> enterpriseOfUnit, List<UnitProfit> units) {
         // budget by (enterprise, category)
         Map<UUID, Map<String, BigDecimal>> budget = new LinkedHashMap<>();
         for (Line l : lines) budget.computeIfAbsent(l.enterpriseId(), k -> new HashMap<>()).merge(l.category(), nz(l.amount()), BigDecimal::add);
@@ -45,9 +45,9 @@ public final class AgBudgetCompare {
         Map<UUID, Map<String, BigDecimal>> actual = new LinkedHashMap<>();
         int unplaced = 0;
         for (UnitProfit u : units) {
-            UUID enterprise = null;
-            if ("CROP_CYCLE".equals(u.targetType())) enterprise = enterpriseOfCycle.get(u.targetId());
-            else unplaced++;   // a row that is not a crop cycle still counts, under "no enterprise", so nothing is dropped
+            UUID enterprise = u.targetId() == null ? null : enterpriseOfUnit.get(u.targetId());
+            // a row that is not a crop cycle and is not in the map still counts, under "no enterprise", so nothing is dropped
+            if (!"CROP_CYCLE".equals(u.targetType()) && (u.targetId() == null || !enterpriseOfUnit.containsKey(u.targetId()))) unplaced++;
             Map<String, BigDecimal> m = actual.computeIfAbsent(enterprise, k -> new HashMap<>());
             m.merge(AgBudgetRules.REVENUE, nz(u.revenue()), BigDecimal::add);
             m.merge(AgBudgetRules.RECORDED_COSTS, nz(u.recordedCost()), BigDecimal::add);
