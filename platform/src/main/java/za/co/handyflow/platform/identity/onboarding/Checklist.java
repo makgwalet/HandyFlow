@@ -106,8 +106,8 @@ public class Checklist {
             case BANK_ACCOUNT -> yes("SELECT COALESCE(bank_account, '') <> '' FROM tenants WHERE id = ?", tenantId);
             case INVITE_TEAM -> yes("SELECT (SELECT count(*) FROM users WHERE tenant_id = ?) > 1 OR EXISTS (SELECT 1 FROM user_invitations WHERE tenant_id = ? AND status <> 'CANCELLED')", tenantId, tenantId);
             case IMPORT_PEOPLE -> yes("SELECT EXISTS (SELECT 1 FROM people_import_jobs WHERE tenant_id = ? AND status = 'DONE')", tenantId);
-            case ROLES -> yes("SELECT EXISTS (SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE u.tenant_id = ? AND r.name NOT IN ('ADMIN', 'EMPLOYEE'))"
-                    + " OR EXISTS (SELECT 1 FROM user_invitations i JOIN roles r ON r.id = i.role_id WHERE i.tenant_id = ? AND i.status <> 'CANCELLED' AND r.name NOT IN ('ADMIN', 'EMPLOYEE'))", tenantId, tenantId);
+            case ROLES -> yes("SELECT EXISTS (SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE u.tenant_id = ? AND COALESCE(r.system_key, '') <> 'OWNER' AND r.name <> 'EMPLOYEE')"
+                    + " OR EXISTS (SELECT 1 FROM user_invitations i JOIN roles r ON r.id = i.role_id WHERE i.tenant_id = ? AND i.status <> 'CANCELLED' AND COALESCE(r.system_key, '') <> 'OWNER' AND r.name <> 'EMPLOYEE')", tenantId, tenantId);
             case SINGLE_SIGN_ON -> yes("SELECT EXISTS (SELECT 1 FROM tenant_sso_settings WHERE tenant_id = ? AND enabled)", tenantId);
             default -> checks.containsKey(step.name()) && checks.get(step.name()).done(tenantId);
         };

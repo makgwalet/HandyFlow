@@ -99,7 +99,7 @@ class UserManagementServiceTest {
     }
 
     private static Role role(String name) {
-        return Role.create(TENANT, name, name + " role");
+        return "OWNER".equals(name) ? Role.system(TENANT, name, name + " role") : Role.create(TENANT, name, name + " role");
     }
 
     private static User activeUser(Role... roles) {
@@ -168,20 +168,20 @@ class UserManagementServiceTest {
         @DisplayName("blocks reassigning the tenant's only active admin to a non-admin role")
         void blocksDemotingLastAdmin() {
             UUID userId = UUID.randomUUID();
-            User onlyAdmin = activeUser(role("ADMIN"));
+            User onlyAdmin = activeUser(role("OWNER"));
             Role employeeRole = role("EMPLOYEE");
             UUID employeeRoleId = employeeRole.getId();
 
             when(userRepository.findByIdAndTenantId(userId, TENANT)).thenReturn(Optional.of(onlyAdmin));
             when(roleRepository.findByIdAndTenantId(employeeRoleId, TENANT)).thenReturn(Optional.of(employeeRole));
-            when(userRepository.countByTenantIdAndRoleNameAndStatus(TENANT, "ADMIN", User.UserStatus.ACTIVE))
+            when(userRepository.countByTenantIdAndRoleNameAndStatus(TENANT, "OWNER", User.UserStatus.ACTIVE))
                     .thenReturn(1);
 
             UpdateUserRequest req = new UpdateUserRequest(null, null, null, null, null, employeeRoleId);
 
             assertThatThrownBy(() -> service.updateUser(TENANT, userId, req))
                     .isInstanceOf(HandyFlowException.class)
-                    .hasMessageContaining("only remaining administrator");
+                    .hasMessageContaining("only Owner");
 
             verify(userRepository, never()).save(any());
         }
@@ -190,13 +190,13 @@ class UserManagementServiceTest {
         @DisplayName("allows reassigning an admin's role when another active admin still exists")
         void allowsDemotionWhenAnotherAdminExists() {
             UUID userId = UUID.randomUUID();
-            User admin = activeUser(role("ADMIN"));
+            User admin = activeUser(role("OWNER"));
             Role employeeRole = role("EMPLOYEE");
             UUID employeeRoleId = employeeRole.getId();
 
             when(userRepository.findByIdAndTenantId(userId, TENANT)).thenReturn(Optional.of(admin));
             when(roleRepository.findByIdAndTenantId(employeeRoleId, TENANT)).thenReturn(Optional.of(employeeRole));
-            when(userRepository.countByTenantIdAndRoleNameAndStatus(TENANT, "ADMIN", User.UserStatus.ACTIVE))
+            when(userRepository.countByTenantIdAndRoleNameAndStatus(TENANT, "OWNER", User.UserStatus.ACTIVE))
                     .thenReturn(2);
 
             UpdateUserRequest req = new UpdateUserRequest(null, null, null, null, null, employeeRoleId);
@@ -210,7 +210,7 @@ class UserManagementServiceTest {
         @DisplayName("allows editing a non-role field without touching the last-admin check at all")
         void allowsProfileEditWithoutRoleChange() {
             UUID userId = UUID.randomUUID();
-            User onlyAdmin = activeUser(role("ADMIN"));
+            User onlyAdmin = activeUser(role("OWNER"));
 
             when(userRepository.findByIdAndTenantId(userId, TENANT)).thenReturn(Optional.of(onlyAdmin));
 
@@ -245,15 +245,15 @@ class UserManagementServiceTest {
         void blocksDeactivatingLastAdmin() {
             UUID targetId = UUID.randomUUID();
             UUID requesterId = UUID.randomUUID();
-            User onlyAdmin = activeUser(role("ADMIN"));
+            User onlyAdmin = activeUser(role("OWNER"));
 
             when(userRepository.findByIdAndTenantId(targetId, TENANT)).thenReturn(Optional.of(onlyAdmin));
-            when(userRepository.countByTenantIdAndRoleNameAndStatus(TENANT, "ADMIN", User.UserStatus.ACTIVE))
+            when(userRepository.countByTenantIdAndRoleNameAndStatus(TENANT, "OWNER", User.UserStatus.ACTIVE))
                     .thenReturn(1);
 
             assertThatThrownBy(() -> service.setUserStatus(TENANT, targetId, false, requesterId))
                     .isInstanceOf(HandyFlowException.class)
-                    .hasMessageContaining("only remaining administrator");
+                    .hasMessageContaining("only Owner");
 
             verify(userRepository, never()).save(any());
         }
@@ -263,10 +263,10 @@ class UserManagementServiceTest {
         void allowsDeactivatingAdminWhenAnotherExists() {
             UUID targetId = UUID.randomUUID();
             UUID requesterId = UUID.randomUUID();
-            User admin = activeUser(role("ADMIN"));
+            User admin = activeUser(role("OWNER"));
 
             when(userRepository.findByIdAndTenantId(targetId, TENANT)).thenReturn(Optional.of(admin));
-            when(userRepository.countByTenantIdAndRoleNameAndStatus(TENANT, "ADMIN", User.UserStatus.ACTIVE))
+            when(userRepository.countByTenantIdAndRoleNameAndStatus(TENANT, "OWNER", User.UserStatus.ACTIVE))
                     .thenReturn(2);
 
             service.setUserStatus(TENANT, targetId, false, requesterId);
@@ -333,7 +333,7 @@ class UserManagementServiceTest {
         @DisplayName("a caller with only USER_INVITE cannot invite into a role that carries more")
         void inviteAboveAuthority() {
             callerHolds("USER_INVITE");
-            Role admin = roleWith("ADMIN", perm("USER_INVITE"), perm("ROLE_MANAGE"), perm("PAYROLL_APPROVE"));
+            Role admin = roleWith("OWNER", perm("USER_INVITE"), perm("ROLE_MANAGE"), perm("PAYROLL_APPROVE"));
             InviteUserRequest req = new InviteUserRequest("new@zeta.co.za", "New", "Hire", null, null, admin.getId());
             when(disposableEmailChecker.isDisposable(req.email())).thenReturn(false);
             when(subscriptionQueryFacade.getMaxUsers(TENANT)).thenReturn(-1);
@@ -391,7 +391,7 @@ class UserManagementServiceTest {
         void cannotAssignRoleAboveAuthority() {
             callerHolds("USER_UPDATE");
             UUID target = UUID.randomUUID();
-            Role admin = roleWith("ADMIN", perm("ROLE_MANAGE"));
+            Role admin = roleWith("OWNER", perm("ROLE_MANAGE"));
             when(userRepository.findByIdAndTenantId(target, TENANT)).thenReturn(Optional.of(activeUser(role("EMPLOYEE"))));
             when(roleRepository.findByIdAndTenantId(admin.getId(), TENANT)).thenReturn(Optional.of(admin));
 
@@ -407,7 +407,7 @@ class UserManagementServiceTest {
         void cannotEditMorePowerfulUser() {
             callerHolds("USER_UPDATE");
             UUID target = UUID.randomUUID();
-            User boss = activeUser(roleWith("ADMIN", perm("ROLE_MANAGE")));
+            User boss = activeUser(roleWith("OWNER", perm("ROLE_MANAGE")));
             Role employee = role("EMPLOYEE");
             when(userRepository.findByIdAndTenantId(target, TENANT)).thenReturn(Optional.of(boss));
             when(roleRepository.findByIdAndTenantId(employee.getId(), TENANT)).thenReturn(Optional.of(employee));
@@ -570,7 +570,7 @@ class UserManagementServiceTest {
         @DisplayName("without ROLE_READ the user list carries no permission sets")
         void listHidesPermissions() {
             callerHolds("USER_READ");
-            User u = activeUser(roleWith("ADMIN", perm("ROLE_MANAGE")));
+            User u = activeUser(roleWith("OWNER", perm("ROLE_MANAGE")));
             when(userRepository.findByTenantIdOrderByLastNameAscFirstNameAsc(TENANT)).thenReturn(List.of(u));
 
             assertThat(service.getUsers(TENANT).get(0).permissions()).isEmpty();
@@ -580,7 +580,7 @@ class UserManagementServiceTest {
         @DisplayName("with ROLE_READ the list carries permission sets")
         void listShowsPermissionsToRoleReaders() {
             callerHolds("USER_READ", "ROLE_READ");
-            User u = activeUser(roleWith("ADMIN", perm("ROLE_MANAGE")));
+            User u = activeUser(roleWith("OWNER", perm("ROLE_MANAGE")));
             when(userRepository.findByTenantIdOrderByLastNameAscFirstNameAsc(TENANT)).thenReturn(List.of(u));
 
             assertThat(service.getUsers(TENANT).get(0).permissions()).containsExactly("ROLE_MANAGE");

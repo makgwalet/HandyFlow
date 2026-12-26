@@ -123,6 +123,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
+        var request = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (request != null && request.getAttribute(JwtAuthFilter.ACCESS_CHANGED, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST) != null)
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error("Your access was changed. Please try again.", "ACCESS_CHANGED"));
         return ResponseEntity
                 .status(HttpStatus.FORBIDDEN)
                 .body(ApiResponse.error("Access denied"));

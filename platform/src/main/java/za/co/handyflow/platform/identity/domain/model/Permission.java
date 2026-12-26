@@ -36,6 +36,10 @@ public class Permission {
     @Column(name = "is_read_only", nullable = false)
     private boolean readOnly = false;
 
+    /** In the ADMINISTRATOR role of a new company (V1530). False for a new permission until somebody decides. */
+    @Column(name = "administrator_holds", nullable = false)
+    private boolean administratorHolds = false;
+
     public static Permission of(String name, String description) {
         Permission p = new Permission();
         p.name = name.toUpperCase().trim();

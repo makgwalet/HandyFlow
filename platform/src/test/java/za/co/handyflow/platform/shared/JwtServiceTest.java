@@ -123,4 +123,12 @@ class JwtServiceTest {
                 .signWith(key)
                 .compact();
     }
+
+    @Test
+    void theTokenCarriesTheVersionAndTheMomentOfTheRights() {
+        String token = jwtService.generateToken(UUID.randomUUID(), UUID.randomUUID(), "a@b.co", "A", "B", Set.of("FUEL_READ"), 7, 1_800_000_000_123_456L);
+        assertThat(jwtService.extractAccessVersion(token)).isEqualTo(7);
+        assertThat(jwtService.extractRightsAt(token)).isEqualTo(1_800_000_000_123_456L);
+        assertThat(jwtService.extractPermissions(token)).containsExactly("FUEL_READ");
+    }
 }

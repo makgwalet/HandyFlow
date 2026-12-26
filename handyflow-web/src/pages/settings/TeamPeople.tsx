@@ -18,17 +18,19 @@ import { usePermission } from '../../hooks/usePermission'
 import { useAuthStore } from '../../store/auth.store'
 import { errorMessage, toast } from '../../store/toast.store'
 import SiteAccessPanel from '../security/SiteAccessPanel'
+import { accessApi, endOf } from './access.api'
+import { PersonAccess } from './PersonAccess'
 import { fullName, STATUS, useRefreshTeam, useRoles, useUsers, type TeamUser } from './team.shared'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const post = (id: string, what: string) => apiClient.post(`/api/v1/identity/users/${id}/${what}`)
 
-type Open = { what: 'invite' } | { what: 'edit' | 'sites' | 'deactivate' | 'two-step'; user: TeamUser } | null
+type Open = { what: 'invite' } | { what: 'edit' | 'access' | 'end' | 'sites' | 'deactivate' | 'two-step'; user: TeamUser } | null
 
 export function TeamPeople() {
   const users = useUsers(), roles = useRoles(), refresh = useRefreshTeam()
   const grid = useGrid({ name: 'people', sort: 'name', filters: ['role', 'status'] })
-  const siteAccess = usePermission('SECURITY_ADMIN'), canInvite = usePermission('USER_INVITE'), canUpdate = usePermission('USER_UPDATE'), canStop = usePermission('USER_DEACTIVATE')
+  const siteAccess = usePermission('SECURITY_ADMIN'), canInvite = usePermission('USER_INVITE'), canUpdate = usePermission('USER_UPDATE'), canStop = usePermission('USER_DEACTIVATE'), canSeeAccess = usePermission('ROLE_READ')
   const me = useAuthStore(s => s.user?.userId)
   const [open, setOpen] = useState<Open>(null)
   const close = () => setOpen(null)
@@ -54,10 +56,12 @@ export function TeamPeople() {
       const item = (text: string, run: () => void, kind = 'secondary', label?: string) => <button type="button" className={`hf-btn ${kind}`} aria-label={label} onClick={run}>{text}</button>
       return <>
         {canUpdate && <button type="button" className="hf-btn secondary" aria-label={`Edit ${name}`} onClick={() => setOpen({ what: 'edit', user: u })}>Edit</button>}
+        {(canSeeAccess || u.id === me) && <button type="button" className="hf-btn secondary" aria-label={`Access of ${name}`} onClick={() => setOpen({ what: 'access', user: u })}>Access</button>}
         {(canUpdate || canStop || (siteAccess && active)) && <Drop name="More" label={`More for ${name}`} icon={<MoreHorizontal size={15} aria-hidden="true" />}>{shut => <>
           {siteAccess && active && item('Site access', () => { shut(); setOpen({ what: 'sites', user: u }) }, 'secondary', `Site access for ${name}`)}
           {canUpdate && active && item('Unlock sign-in', () => { shut(); unlock.mutate(u.id) })}
           {canUpdate && active && u.id !== me && item('Reset two-step sign-in', () => { shut(); resetTwoStep.reset(); setOpen({ what: 'two-step', user: u }) })}
+          {canStop && active && u.id !== me && item(`End the access of ${name}`, () => { shut(); setOpen({ what: 'end', user: u }) }, 'danger')}
           {canStop && (active ? item(`Deactivate ${name}`, () => { shut(); deactivate.reset(); setOpen({ what: 'deactivate', user: u }) }, 'danger') : item(`Reactivate ${name}`, () => { shut(); reactivate.mutate(u.id) }))}
         </>}</Drop>}
       </>
@@ -83,6 +87,8 @@ export function TeamPeople() {
 
       {open?.what === 'invite' && <InviteDialog onClose={close} />}
       {open?.what === 'edit' && <EditDialog user={open.user} onClose={close} />}
+      {open?.what === 'access' && <PersonAccess user={open.user} onClose={close} />}
+      {open?.what === 'end' && <EndDialog user={open.user} onClose={close} />}
       {open?.what === 'sites' && <Dialog wide title={`Site access: ${fullName(open.user)}`} onClose={close}><SiteAccessPanel userId={open.user.id} userName={fullName(open.user)} actorId={me} onClose={close} /></Dialog>}
       {open?.what === 'deactivate' && (
         <ConfirmDialog danger title={`Deactivate ${fullName(open.user)}?`} yes={`Deactivate ${open.user.firstName}`} busy={deactivate.isPending} error={deactivate.error} onNo={close} onYes={() => deactivate.mutate(open.user.id)}>
@@ -130,13 +136,33 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function EditDialog({ user, onClose }: { user: TeamUser; onClose: () => void }) {
-  const roles = useRoles(), refresh = useRefreshTeam()
+/** For somebody who leaves. Deactivate is for a while: their roles wait for them. */
+function EndDialog({ user, onClose }: { user: TeamUser; onClose: () => void }) {
+  const refresh = useRefreshTeam()
   const form = useForm({
-    initial: { firstName: user.firstName, lastName: user.lastName, jobTitle: user.jobTitle ?? '', department: user.department ?? '', roleId: '' },
+    initial: { lastDay: '', reason: '' }, check: v => ({ reason: !v.reason.trim() && 'Say why, in a few words.' }),
+    save: async v => { await accessApi.end(user.id, v.reason.trim(), endOf(v.lastDay)); refresh(); onClose(); toast.success(v.lastDay ? `${user.firstName} has access until the end of that day.` : `${user.firstName} has no access any more.`) },
+  })
+  return (
+    <Dialog title={`End the access of ${fullName(user)}`} onClose={onClose} busy={form.saving}>
+      <Form form={form}>
+        <Fields hint="For somebody who leaves. All their roles are closed and they are signed out. Their history stays, and so does their access to other companies. Use Deactivate for somebody who is only away.">
+          <TextField label="Last day (empty: now)" type="date" full {...form.field('lastDay')} />
+          <TextField label="Why" full required {...form.field('reason')} />
+        </Fields>
+        <FormActions form={form} always save="End access" saving="One moment…" onCancel={onClose} />
+      </Form>
+    </Dialog>
+  )
+}
+
+function EditDialog({ user, onClose }: { user: TeamUser; onClose: () => void }) {
+  const refresh = useRefreshTeam()
+  const form = useForm({
+    initial: { firstName: user.firstName, lastName: user.lastName, jobTitle: user.jobTitle ?? '', department: user.department ?? '' },
     check: names,
     save: async v => {
-      await apiClient.put(`/api/v1/identity/users/${user.id}`, { firstName: v.firstName.trim(), lastName: v.lastName.trim(), jobTitle: v.jobTitle.trim() || null, department: v.department.trim() || null, roleId: v.roleId || null })
+      await apiClient.put(`/api/v1/identity/users/${user.id}`, { firstName: v.firstName.trim(), lastName: v.lastName.trim(), jobTitle: v.jobTitle.trim() || null, department: v.department.trim() || null })
       refresh()
       onClose()
       toast.success('Saved.')
@@ -145,12 +171,11 @@ function EditDialog({ user, onClose }: { user: TeamUser; onClose: () => void }) 
   return (
     <Dialog wide title={`Edit ${fullName(user)}`} onClose={onClose} busy={form.saving}>
       <Form form={form}>
-        <Fields>
+        <Fields hint="Roles are under Access, beside the name.">
           <TextField label="First name" required {...form.field('firstName')} />
           <TextField label="Last name" required {...form.field('lastName')} />
           <TextField label="Job title (optional)" {...form.field('jobTitle')} />
           <TextField label="Department (optional)" {...form.field('department')} />
-          <SelectField label="Role" full none={`Keep ${user.roles.join(', ') || 'as it is'}`} options={(roles.data ?? []).map(r => ({ value: r.id, label: r.name }))} {...form.field('roleId')} />
         </Fields>
         <FormActions form={form} save="Save changes" onCancel={onClose} />
       </Form>

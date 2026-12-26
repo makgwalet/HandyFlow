@@ -358,7 +358,7 @@ public class AdminLookupService {
                 """, perm, desc);
         }
 
-        // 6. Grant all new permissions to every ADMIN role (CROSS JOIN)
+        // 6. Grant all new permissions to every OWNER role (CROSS JOIN)
         String inClause = allPermissions.stream()
                 .map(p -> "'" + p + "'")
                 .collect(java.util.stream.Collectors.joining(", "));
@@ -368,7 +368,7 @@ public class AdminLookupService {
             SELECT r.id, p.id
             FROM roles r
             CROSS JOIN permissions p
-            WHERE r.name = 'ADMIN'
+            WHERE r.system_key = 'OWNER'
               AND p.name IN (%s)
               AND NOT EXISTS (
                 SELECT 1 FROM role_permissions rp

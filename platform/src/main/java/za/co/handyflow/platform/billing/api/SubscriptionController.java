@@ -20,7 +20,7 @@ import za.co.handyflow.platform.shared.TenantContext;
  * FIX (HandyFlow BOS Discovery doc, Section 60/64): markPastDue()/reinstate()
  * were gated by hasAuthority('BILLING_MANAGE') — a permission every
  * tenant's own ADMIN role holds by default via
- * RoleService.createDefaultAdminRole() (permissionRepository.findAll(),
+ * RoleService.createOwnerRole() (permissionRepository.findAll(),
  * no filtering). Combined with both methods resolving their target via
  * TenantContext.getTenantIdAsObject() — the CALLER's own tenant — this
  * meant a tenant's own admin could self-reinstate a suspended

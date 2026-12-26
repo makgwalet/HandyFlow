@@ -87,4 +87,20 @@ class TerminationFollowUpTest {
 
         assertThat(followUp.run(tenant, emp, actor)).anyMatch(s -> s.contains("was not recorded"));
     }
+
+    @Test
+    void theirSignInIsClosedAndTheOnlyOwnerIsReported() {
+        var memberships = mock(za.co.handyflow.platform.identity.MembershipFacade.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(followUp, "memberships", memberships);
+        emp.terminate(last, "Resigned", actor, "RESIGNATION", null);
+        followUp.run(tenant, emp, actor);
+        org.mockito.Mockito.verifyNoInteractions(memberships);   // no sign-in is linked to the employee
+
+        UUID user = UUID.randomUUID();
+        emp.setUserId(user);
+        when(memberships.employmentEnds(tenant, user, last, actor)).thenReturn(za.co.handyflow.platform.identity.MembershipFacade.Outcome.ENDED);
+        assertThat(followUp.run(tenant, emp, actor)).anyMatch(s -> s.contains("sign-in for this company was closed"));
+        when(memberships.employmentEnds(tenant, user, last, actor)).thenReturn(za.co.handyflow.platform.identity.MembershipFacade.Outcome.ONLY_OWNER);
+        assertThat(followUp.run(tenant, emp, actor)).anyMatch(s -> s.contains("only Owner"));
+    }
 }

@@ -29,7 +29,7 @@ class RoleTemplateRulesTest {
         assertThat(RoleTemplateRules.nameProblem("Producer")).isNull();
         assertThat(RoleTemplateRules.nameProblem(" ")).contains("name");
         assertThat(RoleTemplateRules.nameProblem("x".repeat(101))).contains("100");
-        assertThat(RoleTemplateRules.nameProblem("admin")).contains("reserved");
+        for (String taken : new String[]{"admin", "Owner", " administrator "}) assertThat(RoleTemplateRules.nameProblem(taken)).contains("reserved");
     }
 
     @Test @DisplayName("a copy is named COPY, then COPY 2, skipping names taken")

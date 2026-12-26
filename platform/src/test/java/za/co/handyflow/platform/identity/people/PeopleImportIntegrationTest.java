@@ -79,7 +79,7 @@ class PeopleImportIntegrationTest {
     void aThousandPeople() {
         StringBuilder file = new StringBuilder();
         for (int i = 1; i <= 1000; i++) {
-            String mail = "u" + i + word + "@example.com", first = "First" + i, last = "Last" + i, role = i % 2 == 0 ? "ADMIN" : "";
+            String mail = "u" + i + word + "@example.com", first = "First" + i, last = "Last" + i, role = i % 2 == 0 ? "ADMINISTRATOR" : "";
             if (i % 200 == 0) mail = "not an address";              // 5
             else if (i % 200 == 50) mail = "u1" + word + "@example.com";   // 5: the same as line 2
             else if (i % 200 == 100) last = "";                    // 5
@@ -121,7 +121,7 @@ class PeopleImportIntegrationTest {
 
     @Test @DisplayName("Nobody gives a role with more access than they have")
     void ceiling() {
-        PeopleImports.Job job = imports.check(me.tenantId(), me.userId(), java.util.Set.of("USER_INVITE"), "p.csv", (HEAD + "a" + word + "@example.com,A,B,,,admin\n").getBytes(StandardCharsets.UTF_8));
+        PeopleImports.Job job = imports.check(me.tenantId(), me.userId(), java.util.Set.of("USER_INVITE"), "p.csv", (HEAD + "a" + word + "@example.com,A,B,,,administrator\n").getBytes(StandardCharsets.UTF_8));
         assertTrue(job.problems().get(0).problem().contains("access that you do not have"));
     }
 
@@ -160,7 +160,7 @@ class PeopleImportIntegrationTest {
         refused("EMAIL_NOT_VERIFIED", () -> imports.start(me.tenantId(), me.userId(), job.id()));
         jdbc.update("UPDATE users SET email_verified = TRUE WHERE id = ?", me.userId());
         imports.start(me.tenantId(), me.userId(), job.id());
-        jdbc.update("UPDATE users SET status = 'INACTIVE' WHERE id = ?", me.userId());
+        jdbc.update("DELETE FROM role_permissions WHERE role_id IN (SELECT role_id FROM user_roles WHERE user_id = ?) AND permission_id = (SELECT id FROM permissions WHERE name = 'USER_INVITE')", me.userId());
         worker.run();
         assertEquals("STOPPED", imports.get(me.tenantId(), job.id()).status());
         assertEquals(0, invitations());

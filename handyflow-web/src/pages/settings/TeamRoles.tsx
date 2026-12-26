@@ -18,7 +18,8 @@ import { errorMessage, toast } from '../../store/toast.store'
 import { groupLabel, groupPermissions, usePermissionList, useRefreshTeam, useRoles, type Permission, type Role } from './team.shared'
 
 type Open = { what: 'new' } | { what: 'look' | 'edit' | 'rename' | 'delete'; role: Role } | null
-const system = (r: Role) => r.name === 'ADMIN'
+/** Owner and Administrator: their rights are set by HandyFlow. They can be copied. */
+const system = (r: Role) => r.systemKey === 'OWNER' || r.systemKey === 'ADMINISTRATOR'
 const users = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 
 export function TeamRoles() {
@@ -35,8 +36,9 @@ export function TeamRoles() {
     { key: 'do', title: 'Actions', quiet: true, cell: r => <>
       <button type="button" className="hf-btn secondary" aria-label={`See what ${r.name} may do`} onClick={() => setOpen({ what: 'look', role: r })}>See</button>
       {may && !system(r) && <button type="button" className="hf-btn secondary" aria-label={`Edit permissions of ${r.name}`} onClick={() => setOpen({ what: 'edit', role: r })}>Edit permissions</button>}
+      {may && system(r) && <button type="button" className="hf-btn secondary" aria-label={`Copy ${r.name}`} disabled={clone.isPending} onClick={() => clone.mutate(r.id)}>Copy</button>}
       {may && !system(r) && <Drop name="More" label={`More for ${r.name}`}>{shut => <>
-        <button type="button" className="hf-btn secondary" onClick={() => { shut(); setOpen({ what: 'rename', role: r }) }}>Rename</button>
+        {!r.systemKey && <button type="button" className="hf-btn secondary" onClick={() => { shut(); setOpen({ what: 'rename', role: r }) }}>Rename</button>}
         <button type="button" className="hf-btn secondary" disabled={clone.isPending} onClick={() => { shut(); clone.mutate(r.id) }}>Copy</button>
         <button type="button" className="hf-btn danger" onClick={() => { shut(); remove.reset(); setOpen({ what: 'delete', role: r }) }}>Delete {r.name}</button>
       </>}</Drop>}

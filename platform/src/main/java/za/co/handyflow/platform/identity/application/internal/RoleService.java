@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import za.co.handyflow.platform.identity.access.SystemRoles;
 import za.co.handyflow.platform.identity.domain.model.Permission;
 import za.co.handyflow.platform.identity.domain.model.Role;
 import za.co.handyflow.platform.identity.domain.repository.PermissionRepository;
@@ -23,17 +24,17 @@ public class RoleService {
     private final PermissionRepository permissionRepository;
     private final JdbcTemplate jdbc;
 
-    public Role createDefaultAdminRole(TenantId tenantId) {
-        Role admin = Role.create(
-                tenantId,
-                "ADMIN",
-                "Full system administrator"
-        );
-        // WHY assign ALL permissions to ADMIN?
+    /** The two roles every company has. The first user gets OWNER; nobody is given ADMINISTRATOR yet. Returns OWNER. */
+    public Role createOwnerRole(TenantId tenantId) {
+        Role admin = Role.system(tenantId, SystemRoles.OWNER, "Everything, including the plan, who the administrators are, and approvals");
+        // WHY assign ALL permissions to OWNER?
         // The first user of a tenant is the owner — they need full access.
         // They can create restricted roles for their employees later.
         List<Permission> allPermissions = permissionRepository.findAll();
         allPermissions.forEach(admin::addPermission);
+        Role administrator = Role.system(tenantId, SystemRoles.ADMINISTRATOR, "Runs the company and its people. Approving, paying and signing are given separately");
+        allPermissions.stream().filter(Permission::isAdministratorHolds).forEach(administrator::addPermission);
+        roleRepository.save(administrator);
 
         return roleRepository.save(admin);
     }

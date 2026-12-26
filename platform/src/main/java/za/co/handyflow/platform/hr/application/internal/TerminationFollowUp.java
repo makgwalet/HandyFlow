@@ -27,6 +27,10 @@ public class TerminationFollowUp {
     private final HrEmployeePortalAccessGrantRepository grantRepo;
     private final EmployeeAuditService audit;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.MembershipFacade memberships;
+
     /** What was done, in sentences the person ending employment can read. Empty when there was nothing to do. */
     public List<String> run(TenantId tenantId, HrEmployee emp, UUID actor) {
         List<String> done = new ArrayList<>();
@@ -46,6 +50,15 @@ public class TerminationFollowUp {
         if (closed > 0) {
             done.add("Self-service portal access was closed.");
             audit.record(tenantId, emp.getId(), "PORTAL_CLOSED", closed + " grant(s)", actor);
+        }
+        if (memberships != null && emp.getUserId() != null) {
+            String access = switch (memberships.employmentEnds(tenantId, emp.getUserId(), emp.getEndDate(), actor)) {
+                case ENDED -> "Their HandyFlow sign-in for this company was closed.";
+                case WILL_END -> "Their HandyFlow sign-in for this company closes after the last day, " + emp.getEndDate() + ".";
+                case ONLY_OWNER -> "Their HandyFlow sign-in stays open: they are the only Owner. Make somebody else an Owner, then end their access on the Team page.";
+                case NOT_A_MEMBER -> null;
+            };
+            if (access != null) { done.add(access); audit.record(tenantId, emp.getId(), "SIGN_IN_CLOSED", access, actor); }
         }
         String notice = NoticeRules.summary(emp.getEndType(), emp.getGrossSalary(), emp.getStartDate(), emp.getNoticeGivenOn(), emp.getEndDate());
         if (notice != null) done.add(notice);

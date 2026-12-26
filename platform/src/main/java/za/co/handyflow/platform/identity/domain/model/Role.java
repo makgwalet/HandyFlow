@@ -29,6 +29,14 @@ public class Role {
 
     private String description;
 
+    /** OWNER, ADMINISTRATOR or BEFORE_SPLIT for the roles HandyFlow makes (V1530); null for the company's own. */
+    @Column(name = "system_key")
+    private String systemKey;
+
+    /** The one application this role is for; null for more than one, or for the company itself. */
+    @Column(name = "module_key")
+    private String moduleKey;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
             name = "role_permissions",
@@ -45,6 +53,12 @@ public class Role {
         role.tenantId    = tenantId;
         role.name        = name.toUpperCase().trim();
         role.description = description;
+        return role;
+    }
+
+    public static Role system(TenantId tenantId, String key, String description) {
+        Role role = create(tenantId, key, description);
+        role.systemKey = key;
         return role;
     }
 

@@ -232,7 +232,7 @@ class SignUpIntegrationTest {
         AuthResponse owner = signUp("2-10").session();
         AuthResponse known = registration.register(form("Alpha " + word, "known" + word + "@example.com", "1", List.of(), null), null).session();
         String token = "t".repeat(20) + word;
-        UUID role = jdbc.queryForObject("SELECT id FROM roles WHERE tenant_id = ? AND name = 'ADMIN'", UUID.class, owner.tenantId());
+        UUID role = jdbc.queryForObject("SELECT id FROM roles WHERE tenant_id = ? AND system_key = 'ADMINISTRATOR'", UUID.class, owner.tenantId());
         jdbc.update("INSERT INTO user_invitations (tenant_id, email, first_name, last_name, role_id, invited_by, expires_at, token_hash) VALUES (?, ?, 'K', 'N', ?, ?, ?, ?)",
                 owner.tenantId(), known.email(), role, owner.userId(), Timestamp.from(Instant.now().plus(Duration.ofDays(1))), za.co.handyflow.platform.identity.domain.model.UserInvitation.hashToken(token));
         assertEquals(Boolean.TRUE, users.validateInvitationToken(token).hasAccount());

@@ -10,7 +10,7 @@ export interface TeamUser {
   status: 'ACTIVE' | 'INACTIVE' | 'LOCKED'
   roles: string[]; permissions: string[]; createdAt: string
 }
-export interface Role { id: string; name: string; description: string | null; permissions: string[]; userCount: number }
+export interface Role { id: string; name: string; description: string | null; permissions: string[]; userCount: number; systemKey?: string | null; moduleKey?: string | null }
 export interface Permission { id: string; name: string; description: string; group?: string }
 export interface Invitation {
   id: string; email: string; firstName: string; lastName: string

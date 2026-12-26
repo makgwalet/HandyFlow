@@ -54,10 +54,20 @@ public class JwtService {
     public String generateToken(UUID userId, UUID tenantId,
                                 String email, String firstName,
                                 String lastName, Set<String> permissions) {
+        return generateToken(userId, tenantId, email, firstName, lastName, permissions, 0, System.currentTimeMillis() * 1000);
+    }
+
+    /**
+     * @param accessVersion the version of the membership's access that {@code permissions} belong to ("acv"), see {@link MembershipVersions}
+     * @param rightsAt      when they were read, in microseconds ("rat")
+     */
+    public String generateToken(UUID userId, UUID tenantId, String email, String firstName, String lastName, Set<String> permissions, int accessVersion, long rightsAt) {
         int tcv = tokenVersions != null ? tokenVersions.current(tenantId) : 0;
         return Jwts.builder()
                 .subject(userId.toString())
                 .claims(Map.of(
+                        "acv", accessVersion,
+                        "rat", rightsAt,
                         "tcv", tcv,
                         "tenantId", tenantId.toString(),
                         "email", email,
@@ -150,6 +160,17 @@ public class JwtService {
     public int extractTokenVersion(String token) {
         Integer v = extractClaim(token, claims -> claims.get("tcv", Integer.class));
         return v == null ? 0 : v;
+    }
+
+    /** The access version of the membership; 0 for tokens from before the claim. */
+    public int extractAccessVersion(String token) {
+        Integer v = extractClaim(token, claims -> claims.get("acv", Integer.class));
+        return v == null ? 0 : v;
+    }
+
+    /** When the rights in the token were read, in microseconds; for tokens from before the claim, when it was made. */
+    public long extractRightsAt(String token) {
+        return extractClaim(token, claims -> claims.get("rat") instanceof Number n ? n.longValue() : claims.getIssuedAt() == null ? Long.MAX_VALUE : claims.getIssuedAt().getTime() * 1000);
     }
 
     /** The token's role claim, or null for an ordinary user token. */

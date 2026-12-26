@@ -85,7 +85,7 @@ class AuthServiceTest {
     }
 
     private static Role adminRole(TenantId tenantId) {
-        return Role.create(tenantId, "ADMIN", "Full system administrator");
+        return Role.system(tenantId, "OWNER", "Everything");
     }
 
     @Nested
@@ -157,7 +157,7 @@ class AuthServiceTest {
                     .send(anyString(), anyString(), anyString());
 
             ArgumentCaptor<Tenant> tenantCaptor = ArgumentCaptor.forClass(Tenant.class);
-            when(roleService.createDefaultAdminRole(any())).thenAnswer(inv ->
+            when(roleService.createOwnerRole(any())).thenAnswer(inv ->
                     adminRole(inv.getArgument(0)));
             when(subscriptionQueryFacade.getSubscription(any()))
                     .thenReturn(subscription("PILOT"));
@@ -174,7 +174,7 @@ class AuthServiceTest {
             verify(userRepository).save(userCaptor.capture());
             User savedOwner = userCaptor.getValue();
             assertThat(savedOwner.getEmail()).isEqualTo("owner@zeta.co.za");
-            assertThat(savedOwner.getRoles()).extracting(Role::getName).containsExactly("ADMIN");
+            assertThat(savedOwner.getRoles()).extracting(Role::getName).containsExactly("OWNER");
 
             assertThat(response.accessToken()).isEqualTo("token");
             assertThat(response.subscriptionStatus()).isEqualTo("PILOT");
@@ -192,7 +192,7 @@ class AuthServiceTest {
             when(jwtService.generateToken(any(), any(), any(), any(), any(), any())).thenReturn("token");
             when(jwtService.getExpirationSeconds()).thenReturn(86400L);
             when(emailVerificationService.createToken(any(), any())).thenReturn("verify-token");
-            when(roleService.createDefaultAdminRole(any())).thenAnswer(inv -> adminRole(inv.getArgument(0)));
+            when(roleService.createOwnerRole(any())).thenAnswer(inv -> adminRole(inv.getArgument(0)));
             when(subscriptionQueryFacade.getSubscription(any()))
                     .thenThrow(new RuntimeException("billing service unavailable"));
 

@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.identity.application.internal;
 
+import za.co.handyflow.platform.identity.access.SystemRoles;
+
 import java.util.Locale;
 import java.util.Set;
 
@@ -8,8 +10,6 @@ public final class RoleTemplateRules {
 
     private RoleTemplateRules() {}
 
-    /** The administrator role is the owner's: it is never created, renamed, cloned over or removed from here. */
-    public static final String ADMIN = "ADMIN";
     public static final int MAX_NAME = 100;
 
     public enum Action { CREATE, ALREADY_SEEDED, NAME_TAKEN }
@@ -35,7 +35,7 @@ public final class RoleTemplateRules {
         String s = normalise(raw);
         if (s == null) return "Give the role a name.";
         if (s.length() > MAX_NAME) return "A role name can be at most " + MAX_NAME + " characters.";
-        if (ADMIN.equals(s)) return "ADMIN is reserved for the company's administrator role.";
+        if (SystemRoles.RESERVED_NAMES.contains(s)) return s + " is reserved for a role of HandyFlow. Choose another name.";
         return null;
     }
 

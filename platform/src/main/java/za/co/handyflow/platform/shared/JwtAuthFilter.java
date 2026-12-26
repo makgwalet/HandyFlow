@@ -28,6 +28,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private TokenVersions tokenVersions;
 
+    /** Optional so the filter still builds in tests that do not wire it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MembershipVersions memberships;
+
+    /** On a request whose token was refused because the person's access changed: the answer is then 401 ACCESS_CHANGED, and the browser renews the token. */
+    public static final String ACCESS_CHANGED = "handyflow.access-changed";
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // Guard-app requests carry a guard token (no permissions, different claims) and are handled only by GuardJwtFilter. Running this filter on them used to
@@ -47,6 +54,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         }
     }
 
+    /** Somebody's access was changed, suspended or ended after this token was made. */
+    private boolean staleForMember(String jwt) {
+        if (memberships == null || jwtService.isImpersonation(jwt)) return false;
+        try {
+            return memberships.refuses(java.util.UUID.fromString(jwtService.extractUserId(jwt)), jwtService.extractAccessVersion(jwt), jwtService.extractRightsAt(jwt));
+        } catch (IllegalArgumentException e) {
+            return false;   // no person behind it
+        }
+    }
+
     @Override
     protected void doFilterInternal(
             @NonNull HttpServletRequest request,
@@ -63,7 +80,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
                     if (jwtService.isTokenValid(jwt) && !jwtService.mayActAsTenantUser(jwt)) {
                         log.warn("A guard session token was presented on a company route and was ignored");
-                    } else if (jwtService.isTokenValid(jwt) && !staleForTenant(jwt)) {
+                    } else if (jwtService.isTokenValid(jwt) && (staleForTenant(jwt) || staleForMember(jwt))) {
+                        request.setAttribute(ACCESS_CHANGED, true);
+                    } else if (jwtService.isTokenValid(jwt)) {
                         String userId   = jwtService.extractUserId(jwt);
                         String tenantId = jwtService.extractTenantId(jwt);
                         Set<String> permissions = jwtService.extractPermissions(jwt);

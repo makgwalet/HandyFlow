@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.identity.access.SystemRoles;
 import za.co.handyflow.platform.identity.domain.model.Permission;
 import za.co.handyflow.platform.identity.domain.model.Role;
 import za.co.handyflow.platform.identity.domain.repository.RoleRepository;
@@ -25,7 +26,7 @@ import java.util.stream.Collectors;
 
 /**
  * Renaming, cloning and deleting a company's roles. Starting roles are ordinary roles, so they go through here like any other.
- * The ADMIN role (the owner's) can be none of these. Nobody is given a role by any of it.
+ * The roles HandyFlow makes (Owner, Administrator) can be none of these, only copied. Nobody is given a role by any of it.
  */
 @Slf4j
 @Service
@@ -40,7 +41,7 @@ public class RoleAdminService {
     @Transactional
     public RoleResponse update(TenantId tenantId, UUID roleId, UpdateRoleRequest req) {
         Role role = find(tenantId, roleId);
-        requireNotAdmin(role, "The ADMIN role cannot be renamed.");
+        requireOwn(role, "The " + role.getName() + " role cannot be renamed.");
         String problem = RoleTemplateRules.nameProblem(req.name());
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "ROLE_NAME_INVALID");
         String name = RoleTemplateRules.normalise(req.name());
@@ -85,7 +86,7 @@ public class RoleAdminService {
     @Transactional
     public void delete(TenantId tenantId, UUID roleId) {
         Role role = find(tenantId, roleId);
-        requireNotAdmin(role, "The ADMIN role cannot be deleted.");
+        if (SystemRoles.fixed(role.getSystemKey())) throw new HandyFlowException("The " + role.getName() + " role cannot be deleted.", HttpStatus.FORBIDDEN, "ROLE_IS_SYSTEM");
         int holders = userRepository.countByTenantIdAndRoleName(tenantId, role.getName());
         if (holders > 0) {
             throw new HandyFlowException("This role is held by " + holders + " user" + (holders == 1 ? "" : "s")
@@ -105,12 +106,12 @@ public class RoleAdminService {
         return roleRepository.findByIdAndTenantId(roleId, tenantId).orElseThrow(() -> new ResourceNotFoundException("Role", roleId.toString()));
     }
 
-    private static void requireNotAdmin(Role role, String message) {
-        if (RoleTemplateRules.ADMIN.equals(role.getName())) throw new HandyFlowException(message, HttpStatus.FORBIDDEN, "ROLE_ADMIN_PROTECTED");
+    private static void requireOwn(Role role, String message) {
+        if (role.getSystemKey() != null) throw new HandyFlowException(message, HttpStatus.FORBIDDEN, "ROLE_IS_SYSTEM");
     }
 
     private RoleResponse view(TenantId tenantId, Role r) {
-        return new RoleResponse(r.getId(), r.getName(), r.getDescription(), names(r), userRepository.countByTenantIdAndRoleName(tenantId, r.getName()));
+        return new RoleResponse(r.getId(), r.getName(), r.getDescription(), names(r), userRepository.countByTenantIdAndRoleName(tenantId, r.getName()), r.getSystemKey(), r.getModuleKey());
     }
 
     private static Set<String> names(Role r) {

@@ -63,6 +63,10 @@ public class RefreshTokenService {
     @Value("${app.security.jwt.refresh-expiration-ms}")
     private long refreshExpirationMs;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.access.MembershipRights rights;
+
     static final java.time.Duration LOST_ANSWER = java.time.Duration.ofSeconds(30);
 
     public record IssuedToken(String rawToken, Instant expiresAt) {}
@@ -188,10 +192,11 @@ public class RefreshTokenService {
         }
         refreshTokenRepository.save(existing);
 
-        java.util.Set<String> permissions = tokenPermissions.forToken(existing.getTenantId(), user.getPermissionNames());
-        String newAccessToken = jwtService.generateToken(
-                user.getId(), existing.getTenantId(), user.getEmail(),
-                user.getFirstName(), user.getLastName(), permissions);
+        var now = rights == null ? null : rights.of(user.getId());
+        java.util.Set<String> permissions = tokenPermissions.forToken(existing.getTenantId(), now == null ? user.getPermissionNames() : now.permissions());
+        String newAccessToken = now == null
+                ? jwtService.generateToken(user.getId(), existing.getTenantId(), user.getEmail(), user.getFirstName(), user.getLastName(), permissions)
+                : jwtService.generateToken(user.getId(), existing.getTenantId(), user.getEmail(), user.getFirstName(), user.getLastName(), permissions, now.version(), now.readAt());
 
         return new RefreshResult(
                 newAccessToken, jwtService.getExpirationSeconds(),

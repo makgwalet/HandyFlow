@@ -84,6 +84,14 @@ public class AuthService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private Accounts accounts;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.access.RoleAssignments assignments;
+
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.access.MembershipRights rights;
+
     /** Address of the web app, for links in emails. */
     @org.springframework.beans.factory.annotation.Value("${app.frontend.url:" + FrontendLinks.DEFAULT + "}")
     private String frontendUrl = FrontendLinks.DEFAULT;
@@ -128,8 +136,8 @@ public class AuthService {
         );
         tenantRepository.save(tenant);
 
-        Role adminRole = roleService.createDefaultAdminRole(tenant.getTenantId());
-        // The three Creative Studio starting roles. Nobody is given them; the owner holds ADMIN.
+        Role ownerRole = roleService.createOwnerRole(tenant.getTenantId());
+        // The three Creative Studio starting roles. Nobody is given them; the owner holds OWNER.
         roleService.seedStartingRoles(tenant.getTenantId());
 
         User owner = User.create(
@@ -139,7 +147,8 @@ public class AuthService {
                 request.firstName(),
                 request.lastName()
         );
-        owner.assignRole(adminRole);
+        if (assignments != null) assignments.because(null, "Signed the company up");
+        owner.assignRole(ownerRole);
         userRepository.save(owner);
 
         log.info("Registered new tenant={} owner={}", tenant.getSlug(), owner.getId());
@@ -364,14 +373,13 @@ public class AuthService {
     }
 
     private AuthResponse buildAuthResponse(User user, Tenant tenant) {
-        java.util.Set<String> permissions = tokenPermissions.forToken(tenant.getId(), user.getPermissionNames());
-        String token = jwtService.generateToken(
-                user.getId(),
-                tenant.getId(),
-                user.getEmail(),
-                user.getFirstName(), user.getLastName(),
-                permissions
-        );
+        // Read again and in one go with the access version, see MembershipRights. Flushed first: at a sign-up the person was only just added.
+        if (rights != null) userRepository.flush();
+        var now = rights == null ? null : rights.of(user.getId());
+        java.util.Set<String> permissions = tokenPermissions.forToken(tenant.getId(), now == null ? user.getPermissionNames() : now.permissions());
+        String token = now == null
+                ? jwtService.generateToken(user.getId(), tenant.getId(), user.getEmail(), user.getFirstName(), user.getLastName(), permissions)
+                : jwtService.generateToken(user.getId(), tenant.getId(), user.getEmail(), user.getFirstName(), user.getLastName(), permissions, now.version(), now.readAt());
 
         // FIX: expiresIn was hardcoded to 86400L, completely independent
         // of JwtService's own configured app.security.jwt.expiration-ms —

@@ -12,7 +12,7 @@ import { useToastStore } from "../../store/toast.store"
 
 const user = (id: string, firstName: string, over = {}) => ({ id, email: `${firstName.toLowerCase()}@x.co`, firstName, lastName: "Nkosi", phone: null, jobTitle: null, department: "Sales", status: "ACTIVE", roles: ["MANAGER"], permissions: [], createdAt: "2026-01-01T00:00:00Z", ...over })
 const users = [user("u1", "Me"), user("u2", "Thandi"), user("u3", "Old", { status: "INACTIVE", department: null })]
-const roles = [{ id: "r1", name: "ADMIN", description: null, permissions: ["USER_READ"], userCount: 1 }, { id: "r2", name: "MANAGER", description: "Runs a branch", permissions: ["USER_READ"], userCount: 2 }]
+const roles = [{ id: "r1", name: "OWNER", systemKey: "OWNER", description: null, permissions: ["USER_READ"], userCount: 1 }, { id: "r2", name: "MANAGER", description: "Runs a branch", permissions: ["USER_READ"], userCount: 2 }]
 
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><TeamTab /></MemoryRouter></QueryClientProvider>)
 const said = () => useToastStore.getState().toasts.map(t => t.message)
@@ -93,7 +93,7 @@ describe("Team: roles", () => {
     api.get.mockImplementation((u: string) => Promise.resolve({ data: u.endsWith("/users") ? users : u.endsWith("/roles") ? roles : u.endsWith("/permissions") ? rights : [] }))
     api.put.mockResolvedValue({ data: null })
     show(); fireEvent.click(await screen.findByRole("button", { name: "Roles (2)" }))
-    expect(screen.queryByRole("button", { name: "Edit permissions of ADMIN" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Edit permissions of OWNER" })).toBeNull()
     press("Edit permissions of MANAGER")
     expect(((await screen.findByRole("checkbox", { name: "USER_READ" })) as HTMLInputElement).checked).toBe(true)
     fireEvent.click(screen.getByRole("checkbox", { name: "FLEET_READ" })); press("Save permissions")

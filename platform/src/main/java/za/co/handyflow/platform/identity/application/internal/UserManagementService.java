@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.identity.access.SystemRoles;
 import za.co.handyflow.platform.identity.domain.model.*;
 import za.co.handyflow.platform.identity.domain.repository.*;
 import za.co.handyflow.platform.identity.dto.request.*;
@@ -48,6 +49,18 @@ public class UserManagementService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.identity.accounts.Accounts accounts;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.access.RoleAssignments assignments;
+
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.access.Memberships memberships;
+
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.access.MembershipRights rights;
+
     private final RefreshTokenSecuritySweep securitySweep;
     private final TokenPermissions tokenPermissions;
     private final za.co.handyflow.platform.shared.TokenVersions tokenVersions;
@@ -64,6 +77,10 @@ public class UserManagementService {
     private static HandyFlowException notFound(String message) {
         return new HandyFlowException(message, HttpStatus.NOT_FOUND, "NOT_FOUND");
     }
+    private static HandyFlowException lastOwner() {
+        return new HandyFlowException("They are the only Owner. Make somebody else an Owner first.", HttpStatus.CONFLICT, "LAST_OWNER");
+    }
+
     private static HandyFlowException forbidden(String message) {
         return new HandyFlowException(message, HttpStatus.FORBIDDEN, "FORBIDDEN");
     }
@@ -110,6 +127,7 @@ public class UserManagementService {
             if (userId.equals(currentUserIdOrNull()))
                 throw new HandyFlowException("You cannot change your own role. Ask another administrator.",
                         HttpStatus.FORBIDDEN, GrantCeiling.CODE);
+            if (assignments != null) assignments.requireOwnerFor(tenantId, currentUserIdOrNull(), userId, role.getSystemKey());
             GrantCeiling.assertWithin(callerAuth, permissionNames(role), "assign the role " + role.getName());
             za.co.handyflow.platform.shared.TierLimitGate roleGate = tierGate == null ? null : tierGate.getIfAvailable();
             if (roleGate != null) roleGate.requireRoomForRoleChange(tenantId, userId, role.getId());
@@ -122,28 +140,29 @@ public class UserManagementService {
             // endpoint has no self-edit restriction the way
             // setUserStatus()'s deactivate path does. That's a genuine
             // lockout: ROLE_MANAGE/USER_UPDATE are both ADMIN-only
-            // permissions by default (see RoleService.createDefaultAdminRole()),
+            // permissions by default (see RoleService.createOwnerRole()),
             // so a tenant with zero remaining admins has no user left
             // who can grant admin back to anyone, including via this
             // same endpoint. Only blocks the specific case that causes
             // the lockout — moving the LAST active admin OFF the ADMIN
             // role — not admin-to-admin edits or changing a non-admin's
             // role, which are always safe.
-            boolean wasActiveAdmin = user.isActive()
-                    && user.getRoles().stream().anyMatch(r -> "ADMIN".equals(r.getName()));
-            boolean stillAdmin = "ADMIN".equals(role.getName());
-            if (wasActiveAdmin && !stillAdmin) {
-                int activeAdmins = userRepository.countByTenantIdAndRoleNameAndStatus(
-                        tenantId, "ADMIN", User.UserStatus.ACTIVE);
-                if (activeAdmins <= 1) {
-                    throw bad("Cannot change this user's role — they are the only remaining " +
-                            "administrator. Promote another user to ADMIN first.");
+            boolean wasActiveOwner = user.isActive()
+                    && user.getRoles().stream().anyMatch(r -> SystemRoles.OWNER.equals(r.getSystemKey()));
+            boolean stillOwner = SystemRoles.OWNER.equals(role.getSystemKey());
+            if (wasActiveOwner && !stillOwner) {
+                int activeOwners = userRepository.countByTenantIdAndRoleNameAndStatus(
+                        tenantId, SystemRoles.OWNER, User.UserStatus.ACTIVE);
+                if (activeOwners <= 1) {
+                    throw lastOwner();
                 }
             }
 
             Set<String> before = user.getRoles().stream().map(Role::getName).collect(Collectors.toCollection(TreeSet::new));
+            if (assignments != null) assignments.because(currentUserIdOrNull(), "Role changed on the Team page");
             user.clearRoles();
             user.assignRole(role);
+            if (assignments != null) assignments.accessChanged(userId);
             tokenVersions.bump(tenantId.getValue());
             auditService.record(tenantId, "USER_ROLE_CHANGED", "USER", user.getId(), user.getEmail(),
                     Map.of("roles", before), Map.of("roles", Set.of(role.getName())));
@@ -185,18 +204,22 @@ public class UserManagementService {
         // shape as updateUser()'s new role-reassignment check above;
         // only fires on the deactivate path (active=false) and only
         // when this user is currently an active admin.
+        if (assignments != null) assignments.requireOwnerFor(tenantId, requestingUserId, userId, null);
         if (!active && user.isActive()
-                && user.getRoles().stream().anyMatch(r -> "ADMIN".equals(r.getName()))) {
-            int activeAdmins = userRepository.countByTenantIdAndRoleNameAndStatus(
-                    tenantId, "ADMIN", User.UserStatus.ACTIVE);
-            if (activeAdmins <= 1) {
-                throw bad("Cannot deactivate this user — they are the only remaining " +
-                        "administrator. Promote another user to ADMIN first.");
+                && user.getRoles().stream().anyMatch(r -> SystemRoles.OWNER.equals(r.getSystemKey()))) {
+            int activeOwners = userRepository.countByTenantIdAndRoleNameAndStatus(
+                    tenantId, SystemRoles.OWNER, User.UserStatus.ACTIVE);
+            if (activeOwners <= 1) {
+                throw lastOwner();
             }
         }
 
         if (active) user.activate(); else user.deactivate();
         userRepository.save(user);
+        if (memberships != null) {
+            userRepository.flush();
+            if (active) memberships.reopen(userId); else assignments.accessChanged(userId);
+        }
         auditService.record(tenantId, active ? "USER_REACTIVATED" : "USER_DEACTIVATED", "USER",
                 user.getId(), user.getEmail(), null, null);
         if (!active) {
@@ -292,6 +315,7 @@ public class UserManagementService {
                 .orElseGet(() -> createDefaultEmployeeRole(tenantId));
 
         // IAM Phase 0.1: cannot invite someone into a role that carries access the inviter lacks.
+        if (assignments != null) assignments.requireOwnerFor(tenantId, invitedBy, null, role.getSystemKey());
         GrantCeiling.assertWithin(GrantCeiling.callerAuthorities(), permissionNames(role),
                 "invite someone as " + role.getName());
 
@@ -439,6 +463,7 @@ public class UserManagementService {
         );
         if (inv.getJobTitle()   != null) user.setJobTitle(inv.getJobTitle());
         if (inv.getDepartment() != null) user.setDepartment(inv.getDepartment());
+        if (assignments != null) assignments.because(inv.getInvitedBy(), "Accepted an invitation");
         user.assignRole(inv.getRole());
         user.verifyEmail();   // the link was sent to this address and nowhere else
         userRepository.save(user);
@@ -473,14 +498,13 @@ public class UserManagementService {
                         "Tenant", inv.getTenantId().getValue().toString()));
 
         // Return an AuthResponse so the user is logged in immediately after accepting
-        java.util.Set<String> permissions = tokenPermissions.forToken(inv.getTenantId().getValue(), user.getPermissionNames());
-        String token = jwtService.generateToken(
-                user.getId(),
-                inv.getTenantId().getValue(),   // UUID from TenantId
-                user.getEmail(),
-                user.getFirstName(), user.getLastName(),
-                permissions
-        );
+        if (rights != null) userRepository.flush();
+        var now = rights == null ? null : rights.of(user.getId());
+        UUID tenantUuid = inv.getTenantId().getValue();
+        java.util.Set<String> permissions = tokenPermissions.forToken(tenantUuid, now == null ? user.getPermissionNames() : now.permissions());
+        String token = now == null
+                ? jwtService.generateToken(user.getId(), tenantUuid, user.getEmail(), user.getFirstName(), user.getLastName(), permissions)
+                : jwtService.generateToken(user.getId(), tenantUuid, user.getEmail(), user.getFirstName(), user.getLastName(), permissions, now.version(), now.readAt());
         return new AuthResponse(
                 token, "Bearer", jwtService.getExpirationSeconds(),
                 user.getId(),
@@ -533,8 +557,8 @@ public class UserManagementService {
         Role role = roleRepository.findByIdAndTenantId(roleId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Role", roleId.toString()));
 
-        if ("ADMIN".equals(role.getName()))
-            throw forbidden("The ADMIN role permissions cannot be modified");
+        if (SystemRoles.fixed(role.getSystemKey()))
+            throw new HandyFlowException("The rights of " + role.getName() + " are set by HandyFlow. Copy the role to change them.", HttpStatus.FORBIDDEN, "ROLE_IS_SYSTEM");
 
         Set<String> before = permissionNames(role);
         List<Permission> requested = (permissionIds != null && !permissionIds.isEmpty())
@@ -617,7 +641,7 @@ public class UserManagementService {
                 r.getId(), r.getName(), r.getDescription(),
                 r.getPermissions().stream()
                         .map(Permission::getName).collect(Collectors.toSet()),
-                count
+                count, r.getSystemKey(), r.getModuleKey()
         );
     }
 

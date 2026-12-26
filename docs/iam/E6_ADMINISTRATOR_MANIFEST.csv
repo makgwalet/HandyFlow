@@ -422,3 +422,313 @@ VIP_DETAIL_ACCESS,security,YES,operational
 WAREHOUSING_ADMIN,warehousing,YES,operational
 WAREHOUSING_MANAGE,warehousing,YES,operational
 WAREHOUSING_READ,warehousing,YES,operational
+ACCOUNTANT_FEE_WRITEOFF,accountant,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+AGRICULTURE_BUDGET_MANAGE,agriculture,YES,by the rule of V1530: no approval or payment or financial right
+AGRICULTURE_CAPTURE,agriculture,YES,by the rule of V1530: no approval or payment or financial right
+AGRICULTURE_COMPLIANCE_MANAGE,agriculture,YES,by the rule of V1530: no approval or payment or financial right
+AGRICULTURE_COST_MANAGE,agriculture,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+AGRICULTURE_CROP_MANAGE,agriculture,YES,by the rule of V1530: no approval or payment or financial right
+AGRICULTURE_FARM_SETUP_MANAGE,agriculture,YES,by the rule of V1530: no approval or payment or financial right
+AGRICULTURE_INVENTORY_MANAGE,agriculture,YES,by the rule of V1530: no approval or payment or financial right
+AGRICULTURE_LIVESTOCK_MANAGE,agriculture,YES,by the rule of V1530: no approval or payment or financial right
+AGRICULTURE_SALES_MANAGE,agriculture,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+AGRICULTURE_TASK_EXECUTE,agriculture,YES,by the rule of V1530: no approval or payment or financial right
+AGRICULTURE_TASK_MANAGE,agriculture,YES,by the rule of V1530: no approval or payment or financial right
+AUDITPRACTICE_ADMIN,auditpractice,YES,by the rule of V1530: no approval or payment or financial right
+AUDITPRACTICE_MANAGE,auditpractice,YES,by the rule of V1530: no approval or payment or financial right
+AUDITPRACTICE_READ,auditpractice,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_ACTION_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_AI_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_AI_USE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_COMMITTEE_READ,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_CROSS_ENTITY_READ,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_DOCUMENT_CLEANUP,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_DOCUMENT_MIGRATE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_ENGAGEMENT_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_EVIDENCE_READ_LOG,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_EXTERNAL_SHARE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_FINDING_CLOSE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_FINDING_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_FOLLOWUP_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_HEAD_APPROVE,internal-audit,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+AUDIT_INVESTIGATE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_MONITORING_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_PLAN_APPROVE,internal-audit,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+AUDIT_PLAN_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_PROGRAMME_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_QUALITY_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_READ,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_REPORT_ISSUE,internal-audit,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+AUDIT_REPORT_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_RISK_OVERRIDE,internal-audit,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+AUDIT_RISK_REGISTER_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_SETTINGS_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_TESTING_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_UNIVERSE_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_WORKPAPER_MANAGE,internal-audit,YES,by the rule of V1530: no approval or payment or financial right
+AUDIT_WORKPAPER_REVIEW,internal-audit,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+BOOKINGAGENCY_BILLING,bookingagency,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+BOOKINGAGENCY_BOOK,bookingagency,YES,by the rule of V1530: no approval or payment or financial right
+BOOKINGAGENCY_SETUP,bookingagency,YES,by the rule of V1530: no approval or payment or financial right
+BOOKINGS_BOOK,bookings,YES,by the rule of V1530: no approval or payment or financial right
+BOOKINGS_OWN,bookings,YES,by the rule of V1530: no approval or payment or financial right
+BOOKINGS_SETUP,bookings,YES,by the rule of V1530: no approval or payment or financial right
+BOOKKEEPING_ALL_CLIENTS,bookkeeping,YES,by the rule of V1530: no approval or payment or financial right
+BOOKKEEPING_ASSIGN,bookkeeping,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+BOOKKEEPING_BILLING,bookkeeping,YES,by the rule of V1530: no approval or payment or financial right
+BOOKKEEPING_JOURNAL_POST,bookkeeping,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+BOOKKEEPING_PERIOD_CLOSE,bookkeeping,YES,by the rule of V1530: no approval or payment or financial right
+BOOKKEEPING_PERIOD_REOPEN,bookkeeping,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+CLINIC_CREDIT_NOTE_APPROVE,clinic,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+CLINIC_CREDIT_NOTE_ISSUE,clinic,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+CLINIC_REPORT_READ,clinic,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+COMPLIANCE_PACKAGE_APPROVE,compliancetender,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+COMPLIANCE_PRICING_APPROVE,compliancetender,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+COMPLIANCE_SERVICES_APPROVE_LEVEL1,complianceservices,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+COMPLIANCE_SERVICES_BILLING_MANAGE,complianceservices,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+COMPLIANCE_SERVICES_IMPORT_MANAGE,complianceservices,YES,by the rule of V1530: no approval or payment or financial right
+COMPLIANCE_SERVICES_PORTAL_MANAGE,complianceservices,YES,by the rule of V1530: no approval or payment or financial right
+COMPLIANCE_SERVICES_PROVIDERS_MANAGE,complianceservices,YES,by the rule of V1530: no approval or payment or financial right
+COMPLIANCE_SERVICES_QUALITY_MANAGE,complianceservices,YES,by the rule of V1530: no approval or payment or financial right
+COMPLIANCE_SERVICES_QUOTES_MANAGE,complianceservices,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+COMPLIANCE_TECHNICAL_REVIEW,compliancetender,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+CONTRACTS_CONFIDENTIAL,contracting,YES,by the rule of V1530: no approval or payment or financial right
+CONTRACTS_READ,contracting,YES,by the rule of V1530: no approval or payment or financial right
+CONTRACTS_SIGN,contracting,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+CONTRACTS_TEMPLATES,contracting,YES,by the rule of V1530: no approval or payment or financial right
+CREATIVE_CLIENT,creative,YES,by the rule of V1530: no approval or payment or financial right
+CREATIVE_FINANCE,creative,YES,by the rule of V1530: no approval or payment or financial right
+CREATIVE_PRODUCE,creative,YES,by the rule of V1530: no approval or payment or financial right
+CRM_ADMIN,crm,YES,by the rule of V1530: no approval or payment or financial right
+CRM_AUDIT_READ,crm,YES,by the rule of V1530: no approval or payment or financial right
+CRM_INTEGRATIONS,crm,YES,by the rule of V1530: no approval or payment or financial right
+CRM_TARGETS_MANAGE,crm,YES,by the rule of V1530: no approval or payment or financial right
+CUSTOMER_EXPORT,crm,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+CUSTOMER_MERGE,crm,YES,by the rule of V1530: no approval or payment or financial right
+DEBTCOLLECTION_ALL_TEAMS,debtcollection,YES,by the rule of V1530: no approval or payment or financial right
+DESK_CONFIDENTIAL,desk,YES,by the rule of V1530: no approval or payment or financial right
+DESK_VIEW_ALL,desk,YES,by the rule of V1530: no approval or payment or financial right
+ENTITY_MANAGE,organisation,YES,by the rule of V1530: no approval or payment or financial right
+ENTITY_READ,organisation,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_APPROVE,events,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+EVENTS_AUDIT_READ,events,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_BUDGET_APPROVE,events,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+EVENTS_BUDGET_MANAGE,events,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+EVENTS_BUDGET_READ,events,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+EVENTS_CANCEL,events,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_CHECKIN,events,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_EXPORT,events,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+EVENTS_INCIDENT_REPORT,events,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_OPS_MANAGE,events,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_OPS_READ,events,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_PAYMENTS_MANAGE,events,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+EVENTS_PAYMENTS_READ,events,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+EVENTS_REFUND,events,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+EVENTS_REGISTRATION_MANAGE,events,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_REPORTS_READ,events,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_SUPPLIER_MANAGE,events,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_TICKETING_MANAGE,events,YES,by the rule of V1530: no approval or payment or financial right
+EVENTS_WRITE,events,YES,by the rule of V1530: no approval or payment or financial right
+EXTERNAL_AUDIT_ENGAGEMENT_MANAGE,auditor,YES,by the rule of V1530: no approval or payment or financial right
+EXTERNAL_AUDIT_MANAGE,auditor,YES,by the rule of V1530: no approval or payment or financial right
+EXTERNAL_AUDIT_READ,auditor,YES,by the rule of V1530: no approval or payment or financial right
+EXTERNAL_AUDIT_SHARE,auditor,YES,by the rule of V1530: no approval or payment or financial right
+FLEET_DEFECT_MANAGE,fleet,YES,by the rule of V1530: no approval or payment or financial right
+FLEET_DRIVER_MANAGE,fleet,YES,by the rule of V1530: no approval or payment or financial right
+FLEET_FUEL_RECORD,fleet,YES,by the rule of V1530: no approval or payment or financial right
+FLEET_INCIDENT_MANAGE,fleet,YES,by the rule of V1530: no approval or payment or financial right
+FLEET_INSPECTION_PERFORM,fleet,YES,by the rule of V1530: no approval or payment or financial right
+FLEET_TRIP_RECORD,fleet,YES,by the rule of V1530: no approval or payment or financial right
+FLEET_TYRE_BATTERY_MANAGE,fleet,YES,by the rule of V1530: no approval or payment or financial right
+FLEET_VEHICLE_MANAGE,fleet,YES,by the rule of V1530: no approval or payment or financial right
+FLEET_WORKSHOP_MANAGE,fleet,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_ARRIVAL_CHECK_OVERRIDE,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_COMPLIANCE_MANAGE,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_COMPLIANCE_VERIFY,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_CONFIGURATION_MANAGE,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_CONFIGURATION_READ,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_CREDIT_OVERRIDE,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_CUSTOMERS_MANAGE,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_DIP_RECORD,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_DISTRIBUTION_MANAGE,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_DRIVER,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_ELIGIBILITY_REVIEW,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_EVIDENCE_VERIFY,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_FORECOURT,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_FORECOURT_MANAGE,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_OPERATIONS_MANAGE,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_ORDERS_MANAGE,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_POD_EXCEPTION_APPROVE,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_PORTAL_MANAGE,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_PRICING_MANAGE,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_PURCHASING_MANAGE,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_SHIFT_SUPERVISE,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_STOCK_ADJUST,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_STOCK_ADJUST_APPROVE,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_STOCK_MANAGE,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_SUPPLIER_APPROVE,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_SUPPLIER_BANK_EDIT,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_SUPPLIER_BANK_READ,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_SUPPLIER_BANK_VERIFY,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_SUPPLIER_INVOICE_MANAGE,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+FUEL_TRANSPORT_MANAGE,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_TRUCKSTOP_MANAGE,fuel,YES,by the rule of V1530: no approval or payment or financial right
+FUEL_VARIANCE_REVIEW,fuel,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+INSURANCEBROKERAGE_VIEW_ALL,insurancebrokerage,YES,by the rule of V1530: no approval or payment or financial right
+INSURANCE_AUDIT_READ,insurance,YES,by the rule of V1530: no approval or payment or financial right
+INSURANCE_CLAIM_MANAGE,insurance,YES,by the rule of V1530: no approval or payment or financial right
+INSURANCE_CLAIM_READ,insurance,YES,by the rule of V1530: no approval or payment or financial right
+INSURANCE_CLAIM_SETTLE_APPROVE,insurance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+INSURANCE_DOCUMENT_MANAGE,insurance,YES,by the rule of V1530: no approval or payment or financial right
+INSURANCE_EXPORT,insurance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+INSURANCE_POLICY_MANAGE,insurance,YES,by the rule of V1530: no approval or payment or financial right
+INSURANCE_POLICY_READ,insurance,YES,by the rule of V1530: no approval or payment or financial right
+INSURANCE_PREMIUM_MANAGE,insurance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+INSURANCE_PREMIUM_READ,insurance,YES,by the rule of V1530: no approval or payment or financial right
+INVOICE_APPROVE,unassigned,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_APPLICABILITY_APPROVE,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_APPLICABILITY_ASSESS,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_ATTESTATION_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_AUDIT_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_BCM_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_CAPA_APPROVE,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_CHANGE_REVIEW,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_CHARTER_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_CONTROL_ASSESS,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_CONTROL_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_CONTROL_TEST,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_CONTROL_TEST_REVIEW,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_ESG_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_ETHICS_REVIEW,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_FICA_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_FINDING_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_FINDING_VERIFY,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_GOVERNANCE_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_INCIDENT_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_LICENCE_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_MONITOR_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_POLICY_APPROVE,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_POLICY_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_PRIVACY_APPROVE,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_PRIVACY_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_PROVIDER_CONSULT,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_PROVIDER_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_PROVIDER_SUBMIT,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_REGULATION_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_REPORT_EXPORT,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_RISK_ACCEPT,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_RISK_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALCOMPLIANCE_THIRDPARTY_APPROVE,legalcompliance,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALCOMPLIANCE_THIRDPARTY_MANAGE,legalcompliance,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_CONFLICT_REVIEW,legalpractice,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALPRACTICE_CONFLICT_RUN,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_DEADLINE_COMPUTE,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_DEADLINE_RULES,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_DOCUMENT_HOLD,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_DOCUMENT_OVERRIDE,legalpractice,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALPRACTICE_DOCUMENT_WRITE,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_KYC_APPROVE,legalpractice,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALPRACTICE_KYC_APPROVE_SENIOR,legalpractice,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALPRACTICE_KYC_PREPARE,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_KYC_SETTINGS,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_LITIGATION_CONCLUDE,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_LITIGATION_MANAGE,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_REPORT_VIEW,legalpractice,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALPRACTICE_TASK_WRITE,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_TRUST_PAYMENT_APPROVE,legalpractice,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALPRACTICE_TRUST_PAYMENT_REQUEST,legalpractice,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALPRACTICE_TRUST_RECEIVE,legalpractice,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALPRACTICE_TRUST_RECONCILE,legalpractice,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALPRACTICE_TRUST_RECONCILE_APPROVE,legalpractice,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+LEGALPRACTICE_WALL_AUDIT,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_WALL_MANAGE,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+LEGALPRACTICE_WORKFLOW_MANAGE,legalpractice,YES,by the rule of V1530: no approval or payment or financial right
+ONBOARDING_MANAGE,core,YES,by the rule of V1530: no approval or payment or financial right
+PAYMENT_EVENTS_APPLY,platform,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+PAYMENT_EVENTS_APPROVE,platform,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+PAYMENT_EVENTS_MANAGE,platform,YES,by the rule of V1530: no approval or payment or financial right
+PAYROLLBUREAU_APPROVE,unassigned,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+PLATFORM_API_KEYS_APPROVE,platform,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+PLATFORM_API_KEYS_MANAGE,platform,YES,by the rule of V1530: no approval or payment or financial right
+PM_COST_READ,projects,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+POPIA_ERASE,crm,YES,by the rule of V1530: no approval or payment or financial right
+POS_CARD_ADJUST,pos,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+POS_CARD_ISSUE,pos,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+POS_LOYALTY_ADMIN,pos,YES,by the rule of V1530: no approval or payment or financial right
+POS_VOID,pos,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+PROPERTY_APPROVE,property,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+PROPERTY_FINANCE,property,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+PROPERTY_LEASE,property,YES,by the rule of V1530: no approval or payment or financial right
+PROPERTY_POPIA,property,YES,by the rule of V1530: no approval or payment or financial right
+PROPERTY_SETUP,property,YES,by the rule of V1530: no approval or payment or financial right
+RECRUITMENTAGENCY_AUDIT,recruitmentagency,YES,by the rule of V1530: no approval or payment or financial right
+RECRUITMENTAGENCY_BILLING_MANAGE,recruitmentagency,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+RECRUITMENTAGENCY_CANDIDATE_READ,recruitmentagency,YES,by the rule of V1530: no approval or payment or financial right
+RECRUITMENTAGENCY_CV,recruitmentagency,YES,by the rule of V1530: no approval or payment or financial right
+RECRUITMENTAGENCY_PLACEMENT_MANAGE,recruitmentagency,YES,by the rule of V1530: no approval or payment or financial right
+SCM_APPROVAL_LIMIT_MANAGE,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_AUDIT_VIEW,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_BUDGET_MANAGE,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_BUDGET_OVERRIDE,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_BUDGET_READ,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_CONTRACT_MANAGE,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_CONTRACT_READ,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_COUNT,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_PO_APPROVE,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_PO_CREATE,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_PRICE_OVERRIDE_APPROVE,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_QUALITY_MANAGE,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_RECEIVE_REVERSE,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_REQUISITION_APPROVE,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_REQUISITION_CREATE,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_RETURN_APPROVE,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_RETURN_MANAGE,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_RFQ_MANAGE,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_STOCK_ADJUST,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_SUPPLIER_APPROVE,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_SUPPLIER_BANK_VERIFY,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_SUPPLIER_BLOCK,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SCM_SUPPLIER_MANAGE,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_SUPPLIER_PRIVACY,supply_chain,YES,by the rule of V1530: no approval or payment or financial right
+SCM_VARIANCE_APPROVE,supply_chain,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SECURITY_ALERTS_RECEIVE,security,YES,by the rule of V1530: no approval or payment or financial right
+SECURITY_ARMOURY_ADMIN,security,YES,by the rule of V1530: no approval or payment or financial right
+SECURITY_ARMOURY_ISSUE,security,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SECURITY_ATTENDANCE_OVERRIDE,security,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SECURITY_BILLING_MANAGE,security,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SECURITY_CLIENT_PORTAL_MANAGE,security,YES,by the rule of V1530: no approval or payment or financial right
+SECURITY_CONTROL_ROOM,security,YES,by the rule of V1530: no approval or payment or financial right
+SECURITY_GUARD_BANKING_MANAGE,security,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SECURITY_INCIDENT_CLOSE,security,YES,by the rule of V1530: no approval or payment or financial right
+SECURITY_INCIDENT_MANAGE,security,YES,by the rule of V1530: no approval or payment or financial right
+SECURITY_INTEGRATIONS_MANAGE,security,YES,by the rule of V1530: no approval or payment or financial right
+SECURITY_PATROL_MANAGE,security,YES,by the rule of V1530: no approval or payment or financial right
+SECURITY_PAYROLL_APPROVE,security,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SECURITY_PAYROLL_MANAGE,security,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SECURITY_PAYROLL_PAY,security,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SECURITY_PAYROLL_READ,security,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+SECURITY_ROSTER_MANAGE,security,YES,by the rule of V1530: no approval or payment or financial right
+SECURITY_SCREENING_DECIDE,security,YES,by the rule of V1530: no approval or payment or financial right
+SECURITY_SITE_MANAGE,security,YES,by the rule of V1530: no approval or payment or financial right
+TASKS_CONTRIBUTE,tasks,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_ADJUST,warehousing,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+WAREHOUSING_ADJUST_APPROVE,warehousing,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+WAREHOUSING_ALERTS,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_ALLOCATE_MANUAL,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_BILLING_APPROVE,warehousing,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+WAREHOUSING_BILLING_PREPARE,warehousing,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+WAREHOUSING_CONFIG,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_COUNT,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_COUNT_APPROVE,warehousing,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+WAREHOUSING_DISPATCH,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_FLOOR_MAP,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_INTEGRATIONS,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_LOCATIONS,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_PICK_PACK,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_QC_RELEASE,warehousing,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+WAREHOUSING_RECEIVE,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_REPLENISHMENT,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_REPORTS,warehousing,YES,by the rule of V1530: no approval or payment or financial right
+WAREHOUSING_TARIFF_APPROVE,warehousing,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners
+WAREHOUSING_TARIFF_MANAGE,warehousing,NO,by the rule of V1530: approves or pays or signs or exports or is financial or only for owners

@@ -4,3 +4,14 @@
 .hf-settings .logo { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 22px; } .hf-settings .logo > div { flex: 1 1 220px; } .hf-settings .logo :is(img, .none) { width: 110px; height: 80px; box-sizing: border-box; padding: 8px; object-fit: contain; border: 1px solid var(--hf-border); border-radius: var(--hf-radius); background: #fff; } .hf-settings .logo .none { display: grid; place-items: center; font-size: 12.5px; color: var(--hf-text-muted); background: var(--hf-surface-muted); }
 .hf-settings .logo .buttons { display: flex; gap: 8px; flex-wrap: wrap; } .hf-settings .logo p { margin: 8px 0 0; font-size: 13px; color: var(--hf-text-muted); } .hf-settings .logo p.bad { color: var(--hf-danger-text-strong); }
 @media (max-width: 620px) { .hf-settings .cards > section { padding: 16px; } }
+
+/* Access of a person */
+.hf-lines { list-style: none; margin: 0; padding: 0; }
+.hf-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--hf-border-subtle); }
+.hf-lines li > span { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.hf-lines .sub { display: block; margin-top: 2px; font-size: 13px; color: var(--hf-text-muted); }
+.hf-lines .yes { color: var(--hf-success-text); } .hf-lines .no { color: var(--hf-danger-text); } .hf-lines .ask { color: var(--hf-text-muted); }
+.hf-line-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.hf-app-rights { border-top: 1px solid var(--hf-border-subtle); padding: 10px 0; }
+.hf-app-rights summary { cursor: pointer; font-weight: 600; }
+.hf-why { margin: 14px 0 20px; }

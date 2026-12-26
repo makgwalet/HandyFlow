@@ -8,5 +8,7 @@ public record RoleResponse(
         String      name,
         String      description,
         Set<String> permissions,    // permission names assigned to this role
-        int         userCount       // how many users have this role
+        int         userCount,      // how many users have this role
+        String      systemKey,      // OWNER, ADMINISTRATOR or BEFORE_SPLIT; null for the company's own roles
+        String      moduleKey       // the one application it is for; null for more than one
 ) {}

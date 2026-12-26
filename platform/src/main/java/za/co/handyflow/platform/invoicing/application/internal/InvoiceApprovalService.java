@@ -86,6 +86,10 @@ public class InvoiceApprovalService {
         }
     }
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.ApprovalLimits limits;
+
     /** Approves and issues, in one step: if issuing fails (for example an incomplete tax invoice) the approval is not kept. */
     @Transactional
     public Outcome approve(TenantId tenantId, UUID invoiceId, UUID by) {
@@ -93,6 +97,7 @@ public class InvoiceApprovalService {
         View v = requirePending(tenantId, invoiceId, by);
         if (invoice.getTotal().compareTo(v.total()) != 0)
             throw new HandyFlowException("The invoice was changed after approval was asked for. Ask again.", HttpStatus.CONFLICT, "INVOICE_CHANGED");
+        if (limits != null) limits.require(tenantId, by, "INVOICE_APPROVE", invoice.getTotal());
         jdbc.update("UPDATE inv_invoice_approval SET status = 'APPROVED', decided_by = ?, decided_at = NOW() WHERE tenant_id = ? AND invoice_id = ?",
                 by, tenantId.getValue(), invoiceId);
         InvoiceResponse issued = invoiceService.issueInvoice(tenantId, invoiceId);

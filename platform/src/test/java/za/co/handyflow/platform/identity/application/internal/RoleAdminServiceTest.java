@@ -62,7 +62,7 @@ class RoleAdminServiceTest {
     }
 
     private Role role(String name, String... permissions) {
-        Role r = Role.create(MINE, name, "d");
+        Role r = "OWNER".equals(name) ? Role.system(MINE, name, "d") : Role.create(MINE, name, "d");
         for (String p : permissions) r.addPermission(Permission.of(p, p));
         when(roleRepository.findByIdAndTenantId(r.getId(), MINE)).thenReturn(Optional.of(r));
         return r;
@@ -90,12 +90,12 @@ class RoleAdminServiceTest {
         assertThat(service.update(MINE, r.getId(), new UpdateRoleRequest("Producer", "x")).name()).isEqualTo("PRODUCER");
     }
 
-    @Test @DisplayName("the ADMIN role cannot be renamed, deleted or used as a new name")
+    @Test @DisplayName("the OWNER role cannot be renamed, deleted or used as a new name")
     void adminProtected() {
-        Role admin = role("ADMIN", "CREATIVE_READ");
+        Role admin = role("OWNER", "CREATIVE_READ");
         Role other = role("PRODUCER");
 
-        assertThatThrownBy(() -> service.update(MINE, admin.getId(), new UpdateRoleRequest("Owner", null))).isInstanceOf(HandyFlowException.class);
+        assertThatThrownBy(() -> service.update(MINE, admin.getId(), new UpdateRoleRequest("Boss", null))).isInstanceOf(HandyFlowException.class);
         assertThatThrownBy(() -> service.delete(MINE, admin.getId())).isInstanceOf(HandyFlowException.class);
         assertThatThrownBy(() -> service.update(MINE, other.getId(), new UpdateRoleRequest("admin", null))).isInstanceOf(HandyFlowException.class);
         verify(roleRepository, never()).delete(any());

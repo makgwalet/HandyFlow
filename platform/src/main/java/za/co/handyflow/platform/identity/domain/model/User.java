@@ -64,6 +64,11 @@ public class User extends AggregateRoot<User> {
     @Column(name = "receives_billing_comms", nullable = false)
     private boolean receivesBillingComms = false;
 
+    /** From this moment the membership gives nothing, whatever the status says. Written by identity.access.Memberships only. */
+    @Column(name = "ends_at", insertable = false, updatable = false)
+    private Instant endsAt;
+
+    /** The assignments that count now: user_roles is a view of role_assignments (V1529). Adding and removing here opens and closes an assignment. */
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
             name = "user_roles",
@@ -122,7 +127,7 @@ public class User extends AggregateRoot<User> {
     // ── Status management ─────────────────────────────────────────────────────
 
     public boolean isActive() {
-        return this.status == UserStatus.ACTIVE;
+        return this.status == UserStatus.ACTIVE && (endsAt == null || endsAt.isAfter(Instant.now()));
     }
 
     public void activate() {

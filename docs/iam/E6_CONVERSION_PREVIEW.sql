@@ -1,7 +1,10 @@
 -- E6 conversion preview. READ-ONLY: only SELECTs. Run on the real database before the migration is applied.
 -- Rule (approved 6 Nov 2026): per tenant, the earliest-created ACTIVE holder of role ADMIN (created_at asc, id as
 -- tie-breaker) becomes OWNER; the other ACTIVE ADMIN holders become ADMINISTRATOR; inactive/locked holders are never
--- promoted (they get ADMINISTRATOR and stay inactive); a tenant with no active ADMIN holder FAILS the migration.
+-- promoted (they get ADMINISTRATOR and stay inactive); a tenant with active people but no active ADMIN holder FAILS the
+-- migration (V1530). A tenant where nobody is active has nobody to be the Owner and is left without one.
+-- So that nobody loses a right on that day, everyone who becomes ADMINISTRATOR also gets the role BEFORE THE SPLIT with what
+-- ADMINISTRATOR leaves out. Take it away person by person afterwards.
 
 -- 1. Before-and-after, one row per ADMIN holder
 WITH holders AS (
@@ -13,7 +16,7 @@ WITH holders AS (
   JOIN roles r ON r.id = ur.role_id AND r.tenant_id = u.tenant_id AND r.name = 'ADMIN')
 SELECT t.slug, h.email, h.status, h.created_at,
        'ADMIN' AS role_before,
-       CASE WHEN h.status = 'ACTIVE' AND h.rn = 1 THEN 'OWNER' ELSE 'ADMINISTRATOR' END AS role_after
+       CASE WHEN h.status = 'ACTIVE' AND h.rn = 1 THEN 'OWNER' ELSE 'ADMINISTRATOR + BEFORE THE SPLIT' END AS role_after
 FROM holders h JOIN tenants t ON t.id = h.tenant_id
 ORDER BY t.slug, h.rn;
 
@@ -21,12 +24,13 @@ ORDER BY t.slug, h.rn;
 SELECT t.slug,
        count(*) FILTER (WHERE h.status = 'ACTIVE')     AS active_admins,
        count(*) FILTER (WHERE h.status <> 'ACTIVE')    AS inactive_admins,
-       CASE WHEN count(*) FILTER (WHERE h.status = 'ACTIVE') = 0 THEN 'FAIL: no eligible Owner' ELSE 'ok' END AS result
+       CASE WHEN count(*) FILTER (WHERE h.status = 'ACTIVE') > 0 THEN 'ok'
+            WHEN EXISTS (SELECT 1 FROM users x WHERE x.tenant_id = t.id AND x.status = 'ACTIVE') THEN 'FAIL: no eligible Owner' ELSE 'ok, nobody is active' END AS result
 FROM tenants t
 LEFT JOIN (SELECT u.tenant_id, u.status FROM users u
            JOIN user_roles ur ON ur.user_id = u.id
            JOIN roles r ON r.id = ur.role_id AND r.name = 'ADMIN') h ON h.tenant_id = t.id
-GROUP BY t.slug ORDER BY result DESC, t.slug;
+GROUP BY t.id, t.slug ORDER BY result DESC, t.slug;
 
 -- 3. Totals
 SELECT (SELECT count(*) FROM tenants) AS tenants,
