@@ -18,7 +18,7 @@ import java.util.UUID;
  * How long a company keeps the identity details of people who have left. The period is set by payroll configuration admins; anonymising a
  * leaver whose period has run out is an HR manager's decision and needs access to sensitive records.
  */
-@RestController
+@RestController("hrRetentionController")
 @RequestMapping("/api/v1/hr/retention")
 @RequiredArgsConstructor
 @Tag(name = "HR retention", description = "Keeping and anonymising the details of people who have left")

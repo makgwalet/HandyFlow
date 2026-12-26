@@ -20,7 +20,7 @@ import java.util.UUID;
  * records. It blanks who the person was (ID, tax, passport, bank, contact details, relatives), keeps the employee number and dates, and is
  * written to the employee's audit trail without any of the values.
  */
-@Service
+@Service("hrRetentionService")
 @RequiredArgsConstructor
 public class RetentionService {
 
