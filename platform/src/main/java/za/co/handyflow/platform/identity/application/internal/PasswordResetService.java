@@ -34,6 +34,10 @@ public class PasswordResetService {
     private final EmailService                emailService;
     private final RefreshTokenSecuritySweep    sessions;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.accounts.Accounts accounts;
+
     /** Optional so a hand-built service still works; without it (or with the lockout off) nothing extra happens. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LoginLockoutService               lockout;
@@ -53,7 +57,9 @@ public class PasswordResetService {
         if (req.tenantSlug() == null || req.tenantSlug().isBlank()) {
             List<User> users = userRepository.findSignInsByEmail(email).stream().filter(User::isActive).limit(10).toList();
             if (users.isEmpty()) log.warn("Forgot password: unknown address");
-            for (User u : users) tenantRepository.findById(u.getTenantId().getValue()).ifPresent(t -> send(t, u, users.size() > 1));
+            users = oneEach(users);
+            boolean several = users.size() > 1;
+            for (User u : users) tenantRepository.findById(u.getTenantId().getValue()).ifPresent(t -> send(t, u, several));
             return;
         }
         var tenant = tenantRepository.findBySlug(req.tenantSlug()).orElse(null);
@@ -73,6 +79,15 @@ public class PasswordResetService {
             return; // don't allow reset for deactivated accounts
         }
         send(tenant, user, false);
+    }
+
+    /** Linked companies have one password, so one link is enough for them. */
+    private List<User> oneEach(List<User> users) {
+        if (accounts == null) return users;
+        java.util.Set<java.util.UUID> covered = new java.util.HashSet<>();
+        List<User> out = new java.util.ArrayList<>();
+        for (User u : users) if (!covered.contains(u.getId())) { out.add(u); accounts.sharing(u.getId()).forEach(m -> covered.add(m.userId())); }
+        return out;
     }
 
     private void send(Tenant tenant, User user, boolean nameCompany) {
@@ -139,12 +154,19 @@ public class PasswordResetService {
         resetTokenRepository.save(prt);
 
         // Whoever knew the old password may still be signed in: end every session (H9).
-        sessions.revokeAllActiveSessionsForUser(user.getId());
+        // One password for all companies of the person, so it ends their sessions and sign-in pauses in all of them.
+        java.util.List<za.co.handyflow.platform.identity.accounts.Accounts.Membership> all = accounts == null
+                ? java.util.List.of(new za.co.handyflow.platform.identity.accounts.Accounts.Membership(user.getId(), prt.getTenantId())) : accounts.sharing(user.getId());
+        if (accounts != null) {
+            userRepository.flush();
+            accounts.passwordChanged(user.getId(), user.getPasswordHash(), java.time.Instant.now());
+        }
+        for (var m : all) sessions.revokeAllActiveSessionsForUser(m.userId());
 
         // A reset link goes to the mailbox of the account, so it proves who is asking: any pause after wrong passwords ends now. The reset is already
         // done, so a failure here must never undo it.
         if (lockout != null) {
-            try { lockout.succeeded(prt.getTenantId(), user.getEmail()); }
+            try { for (var m : all) lockout.succeeded(m.tenantId(), user.getEmail()); }
             catch (RuntimeException e) { log.warn("Sign-in pause could not be cleared after a password reset ({})", e.getClass().getSimpleName()); }
         }
 

@@ -14,6 +14,7 @@ import za.co.handyflow.platform.identity.domain.repository.UserRepository;
 import za.co.handyflow.platform.identity.dto.request.LoginRequest;
 import za.co.handyflow.platform.identity.dto.request.RegisterRequest;
 import za.co.handyflow.platform.identity.dto.response.AuthResponse;
+import za.co.handyflow.platform.identity.accounts.Accounts;
 import za.co.handyflow.platform.identity.mfa.MfaService;
 import za.co.handyflow.platform.identity.onboarding.SlugRules;
 import za.co.handyflow.platform.billing.application.SubscriptionQueryFacade;
@@ -78,6 +79,10 @@ public class AuthService {
     /** Optional so a hand-built service still works; in the application it is always there. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private MfaService mfa;
+
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private Accounts accounts;
 
     /** Address of the web app, for links in emails. */
     @org.springframework.beans.factory.annotation.Value("${app.frontend.url:" + FrontendLinks.DEFAULT + "}")
@@ -204,6 +209,23 @@ public class AuthService {
         return needs == null ? SignIn.of(session(user, tenant)) : new SignIn(null, needs, mfa.challenge(tenant.getId(), user.getId(), needs, Instant.now()), List.of());
     }
 
+    /**
+     * Opens another company of the same person without asking for the password again. What the other company asks for beside the password still holds: a code, setting
+     * up the app, or single sign-on only. A company that is not linked to the caller's account is "not found", whether it exists or not.
+     */
+    @Transactional(readOnly = true)
+    public SignIn switchTo(UUID userId, UUID membershipId) {
+        Accounts.Membership m = accounts == null ? null : accounts.linkedTo(userId, membershipId);
+        if (m == null) throw Accounts.notFound();
+        User user = userRepository.findByIdAndTenantId(m.userId(), TenantId.of(m.tenantId())).orElseThrow(Accounts::notFound);
+        Tenant tenant = tenantOf(user);
+        if (!tenant.isActive() || !user.isActive()) throw new HandyFlowException("This company is not open to you at the moment.", HttpStatus.CONFLICT, "COMPANY_CLOSED");
+        if (ssoPolicy != null) ssoPolicy.requirePasswordAllowed(tenant.getTenantId(), user.getId(), user.getEmail());
+        MfaService.Kind needs = needs(user, tenant);
+        log.info("Switching company: from user={} to user={} tenant={}", userId, user.getId(), tenant.getId());
+        return needs == null ? SignIn.of(session(user, tenant)) : new SignIn(null, needs, mfa.challenge(tenant.getId(), user.getId(), needs, Instant.now()), List.of());
+    }
+
     /** The second step: the code of the app, or a recovery code. */
     @Transactional(readOnly = true)
     public AuthResponse signInWithCode(String challenge, String code) {
@@ -276,11 +298,15 @@ public class AuthService {
         }
         if (open.isEmpty() && shortest > 0) throw loginLocked(shortest);
 
-        List<Candidate> right = open.stream().filter(c -> c.user() != null && passwordEncoder.matches(password, c.user().getPasswordHash())).toList();
+        // Linked companies share one hash, which is then tried once.
+        java.util.Map<String, Boolean> tried = new java.util.HashMap<>();
+        List<Candidate> right = open.stream().filter(c -> c.user() != null && tried.computeIfAbsent(c.user().getPasswordHash(), h -> passwordEncoder.matches(password, h))).toList();
         if (right.isEmpty()) {
             if (open.stream().allMatch(c -> c.user() == null)) passwordEncoder.matches(password, NOBODY);   // takes as long as for an address that exists
             int wait = 0;
             for (Candidate c : open) if (locks(c)) wait = Math.max(wait, lockout.failed(c.lockKey(), email));
+            // With a company named, the other companies of the same account count it too: it is one password, and naming each in turn must not give more tries.
+            for (UUID other : linkedKeys(open)) lockout.failed(other, email);
             if (wait > 0) throw loginLocked(wait);
             throw new IllegalArgumentException("Invalid email or password");
         }
@@ -318,6 +344,15 @@ public class AuthService {
         for (User u : userRepository.findSignInsByEmail(email.toLowerCase(java.util.Locale.ROOT)))
             if (out.size() < MOST_COMPANIES) tenantRepository.findById(u.getTenantId().getValue()).ifPresent(t -> out.add(new Candidate(t, u)));
         return out.isEmpty() ? List.of(new Candidate(null, null)) : out;
+    }
+
+    /** The companies that share the password of these candidates and are not among them. */
+    private java.util.Set<UUID> linkedKeys(List<Candidate> candidates) {
+        if (accounts == null || lockout == null) return java.util.Set.of();
+        java.util.Set<UUID> out = new java.util.LinkedHashSet<>();
+        for (Candidate c : candidates) if (c.user() != null) accounts.sharing(c.user().getId()).forEach(m -> { if (lockout.enabled(m.tenantId())) out.add(m.tenantId()); });
+        candidates.forEach(c -> out.remove(c.lockKey()));
+        return out;
     }
 
     private boolean locks(Candidate c) { return lockout != null && lockout.enabled(c.lockKey()); }

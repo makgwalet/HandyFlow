@@ -44,6 +44,10 @@ public class UserManagementService {
     /** Optional so a service built by hand in a test still works. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.identity.onboarding.LegalDocuments legal;
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.accounts.Accounts accounts;
+
     private final RefreshTokenSecuritySweep securitySweep;
     private final TokenPermissions tokenPermissions;
     private final za.co.handyflow.platform.shared.TokenVersions tokenVersions;
@@ -441,6 +445,10 @@ public class UserManagementService {
 
         inv.accept();
         invitationRepository.save(inv);
+        if (accounts != null) {
+            userRepository.flush();
+            accounts.confirmed(user.getId());   // joins the account when the person used its password; otherwise it is offered to them
+        }
         if (legal != null && req.acceptedDocuments() != null && !req.acceptedDocuments().isEmpty()) {
             userRepository.flush();   // the acceptance refers to the person
             legal.accept(inv.getTenantId().getValue(), user.getId(), req.acceptedDocuments(), za.co.handyflow.platform.identity.onboarding.LegalDocuments.Source.INVITATION, null);
@@ -660,6 +668,11 @@ public class UserManagementService {
         userRepository.save(user);
         // Every session ends (H9). The controller then opens a new one for the device that made the change: the refresh cookie is only sent to
         // /api/v1/auth, so this request cannot say which of the old sessions is its own.
+        if (accounts != null) {
+            userRepository.flush();
+            for (var m : accounts.sharing(userId)) if (!m.userId().equals(userId)) securitySweep.revokeAllActiveSessionsForUser(m.userId());
+            accounts.passwordChanged(userId, user.getPasswordHash(), java.time.Instant.now());
+        }
         securitySweep.revokeAllActiveSessionsForUser(userId);
         log.info("User changed password: userId={}", userId);
     }

@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.identity.domain.model.LoginLockoutRules;
 import za.co.handyflow.platform.identity.domain.model.User;
 import za.co.handyflow.platform.identity.domain.repository.UserRepository;
+import za.co.handyflow.platform.identity.accounts.Accounts;
 import za.co.handyflow.platform.identity.mfa.MfaService;
 import za.co.handyflow.platform.identity.onboarding.LegalDocuments;
 import za.co.handyflow.platform.identity.verified.VerifiedEmail;
@@ -49,6 +50,7 @@ public class AccountSecurity {
     private final AccessAuditService audit;
     private final LoginLockoutService lockout;
     private final RefreshTokenSecuritySweep sessions;
+    private final Accounts accounts;
 
     @Value("${app.frontend.url:" + FrontendLinks.DEFAULT + "}")
     private String frontendUrl = FrontendLinks.DEFAULT;
@@ -113,6 +115,41 @@ public class AccountSecurity {
         if (!mfa.remove(userId, Instant.now())) throw new HandyFlowException("Two-step sign-in is not on for this person.", HttpStatus.CONFLICT, "MFA_NOT_ON");
         sessions.revokeAllActiveSessionsForUser(userId);
         changed(tenant, user, "TWO_STEP_RESET", "An administrator of your company reset two-step sign-in for your HandyFlow account. Sign in with your password and set it up again.");
+    }
+
+    @Transactional(readOnly = true)
+    public List<Accounts.Company> companies(TenantId tenant, UUID userId) { return accounts.companies(find(tenant, userId).getId()); }
+
+    /**
+     * Links another company with the same confirmed address, once its own password is typed. Wrong ones count toward that company's sign-in pause, as they
+     * would on the sign-in page. From then on the password of this account opens both.
+     */
+    @Transactional(noRollbackFor = HandyFlowException.class)
+    public List<Accounts.Company> linkCompany(TenantId tenant, UUID userId, UUID membershipId, String password) {
+        User user = find(tenant, userId);
+        Accounts.Offer o = accounts.offer(userId, membershipId);
+        int wait = lockout.minutesLeft(o.tenantId(), o.email());
+        if (wait == 0 && (password == null || !passwords.matches(password, o.passwordHash()))) {
+            wait = lockout.failed(o.tenantId(), o.email());
+            if (wait == 0) throw new HandyFlowException("That is not the password you use for that company.", HttpStatus.UNPROCESSABLE_ENTITY, "PASSWORD_WRONG");
+        }
+        if (wait > 0) throw new HandyFlowException(LoginLockoutRules.lockedMessage(wait), HttpStatus.TOO_MANY_REQUESTS, "LOGIN_LOCKED");
+        accounts.link(userId, membershipId);
+        lockout.succeeded(o.tenantId(), o.email());
+        // Its password changed, so its open sessions end, as after any change of password.
+        sessions.revokeAllActiveSessionsForUser(membershipId);
+        changed(tenant, user, "ACCOUNT_LINKED", "Another company was linked to your HandyFlow account. You now use one password for both, and can switch between them without signing in again.");
+        audit.record(TenantId.of(o.tenantId()), "ACCOUNT_LINKED", "USER", membershipId, o.email(), null, Map.of());
+        return accounts.companies(userId);
+    }
+
+    @Transactional
+    public List<Accounts.Company> unlinkCompany(TenantId tenant, UUID userId, UUID membershipId, String password) {
+        User user = withPassword(tenant, userId, password);
+        Accounts.Membership other = accounts.unlink(userId, membershipId);
+        changed(tenant, user, "ACCOUNT_UNLINKED", "A company was taken out of your HandyFlow account. You sign in to it separately now, for the moment with the same password.");
+        audit.record(TenantId.of(other.tenantId()), "ACCOUNT_UNLINKED", "USER", membershipId, user.getEmail(), null, Map.of());
+        return accounts.companies(userId);
     }
 
     private void changed(TenantId tenant, User user, String action, String words) {

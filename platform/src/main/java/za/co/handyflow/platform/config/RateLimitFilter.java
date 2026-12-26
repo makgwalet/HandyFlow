@@ -74,6 +74,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // pause after five wrong codes is per person (MfaService).
             new Limit("onboarding:register", "/api/v1/onboarding/registrations", 5, 60 * 60 * 1_000L),
             new Limit("auth:sessions", "/api/v1/auth/sessions", 10, 10 * 60 * 1_000L),
+            new Limit("auth:sessions-switch", "/api/v1/auth/sessions/switch", 30, 10 * 60 * 1_000L),
             new Limit("auth:sessions-mfa", "/api/v1/auth/sessions/mfa", 20, 10 * 60 * 1_000L),
             new Limit("auth:sessions-mfa-setup", "/api/v1/auth/sessions/mfa/setup", 10, 10 * 60 * 1_000L),
             new Limit("auth:sessions-mfa-confirm", "/api/v1/auth/sessions/mfa/confirm", 20, 10 * 60 * 1_000L),

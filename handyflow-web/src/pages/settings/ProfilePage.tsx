@@ -4,10 +4,11 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
+import { CompaniesCard } from '../../components/account/CompaniesCard'
 import { ConsentCard } from '../../components/account/ConsentCard'
 import { TwoStepCard } from '../../components/account/TwoStepCard'
 import {
-  User, Lock, CheckCircle, Eye, EyeOff,
+  Building2, User, Lock, CheckCircle, Eye, EyeOff,
   AlertTriangle, Mail, Save, ShieldCheck,
 } from 'lucide-react'
 
@@ -292,6 +293,8 @@ export function ProfilePage() {
         <div id="two-step">
           <Card title="Two-step sign-in" icon={<ShieldCheck size={16} style={{ color: 'var(--hf-accent-text)' }} />}><TwoStepCard /></Card>
         </div>
+
+        <Card title="My companies" icon={<Building2 size={16} style={{ color: 'var(--hf-accent-text)' }} />}><CompaniesCard /></Card>
 
         <Card title="News from HandyFlow" icon={<Mail size={16} style={{ color: 'var(--hf-accent-text)' }} />}><ConsentCard /></Card>
 

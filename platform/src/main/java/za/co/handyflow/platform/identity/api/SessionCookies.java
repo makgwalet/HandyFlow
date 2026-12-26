@@ -21,6 +21,12 @@ class SessionCookies {
         response.addHeader("Set-Cookie", cookies.build(t.rawToken(), t.expiresAt()).toString());
     }
 
+    /** For a browser that may still hold another session, such as the company the person switches from. That one ends, because its cookie is overwritten. */
+    void replace(String old, AuthResponse session, HttpServletRequest request, HttpServletResponse response) {
+        if (old != null && !old.isBlank()) refreshTokens.revokeToken(old);
+        start(session, request, response);
+    }
+
     static String ip(HttpServletRequest request) {
         String forwarded = request.getHeader("X-Forwarded-For");
         String ip = forwarded != null && !forwarded.isBlank() ? forwarded.split(",")[0].trim() : request.getRemoteAddr();

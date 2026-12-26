@@ -179,3 +179,9 @@ a.hf-tile:hover { border-color: var(--hf-primary-text); }
 .hf-picker { display: grid; gap: 14px; } .hf-picker p { margin: 0; color: var(--hf-text-muted); } .hf-picker .hf-tick { overflow-wrap: anywhere; }
 /* A name in a list that opens the record on the same page. */
 .hf-link { padding: 0; border: 0; background: none; font: inherit; color: var(--hf-primary-text); text-align: left; text-decoration: underline; cursor: pointer; }
+
+/* The companies of a person (components/account/CompaniesCard) */
+.hf-companies ul { list-style: none; margin: 0; padding: 0; }
+.hf-companies li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--hf-border-subtle); }
+.hf-companies li > span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.hf-companies .hint { margin: 0 0 12px; color: var(--hf-text-muted); font-size: 13px; }

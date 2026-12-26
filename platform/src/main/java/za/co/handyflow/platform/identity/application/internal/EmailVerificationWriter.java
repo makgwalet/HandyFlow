@@ -51,6 +51,10 @@ class EmailVerificationWriter {
 
     private final UserRepository userRepository;
 
+    /** Optional so a hand-built service still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.accounts.Accounts accounts;
+
     /**
      * @return true if this call actually performed the verification,
      *         false if the user was already verified — either before
@@ -71,6 +75,7 @@ class EmailVerificationWriter {
         try {
             user.verifyEmail();
             userRepository.saveAndFlush(user);
+            if (accounts != null) accounts.confirmed(user.getId());
             return true;
         } catch (ObjectOptimisticLockingFailureException e) {
             // The only thing that can touch User.emailVerified at all is

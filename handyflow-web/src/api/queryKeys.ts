@@ -10,4 +10,6 @@ export const moduleKeys = {
   /** What may be opened now: GET /me/access */
   access: ['modules', 'access'] as const,
 }
+/** The companies of the signed-in person. Cleared by linking or unlinking one, and like everything else when somebody else signs in. */
+export const companiesKey = ['my-companies'] as const
 export const subscriptionKey = ['subscription'] as const

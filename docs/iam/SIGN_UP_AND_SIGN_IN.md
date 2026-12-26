@@ -54,7 +54,17 @@ right, not the name of the role, so custom roles are covered. A new right of tha
 
 The tills and the Fuel app send the code as `code` with the same sign-in call after the answer `MFA_REQUIRED`. They cannot set it up; that is done in the browser.
 
-## Not in this part
+## One person, several companies (V1528)
 
-M1 also asks for one account for one person across companies. Someone in two companies still has two user records, and chooses the company at sign-in.
-That is prompt 9 of the audit.
+An **account** is the person who signs in: address and password. A row of `users` is that person in one company, the membership. `users.id` did not change.
+
+- An account exists only for a confirmed address, so the address is unique. A trigger refuses to link a membership whose own address is not confirmed or is another one.
+- Nothing is merged silently. A membership joins an account by itself only when the person proved it: they accepted the invitation with the password they already had.
+  Any other company with the same confirmed address is shown under **My profile, My companies** and is linked with its own password. It can be unlinked again.
+- Linked companies have one password. Changing or resetting it counts in all of them and ends all sessions. Wrong passwords count together, whichever company is named.
+- `GET /identity/me/companies`, `POST /identity/me/companies/{membershipId}/link` and `/unlink`, `POST /auth/sessions/switch`.
+- Switching asks for no password. A code, setting up two-step sign-in, and single sign-on of the other company still apply.
+- Two-step sign-in is still kept per membership. Someone who needs it at two companies has two entries in the authenticator app.
+- Signing in with a company code (`tenantSlug` on `POST /auth/login`) keeps working for this release. `users.password_hash` is kept equal to the account's for the
+  same time. Remove both in the release after this one, once the logs show no `tenantSlug` sign-ins from older phone apps.
+- When single sign-on itself is built: a session that came from one company's identity provider must not be allowed to switch without a password.

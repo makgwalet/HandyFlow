@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import za.co.handyflow.platform.identity.application.internal.AccountSecurity;
+import za.co.handyflow.platform.identity.accounts.Accounts;
 import za.co.handyflow.platform.identity.mfa.MfaService;
 import za.co.handyflow.platform.identity.onboarding.MarketingConsents;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -83,6 +84,23 @@ public class MyAccountController {
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Turn it off. Refused when my role needs it")
     public ResponseEntity<ApiResponse<Void>> off(@Valid @RequestBody PasswordBody b) { security.turnOffTwoStep(tenant(), me(), b.password(), b.code()); return ok(null); }
+
+    public record LinkBody(@NotBlank(message = "Enter the password") String password) {}
+
+    @GetMapping("/me/companies")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "The companies I work for: linked ones, and ones with my confirmed address that I can link")
+    public ResponseEntity<ApiResponse<List<Accounts.Company>>> companies() { return ok(security.companies(tenant(), me())); }
+
+    @PostMapping("/me/companies/{membershipId}/link")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Link a company with the password I use there. After that one password opens both")
+    public ResponseEntity<ApiResponse<List<Accounts.Company>>> link(@PathVariable UUID membershipId, @Valid @RequestBody LinkBody b) { return ok(security.linkCompany(tenant(), me(), membershipId, b.password())); }
+
+    @PostMapping("/me/companies/{membershipId}/unlink")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Take a company out of my account again. Needs my password")
+    public ResponseEntity<ApiResponse<List<Accounts.Company>>> unlink(@PathVariable UUID membershipId, @Valid @RequestBody LinkBody b) { return ok(security.unlinkCompany(tenant(), me(), membershipId, b.password())); }
 
     @PostMapping("/users/{id}/two-step/reset")
     @PreAuthorize("hasAuthority('USER_UPDATE')")

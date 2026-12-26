@@ -102,7 +102,7 @@ class SignUpControllersTest {
         verify(cookies, never()).start(any(), any(), any());
         when(auth.signInWithCode("secret", "123456")).thenReturn(SESSION);
         send("/api/v1/auth/sessions/mfa", "{\"challengeId\":\"secret\",\"code\":\"123456\"}").andExpect(status().isOk()).andExpect(jsonPath("$.data.accessToken").value("jwt"));
-        verify(cookies).start(eq(SESSION), any(), any());
+        verify(cookies).replace(any(), eq(SESSION), any(), any());
     }
 
     @Test @WithMockUser(authorities = "USER_READ") @DisplayName("The checklist, the import and a reset need their rights")
@@ -148,5 +148,23 @@ class SignUpControllersTest {
         send("/api/v1/legal/acceptances", "{\"documentIds\":[\"" + doc + "\"]}").andExpect(status().isOk());
         verify(legal).accept(eq(TENANT), eq(ME), eq(List.of(doc)), eq(LegalDocuments.Source.PROMPT), any());
         send("/api/v1/legal/acceptances", "{\"documentIds\":[]}").andExpect(status().is4xxClientError());
+    }
+
+    @Test @DisplayName("Switching company and the list of companies are for someone who is signed in")
+    void companiesNeedASession() throws Exception {
+        send("/api/v1/auth/sessions/switch", "{\"membershipId\":\"" + UUID.randomUUID() + "\"}").andExpect(status().is4xxClientError());
+        mvc.perform(get("/api/v1/identity/me/companies")).andExpect(status().is4xxClientError());
+        verify(auth, never()).switchTo(any(), any());
+    }
+
+    @Test @WithMockUser @DisplayName("Switching starts from the person in the token, ends the old session, and answers 404 for a company of somebody else")
+    void switching() throws Exception {
+        UUID other = UUID.randomUUID(), strange = UUID.randomUUID();
+        when(auth.switchTo(ME, other)).thenReturn(new AuthService.SignIn(SESSION, null, null, List.of()));
+        when(auth.switchTo(ME, strange)).thenThrow(new HandyFlowException("Company not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
+        send("/api/v1/auth/sessions/switch", "{\"membershipId\":\"" + other + "\"}").andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.data.next").value("SIGNED_IN"));
+        verify(cookies).replace(any(), eq(SESSION), any(), any());
+        send("/api/v1/auth/sessions/switch", "{\"membershipId\":\"" + strange + "\"}").andExpect(status().isNotFound());
+        send("/api/v1/auth/sessions/switch", "{}").andExpect(status().is4xxClientError());
     }
 }
