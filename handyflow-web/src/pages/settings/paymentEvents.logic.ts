@@ -95,7 +95,7 @@ export function closeProblem(handling: string, outcome: string, note: string): s
   return null
 }
 
-export const MATCH_NOTE = "Matching only records which part of HandyFlow owns a payment notification. It does not pay, refund, change a booking or post anything. Until a module is set up to recognise its payments, events are shown as not matched."
+export const MATCH_NOTE = "Matching only records which part of HandyFlow owns a payment notification. It does not pay, refund, change a booking or post anything. Event ticket payments are recognised by the provider reference HandyFlow stored for them; anything else is shown as not matched."
 export interface MatchSummary { matched: number; unmatched: number; retry: number; failed: number }
 export const matchSummaryText = (s: MatchSummary) =>
   s.matched + s.unmatched + s.retry + s.failed === 0 ? "No new events to match."

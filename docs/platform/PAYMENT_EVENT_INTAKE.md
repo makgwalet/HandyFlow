@@ -47,13 +47,21 @@ A company with only one administrator cannot approve its own endpoints until a s
 
 ## Matching (patch 1018, migration V1507)
 A stored event starts as RECEIVED. Matching asks each module that owns payments "is this payment reference yours?" and records the answer. **It never pays, refunds, changes a booking or posts anything.** Events owns booking and ticket status, and the shared payment capability owns allocation; the intake does not look inside them.
-- **The hook:** a module that owns payments implements `PaymentEventMatcher` (`module()` code such as EVENTS, and `owns(tenant, provider, reference)`), registered as a Spring bean. **No module implements it yet**, so today nothing becomes MATCHED; that is the Events work for a later, separately approved patch.
+- **The hook:** a module that owns payments implements `PaymentEventMatcher` (`module()` code such as EVENTS, and `owns(tenant, provider, reference)`), registered as a Spring bean. Since patch 1019 **Events implements it** (`EventsPaymentEventMatcher`, module code EVENTS); no other module does yet.
 - **The rules:** no reference, or no module claims it: UNMATCHED (with a plain reason). Exactly one module claims it: MATCHED, with that module and the time. Two or more claim it: UNMATCHED, never a guess.
 - **A failing matcher** never gives a partial answer: the event stays RECEIVED and is tried again; after 5 tries it becomes FAILED for a person.
 - **Only an event still RECEIVED is changed**, so a person's decision, or a contradiction found in the meantime, is never overwritten. The event's body, hash, ID and reference stay unchangeable.
 - **When it runs:** by the "Run matching" button (`POST /api/v1/platform/payment-events/events/match`, needs PAYMENT_EVENTS_MANAGE, audited as PAYMENT_EVENTS_MATCH_RUN, up to 200 events of that company), and by a background sweep once a minute that is OFF by default (`handyflow.payment-events.match-enabled`, environment variable `PAYMENT_EVENTS_MATCH_ENABLED`).
 - **The screen:** a "Matched" view, a "Run matching" button, and each event says "matched to EVENTS" or why it was not matched.
 - A matched event can still be closed by a person as handled by hand or ignored.
+
+## Events recognises its payments (patch 1019, migration V1508)
+Events says a payment notification is its own when the same company has an event payment, or a refund of one, whose stored provider reference equals the notification's payment reference and whose provider name is the same (capitals ignored). It only reads. It changes no payment, refund or booking.
+- `events` may now depend on `paymentevents` (module rules); `paymentevents` still depends only on `shared`.
+- V1508 adds two lookup indexes (no data change).
+- **What decides whether it matches:** the endpoint's payment-reference path must point at the field the provider echoes back as the reference Events stored in `provider_ref`. If it points elsewhere, events show as "Not matched". Check one real test notification per provider before relying on it.
+- The endpoint's provider code must equal the provider name on the event payments (for example PAYFAST), capitals ignored.
+- Matched events are only labelled. Marking a ticket paid, handling a refund or a reversal, and posting to the books are still not built and need your approval.
 
 ## The queue
 `payment_events.handling` is RECEIVED, UNMATCHED, FAILED, CONTRADICTORY, DONE or IGNORED. Closing as DONE or IGNORED needs a time and a note. The intake writes only RECEIVED and CONTRADICTORY; a person closes events as DONE or IGNORED (part 2); UNMATCHED and FAILED are for the later matching part.
@@ -82,3 +90,6 @@ Server: the payment-event tests (19 across the two classes) pass; 16 of 16 break
 
 ## Checks run (1018)
 Server: the payment-event tests (24 across the two classes) pass; 30 of 30 breakages caught (4 first missed, tests tightened). V1507 run on scratch Postgres on top of V1504 to V1506 with an event already stored, twice: a matched event without a module refused, a lower-case module code refused, an unknown state refused, a negative attempt count refused, the event's reference and body still unchangeable and undeletable. The matching service itself was not run against a database from Java (no Spring or Mockito here); its SQL and rules are checked by tests of its source and of the rules. Web: 32 tests in the two payment-event files pass, 13 of 13 breakages caught. Not run: Maven, Spring, a real matcher, a real browser.
+
+## Checks run (1019)
+Server: the payment-event tests (25 across the two classes) pass; 14 of 14 breakages caught. V1508 run twice on scratch Postgres on stub payment and refund tables; the exact lookup was run by hand: own payment with the provider in another case true, own refund true, another company's payment false, wrong provider false, unknown reference false. Web: payment-event tests pass. Not run: Maven (including the module-rules test with the new dependency), Spring, the matcher against a real database from Java, a real provider notification.

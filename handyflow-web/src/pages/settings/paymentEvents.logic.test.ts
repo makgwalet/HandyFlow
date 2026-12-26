@@ -117,5 +117,6 @@ describe("matching", () => {
     expect(tone("MATCHED")).toBe("ok")
     expect(QUEUE_VIEWS.map(v => v.value)).toContain("MATCHED")
     expect(MATCH_NOTE).toContain("does not pay, refund, change a booking or post anything")
+    expect(MATCH_NOTE).toContain("Event ticket payments are recognised by the provider reference")
   })
 })

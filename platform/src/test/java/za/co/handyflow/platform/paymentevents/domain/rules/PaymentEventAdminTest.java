@@ -297,4 +297,35 @@ class PaymentEventAdminTest {
         String in = strip(read(ROOT + "application/internal/PaymentEventIntakeService.java"));
         assertThat(in.contains("Matcher") || in.contains("matched")).isFalse();
     }
+
+    // ── patch 1019: Events recognises its own references ─────────────────────────────────────────────────
+
+    @Test
+    void eventsOnlyReadsAndOnlyClaimsItsOwnPaymentsForTheSameCompanyAndProvider() throws Exception {
+        String m = strip(read("src/main/java/za/co/handyflow/platform/events/application/internal/EventsPaymentEventMatcher.java"));
+        assertThat(m.contains("implements PaymentEventMatcher")).isTrue();
+        assertThat(m.contains("MODULE = \"EVENTS\"") && m.contains("return MODULE;")).isTrue();
+        // read only
+        assertThat(m.contains("UPDATE ") || m.contains("INSERT ") || m.contains("DELETE ") || m.contains("jdbc.update(") || m.contains("execute(")).isFalse();
+        assertThat(count(m, "jdbc.queryForObject(")).isEqualTo(1);
+        // the company, the reference and the provider are all part of both lookups
+        assertThat(m.contains("p.tenant_id = ? AND p.provider_ref = ? AND upper(p.provider) = upper(?)")).isTrue();
+        assertThat(m.contains("r.tenant_id = ? AND r.provider_ref = ? AND p.tenant_id = r.tenant_id AND upper(p.provider) = upper(?)")).isTrue();
+        assertThat(m.contains("tenantId, paymentReference, provider, tenantId, paymentReference, provider")).isTrue();
+        // an empty reference, provider or company claims nothing
+        assertThat(m.contains("if (tenantId == null || provider == null || provider.isBlank() || paymentReference == null || paymentReference.isBlank()) return false;")).isTrue();
+        assertThat(m.contains("return Boolean.TRUE.equals(found);")).isTrue();
+        // the module may use the hook and nothing else of the intake
+        String pi = read("src/main/java/za/co/handyflow/platform/events/package-info.java");
+        assertThat(pi.contains("allowedDependencies = {\"shared\", \"paymentevents\"}")).isTrue();
+        assertThat(m.contains("import za.co.handyflow.platform.paymentevents.PaymentEventMatcher;")).isTrue();
+        assertThat(count(m, "import za.co.handyflow.platform.paymentevents")).isEqualTo(1);
+        String mig = strip(read("src/main/resources/db/migration/V1508__events_payment_reference_lookup.sql"));
+        assertThat(count(mig, "CREATE INDEX IF NOT EXISTS")).isEqualTo(2);
+        assertThat(mig.contains("ON event_payments (tenant_id, provider_ref) WHERE provider_ref IS NOT NULL")).isTrue();
+        assertThat(mig.contains("ON event_refunds  (tenant_id, provider_ref) WHERE provider_ref IS NOT NULL")).isTrue();
+        assertThat(mig.contains("UPDATE") || mig.contains("DELETE") || mig.contains("DROP") || mig.contains("ALTER")).isFalse();
+        // the intake module still depends on nothing but shared
+        assertThat(read("src/main/java/za/co/handyflow/platform/paymentevents/package-info.java").contains("allowedDependencies = {\"shared\"}")).isTrue();
+    }
 }
