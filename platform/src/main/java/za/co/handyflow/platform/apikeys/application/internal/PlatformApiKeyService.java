@@ -78,6 +78,7 @@ public class PlatformApiKeyService {
         String full = PlatformApiKeyRules.format(live, keyId, secret);
         String status = PlatformApiKeyRules.initialStatus(high);
         UUID id = UUID.randomUUID();
+        final boolean highRisk = high;   // the lambda below needs a value that is never changed
         jdbc.update(con -> {
             var ps = con.prepareStatement("""
                     INSERT INTO platform_api_keys (id, tenant_id, name, integration, environment, key_id, secret_hash, permissions, high_risk, status, expires_at, created_by, rotated_from)
@@ -85,7 +86,7 @@ public class PlatformApiKeyService {
             ps.setObject(1, id); ps.setObject(2, tenantId.getValue()); ps.setString(3, r.name().trim()); ps.setString(4, r.integration().trim());
             ps.setString(5, env); ps.setString(6, keyId); ps.setString(7, PlatformApiKeyRules.hash(full));
             ps.setArray(8, con.createArrayOf("text", r.permissions().toArray()));
-            ps.setBoolean(9, high); ps.setString(10, status);
+            ps.setBoolean(9, highRisk); ps.setString(10, status);
             ps.setObject(11, r.expiresAt() == null ? null : java.sql.Timestamp.from(r.expiresAt()));
             ps.setObject(12, actor); ps.setObject(13, rotatedFrom);
             return ps;

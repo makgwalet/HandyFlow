@@ -156,9 +156,9 @@ public class AuthService {
 
         // Temporary lockout after repeated wrong passwords (off unless configured). Checked before the password, whatever is typed, and kept
         // for unknown addresses too, so the answer never shows whether an account exists.
-        boolean lockoutOn = lockout != null && lockout.enabled(tenant.getTenantId());
+        boolean lockoutOn = lockout != null && lockout.enabled(tenant.getTenantId().getValue());
         if (lockoutOn) {
-            int wait = lockout.minutesLeft(tenant.getTenantId(), request.email());
+            int wait = lockout.minutesLeft(tenant.getTenantId().getValue(), request.email());
             if (wait > 0) throw loginLocked(wait);
         }
 
@@ -168,12 +168,12 @@ public class AuthService {
 
         if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             if (lockoutOn) {
-                int wait = lockout.failed(tenant.getTenantId(), request.email());
+                int wait = lockout.failed(tenant.getTenantId().getValue(), request.email());
                 if (wait > 0) throw loginLocked(wait);
             }
             throw new IllegalArgumentException("Invalid email or password");
         }
-        if (lockoutOn) lockout.succeeded(tenant.getTenantId(), request.email());
+        if (lockoutOn) lockout.succeeded(tenant.getTenantId().getValue(), request.email());
 
         if (!user.isActive()) {
             throw new IllegalStateException("Your account has been deactivated");

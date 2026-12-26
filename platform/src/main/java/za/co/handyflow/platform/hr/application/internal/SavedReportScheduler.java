@@ -7,6 +7,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import za.co.handyflow.platform.shared.SchedulerLease;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+
 /** Sends the saved-report reminders at seven every morning, South African time. */
 @Slf4j
 @Component

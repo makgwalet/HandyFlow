@@ -7,6 +7,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.hr.domain.model.HrEmployee;
+import za.co.handyflow.platform.hr.domain.model.PayRunWorkflowRules;
 import za.co.handyflow.platform.hr.domain.repository.HrEmployeeRepository;
 import za.co.handyflow.platform.hr.domain.repository.HrLeaveRequestRepository;
 import za.co.handyflow.platform.hr.domain.repository.HrPayRunRepository;

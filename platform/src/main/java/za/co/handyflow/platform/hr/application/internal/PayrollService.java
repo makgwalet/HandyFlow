@@ -315,9 +315,9 @@ public class PayrollService {
                         + ", directive " + PayAdjustmentService.severanceDirectives(items) + ") is taken from it and added to the PAYE on the EMP201.");
             PayrollEngine.Prior prior = null;
             if (averaging) {
-                PayrollHistoryService.Regular before = regularBy == null ? null : regularBy.getOrDefault(emp.getId(), PayrollHistoryService.Regular.NONE);
-                prior = new PayrollEngine.Prior(before != null ? before.taxable() : payslipRepo.sumRegularTaxable(emp.getId(), taxYear, run.getPayDate(), run.getId()),
-                        before != null ? before.paye() : payslipRepo.sumRegularPaye(emp.getId(), taxYear, run.getPayDate(), run.getId()),
+                PayrollHistoryService.Regular earlier = regularBy == null ? null : regularBy.getOrDefault(emp.getId(), PayrollHistoryService.Regular.NONE);
+                prior = new PayrollEngine.Prior(earlier != null ? earlier.taxable() : payslipRepo.sumRegularTaxable(emp.getId(), taxYear, run.getPayDate(), run.getId()),
+                        earlier != null ? earlier.paye() : payslipRepo.sumRegularPaye(emp.getId(), taxYear, run.getPayDate(), run.getId()),
                         PayeAveragingRules.monthsElapsed(rules.effectiveFrom(), emp.getStartDate(), run.getPayDate()));
             }
             // A joiner or leaver's pension and medical aid deductions follow the days employed, like basic pay, so a part month does not take a
