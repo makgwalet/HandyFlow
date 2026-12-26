@@ -183,4 +183,73 @@ public final class PaymentEventRules {
         byte[] b = new byte[32]; r.nextBytes(b);
         return SECRET_PREFIX + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b);
     }
+
+    // ── Field mapping and the proposed outcome (patch 1020) ─────────────────────────────────────────────
+
+    public static final int MAX_VALUES = 10, MAX_VALUE_LEN = 40, MAX_VALUES_CHARS = 200;
+
+    /** The status words in a list such as "COMPLETE, PAID", capitals ignored, in order. Null or blank gives none. */
+    public static java.util.List<String> values(String list) {
+        if (blank(list)) return java.util.List.of();
+        return java.util.Arrays.stream(list.split(",")).map(String::strip).filter(v -> !v.isEmpty()).map(v -> v.toUpperCase(java.util.Locale.ROOT)).distinct().toList();
+    }
+
+    /** Null when the mapping can be saved. A status field needs at least one paid word; the three lists must not share a word. */
+    public static String mappingProblem(String statusPath, String amountPath, String paid, String failed, String refund) {
+        if (!blank(statusPath) && !validPath(statusPath)) return "The status field must be a JSON path like data.status.";
+        if (!blank(amountPath) && !validPath(amountPath)) return "The amount field must be a JSON path like data.amount.";
+        java.util.List<java.util.List<String>> lists = java.util.List.of(values(paid), values(failed), values(refund));
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String l : new String[]{paid, failed, refund}) {
+            if (l != null && l.length() > MAX_VALUES_CHARS) return "Each list of status words can be at most " + MAX_VALUES_CHARS + " characters.";
+        }
+        for (java.util.List<String> l : lists) {
+            if (l.size() > MAX_VALUES) return "Give at most " + MAX_VALUES + " status words in each list.";
+            for (String v : l) {
+                if (v.length() > MAX_VALUE_LEN || !v.matches("[A-Z0-9_.\\- ]+")) return "A status word can use letters, digits, spaces, dots, dashes and underscores, up to " + MAX_VALUE_LEN + " characters.";
+                if (!seen.add(v)) return "The status word " + v + " is in more than one list.";
+            }
+        }
+        if (blank(statusPath) && (!lists.get(0).isEmpty() || !lists.get(1).isEmpty() || !lists.get(2).isEmpty())) return "Give the status field the words belong to.";
+        if (!blank(statusPath) && lists.get(0).isEmpty()) return "Say which status word means paid.";
+        return null;
+    }
+
+    public record Proposal(String kind, String text) {}
+
+    private static String rand(java.math.BigDecimal a) { return String.format(java.util.Locale.ENGLISH, "R%,.2f", a); }
+
+    /**
+     * What a matched notification WOULD mean for the payment, in words, for a person to read. Nothing is applied from this, and the module that owns the
+     * payment decides when it is. A refund or reversal is only ever left to a person. {@code state} and {@code amountDue} come from the owning module
+     * (null state: it could not find the payment).
+     */
+    public static Proposal propose(String statusValue, String amountText, boolean cents, String paid, String failed, String refund, String state, java.math.BigDecimal amountDue) {
+        String sv = statusValue == null ? "" : statusValue.strip().toUpperCase(java.util.Locale.ROOT);
+        boolean isPaid = values(paid).contains(sv), isFailed = values(failed).contains(sv), isRefund = values(refund).contains(sv);
+        if (sv.isEmpty() || !(isPaid || isFailed || isRefund))
+            return new Proposal("UNCLEAR", "The status in this notification is not one of the words you listed as paid, failed or refund, so there is nothing to propose.");
+        if (isRefund) return new Proposal("REFUND", "This is a refund or reversal. A person deals with it; HandyFlow does nothing with it on its own.");
+        if (state == null) return new Proposal("UNCLEAR", "The payment this refers to could not be found, so there is nothing to propose.");
+        if (isFailed) return "PENDING".equals(state)
+                ? new Proposal("FAILED", "The payment failed. Once applied, the payment would be marked failed.")
+                : new Proposal("NONE", "The payment is already " + state.toLowerCase(java.util.Locale.ROOT).replace('_', ' ') + "; nothing would change.");
+        java.math.BigDecimal got = amount(amountText, cents);
+        if (got == null) return new Proposal("UNCLEAR", "The amount in this notification could not be read, so there is nothing to propose.");
+        if ("PAID".equals(state)) return new Proposal("NONE", "The payment is already paid; this looks like a repeat and nothing would change.");
+        if ("REQUIRES_REFUND".equals(state)) return new Proposal("NONE", "The payment is already waiting for a refund decision.");
+        if (!"PENDING".equals(state)) return new Proposal("REVIEW", "The payment is " + state.toLowerCase(java.util.Locale.ROOT) + " but money arrived (" + rand(got) + "). A late payment would be flagged for a refund decision.");
+        if (amountDue == null || got.compareTo(amountDue) != 0)
+            return new Proposal("REVIEW", "The amount differs: " + rand(got) + " received" + (amountDue == null ? "" : ", " + rand(amountDue) + " due") + ". The ticket would not be issued and a refund decision would be flagged.");
+        return new Proposal("PAID", rand(got) + " received, as due. Once applied, the payment would be marked paid.");
+    }
+
+    /** The amount in rands, or null when it is missing or not a plain positive number. */
+    public static java.math.BigDecimal amount(String text, boolean cents) {
+        if (blank(text) || !text.strip().matches("[0-9]{1,12}(\\.[0-9]{1,4})?")) return null;
+        java.math.BigDecimal a = new java.math.BigDecimal(text.strip());
+        if (cents) a = a.movePointLeft(2);
+        a = a.setScale(2, java.math.RoundingMode.HALF_UP);
+        return a.signum() > 0 ? a : null;
+    }
 }

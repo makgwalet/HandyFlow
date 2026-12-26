@@ -1,7 +1,7 @@
 # Shared payment-event intake
 
 Owner decision (23 Dec 2026, "Events payment webhook"): a reusable, provider-independent payment integration, not an Events-only callback.
-Built in parts. **Part 1 (patch 1013, migration V1504) is the store and the checks. Part 2 (patch 1014, migration V1505) is managing endpoints and the queue. Part 3 (patch 1015) is the screen. Patch 1018 (migration V1507) matches stored events to the module that owns the payment, recording an owner and nothing more. Patch 1017 adds the public receiving address, switched off. Patch 1016 (migration V1506) makes a new endpoint, and a new signing secret, wait for a second person. Nothing public calls the intake yet, and nothing is matched, paid, refunded or posted.**
+Built in parts. **Part 1 (patch 1013, migration V1504) is the store and the checks. Part 2 (patch 1014, migration V1505) is managing endpoints and the queue. Part 3 (patch 1015) is the screen. Patch 1020 (migration V1509) shows a person what a matched notification would mean, without applying it. Patch 1018 (migration V1507) matches stored events to the module that owns the payment, recording an owner and nothing more. Patch 1017 adds the public receiving address, switched off. Patch 1016 (migration V1506) makes a new endpoint, and a new signing secret, wait for a second person. Nothing public calls the intake yet, and nothing is matched, paid, refunded or posted.**
 
 ## What part 1 does
 - **Endpoints.** A company's callback address is an unguessable token (`hfpe_` + 32 characters); only its SHA-256 is kept. Each endpoint has its own signing secret, stored encrypted with the platform field-encryption key (`ENCRYPTION_KEY`, kept in the secrets store). Settings per endpoint: provider code (e.g. PAYFAST), scheme, signature header, timestamp header, and the JSON paths of the event ID, type and payment reference. Different providers need no code change for these.
@@ -63,6 +63,19 @@ Events says a payment notification is its own when the same company has an event
 - The endpoint's provider code must equal the provider name on the event payments (for example PAYFAST), capitals ignored.
 - Matched events are only labelled. Marking a ticket paid, handling a refund or a reversal, and posting to the books are still not built and need your approval.
 
+## What a matched notification would mean (patch 1020, migration V1509)
+Your choice: **prepare only.** For a MATCHED event, the event screen shows a proposed outcome in words. **Nothing is applied to any payment, ticket or refund**; the line says so. HandyFlow also has no confirmation call to the provider yet, and a signature alone only proves who sent the notification.
+- **Fields (per endpoint, `PUT /endpoints/{id}/mapping`, right PAYMENT_EVENTS_MANAGE, audited as PAYMENT_ENDPOINT_MAPPING_CHANGED with no detail):** where to find the payment status and the amount in that provider's notifications, whether the amount is in cents, and the status words that mean paid, failed or refund (capitals ignored, up to 10 words of 40 characters per list, no word in two lists). A status field needs at least one paid word. Revoked endpoints cannot be changed. No second person is needed because it feeds only a proposal.
+- **The proposal** is worked out when an event is opened, from the stored (redacted) body and a read-only answer from the owning module (for Events: the newest event payment with that provider reference, its state and the amount asked for). It is never stored.
+  - Paid word, payment still pending, amount equal: "would be marked paid".
+  - Paid word, amount different, or payment already expired or cancelled: "REVIEW": the ticket would not be issued and a refund decision would be flagged.
+  - Payment already paid, or already waiting for a refund decision: "nothing would change" (a repeat).
+  - Failed word: "would be marked failed" only for a pending payment, otherwise "nothing would change".
+  - **Refund or reversal words: always "a person deals with it"; never automatic.** (Your choice.)
+  - Status not in any list, amount unreadable (only plain positive numbers are read), or payment not found: "nothing to propose".
+- This copy of the rules is only wording for a person to read. When applying is built, Events' own decision table (`PaymentDecider`) decides, not this text.
+- **To do for each provider, before it is useful:** set the fields from one real test notification, and check the status words.
+
 ## The queue
 `payment_events.handling` is RECEIVED, UNMATCHED, FAILED, CONTRADICTORY, DONE or IGNORED. Closing as DONE or IGNORED needs a time and a note. The intake writes only RECEIVED and CONTRADICTORY; a person closes events as DONE or IGNORED (part 2); UNMATCHED and FAILED are for the later matching part.
 
@@ -93,3 +106,6 @@ Server: the payment-event tests (24 across the two classes) pass; 30 of 30 break
 
 ## Checks run (1019)
 Server: the payment-event tests (25 across the two classes) pass; 14 of 14 breakages caught. V1508 run twice on scratch Postgres on stub payment and refund tables; the exact lookup was run by hand: own payment with the provider in another case true, own refund true, another company's payment false, wrong provider false, unknown reference false. Web: payment-event tests pass. Not run: Maven (including the module-rules test with the new dependency), Spring, the matcher against a real database from Java, a real provider notification.
+
+## Checks run (1020)
+Server: the payment-event tests (32 across the two classes) pass; 27 of 27 breakages caught. V1509 run twice on scratch Postgres with an active endpoint already there (old row kept; new columns empty and cents off), and Events' read-only lookup run by hand (own company finds the state and amount, another company finds nothing). Web: 40 tests in the two payment-event files pass, 16 of 16 breakages caught (1 first missed). Not run: Maven, Spring, the proposal against a real database from Java, a real provider notification, a real browser.

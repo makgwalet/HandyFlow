@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 
-const get = vi.fn(); const post = vi.fn()
-vi.mock("../../api/client", () => ({ apiClient: { get: (...a: any[]) => get(...a), post: (...a: any[]) => post(...a) } }))
+const get = vi.fn(); const post = vi.fn(); const put = vi.fn()
+vi.mock("../../api/client", () => ({ apiClient: { get: (...a: any[]) => get(...a), post: (...a: any[]) => post(...a), put: (...a: any[]) => put(...a) } }))
 const perms: Record<string, boolean> = {}
 vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => !!perms[p] }))
 import PaymentEventsSection from "./PaymentEventsSection"
@@ -14,7 +14,7 @@ const ev = (o: any = {}) => ({ id: "v1", endpointId: "e1", provider: "PAYFAST", 
   receivedAt: "2026-12-25T08:00:00Z", handling: "CONTRADICTORY", conflictCount: 1, ...o })
 let endpoints: any[] = [], events: any[] = [], detail: any = null
 beforeEach(() => {
-  get.mockReset(); post.mockReset(); endpoints = [ep()]; events = [ev()]
+  get.mockReset(); post.mockReset(); put.mockReset(); endpoints = [ep()]; events = [ev()]
   detail = { event: ev(), redactedBody: '{"id":"evt_1","card":"[masked]"}', lastConflictSha256: "b".repeat(64) }
   for (const k of Object.keys(perms)) delete perms[k]; perms.PAYMENT_EVENTS_MANAGE = true
   get.mockImplementation(async (u: string) => {
@@ -186,5 +186,47 @@ describe("payment notifications screen", () => {
   it("offers a Matched view", async () => {
     show(); const sel = await screen.findByLabelText("Show") as HTMLSelectElement
     expect(Array.from(sel.options).map(o => o.value)).toContain("MATCHED")
+  })
+
+  it("shows what a matched notification would mean, labelled as proposed only", async () => {
+    events = [ev({ id: "v9", handling: "MATCHED", matchedModule: "EVENTS", conflictCount: 0 })]
+    detail = { event: ev({ id: "v9", handling: "MATCHED", matchedModule: "EVENTS", conflictCount: 0 }), redactedBody: "{}", lastConflictSha256: null,
+      proposal: { kind: "REVIEW", text: "The amount differs: R149.99 received, R150.00 due. The ticket would not be issued and a refund decision would be flagged." } }
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Open event evt_1" }))
+    expect(await screen.findByText(/The amount differs: R149.99 received/)).toBeTruthy()
+    expect(screen.getByText("Proposed only: nothing has been applied to the payment.")).toBeTruthy()
+    expect(screen.getByText(/What this would mean:/).style.color).toBe("var(--hf-warning-text)")
+  })
+  it("shows no proposal when there is none", async () => {
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Open event evt_1" }))
+    await screen.findByText(/A later copy with the same event ID/)
+    expect(screen.queryByText(/What this would mean:/)).toBeNull()
+  })
+  it("saves the fields of an endpoint, and holds back a mapping that cannot work", async () => {
+    endpoints = [ep({ statusPath: "data.status", paidValues: "COMPLETE" })]
+    put.mockResolvedValue({ data: { data: ep() } })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Fields of Live" }))
+    const dlg = await screen.findByRole("dialog", { name: "Fields of Live" })
+    expect((screen.getByLabelText(/Status field/) as HTMLInputElement).value).toBe("data.status")
+    expect(dlg.textContent).toContain("never changes a payment")
+    fireEvent.change(screen.getByLabelText(/Status words that mean paid/), { target: { value: "" } })
+    expect(screen.getByRole("alert").textContent).toBe("Say which status word means paid.")
+    expect((screen.getByRole("button", { name: "Save fields" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText(/Status words that mean paid/), { target: { value: " COMPLETE, PAID " } })
+    fireEvent.change(screen.getByLabelText(/Amount field/), { target: { value: "data.amount" } })
+    fireEvent.click(screen.getByLabelText(/The amount is in cents/))
+    fireEvent.click(screen.getByRole("button", { name: "Save fields" }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/platform/payment-events/endpoints/e1/mapping",
+      { statusPath: "data.status", amountPath: "data.amount", amountInCents: true, paidValues: "COMPLETE, PAID", failedValues: "", refundValues: "" }))
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Fields of Live" })).toBeNull())
+  })
+  it("says so when the fields cannot be saved, and a revoked endpoint has no Fields button", async () => {
+    endpoints = [ep(), ep({ id: "e2", label: "Old", status: "REVOKED" })]
+    put.mockRejectedValue({ response: { data: { message: "The status word PAID is in more than one list." } } })
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Fields of Live" }))
+    expect(screen.queryByRole("button", { name: "Fields of Old" })).toBeNull()
+    fireEvent.click(await screen.findByRole("button", { name: "Save fields" }))
+    expect(await screen.findByText("The status word PAID is in more than one list.")).toBeTruthy()
+    expect(screen.getByRole("dialog", { name: "Fields of Live" })).toBeTruthy()
   })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { BODY, EMPTY_FORM, canApprove, canRevoke, endpointState, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, receivePath, INTAKE_NOTE, matchSummaryText, matchText, handlingTone as tone, MATCH_NOTE, QUEUE_VIEWS, type EndpointForm } from "./paymentEvents.logic"
+import { BODY, EMPTY_FORM, canApprove, canRevoke, endpointState, TIMESTAMPED, canChange, closeProblem, endpointBody, endpointProblem, eventsUrl, handlingLabel, handlingTone, isOpen, schemeLabel, receivePath, INTAKE_NOTE, matchSummaryText, matchText, handlingTone as tone, MATCH_NOTE, QUEUE_VIEWS, mappingForm, mappingProblem, mappingBody, proposalTone, type EndpointForm } from "./paymentEvents.logic"
 
 const ok = (o: Partial<EndpointForm> = {}): EndpointForm => ({ ...EMPTY_FORM, provider: "PAYFAST", label: "Live", signatureHeader: "X-Signature", eventIdPath: "data.id", ...o })
 
@@ -118,5 +118,26 @@ describe("matching", () => {
     expect(QUEUE_VIEWS.map(v => v.value)).toContain("MATCHED")
     expect(MATCH_NOTE).toContain("does not pay, refund, change a booking or post anything")
     expect(MATCH_NOTE).toContain("Event ticket payments are recognised by the provider reference")
+  })
+})
+
+describe("field mapping", () => {
+  const f = (o: any = {}) => ({ ...mappingForm({}), ...o })
+  it("starts empty and reads an endpoint", () => {
+    expect(mappingForm({})).toEqual({ statusPath: "", amountPath: "", amountInCents: false, paidValues: "", failedValues: "", refundValues: "" })
+    expect(mappingForm({ statusPath: "a.b", amountInCents: true, paidValues: "PAID" }).amountInCents).toBe(true)
+  })
+  it("needs a paid word with a status field, and a status field with words", () => {
+    expect(mappingProblem(f())).toBeNull()
+    expect(mappingProblem(f({ statusPath: "data.status" }))).toBe("Say which status word means paid.")
+    expect(mappingProblem(f({ failedValues: "FAILED" }))).toBe("Give the status field the words belong to.")
+    expect(mappingProblem(f({ statusPath: "data.status", paidValues: "PAID" }))).toBeNull()
+  })
+  it("trims what it sends", () => {
+    expect(mappingBody(f({ statusPath: " a.b ", amountPath: " a.c ", failedValues: " F ", refundValues: " R ", paidValues: " PAID " }))).toEqual({ statusPath: "a.b", amountPath: "a.c", amountInCents: false, paidValues: "PAID", failedValues: "F", refundValues: "R" })
+  })
+  it("colours proposals by what they mean", () => {
+    expect(proposalTone("PAID")).toBe("ok"); expect(proposalTone("REVIEW")).toBe("warn"); expect(proposalTone("REFUND")).toBe("warn")
+    expect(proposalTone("FAILED")).toBe("bad"); expect(proposalTone("NONE")).toBe("muted"); expect(proposalTone("UNCLEAR")).toBe("muted")
   })
 })

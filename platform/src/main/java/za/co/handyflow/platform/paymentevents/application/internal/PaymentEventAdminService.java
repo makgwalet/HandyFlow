@@ -2,11 +2,15 @@ package za.co.handyflow.platform.paymentevents.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.paymentevents.PaymentEventMatcher;
 import za.co.handyflow.platform.paymentevents.domain.rules.PaymentEventRules;
 import za.co.handyflow.platform.shared.FieldEncryptionService;
 import za.co.handyflow.platform.shared.HandyFlowException;
@@ -28,31 +32,37 @@ import java.util.UUID;
 public class PaymentEventAdminService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final JdbcTemplate jdbc;
     private final FieldEncryptionService encryption;
     private final PaymentEventMatchService matching;
+    private final ObjectProvider<PaymentEventMatcher> matchers;
 
     public record Settings(String provider, String label, String scheme, String signatureHeader, String timestampHeader, String eventIdPath, String typePath, String referencePath) {}
     public record EndpointView(UUID id, String provider, String label, String tokenPrefix, String scheme, String signatureHeader, String timestampHeader,
                                String eventIdPath, String typePath, String referencePath, String status, Instant createdAt, UUID createdBy, Instant revokedAt,
-                               Instant lastReceivedAt, int rejectedCount, Instant lastRejectedAt, Instant approvedAt, boolean newSecretWaiting, UUID newSecretAskedBy) {}
+                               Instant lastReceivedAt, int rejectedCount, Instant lastRejectedAt, Instant approvedAt, boolean newSecretWaiting, UUID newSecretAskedBy,
+                               String statusPath, String amountPath, boolean amountInCents, String paidValues, String failedValues, String refundValues) {}
     /** The token and the secret appear here and nowhere else, once. */
     public record Created(EndpointView endpoint, String callbackToken, String signingSecret) {}
     public record EventRow(UUID id, UUID endpointId, String provider, String providerEventId, String eventType, String paymentReference, String bodySha256,
                            Instant receivedAt, String handling, int conflictCount, UUID handledBy, Instant handledAt, String handledNote,
                            String matchedModule, String matchNote) {}
-    public record EventDetail(EventRow event, String redactedBody, String lastConflictSha256) {}
+    public record EventDetail(EventRow event, String redactedBody, String lastConflictSha256, PaymentEventRules.Proposal proposal) {}
+    public record Mapping(String statusPath, String amountPath, boolean amountInCents, String paidValues, String failedValues, String refundValues) {}
 
     private static final String ENDPOINT_COLUMNS = "id, provider, label, token_prefix, scheme, signature_header, timestamp_header, event_id_path, type_path, reference_path, "
-            + "status, created_at, created_by, revoked_at, last_received_at, rejected_count, last_rejected_at, approved_at, (pending_secret_enc IS NOT NULL) AS new_secret_waiting, rotation_requested_by";
+            + "status, created_at, created_by, revoked_at, last_received_at, rejected_count, last_rejected_at, approved_at, (pending_secret_enc IS NOT NULL) AS new_secret_waiting, rotation_requested_by, "
+            + "status_path, amount_path, amount_in_cents, paid_values, failed_values, refund_values";
     private static Instant ts(java.sql.Timestamp t) { return t == null ? null : t.toInstant(); }
     private static EndpointView endpoint(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new EndpointView(rs.getObject("id", UUID.class), rs.getString("provider"), rs.getString("label"), rs.getString("token_prefix"), rs.getString("scheme"),
                 rs.getString("signature_header"), rs.getString("timestamp_header"), rs.getString("event_id_path"), rs.getString("type_path"), rs.getString("reference_path"),
                 rs.getString("status"), ts(rs.getTimestamp("created_at")), rs.getObject("created_by", UUID.class), ts(rs.getTimestamp("revoked_at")),
                 ts(rs.getTimestamp("last_received_at")), rs.getInt("rejected_count"), ts(rs.getTimestamp("last_rejected_at")), ts(rs.getTimestamp("approved_at")),
-                rs.getBoolean("new_secret_waiting"), rs.getObject("rotation_requested_by", UUID.class));
+                rs.getBoolean("new_secret_waiting"), rs.getObject("rotation_requested_by", UUID.class),
+                rs.getString("status_path"), rs.getString("amount_path"), rs.getBoolean("amount_in_cents"), rs.getString("paid_values"), rs.getString("failed_values"), rs.getString("refund_values"));
     }
     private static final String EVENT_COLUMNS = "id, endpoint_id, provider, provider_event_id, event_type, payment_reference, body_sha256, received_at, handling, "
             + "conflict_count, handled_by, handled_at, handled_note, matched_module, match_note";
@@ -180,10 +190,57 @@ public class PaymentEventAdminService {
     @Transactional(readOnly = true)
     public EventDetail event(TenantId tenantId, UUID id) {
         List<EventDetail> r = jdbc.query("SELECT " + EVENT_COLUMNS + ", redacted_body, last_conflict_sha256 FROM payment_events WHERE id = ? AND tenant_id = ?",
-                (rs, i) -> new EventDetail(event(rs), rs.getString("redacted_body"), rs.getString("last_conflict_sha256") == null ? null : rs.getString("last_conflict_sha256").strip()),
+                (rs, i) -> new EventDetail(event(rs), rs.getString("redacted_body"), rs.getString("last_conflict_sha256") == null ? null : rs.getString("last_conflict_sha256").strip(), null),
                 id, tenantId.getValue());
         if (r.isEmpty()) throw new HandyFlowException("That event was not found.", HttpStatus.NOT_FOUND, "PAYMENT_EVENT_NOT_FOUND");
-        return r.get(0);
+        EventDetail d = r.get(0);
+        return new EventDetail(d.event(), d.redactedBody(), d.lastConflictSha256(), proposal(tenantId.getValue(), d));
+    }
+
+    /**
+     * What a matched event WOULD mean, for a person to read. Null unless the event is MATCHED, its endpoint has a status field mapped, and the owning
+     * module is installed. Nothing is applied: this reads the stored (redacted) body and asks the owning module, read only, what it knows.
+     */
+    private PaymentEventRules.Proposal proposal(UUID tenant, EventDetail d) {
+        EventRow e = d.event();
+        if (!"MATCHED".equals(e.handling()) || e.matchedModule() == null || e.paymentReference() == null) return null;
+        List<Mapping> maps = jdbc.query("SELECT status_path, amount_path, amount_in_cents, paid_values, failed_values, refund_values FROM payment_event_endpoints WHERE id = ? AND tenant_id = ?",
+                (rs, i) -> new Mapping(rs.getString("status_path"), rs.getString("amount_path"), rs.getBoolean("amount_in_cents"), rs.getString("paid_values"), rs.getString("failed_values"), rs.getString("refund_values")),
+                e.endpointId(), tenant);
+        if (maps.isEmpty() || maps.get(0).statusPath() == null) return null;
+        Mapping m = maps.get(0);
+        String status = null, amount = null;
+        try {
+            JsonNode root = JSON.readTree(d.redactedBody());
+            status = PaymentEventIntakeService.text(root, m.statusPath());
+            amount = m.amountPath() == null ? null : PaymentEventIntakeService.text(root, m.amountPath());
+        } catch (Exception ex) { log.warn("[PaymentEvents] A stored body could not be read for a proposal event={}", e.id()); }
+        PaymentEventMatcher.Expectation x = null;
+        for (PaymentEventMatcher mt : matchers.orderedStream().toList()) {
+            if (!e.matchedModule().equals(mt.module())) continue;
+            try { x = mt.expectation(tenant, e.provider(), e.paymentReference()).orElse(null); }
+            catch (RuntimeException ex) { log.warn("[PaymentEvents] A module could not describe a payment event={} type={}", e.id(), ex.getClass().getSimpleName()); }
+        }
+        return PaymentEventRules.propose(status, amount, m.amountInCents(), m.paidValues(), m.failedValues(), m.refundValues(), x == null ? null : x.state(), x == null ? null : x.amountDue());
+    }
+
+    private static String words(String list) { List<String> v = PaymentEventRules.values(list); return v.isEmpty() ? null : String.join(", ", v); }
+
+    /** Saves where to read the status and amount in this endpoint's notifications, and which status words mean paid, failed or refund. It only feeds the proposal a person reads. */
+    @Transactional
+    public EndpointView setMapping(TenantId tenantId, UUID id, Mapping m, UUID actor) {
+        need(actor);
+        UUID t = tenantId.getValue();
+        EndpointView e = one(t, id);
+        if ("REVOKED".equals(e.status())) throw new HandyFlowException("This endpoint is revoked.", HttpStatus.CONFLICT, "PAYMENT_ENDPOINT_STATE");
+        String problem = PaymentEventRules.mappingProblem(m.statusPath(), m.amountPath(), m.paidValues(), m.failedValues(), m.refundValues());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "PAYMENT_ENDPOINT_INVALID");
+        jdbc.update("UPDATE payment_event_endpoints SET status_path = ?, amount_path = ?, amount_in_cents = ?, paid_values = ?, failed_values = ?, refund_values = ? WHERE id = ? AND tenant_id = ? AND status <> 'REVOKED'",
+                PaymentEventRules.blankToNull(m.statusPath()), PaymentEventRules.blankToNull(m.amountPath()), m.amountInCents(),
+                words(m.paidValues()), words(m.failedValues()), words(m.refundValues()), id, t);
+        audit(t, actor, "PAYMENT_ENDPOINT_MAPPING_CHANGED", id, "{}");
+        log.info("[PaymentEvents] PAYMENT_ENDPOINT_MAPPING_CHANGED tenant={} by={} endpoint={}", t, actor, id);
+        return one(t, id);
     }
 
     /** Closes an event as DONE (handled by hand) or IGNORED, with a note. Only an event that is still open. The event itself is never changed. */

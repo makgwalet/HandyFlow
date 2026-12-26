@@ -9,6 +9,7 @@ export interface EndpointView {
   eventIdPath: string; typePath?: string | null; referencePath?: string | null; status: string; createdAt?: string | null; revokedAt?: string | null
   lastReceivedAt?: string | null; rejectedCount: number; lastRejectedAt?: string | null
   approvedAt?: string | null; newSecretWaiting?: boolean; newSecretAskedBy?: string | null; createdBy?: string | null
+  statusPath?: string | null; amountPath?: string | null; amountInCents?: boolean; paidValues?: string | null; failedValues?: string | null; refundValues?: string | null
 }
 export interface CreatedEndpoint { endpoint: EndpointView; callbackToken?: string | null; signingSecret: string }
 export interface EventRow {
@@ -16,7 +17,8 @@ export interface EventRow {
   receivedAt?: string | null; handling: string; conflictCount: number; handledBy?: string | null; handledAt?: string | null; handledNote?: string | null
   matchedModule?: string | null; matchNote?: string | null
 }
-export interface EventDetail { event: EventRow; redactedBody: string; lastConflictSha256?: string | null }
+export interface Proposal { kind: string; text: string }
+export interface EventDetail { event: EventRow; redactedBody: string; lastConflictSha256?: string | null; proposal?: Proposal | null }
 
 export const BODY = "HMAC_SHA256_BODY", TIMESTAMPED = "HMAC_SHA256_TIMESTAMPED"
 export const NOTE_MIN = 10, NOTE_MAX = 500, LABEL_MAX = 100
@@ -102,3 +104,20 @@ export const matchSummaryText = (s: MatchSummary) =>
     : `${s.matched} matched, ${s.unmatched} not matched` + (s.retry ? `, ${s.retry} to try again` : "") + (s.failed ? `, ${s.failed} failed` : "") + "."
 /** What the event says about its match: the module that owns it, or why it was not matched. Empty when there is nothing to say. */
 export const matchText = (e: Pick<EventRow, "matchedModule" | "matchNote">) => e.matchedModule ? `matched to ${e.matchedModule}` : (e.matchNote ?? "")
+
+export const MAPPING_NOTE = "Say where in this provider's notifications to find the payment status and the amount, and which status words mean paid, failed or refund. This only lets HandyFlow show a person what a matched notification would mean. It never changes a payment."
+export const PROPOSAL_NOTE = "Proposed only: nothing has been applied to the payment."
+export interface MappingForm { statusPath: string; amountPath: string; amountInCents: boolean; paidValues: string; failedValues: string; refundValues: string }
+export const mappingForm = (e: Pick<EndpointView, "statusPath" | "amountPath" | "amountInCents" | "paidValues" | "failedValues" | "refundValues">): MappingForm => ({
+  statusPath: e.statusPath ?? "", amountPath: e.amountPath ?? "", amountInCents: !!e.amountInCents, paidValues: e.paidValues ?? "", failedValues: e.failedValues ?? "", refundValues: e.refundValues ?? "",
+})
+/** Null when the mapping can be sent. The server checks it again. */
+export function mappingProblem(f: MappingForm): string | null {
+  const status = f.statusPath.trim()
+  const any = [f.paidValues, f.failedValues, f.refundValues].some(v => v.trim() !== "")
+  if (status === "" && any) return "Give the status field the words belong to."
+  if (status !== "" && f.paidValues.trim() === "") return "Say which status word means paid."
+  return null
+}
+export const mappingBody = (f: MappingForm) => ({ statusPath: f.statusPath.trim(), amountPath: f.amountPath.trim(), amountInCents: f.amountInCents, paidValues: f.paidValues.trim(), failedValues: f.failedValues.trim(), refundValues: f.refundValues.trim() })
+export const proposalTone = (kind: string): "ok" | "warn" | "bad" | "muted" => kind === "PAID" ? "ok" : kind === "REVIEW" || kind === "REFUND" ? "warn" : kind === "FAILED" ? "bad" : "muted"

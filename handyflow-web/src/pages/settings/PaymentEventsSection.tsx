@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import {
-  APPROVAL_NOTE, CLOSE_NOTE, MATCH_NOTE, matchSummaryText, matchText, type MatchSummary, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
+  APPROVAL_NOTE, CLOSE_NOTE, MAPPING_NOTE, PROPOSAL_NOTE, mappingBody, mappingForm, mappingProblem, proposalTone, type MappingForm, MATCH_NOTE, matchSummaryText, matchText, type MatchSummary, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
   eventsUrl, handlingLabel, handlingTone, isOpen, receivePath, schemeLabel, type CreatedEndpoint, type EndpointForm, type EndpointView, type EventDetail, type EventRow,
 } from "./paymentEvents.logic"
 
@@ -29,6 +29,7 @@ export default function PaymentEventsSection() {
   const events = useQuery<EventRow[]>({ queryKey: ["payment-events", view], retry: false, enabled: canManage, queryFn: async () => unwrap<EventRow[]>(await apiClient.get(eventsUrl(view))) })
   const [form, setForm] = useState<EndpointForm | null>(null)
   const [panel, setPanel] = useState<Panel>(null)
+  const [mapEp, setMapEp] = useState<EndpointView | null>(null)
   const [secret, setSecret] = useState<CreatedEndpoint | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [error, setError] = useState("")
@@ -84,6 +85,7 @@ export default function PaymentEventsSection() {
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {canApproveRight && canApprove(ep) && <button type="button" style={btn} disabled={approve.isPending} aria-label={`Approve ${ep.label}`} onClick={() => approve.mutate(ep)}>Approve</button>}
               {canChange(ep) && <button type="button" style={btn} aria-label={`Replace the secret of ${ep.label}`} onClick={() => { setError(""); setPanel({ kind: "rotate", ep }) }}>New secret</button>}
+              {ep.status !== "REVOKED" && <button type="button" style={btn} aria-label={`Fields of ${ep.label}`} onClick={() => { setError(""); setMapEp(ep) }}>Fields</button>}
               {canRevoke(ep) && <button type="button" style={btn} aria-label={`Revoke ${ep.label}`} onClick={() => { setError(""); setPanel({ kind: "revoke", ep }) }}>Revoke</button>}
             </div>
           </div>))}
@@ -116,6 +118,8 @@ export default function PaymentEventsSection() {
             <button type="button" style={primary} disabled={!!problem || create.isPending} onClick={() => create.mutate(form)}>{create.isPending ? "Adding…" : "Add the endpoint"}</button>
           </div>
         </div>)}
+
+      {mapEp && <MappingPanel ep={mapEp} onClose={() => setMapEp(null)} onSaved={() => { setMapEp(null); refresh() }} />}
 
       {panel && (
         <div role="dialog" aria-label={panel.kind === "rotate" ? "Ask for a new secret" : "Revoke an endpoint"} style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 12, marginTop: 10 }}>
@@ -181,6 +185,9 @@ function EventPanel({ id, onClose, onClosed }: { id: string; onClose: () => void
       {ev && d && (<>
         <div style={{ fontWeight: 700, fontSize: 13 }}>{ev.provider} · {ev.providerEventId}</div>
         <div style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "4px 0" }}>{handlingLabel(ev.handling)} · received {day(ev.receivedAt)}{ev.handledAt ? ` · closed ${day(ev.handledAt)}` : ""}{ev.handledNote ? ` · ${ev.handledNote}` : ""}{matchText(ev) ? ` · ${matchText(ev)}` : ""}</div>
+        {d.proposal && (<div role="note" style={{ fontSize: 12.5, margin: "6px 0", padding: "6px 10px", border: "1px solid var(--hf-border)", borderRadius: 8 }}>
+          <span style={{ color: TONE[proposalTone(d.proposal.kind)], fontWeight: 700 }}>What this would mean: </span>{d.proposal.text}
+          <div style={{ color: "var(--hf-text-muted)", marginTop: 2 }}>{PROPOSAL_NOTE}</div></div>)}
         {d.lastConflictSha256 && <div style={{ fontSize: 12, color: TONE.bad }}>A later copy with the same event ID had different contents.</div>}
         <div style={{ fontSize: 12, fontWeight: 600, marginTop: 6 }}>What was received (card and ID numbers hidden)</div>
         <pre aria-label="Received body" style={{ fontSize: 11.5, background: "var(--hf-surface-alt, #f5f5f5)", padding: 8, borderRadius: 8, maxHeight: 220, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{d.redactedBody}</pre>
@@ -196,5 +203,36 @@ function EventPanel({ id, onClose, onClosed }: { id: string; onClose: () => void
         </div>)}
       </>)}
       <div style={{ marginTop: 10 }}><button type="button" style={btn} onClick={onClose}>Close this window</button></div>
+    </div>)
+}
+
+function MappingPanel({ ep, onClose, onSaved }: { ep: EndpointView; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState<MappingForm>(mappingForm(ep))
+  const [err, setErr] = useState("")
+  const save = useMutation({
+    mutationFn: async () => apiClient.put(`${PAYMENT_EVENTS_URL}/endpoints/${ep.id}/mapping`, mappingBody(f)),
+    onSuccess: () => { setErr(""); onSaved() }, onError: e => setErr(errText(e, "The fields could not be saved.")),
+  })
+  const set = (k: keyof MappingForm) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
+  const problem = mappingProblem(f)
+  return (
+    <div role="dialog" aria-label={`Fields of ${ep.label}`} style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 12, marginTop: 10 }}>
+      <div style={{ fontSize: 13, marginBottom: 6 }}>{MAPPING_NOTE}</div>
+      <label htmlFor="pe-sp" style={{ fontSize: 12 }}>Status field (like data.status)</label>
+      <input id="pe-sp" style={field} value={f.statusPath} onChange={set("statusPath")} />
+      <label htmlFor="pe-ap" style={{ fontSize: 12 }}>Amount field (like data.amount)</label>
+      <input id="pe-ap" style={field} value={f.amountPath} onChange={set("amountPath")} />
+      <label style={{ fontSize: 12, display: "block", margin: "6px 0" }}><input type="checkbox" checked={f.amountInCents} onChange={e => setF({ ...f, amountInCents: e.target.checked })} /> The amount is in cents</label>
+      <label htmlFor="pe-pv" style={{ fontSize: 12 }}>Status words that mean paid (separate with commas)</label>
+      <input id="pe-pv" style={field} value={f.paidValues} onChange={set("paidValues")} />
+      <label htmlFor="pe-fv" style={{ fontSize: 12 }}>Status words that mean failed</label>
+      <input id="pe-fv" style={field} value={f.failedValues} onChange={set("failedValues")} />
+      <label htmlFor="pe-rv" style={{ fontSize: 12 }}>Status words that mean refund or reversal</label>
+      <input id="pe-rv" style={field} value={f.refundValues} onChange={set("refundValues")} />
+      {(err || problem) && <div role="alert" style={{ fontSize: 12, color: TONE.bad, marginTop: 6 }}>{err || problem}</div>}
+      <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+        <button type="button" style={btn} onClick={onClose}>Cancel</button>
+        <button type="button" style={primary} disabled={save.isPending || !!problem} onClick={() => save.mutate()}>Save fields</button>
+      </div>
     </div>)
 }

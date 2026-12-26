@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.paymentevents;
 
+import java.math.BigDecimal;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -17,4 +19,12 @@ public interface PaymentEventMatcher {
 
     /** True when this module recognises the reference as one of its own payments for that company. */
     boolean owns(UUID tenantId, String provider, String paymentReference);
+
+    /** What the owning module knows about a payment: its state word (for example PENDING or PAID) and the amount it asked for. */
+    record Expectation(String state, BigDecimal amountDue) {}
+
+    /**
+     * Read only, used to show a person what a matched notification WOULD mean (patch 1020). Empty when the module cannot say. It must not change anything.
+     */
+    default Optional<Expectation> expectation(UUID tenantId, String provider, String paymentReference) { return Optional.empty(); }
 }

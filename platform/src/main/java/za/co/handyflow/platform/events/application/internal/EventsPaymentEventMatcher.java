@@ -5,6 +5,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.paymentevents.PaymentEventMatcher;
 
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -35,5 +38,15 @@ public class EventsPaymentEventMatcher implements PaymentEventMatcher {
                         + " WHERE r.tenant_id = ? AND r.provider_ref = ? AND p.tenant_id = r.tenant_id AND upper(p.provider) = upper(?))",
                 Boolean.class, tenantId, paymentReference, provider, tenantId, paymentReference, provider);
         return Boolean.TRUE.equals(found);
+    }
+
+    /** The newest event payment with this provider reference: its state and the amount asked for. Read only. */
+    @Override
+    public Optional<Expectation> expectation(UUID tenantId, String provider, String paymentReference) {
+        if (tenantId == null || provider == null || provider.isBlank() || paymentReference == null || paymentReference.isBlank()) return Optional.empty();
+        List<Expectation> r = jdbc.query(
+                "SELECT status, amount FROM event_payments WHERE tenant_id = ? AND provider_ref = ? AND upper(provider) = upper(?) ORDER BY created_at DESC LIMIT 1",
+                (rs, i) -> new Expectation(rs.getString("status"), rs.getBigDecimal("amount")), tenantId, paymentReference, provider);
+        return r.stream().findFirst();
     }
 }

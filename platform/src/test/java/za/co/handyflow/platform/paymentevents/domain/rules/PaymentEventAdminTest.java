@@ -107,7 +107,7 @@ class PaymentEventAdminTest {
         for (String line : s.split("\n")) if (line.contains("log.") || line.contains("audit(")) assertThat(line.contains("token") || line.contains("secret(") || line.contains("Secret()") || line.contains("redacted")).isFalse();
         for (String line : s.split("\n")) if ((line.contains("FROM payment_event") || line.contains("UPDATE payment_event")) && !line.contains("INSERT")) assertThat(line.contains("tenant_id = ?")).isTrue();
         assertThat(s.contains("PAYMENT_ENDPOINT_CREATED") && s.contains("PAYMENT_ENDPOINT_SECRET_REQUESTED") && s.contains("PAYMENT_ENDPOINT_REVOKED") && s.contains("PAYMENT_EVENT_CLOSED")).isTrue();
-        assertThat(count(s, "need(actor)")).isEqualTo(5);
+        assertThat(count(s, "need(actor)")).isEqualTo(6);
         assertThat(count(s, "need(approver)")).isEqualTo(1);
         assertThat(s.contains("FOR UPDATE") && s.contains("PaymentEventRules.resolveProblem(cur.get(0), outcome, note)")).isTrue();
         assertThat(s.contains("DELETE FROM")).isFalse();
@@ -124,17 +124,18 @@ class PaymentEventAdminTest {
     void everyEndpointNeedsTheRightAndTheSecretResponsesAreNotCached() throws Exception {
         String c = strip(read(ROOT + "api/PaymentEventController.java"));
         assertThat(c.contains("MANAGE = \"hasAuthority('PAYMENT_EVENTS_MANAGE')\"")).isTrue();
-        int mappings = count(c, "@GetMapping(") + count(c, "@PostMapping(");
-        assertThat(mappings).isEqualTo(9);
-        assertThat(count(c, "@PreAuthorize(MANAGE)")).isEqualTo(8);
+        int mappings = count(c, "@GetMapping(") + count(c, "@PostMapping(") + count(c, "@PutMapping(");
+        assertThat(mappings).isEqualTo(10);
+        assertThat(count(c, "@PutMapping(")).isEqualTo(1);
+        assertThat(count(c, "@PreAuthorize(MANAGE)")).isEqualTo(9);
         assertThat(count(c, "@PreAuthorize(APPROVE)")).isEqualTo(1);
         assertThat(c.contains("APPROVE = \"hasAuthority('PAYMENT_EVENTS_APPROVE')\"")).isTrue();
         assertThat(c.contains("@RequestMapping(\"/api/v1/platform/payment-events\")")).isTrue();
         assertThat(c.contains("\"Cache-Control\", \"no-store\"")).isTrue();
-        assertThat(count(c, "return noStore(")).isEqualTo(9);
-        assertThat(count(c, "TenantContext.getCurrentUserId()")).isEqualTo(6);
-        assertThat(count(c, "TenantContext.getTenantIdAsObject()")).isEqualTo(9);
-        assertThat(c.contains("@DeleteMapping") || c.contains("@PutMapping")).isFalse();
+        assertThat(count(c, "return noStore(")).isEqualTo(10);
+        assertThat(count(c, "TenantContext.getCurrentUserId()")).isEqualTo(7);
+        assertThat(count(c, "TenantContext.getTenantIdAsObject()")).isEqualTo(10);
+        assertThat(c.contains("@DeleteMapping") || c.contains("@PatchMapping")).isFalse();
     }
 
     @Test
@@ -327,5 +328,139 @@ class PaymentEventAdminTest {
         assertThat(mig.contains("UPDATE") || mig.contains("DELETE") || mig.contains("DROP") || mig.contains("ALTER")).isFalse();
         // the intake module still depends on nothing but shared
         assertThat(read("src/main/java/za/co/handyflow/platform/paymentevents/package-info.java").contains("allowedDependencies = {\"shared\"}")).isTrue();
+    }
+
+    // ── patch 1020: field mapping and the proposed outcome ───────────────────────────────────────────────
+
+    private static final String LISTS_P = "COMPLETE, paid", LISTS_F = "FAILED", LISTS_R = "REFUNDED, reversed";
+
+    private static PaymentEventRules.Proposal prop(String status, String amount, boolean cents, String state, String due) {
+        return PaymentEventRules.propose(status, amount, cents, LISTS_P, LISTS_F, LISTS_R, state, due == null ? null : new java.math.BigDecimal(due));
+    }
+
+    @Test
+    void aPaidNoticeForAPendingPaymentWithTheRightAmountWouldMarkItPaid() {
+        PaymentEventRules.Proposal p = prop("complete", "150.00", false, "PENDING", "150.00");
+        assertThat(p.kind()).isEqualTo("PAID");
+        assertThat(p.text()).isEqualTo("R150.00 received, as due. Once applied, the payment would be marked paid.");
+        assertThat(prop("PAID", "15000", true, "PENDING", "150.00").kind()).isEqualTo("PAID");
+        assertThat(prop("paid", "150", false, "PENDING", "150.00").kind()).isEqualTo("PAID");
+        assertThat(prop(" Paid ", "1,500.00".replace(",", ""), false, "PENDING", "1500.00").kind()).isEqualTo("PAID");
+    }
+
+    @Test
+    void aWrongOrUnreadableAmountIsNeverProposedAsPaid() {
+        PaymentEventRules.Proposal p = prop("COMPLETE", "149.99", false, "PENDING", "150.00");
+        assertThat(p.kind()).isEqualTo("REVIEW");
+        assertThat(p.text()).isEqualTo("The amount differs: R149.99 received, R150.00 due. The ticket would not be issued and a refund decision would be flagged.");
+        assertThat(prop("COMPLETE", "150.01", false, "PENDING", "150.00").kind()).isEqualTo("REVIEW");
+        assertThat(prop("COMPLETE", "150.00", false, "PENDING", null).kind()).isEqualTo("REVIEW");
+        assertThat(prop("COMPLETE", null, false, "PENDING", "150.00").kind()).isEqualTo("UNCLEAR");
+        assertThat(prop("COMPLETE", "abc", false, "PENDING", "150.00").kind()).isEqualTo("UNCLEAR");
+        assertThat(prop("COMPLETE", "-5", false, "PENDING", "150.00").kind()).isEqualTo("UNCLEAR");
+        assertThat(prop("COMPLETE", "0", false, "PENDING", "150.00").kind()).isEqualTo("UNCLEAR");
+        assertThat(prop("COMPLETE", "1e3", false, "PENDING", "150.00").kind()).isEqualTo("UNCLEAR");
+    }
+
+    @Test
+    void aRepeatALateNoticeAndAMissingPaymentAreLabelledNotActedOn() {
+        assertThat(prop("COMPLETE", "150.00", false, "PAID", "150.00").kind()).isEqualTo("NONE");
+        assertThat(prop("COMPLETE", "150.00", false, "REQUIRES_REFUND", "150.00").kind()).isEqualTo("NONE");
+        PaymentEventRules.Proposal late = prop("COMPLETE", "150.00", false, "EXPIRED", "150.00");
+        assertThat(late.kind()).isEqualTo("REVIEW");
+        assertThat(late.text()).isEqualTo("The payment is expired but money arrived (R150.00). A late payment would be flagged for a refund decision.");
+        assertThat(prop("COMPLETE", "150.00", false, "CANCELLED", "150.00").kind()).isEqualTo("REVIEW");
+        assertThat(prop("COMPLETE", "150.00", false, null, null).kind()).isEqualTo("UNCLEAR");
+    }
+
+    @Test
+    void failedNoticesOnlyChangeAPendingPaymentAndRefundsAreAlwaysLeftToAPerson() {
+        assertThat(prop("FAILED", null, false, "PENDING", "150.00").kind()).isEqualTo("FAILED");
+        assertThat(prop("FAILED", null, false, "PAID", "150.00").kind()).isEqualTo("NONE");
+        assertThat(prop("FAILED", null, false, "PAID", "150.00").text()).isEqualTo("The payment is already paid; nothing would change.");
+        for (String state : new String[]{"PENDING", "PAID", "EXPIRED", null}) {
+            PaymentEventRules.Proposal r = prop("refunded", "150.00", false, state, "150.00");
+            assertThat(r.kind()).isEqualTo("REFUND");
+            assertThat(r.text()).isEqualTo("This is a refund or reversal. A person deals with it; HandyFlow does nothing with it on its own.");
+        }
+        assertThat(prop("Reversed", null, false, "PAID", "150.00").kind()).isEqualTo("REFUND");
+        assertThat(prop("PENDING", "150.00", false, "PENDING", "150.00").kind()).isEqualTo("UNCLEAR");
+        assertThat(prop(null, "150.00", false, "PENDING", "150.00").kind()).isEqualTo("UNCLEAR");
+        assertThat(prop("", "150.00", false, "PENDING", "150.00").kind()).isEqualTo("UNCLEAR");
+    }
+
+    @Test
+    void theMappingIsCheckedBeforeItIsSaved() {
+        assertThat(PaymentEventRules.mappingProblem("data.status", "data.amount", "COMPLETE, PAID", "FAILED", "REFUNDED")).isNull();
+        assertThat(PaymentEventRules.mappingProblem(null, null, null, null, null)).isNull();
+        assertThat(PaymentEventRules.mappingProblem("", "", "", "", "")).isNull();
+        assertThat(PaymentEventRules.mappingProblem("data..status", null, "PAID", null, null)).isEqualTo("The status field must be a JSON path like data.status.");
+        assertThat(PaymentEventRules.mappingProblem("data.status", "a b", "PAID", null, null)).isEqualTo("The amount field must be a JSON path like data.amount.");
+        assertThat(PaymentEventRules.mappingProblem("data.status", null, null, "FAILED", null)).isEqualTo("Say which status word means paid.");
+        assertThat(PaymentEventRules.mappingProblem(null, null, "PAID", null, null)).isEqualTo("Give the status field the words belong to.");
+        assertThat(PaymentEventRules.mappingProblem("data.status", null, "PAID", "paid", null)).isEqualTo("The status word PAID is in more than one list.");
+        assertThat(PaymentEventRules.mappingProblem("data.status", null, "PAID", null, "x, X, Y, paid")).isEqualTo("The status word PAID is in more than one list.");
+        assertThat(PaymentEventRules.mappingProblem("data.status", null, "PAID;DROP", null, null)).isEqualTo("A status word can use letters, digits, spaces, dots, dashes and underscores, up to 40 characters.");
+        assertThat(PaymentEventRules.mappingProblem("data.status", null, "A".repeat(41), null, null)).isEqualTo("A status word can use letters, digits, spaces, dots, dashes and underscores, up to 40 characters.");
+        assertThat(PaymentEventRules.mappingProblem("data.status", null, "A1,B2,C3,D4,E5,F6,G7,H8,I9,J10,K11", null, null)).isEqualTo("Give at most 10 status words in each list.");
+        assertThat(PaymentEventRules.mappingProblem("data.status", null, "A".repeat(201), null, null)).isEqualTo("Each list of status words can be at most 200 characters.");
+        assertThat(PaymentEventRules.values(" Complete , paid,PAID,, ").size()).isEqualTo(2);
+        assertThat(PaymentEventRules.values(null).size()).isEqualTo(0);
+        assertThat(PaymentEventRules.values(" Complete , paid").get(0)).isEqualTo("COMPLETE");
+        assertThat(PaymentEventRules.amount("150.50", false).toPlainString()).isEqualTo("150.50");
+        assertThat(PaymentEventRules.amount("15050", true).toPlainString()).isEqualTo("150.50");
+        assertThat(PaymentEventRules.amount("1234567890123", false)).isNull();
+    }
+
+    @Test
+    void theProposalOnlyReadsAndTheMappingChangeIsRecordedAndStaysInTheCompany() throws Exception {
+        String s = strip(read(ROOT + "application/internal/PaymentEventAdminService.java"));
+        int p = s.indexOf("private PaymentEventRules.Proposal proposal(");
+        int q = s.indexOf("public EndpointView setMapping(");
+        assertThat(p > 0 && q > p).isTrue();
+        String body = s.substring(p, q);
+        assertThat(body.contains("jdbc.update(") || body.contains("INSERT") || body.contains("UPDATE ")).isFalse();
+        assertThat(body.contains("if (!\"MATCHED\".equals(e.handling()) || e.matchedModule() == null || e.paymentReference() == null) return null;")).isTrue();
+        assertThat(body.contains("WHERE id = ? AND tenant_id = ?")).isTrue();
+        assertThat(body.contains("if (!e.matchedModule().equals(mt.module())) continue;")).isTrue();
+        assertThat(body.contains("catch (RuntimeException ex)")).isTrue();
+        assertThat(body.contains("PaymentEventRules.propose(status, amount, m.amountInCents(), m.paidValues(), m.failedValues(), m.refundValues(), x == null ? null : x.state(), x == null ? null : x.amountDue())")).isTrue();
+        for (String line : body.split("\n")) if (line.contains("log.")) assertThat(line.contains("getMessage") || line.contains("redactedBody") || line.contains("status") && !line.contains("event={}")).isFalse();
+        String set = s.substring(q);
+        assertThat(set.contains("need(actor);")).isTrue();
+        assertThat(set.contains("if (\"REVOKED\".equals(e.status()))")).isTrue();
+        assertThat(set.contains("PaymentEventRules.mappingProblem(m.statusPath(), m.amountPath(), m.paidValues(), m.failedValues(), m.refundValues())")).isTrue();
+        assertThat(set.contains("WHERE id = ? AND tenant_id = ? AND status <> 'REVOKED'")).isTrue();
+        assertThat(set.contains("audit(t, actor, \"PAYMENT_ENDPOINT_MAPPING_CHANGED\", id, \"{}\");")).isTrue();
+        // the audit detail is empty: no field names or status words are copied into it
+        assertThat(set.contains("audit(t, actor, \"PAYMENT_ENDPOINT_MAPPING_CHANGED\", id, \"{}\")")).isTrue();
+        // reading is limited to the company's own endpoint
+        assertThat(s.contains("ORDER BY status, created_at DESC")).isTrue();
+        String c = strip(read(ROOT + "api/PaymentEventController.java"));
+        int at = c.indexOf("@PutMapping(\"/endpoints/{id}/mapping\")");
+        assertThat(at > 0).isTrue();
+        assertThat(c.substring(at, at + 90).contains("@PreAuthorize(MANAGE)")).isTrue();
+        assertThat(c.contains("Boolean.TRUE.equals(b.amountInCents())")).isTrue();
+        // the owning module only describes: the interface default says nothing, Events reads only
+        String i = strip(read(ROOT + "PaymentEventMatcher.java"));
+        assertThat(i.contains("default Optional<Expectation> expectation(UUID tenantId, String provider, String paymentReference) { return Optional.empty(); }")).isTrue();
+        String ev = strip(read("src/main/java/za/co/handyflow/platform/events/application/internal/EventsPaymentEventMatcher.java"));
+        int ex = ev.indexOf("public Optional<Expectation> expectation(");
+        assertThat(ex > 0).isTrue();
+        String exb = ev.substring(ex);
+        assertThat(exb.contains("SELECT status, amount FROM event_payments WHERE tenant_id = ? AND provider_ref = ? AND upper(provider) = upper(?) ORDER BY created_at DESC LIMIT 1")).isTrue();
+        assertThat(exb.contains("jdbc.update(") || exb.contains("INSERT") || exb.contains("UPDATE ") || exb.contains("DELETE")).isFalse();
+        assertThat(exb.contains("tenantId, paymentReference, provider);")).isTrue();
+    }
+
+    @Test
+    void theMappingMigrationOnlyAddsColumns() throws Exception {
+        String m = strip(read("src/main/resources/db/migration/V1509__payment_event_field_mapping.sql"));
+        assertThat(count(m, "ADD COLUMN IF NOT EXISTS")).isEqualTo(6);
+        assertThat(m.contains("amount_in_cents  BOOLEAN NOT NULL DEFAULT FALSE")).isTrue();
+        assertThat(m.contains("UPDATE") || m.contains("DELETE") || m.contains("DROP") || m.contains("TRIGGER")).isFalse();
+        // the intake that stores events never reads the mapping
+        assertThat(strip(read(ROOT + "application/internal/PaymentEventIntakeService.java")).contains("status_path")).isFalse();
+        assertThat(strip(read(ROOT + "application/internal/PaymentEventMatchService.java")).contains("status_path")).isFalse();
     }
 }

@@ -29,6 +29,7 @@ public class PaymentEventController {
 
     private final PaymentEventAdminService service;
 
+    public record MappingBody(String statusPath, String amountPath, Boolean amountInCents, String paidValues, String failedValues, String refundValues) {}
     public record CreateBody(String provider, String label, String scheme, String signatureHeader, String timestampHeader, String eventIdPath, String typePath, String referencePath) {}
     public record ResolveBody(String outcome, String note) {}
 
@@ -70,6 +71,14 @@ public class PaymentEventController {
     @Operation(summary = "Stop an endpoint for good. Its token no longer works")
     public ResponseEntity<ApiResponse<PaymentEventAdminService.EndpointView>> revoke(@PathVariable UUID id) {
         return noStore("Revoked", service.revoke(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()));
+    }
+
+    @PutMapping("/endpoints/{id}/mapping")
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "Where to read the status and amount in this endpoint's notifications, and which status words mean paid, failed or refund. Only feeds a proposal a person reads; applies nothing")
+    public ResponseEntity<ApiResponse<PaymentEventAdminService.EndpointView>> mapping(@PathVariable UUID id, @RequestBody MappingBody b) {
+        return noStore("Saved", service.setMapping(TenantContext.getTenantIdAsObject(), id,
+                new PaymentEventAdminService.Mapping(b.statusPath(), b.amountPath(), Boolean.TRUE.equals(b.amountInCents()), b.paidValues(), b.failedValues(), b.refundValues()), TenantContext.getCurrentUserId()));
     }
 
     @GetMapping("/events")
