@@ -164,7 +164,7 @@ export function DashboardPage() {
     // shown anywhere else now that the detailed subscription card was
     // simplified to a link-out prompt.
     subscription?.status === 'PILOT'
-      ? { label: 'Pilot days',    value: subscription?.pilotDaysRemaining ?? '—', sub: subscription?.pilotEndsAt ? `Ends ${new Date(subscription.pilotEndsAt).toLocaleDateString('en-ZA')}` : 'Loading…', icon: Clock, bg: 'var(--hf-danger-soft)', iconColor: 'var(--hf-danger-text-strong)' }
+      ? { label: 'Trial ends', value: subscription.pilotEndsAt ? new Date(subscription.pilotEndsAt).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '—', sub: 'Nothing is charged before then', icon: Clock, bg: 'var(--hf-info-soft)', iconColor: 'var(--hf-info-text)' }
       : { label: 'Next invoice',  value: billing?.next ? new Date(billing.next.from).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '—', sub: billing?.next ? `R ${Number(billing.next.total.incVat).toLocaleString('en-ZA', { minimumFractionDigits: 2 })} incl. VAT` : '', icon: Clock, bg: 'var(--hf-info-soft)', iconColor: 'var(--hf-info-text)' },
   ]
 
@@ -265,10 +265,10 @@ export function DashboardPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'linear-gradient(135deg, var(--hf-warning-soft), var(--hf-warning-soft-strong))', border: '1px solid var(--hf-warning-border-strong)', borderRadius: 24, padding: '8px 16px 8px 12px', boxShadow: '0 2px 8px rgba(245,158,11,0.15)' }}>
               <div style={{ width: 28, height: 28, background: 'var(--hf-warning)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Clock size={15} style={{ color: "var(--hf-text-on-solid)" }} strokeWidth={2.5} /></div>
               <div>
-                <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-warning-text-deep)', margin: 0 }}>{subscription.pilotDaysRemaining} days left in pilot</p>
-                <p style={{ fontSize: 11, color: 'var(--hf-warning-text-strong)', margin: 0 }}>Ends {new Date(subscription.pilotEndsAt!).toLocaleDateString('en-ZA')}</p>
+                <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-warning-text-deep)', margin: 0 }}>You are on a free trial</p>
+                <p style={{ fontSize: 11, color: 'var(--hf-warning-text-strong)', margin: 0 }}>Ends {subscription.pilotEndsAt ? new Date(subscription.pilotEndsAt).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' }) : 'when your trial is over'}</p>
               </div>
-              <button onClick={() => navigate('/billing')} style={{ background: 'var(--hf-primary)', color: 'var(--hf-text-on-solid)', border: 'none', borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', marginLeft: 4 }}>Upgrade</button>
+              <button onClick={() => navigate('/billing/plan')} style={{ background: 'var(--hf-primary)', color: 'var(--hf-text-on-solid)', border: 'none', borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', marginLeft: 4 }}>See plans</button>
             </div>
           )}
         </div>
