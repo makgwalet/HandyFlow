@@ -229,4 +229,17 @@ describe("payment notifications screen", () => {
     expect(await screen.findByText("The status word PAID is in more than one list.")).toBeTruthy()
     expect(screen.getByRole("dialog", { name: "Fields of Live" })).toBeTruthy()
   })
+
+  it("says so when the stored body was cleared, and still shows the event", async () => {
+    detail = { event: ev({ handling: "DONE", handledNote: "Handled by hand", conflictCount: 0, bodyClearedAt: "2027-12-26T01:00:00Z" }), redactedBody: null, lastConflictSha256: null, proposal: null }
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Open event evt_1" }))
+    expect(await screen.findByText(/The stored body text was cleared after the retention period\. The event, its fingerprint, reference and history are kept\. Cleared /)).toBeTruthy()
+    expect(screen.queryByLabelText("Received body")).toBeNull()
+    expect(screen.queryByText(/What was received/)).toBeNull()
+  })
+  it("still shows the body while it is kept", async () => {
+    show(); fireEvent.click(await screen.findByRole("button", { name: "Open event evt_1" }))
+    expect((await screen.findByLabelText("Received body")).textContent).toContain("evt_1")
+    expect(screen.queryByText(/stored body text was cleared/)).toBeNull()
+  })
 })

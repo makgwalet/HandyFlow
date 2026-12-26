@@ -17,4 +17,8 @@ public class PaymentEventProperties {
     private boolean publicEnabled = false;
     /** False means the background sweep that matches new events does nothing; the "Run matching" button still works. */
     private boolean matchEnabled = false;
+    /** False means the daily clearing of old stored bodies does nothing. Clearing cannot be undone, so it is off until you switch it on. */
+    private boolean retentionEnabled = false;
+    /** Days after an event was closed before its stored body text is cleared (owner decision: 365). */
+    private int retentionDays = 365;
 }

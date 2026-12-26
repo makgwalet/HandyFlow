@@ -252,4 +252,18 @@ public final class PaymentEventRules {
         a = a.setScale(2, java.math.RoundingMode.HALF_UP);
         return a.signum() > 0 ? a : null;
     }
+
+    // ── Clearing old stored bodies (patch 1021) ─────────────────────────────────────────────────────────
+
+    public static final int MIN_RETENTION_DAYS = 30, MAX_RETENTION_DAYS = 3650, RETENTION_BATCH = 500;
+
+    /** Null when the number of days can be used. A very small number is refused so a typo cannot wipe recent bodies. */
+    public static String retentionProblem(int days) {
+        if (days < MIN_RETENTION_DAYS) return "Keep stored bodies for at least " + MIN_RETENTION_DAYS + " days.";
+        if (days > MAX_RETENTION_DAYS) return "Keep stored bodies for at most " + MAX_RETENTION_DAYS + " days.";
+        return null;
+    }
+
+    /** Events closed before this moment may have their body text cleared. */
+    public static java.time.Instant retentionCutoff(java.time.Instant now, int days) { return now.minus(java.time.Duration.ofDays(days)); }
 }

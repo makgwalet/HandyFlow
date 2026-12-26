@@ -1,7 +1,7 @@
 # Shared payment-event intake
 
 Owner decision (23 Dec 2026, "Events payment webhook"): a reusable, provider-independent payment integration, not an Events-only callback.
-Built in parts. **Part 1 (patch 1013, migration V1504) is the store and the checks. Part 2 (patch 1014, migration V1505) is managing endpoints and the queue. Part 3 (patch 1015) is the screen. Patch 1020 (migration V1509) shows a person what a matched notification would mean, without applying it. Patch 1018 (migration V1507) matches stored events to the module that owns the payment, recording an owner and nothing more. Patch 1017 adds the public receiving address, switched off. Patch 1016 (migration V1506) makes a new endpoint, and a new signing secret, wait for a second person. Nothing public calls the intake yet, and nothing is matched, paid, refunded or posted.**
+Built in parts. **Part 1 (patch 1013, migration V1504) is the store and the checks. Part 2 (patch 1014, migration V1505) is managing endpoints and the queue. Part 3 (patch 1015) is the screen. Patch 1021 (migration V1510) clears old stored body text, off until you switch it on. Patch 1020 (migration V1509) shows a person what a matched notification would mean, without applying it. Patch 1018 (migration V1507) matches stored events to the module that owns the payment, recording an owner and nothing more. Patch 1017 adds the public receiving address, switched off. Patch 1016 (migration V1506) makes a new endpoint, and a new signing secret, wait for a second person. Nothing public calls the intake yet, and nothing is matched, paid, refunded or posted.**
 
 ## What part 1 does
 - **Endpoints.** A company's callback address is an unguessable token (`hfpe_` + 32 characters); only its SHA-256 is kept. Each endpoint has its own signing secret, stored encrypted with the platform field-encryption key (`ENCRYPTION_KEY`, kept in the secrets store). Settings per endpoint: provider code (e.g. PAYFAST), scheme, signature header, timestamp header, and the JSON paths of the event ID, type and payment reference. Different providers need no code change for these.
@@ -42,7 +42,7 @@ A company with only one administrator cannot approve its own endpoints until a s
 - **Rate limit:** 600 calls per client address per 10 minutes, set in `RateLimitFilter` like the other public receivers. The number is a first guess for you to tune.
 - The body is read as raw bytes and decoded as UTF-8 once, because the signature covers the exact bytes. Do not put a proxy or filter in front that rewrites the body.
 - It only stores and checks. Nothing is matched, paid, refunded or posted. JSON bodies only.
-- Before turning it on: give each provider its address (the screen shows the path once, next to the token; put your server's name in front), have a second person approve the endpoint (1016), and decide how long stored bodies are kept (still your decision, not built).
+- Before turning it on: give each provider its address (the screen shows the path once, next to the token; put your server's name in front), have a second person approve the endpoint (1016), and clearing of old stored bodies is built but off (see the section on clearing).
 - `PublicPathsPinnedTest` now lists the path, so dropping it from `SecurityConfig` or `RateLimitFilter` fails the build.
 
 ## Matching (patch 1018, migration V1507)
@@ -75,6 +75,17 @@ Your choice: **prepare only.** For a MATCHED event, the event screen shows a pro
   - Status not in any list, amount unreadable (only plain positive numbers are read), or payment not found: "nothing to propose".
 - This copy of the rules is only wording for a person to read. When applying is built, Events' own decision table (`PaymentDecider`) decides, not this text.
 - **To do for each provider, before it is useful:** set the fields from one real test notification, and check the status words.
+
+## Clearing old stored bodies (patch 1021, migration V1510)
+Your decisions (26 Dec 2026): clear the stored body text **365 days** after an event was closed, and **only closed events** (handled by hand or ignored).
+- **Only the body text goes.** The event record, its fingerprint (hash), event ID, reference and handling history are kept for good. Events are still never deleted.
+- **Which events:** DONE or IGNORED events whose closing time is more than 365 days ago. Open, failed, contradictory, unmatched and matched events keep their body until a person closes them (then the 365 days start).
+- **Off by default.** Clearing cannot be undone, so nothing is cleared until you set `PAYMENT_EVENTS_RETENTION_ENABLED=true` (property `handyflow.payment-events.retention-enabled`). The number of days is `PAYMENT_EVENTS_RETENTION_DAYS` (property `retention-days`), 365 unless changed; fewer than 30 or more than 3,650 is refused and nothing is cleared.
+- **When:** a daily pass at 03:30 South African time, up to 500 events per pass, oldest first. It logs a count only.
+- **The database guard** allows exactly one change to a body: from the text to nothing, on a closed event, with the time recorded. A body can never be edited, put back, or cleared on an open event, even by hand.
+- **The screen** tells a person the body was cleared and when. A cleared event has no proposed outcome.
+- **No audit row is written for the daily pass** (it is not a person's action). The cleared time is on each event.
+- Before switching it on: make sure anything you need from the body (for audits or disputes) is kept elsewhere; after clearing, only the hash proves what was received.
 
 ## The queue
 `payment_events.handling` is RECEIVED, UNMATCHED, FAILED, CONTRADICTORY, DONE or IGNORED. Closing as DONE or IGNORED needs a time and a note. The intake writes only RECEIVED and CONTRADICTORY; a person closes events as DONE or IGNORED (part 2); UNMATCHED and FAILED are for the later matching part.
@@ -109,3 +120,6 @@ Server: the payment-event tests (25 across the two classes) pass; 14 of 14 break
 
 ## Checks run (1020)
 Server: the payment-event tests (32 across the two classes) pass; 27 of 27 breakages caught. V1509 run twice on scratch Postgres with an active endpoint already there (old row kept; new columns empty and cents off), and Events' read-only lookup run by hand (own company finds the state and amount, another company finds nothing). Web: 40 tests in the two payment-event files pass, 16 of 16 breakages caught (1 first missed). Not run: Maven, Spring, the proposal against a real database from Java, a real provider notification, a real browser.
+
+## Checks run (1021)
+Server: the payment-event tests (35 across the two classes) pass; 27 of 27 breakages caught (1 first missed). V1510 run twice on scratch Postgres with events already stored. By hand: an open event's body cannot be cleared, a body cannot be edited, cleared without a time, cleared while changing its state, put back, or have its cleared time changed, and a cleared event cannot be deleted; the service's exact statement cleared only the one event closed 400 days ago (not the one closed 100 days ago, not the open one), and a second run cleared none; handling and the hash were kept. Web: 42 tests in the two payment-event files pass, 5 of 5 breakages caught. Not run: Maven, Spring, the clearing service from Java against a database, the daily schedule, a real browser.

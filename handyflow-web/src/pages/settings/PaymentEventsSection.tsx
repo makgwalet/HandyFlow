@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import {
-  APPROVAL_NOTE, CLOSE_NOTE, MAPPING_NOTE, PROPOSAL_NOTE, mappingBody, mappingForm, mappingProblem, proposalTone, type MappingForm, MATCH_NOTE, matchSummaryText, matchText, type MatchSummary, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
+  APPROVAL_NOTE, CLOSE_NOTE, BODY_CLEARED_NOTE, MAPPING_NOTE, PROPOSAL_NOTE, mappingBody, mappingForm, mappingProblem, proposalTone, type MappingForm, MATCH_NOTE, matchSummaryText, matchText, type MatchSummary, EMPTY_FORM, INTAKE_NOTE, PAYMENT_EVENTS_URL, QUEUE_VIEWS, ROTATE_NOTE, SECRET_NOTE, TIMESTAMPED, canApprove, canChange, canRevoke, closeProblem, endpointState, endpointBody, endpointProblem,
   eventsUrl, handlingLabel, handlingTone, isOpen, receivePath, schemeLabel, type CreatedEndpoint, type EndpointForm, type EndpointView, type EventDetail, type EventRow,
 } from "./paymentEvents.logic"
 
@@ -189,8 +189,12 @@ function EventPanel({ id, onClose, onClosed }: { id: string; onClose: () => void
           <span style={{ color: TONE[proposalTone(d.proposal.kind)], fontWeight: 700 }}>What this would mean: </span>{d.proposal.text}
           <div style={{ color: "var(--hf-text-muted)", marginTop: 2 }}>{PROPOSAL_NOTE}</div></div>)}
         {d.lastConflictSha256 && <div style={{ fontSize: 12, color: TONE.bad }}>A later copy with the same event ID had different contents.</div>}
+        {d.redactedBody == null
+          ? <div role="note" style={{ fontSize: 12, marginTop: 6 }}>{BODY_CLEARED_NOTE}{ev.bodyClearedAt ? ` Cleared ${day(ev.bodyClearedAt)}.` : ""}</div>
+          : (<>
         <div style={{ fontSize: 12, fontWeight: 600, marginTop: 6 }}>What was received (card and ID numbers hidden)</div>
-        <pre aria-label="Received body" style={{ fontSize: 11.5, background: "var(--hf-surface-alt, #f5f5f5)", padding: 8, borderRadius: 8, maxHeight: 220, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{d.redactedBody}</pre>
+          <pre aria-label="Received body" style={{ fontSize: 11.5, background: "var(--hf-surface-alt, #f5f5f5)", padding: 8, borderRadius: 8, maxHeight: 220, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{d.redactedBody}</pre>
+          </>)}
         {isOpen(ev.handling) && (<div style={{ marginTop: 8 }}>
           <div style={{ fontSize: 12, marginBottom: 4 }}>{CLOSE_NOTE}</div>
           <label htmlFor="pe-outcome" style={{ fontSize: 12 }}>How it was dealt with</label>

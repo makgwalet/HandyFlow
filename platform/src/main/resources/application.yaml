@@ -235,6 +235,9 @@ handyflow:
     public-enabled: ${PAYMENT_EVENTS_PUBLIC_ENABLED:false}
     # Background matching of new events to the module that owns the payment (patch 1018). OFF: the sweep does nothing; the "Run matching" call still works. Matching records an owner and changes no booking or payment.
     match-enabled: ${PAYMENT_EVENTS_MATCH_ENABLED:false}
+    # Clearing the stored body text of events closed more than retention-days ago (patch 1021, owner decision: 365). Cannot be undone, so OFF until you switch it on. The event record, hash and history are always kept.
+    retention-enabled: ${PAYMENT_EVENTS_RETENTION_ENABLED:false}
+    retention-days: ${PAYMENT_EVENTS_RETENTION_DAYS:365}
   auth:
     # Temporary sign-in lockout after repeated wrong passwords, per company and e-mail address. Always on since 0955; it cannot be switched off.
     # max-attempts: 3 to 10 wrong passwords within `minutes` lock the sign-in for `minutes` (5 to 1440). It ends by itself. Out of range or 0 = the platform's 5 and 15.

@@ -48,7 +48,7 @@ public class PaymentEventAdminService {
     public record Created(EndpointView endpoint, String callbackToken, String signingSecret) {}
     public record EventRow(UUID id, UUID endpointId, String provider, String providerEventId, String eventType, String paymentReference, String bodySha256,
                            Instant receivedAt, String handling, int conflictCount, UUID handledBy, Instant handledAt, String handledNote,
-                           String matchedModule, String matchNote) {}
+                           String matchedModule, String matchNote, Instant bodyClearedAt) {}
     public record EventDetail(EventRow event, String redactedBody, String lastConflictSha256, PaymentEventRules.Proposal proposal) {}
     public record Mapping(String statusPath, String amountPath, boolean amountInCents, String paidValues, String failedValues, String refundValues) {}
 
@@ -65,12 +65,12 @@ public class PaymentEventAdminService {
                 rs.getString("status_path"), rs.getString("amount_path"), rs.getBoolean("amount_in_cents"), rs.getString("paid_values"), rs.getString("failed_values"), rs.getString("refund_values"));
     }
     private static final String EVENT_COLUMNS = "id, endpoint_id, provider, provider_event_id, event_type, payment_reference, body_sha256, received_at, handling, "
-            + "conflict_count, handled_by, handled_at, handled_note, matched_module, match_note";
+            + "conflict_count, handled_by, handled_at, handled_note, matched_module, match_note, body_cleared_at";
     private static EventRow event(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new EventRow(rs.getObject("id", UUID.class), rs.getObject("endpoint_id", UUID.class), rs.getString("provider"), rs.getString("provider_event_id"),
                 rs.getString("event_type"), rs.getString("payment_reference"), rs.getString("body_sha256").strip(), ts(rs.getTimestamp("received_at")), rs.getString("handling"),
                 rs.getInt("conflict_count"), rs.getObject("handled_by", UUID.class), ts(rs.getTimestamp("handled_at")), rs.getString("handled_note"),
-                rs.getString("matched_module"), rs.getString("match_note"));
+                rs.getString("matched_module"), rs.getString("match_note"), ts(rs.getTimestamp("body_cleared_at")));
     }
 
     private void audit(UUID tenant, UUID actor, String action, UUID itemId, String json) {
@@ -203,7 +203,7 @@ public class PaymentEventAdminService {
      */
     private PaymentEventRules.Proposal proposal(UUID tenant, EventDetail d) {
         EventRow e = d.event();
-        if (!"MATCHED".equals(e.handling()) || e.matchedModule() == null || e.paymentReference() == null) return null;
+        if (!"MATCHED".equals(e.handling()) || e.matchedModule() == null || e.paymentReference() == null || d.redactedBody() == null) return null;
         List<Mapping> maps = jdbc.query("SELECT status_path, amount_path, amount_in_cents, paid_values, failed_values, refund_values FROM payment_event_endpoints WHERE id = ? AND tenant_id = ?",
                 (rs, i) -> new Mapping(rs.getString("status_path"), rs.getString("amount_path"), rs.getBoolean("amount_in_cents"), rs.getString("paid_values"), rs.getString("failed_values"), rs.getString("refund_values")),
                 e.endpointId(), tenant);

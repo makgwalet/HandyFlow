@@ -15,10 +15,10 @@ export interface CreatedEndpoint { endpoint: EndpointView; callbackToken?: strin
 export interface EventRow {
   id: string; endpointId: string; provider: string; providerEventId: string; eventType?: string | null; paymentReference?: string | null; bodySha256: string
   receivedAt?: string | null; handling: string; conflictCount: number; handledBy?: string | null; handledAt?: string | null; handledNote?: string | null
-  matchedModule?: string | null; matchNote?: string | null
+  matchedModule?: string | null; matchNote?: string | null; bodyClearedAt?: string | null
 }
 export interface Proposal { kind: string; text: string }
-export interface EventDetail { event: EventRow; redactedBody: string; lastConflictSha256?: string | null; proposal?: Proposal | null }
+export interface EventDetail { event: EventRow; redactedBody?: string | null; lastConflictSha256?: string | null; proposal?: Proposal | null }
 
 export const BODY = "HMAC_SHA256_BODY", TIMESTAMPED = "HMAC_SHA256_TIMESTAMPED"
 export const NOTE_MIN = 10, NOTE_MAX = 500, LABEL_MAX = 100
@@ -121,3 +121,5 @@ export function mappingProblem(f: MappingForm): string | null {
 }
 export const mappingBody = (f: MappingForm) => ({ statusPath: f.statusPath.trim(), amountPath: f.amountPath.trim(), amountInCents: f.amountInCents, paidValues: f.paidValues.trim(), failedValues: f.failedValues.trim(), refundValues: f.refundValues.trim() })
 export const proposalTone = (kind: string): "ok" | "warn" | "bad" | "muted" => kind === "PAID" ? "ok" : kind === "REVIEW" || kind === "REFUND" ? "warn" : kind === "FAILED" ? "bad" : "muted"
+
+export const BODY_CLEARED_NOTE = "The stored body text was cleared after the retention period. The event, its fingerprint, reference and history are kept."

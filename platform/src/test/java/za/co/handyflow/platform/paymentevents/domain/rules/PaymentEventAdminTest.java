@@ -420,7 +420,7 @@ class PaymentEventAdminTest {
         assertThat(p > 0 && q > p).isTrue();
         String body = s.substring(p, q);
         assertThat(body.contains("jdbc.update(") || body.contains("INSERT") || body.contains("UPDATE ")).isFalse();
-        assertThat(body.contains("if (!\"MATCHED\".equals(e.handling()) || e.matchedModule() == null || e.paymentReference() == null) return null;")).isTrue();
+        assertThat(body.contains("if (!\"MATCHED\".equals(e.handling()) || e.matchedModule() == null || e.paymentReference() == null || d.redactedBody() == null) return null;")).isTrue();
         assertThat(body.contains("WHERE id = ? AND tenant_id = ?")).isTrue();
         assertThat(body.contains("if (!e.matchedModule().equals(mt.module())) continue;")).isTrue();
         assertThat(body.contains("catch (RuntimeException ex)")).isTrue();
@@ -462,5 +462,64 @@ class PaymentEventAdminTest {
         // the intake that stores events never reads the mapping
         assertThat(strip(read(ROOT + "application/internal/PaymentEventIntakeService.java")).contains("status_path")).isFalse();
         assertThat(strip(read(ROOT + "application/internal/PaymentEventMatchService.java")).contains("status_path")).isFalse();
+    }
+
+    // ── patch 1021: clearing old stored bodies ───────────────────────────────────────────────────────────
+
+    @Test
+    void theNumberOfDaysIsCheckedAndTheCutoffIsCountedBack() {
+        assertThat(PaymentEventRules.retentionProblem(365)).isNull();
+        assertThat(PaymentEventRules.retentionProblem(30)).isNull();
+        assertThat(PaymentEventRules.retentionProblem(3650)).isNull();
+        assertThat(PaymentEventRules.retentionProblem(29)).isEqualTo("Keep stored bodies for at least 30 days.");
+        assertThat(PaymentEventRules.retentionProblem(0)).isEqualTo("Keep stored bodies for at least 30 days.");
+        assertThat(PaymentEventRules.retentionProblem(-5)).isEqualTo("Keep stored bodies for at least 30 days.");
+        assertThat(PaymentEventRules.retentionProblem(3651)).isEqualTo("Keep stored bodies for at most 3650 days.");
+        java.time.Instant now = java.time.Instant.parse("2027-12-26T00:00:00Z");
+        assertThat(PaymentEventRules.retentionCutoff(now, 365).toString()).isEqualTo("2026-12-26T00:00:00Z");
+        assertThat(PaymentEventRules.RETENTION_BATCH).isEqualTo(500);
+    }
+
+    @Test
+    void theClearingIsOffByDefaultCleansOnlyClosedEventsAndOnlyTheBody() throws Exception {
+        String props = strip(read(ROOT + "config/PaymentEventProperties.java"));
+        assertThat(props.contains("private boolean retentionEnabled = false;")).isTrue();
+        assertThat(props.contains("private int retentionDays = 365;")).isTrue();
+        String y = read("src/main/resources/application.yaml");
+        assertThat(y.contains("retention-enabled: ${PAYMENT_EVENTS_RETENTION_ENABLED:false}")).isTrue();
+        assertThat(y.contains("retention-days: ${PAYMENT_EVENTS_RETENTION_DAYS:365}")).isTrue();
+        String r = strip(read(ROOT + "application/internal/PaymentEventRetentionService.java"));
+        assertThat(r.contains("if (!properties.isRetentionEnabled()) return;")).isTrue();
+        assertThat(r.indexOf("isRetentionEnabled") < r.indexOf("clearOld(Instant.now())")).isTrue();
+        assertThat(r.contains("String problem = PaymentEventRules.retentionProblem(properties.getRetentionDays());")).isTrue();
+        assertThat(r.contains("if (problem != null) {") && r.contains("return 0; }")).isTrue();
+        assertThat(count(r, "jdbc.update(")).isEqualTo(1);
+        assertThat(r.contains("UPDATE payment_events SET redacted_body = NULL, body_cleared_at = ? WHERE id IN (")).isTrue();
+        assertThat(r.contains("WHERE redacted_body IS NOT NULL AND handling IN ('DONE', 'IGNORED') AND handled_at IS NOT NULL AND handled_at < ? ")).isTrue();
+        assertThat(r.contains("ORDER BY handled_at LIMIT ?)")).isTrue();
+        assertThat(r.contains("DELETE") || r.contains("TRUNCATE") || r.contains("body_sha256")).isFalse();
+        assertThat(r.contains("PaymentEventRules.retentionCutoff(now, properties.getRetentionDays())")).isTrue();
+        assertThat(r.contains("Timestamp.from(now), Timestamp.from(cutoff), PaymentEventRules.RETENTION_BATCH")).isTrue();
+        assertThat(r.contains("PaymentEventRules.RETENTION_BATCH")).isTrue();
+        assertThat(r.contains("@Scheduled(cron = \"0 30 3 * * *\", zone = \"Africa/Johannesburg\")")).isTrue();
+        for (String line : r.split("\n")) if (line.contains("log.")) assertThat(line.contains("redacted") || line.contains("reference") || line.contains("getMessage")).isFalse();
+    }
+
+    @Test
+    void theMigrationAllowsExactlyOneChangeToTheBody() throws Exception {
+        String m = strip(read("src/main/resources/db/migration/V1510__payment_event_body_retention.sql"));
+        assertThat(m.contains("ALTER COLUMN redacted_body DROP NOT NULL")).isTrue();
+        assertThat(m.contains("ADD COLUMN IF NOT EXISTS body_cleared_at TIMESTAMPTZ")).isTrue();
+        assertThat(m.contains("CHECK ((redacted_body IS NOT NULL AND body_cleared_at IS NULL) OR (redacted_body IS NULL AND body_cleared_at IS NOT NULL))")).isTrue();
+        assertThat(m.contains("IF NOT (OLD.redacted_body IS NOT NULL AND NEW.redacted_body IS NULL AND OLD.body_cleared_at IS NULL AND NEW.body_cleared_at IS NOT NULL")).isTrue();
+        assertThat(m.contains("AND OLD.handling IN ('DONE', 'IGNORED') AND NEW.handling = OLD.handling) THEN")).isTrue();
+        assertThat(m.contains("NEW.body_sha256 IS DISTINCT FROM OLD.body_sha256")).isTrue();
+        assertThat(m.contains("NEW.payment_reference IS DISTINCT FROM OLD.payment_reference")).isTrue();
+        assertThat(m.contains("A received payment event cannot be deleted.")).isTrue();
+        assertThat(count(m, "RAISE EXCEPTION")).isEqualTo(3);
+        assertThat(m.contains("DELETE FROM") || m.contains("DROP TABLE") || m.contains("DROP TRIGGER")).isFalse();
+        String a = strip(read(ROOT + "application/internal/PaymentEventAdminService.java"));
+        assertThat(a.contains("matched_module, match_note, body_cleared_at")).isTrue();
+        assertThat(a.contains("ts(rs.getTimestamp(\"body_cleared_at\"))")).isTrue();
     }
 }
