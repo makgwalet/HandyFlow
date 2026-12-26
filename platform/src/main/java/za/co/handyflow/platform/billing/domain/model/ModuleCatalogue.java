@@ -23,6 +23,25 @@ public class ModuleCatalogue {
     String icon;
     String category;
     boolean active = true;
+    /** The switch HandyFlow staff use. {@code active} is the older column; a module is offered when both say so. */
+    @Column(name = "is_active") boolean offered = true;
+    /** SOLD, CORE or SERVICE; see V1526. Only a SOLD module can be added or removed. */
+    String kind = "SOLD";
+    /** For menus and tiles. */
+    @Column(name = "short_name") String shortName;
+    /** One line of use. */
+    String summary;
+    /** A colour family of the theme. */
+    String colour = "NEUTRAL";
+    String audience = "BUSINESS";
+    @Column(name = "at_signup") boolean atSignup;
+    /** Lowest HandyFlow tier that may add it, or null. */
+    @Column(name = "min_platform_tier") String minPlatformTier;
     @Column(name = "sort_order") int sortOrder;
     @Column(name = "created_at") Instant createdAt;
+
+    public boolean isSold() { return "SOLD".equals(kind); }
+
+    /** The menu name, or the full name when none was given. */
+    public String menuName() { return shortName == null || shortName.isBlank() ? name : shortName; }
 }

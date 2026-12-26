@@ -68,7 +68,7 @@ export interface ModuleSectionGroup {
 }
 
 export interface ModuleSections {
-  /** Key in MODULE_REGISTRY. */
+  /** Key in MODULE_ROUTES. */
   moduleKey: string
   basePath: string
   title: string

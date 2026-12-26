@@ -291,6 +291,14 @@ class PaymentService implements Payments {
     }
 
     @Override
+    public List<Refund> refunds(UUID tenantId) {
+        return jdbc.query("""
+            SELECT r.id, p.owner_id, r.amount, r.status, COALESCE(r.settled_at, r.decided_at) AS at FROM payment_refunds r JOIN payment_transactions p ON p.id = r.payment_id
+             WHERE r.tenant_id = ? AND r.status IN ('SENDING', 'PENDING', 'UNKNOWN', 'DONE') ORDER BY 5 DESC LIMIT 200""",
+                (rs, i) -> new Refund(rs.getObject("id", UUID.class), rs.getObject("owner_id", UUID.class), rs.getBigDecimal("amount"), "DONE".equals(rs.getString("status")), rs.getTimestamp("at").toInstant()), tenantId);
+    }
+
+    @Override
     public List<Map<String, Object>> refundsWaiting() {
         return jdbc.queryForList("""
             SELECT r.id, r.payment_id, p.reference, t.name AS tenant_name, r.amount, r.reason, r.status, r.requested_by, a.full_name AS requested_by_name, r.requested_at

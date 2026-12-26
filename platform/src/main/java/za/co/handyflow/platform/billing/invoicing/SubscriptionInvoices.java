@@ -89,6 +89,16 @@ public class SubscriptionInvoices {
         return pdf(one("SELECT " + COLUMNS + ", i.pdf, i.tenant_vat_number FROM billing_invoices i WHERE i.id = ? AND i.tenant_id = ? AND i.status IN ('SENT', 'PAID', 'CREDITED')", id, tenant));
     }
 
+    /** 404 for another company's credit note, and for one that was not approved. */
+    public byte[] creditNotePdfForCompany(UUID tenant, UUID id) {
+        Map<String, Object> c = one("""
+            SELECT c.credit_number, c.reason, c.subtotal, c.vat_amount, c.total, c.decided_at, i.invoice_number, i.tenant_name, i.tenant_email, i.tenant_vat_number, i.vat_rate
+              FROM billing_credit_notes c JOIN billing_invoices i ON i.id = c.invoice_id WHERE c.id = ? AND c.tenant_id = ? AND c.status = 'APPROVED'""", id, tenant);
+        return render(PlatformInvoiceModel.creditNote((String) c.get("credit_number"), (String) c.get("invoice_number"), (String) c.get("reason"), (String) c.get("tenant_name"), (String) c.get("tenant_email"),
+                (String) c.get("tenant_vat_number"), ((Timestamp) c.get("decided_at")).toInstant().atZone(BusinessTime.DEFAULT_ZONE).toLocalDate(), (BigDecimal) c.get("subtotal"), (BigDecimal) c.get("vat_amount"),
+                ((BigDecimal) c.get("vat_rate")).movePointRight(2), (BigDecimal) c.get("total")));
+    }
+
     /** The PDF is kept when the invoice is sent; a draft is drawn fresh each time. */
     private byte[] pdf(Map<String, Object> inv) {
         byte[] kept = (byte[]) inv.get("pdf");
@@ -251,10 +261,15 @@ public class SubscriptionInvoices {
                 (rs, i) -> new PlatformInvoiceModel.Charge(rs.getString(2), "TRIAL".equals(rs.getString(1)), rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getBigDecimal(5), rs.getString(6)), inv.get("id"));
         PlatformInvoiceModel doc = PlatformInvoiceModel.build((String) inv.get("invoice_number"), (String) inv.get("tenant_name"), (String) inv.get("tenant_email"), (String) inv.get("tenant_vat_number"),
                 (String) inv.get("period_label"), issued, due, lines, (BigDecimal) inv.get("subtotal"), (BigDecimal) inv.get("vat_amount"), ((BigDecimal) inv.get("vat_rate")).movePointRight(2), (BigDecimal) inv.get("total"));
+        List<String> order = jdbc.queryForList("SELECT purchase_order_number FROM tenants WHERE id = ? AND purchase_order_number IS NOT NULL", String.class, inv.get("tenant_id"));
+        return render(order.isEmpty() || Boolean.TRUE.equals(inv.get("imported")) ? doc : doc.withCustomerOrder(order.get(0)));
+    }
+
+    private byte[] render(PlatformInvoiceModel doc) {
         try {
             return renderer.pdf("platform-invoice", Map.of("doc", doc, "brand", DocumentBranding.of("HandyFlow", "NAVY", null, "", false)));
         } catch (Exception e) {
-            log.error("PDF generation failed for invoice {}", inv.get("invoice_number"), e);
+            log.error("PDF generation failed for {}", doc.number(), e);
             throw new HandyFlowException("PDF generation failed", HttpStatus.INTERNAL_SERVER_ERROR, "PDF_ERROR");
         }
     }

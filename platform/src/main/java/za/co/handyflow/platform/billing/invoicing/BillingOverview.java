@@ -67,7 +67,7 @@ public class BillingOverview {
     }
 
     /** The same company with every trial turned into a module it pays for. */
-    private static BillingState kept(BillingState s) {
+    static BillingState kept(BillingState s) {
         List<Held> all = s.modules().stream().map(m -> new Held(m.key(), m.name(), m.price(), false, null, m.sold(), m.locked())).toList();
         return new BillingState(s.tenantId(), all, s.terms(), s.seats(), null, s.discounts(), List.of(), List.of(), s.vatFraction());
     }

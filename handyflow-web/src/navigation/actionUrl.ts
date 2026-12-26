@@ -27,13 +27,13 @@
 // and recruitment agencies, Compliance Services and Control Exceptions were missing, so their
 // notifications bounced to the dashboard). It is now derived from the navigation registry. The base is
 // read from the PATH only: "/tasks?board=1&task=2" has the base "tasks", not "tasks?board=1&task=2".
-import { MODULE_REGISTRY, WORKSPACE_NAV } from './modules'
+import { MODULE_ROUTES, WORKSPACE_NAV } from './modules'
 
 const baseOf = (route: string) => route.split('/').filter(Boolean)[0]
 
 const KNOWN_ROUTES = new Set<string>([
   'dashboard', 'invite', 'profile',   // real routes that are not modules
-  ...Object.values(MODULE_REGISTRY).flatMap(m => [m.route, ...(m.aliases ?? [])]).map(baseOf),
+  ...Object.values(MODULE_ROUTES).flatMap(m => [m.route, ...(m.aliases ?? [])]).map(baseOf),
   ...WORKSPACE_NAV.map(w => baseOf(w.route)),
 ])
 

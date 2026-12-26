@@ -47,7 +47,7 @@ export function AccountLockedPage() {
       }
     : {
         title: 'Your trial has ended',
-        body: 'Your free trial has ended without an active subscription. Your data is retained for 90 days — subscribe any time to pick up right where you left off.',
+        body: 'Your free trial has ended and you do not have a subscription yet. Your records are kept. Choose a plan to go on where you stopped.',
         cta: 'Choose a plan',
       }
 
@@ -63,7 +63,7 @@ export function AccountLockedPage() {
       window.location.href = 'mailto:accounts@handyflow.co.za?subject=' +
         encodeURIComponent('Proof of payment')
     } else {
-      navigate('/billing')
+      navigate('/billing/plan')
     }
   }
 

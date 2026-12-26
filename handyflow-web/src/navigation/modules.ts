@@ -1,34 +1,29 @@
 // src/navigation/modules.ts
 //
-// Staff-app navigation data, shared by the sidebar and the module switcher.
-// Moved out of ModuleLayout unchanged so there is one source of truth.
-//
-// Note: DashboardPage keeps its own richer registry (descriptions, tile
-// colours). Merging the two is tracked in UI-MODERNIZATION-PROGRESS.md.
-import {
-  Building2, Users, FileText, Package, CreditCard,
-  Shield, Fuel, HardHat, Car, Settings, Calculator, CalendarCheck,
-  HeartPulse, PartyPopper, FilePen, Wallet, Briefcase,
-  Palette, Headphones, CheckSquare, Megaphone, UserCheck, ShoppingCart,
-  Truck, Receipt, UserCog, ShieldCheck, Wheat,
-  Handshake, Warehouse, Scale, ClipboardCheck, Landmark, GraduationCap, BookOpen,
-  CalendarClock, Banknote, UserSearch, ShieldAlert, Wrench,
-  FileSearch,
-} from 'lucide-react'
+// Where each module lives in the web: its route, and nothing else. The name, icon, colour and description come from the
+// server (moduleCatalogue.ts); the sidebar, the switcher, the dashboard, sign-up and Billing all read them there.
+import { CreditCard, FileText, Settings, ShieldAlert } from 'lucide-react'
 import type { ElementType } from 'react'
 import { useTenantModules } from '../hooks/useModule'
 import { FREE_CORE } from './moduleRules'
+import { moduleIcon, moduleTone, readable, useModuleCatalogue, type Tone } from './moduleCatalogue'
 
-export interface ModuleNavItem {
-  key: string
-  icon: ElementType
-  label: string
+export interface ModuleRoute {
   route: string
   /**
    * Extra path prefixes this module owns when they live outside its own route. Invoicing's
    * Recurring tab is at /recurring, so without this no sidebar item is highlighted there.
    */
   aliases?: string[]
+}
+
+export interface ModuleNavItem extends ModuleRoute {
+  key: string
+  icon: ElementType
+  label: string
+  /** One line of use, for the tiles on the dashboard. */
+  summary?: string | null
+  tone?: Tone
   /** Shown only to users holding this permission (workspace items; the API enforces it too). */
   permission?: string
 }
@@ -41,67 +36,68 @@ export const routeMatches = (pathname: string, route: string) =>
 export const isNavItemActive = (pathname: string, item: Pick<ModuleNavItem, 'route' | 'aliases'>) =>
   [item.route, ...(item.aliases ?? [])].some(r => routeMatches(pathname, r))
 
-export const MODULE_REGISTRY: Record<string, Omit<ModuleNavItem, 'key'>> = {
-  crm:          { icon: Users,         label: 'Customers',    route: '/customers'    },
-  invoicing:    { icon: FileText,      label: 'Invoices',     route: '/invoices',    aliases: ['/recurring'] },
-  catalogue:    { icon: Package,       label: 'Catalogue',    route: '/catalogue'    },
-  security:     { icon: Shield,        label: 'Security',     route: '/security'     },
-  fuel:         { icon: Fuel,          label: 'Fuel',         route: '/fuel'         },
-  facilities:   { icon: Wrench,        label: 'Facilities',   route: '/facilities'   },
-  facilitiesmanagement: { icon: Wrench, label: 'Facilities Management', route: '/facilitiesmanagement' },
-  earthmoving:  { icon: HardHat,       label: 'Earthmoving',  route: '/earthmoving'  },
-  property:     { icon: Building2,     label: 'Property',     route: '/property'     },
-  fleet:        { icon: Car,           label: 'Fleet',        route: '/fleet'        },
-  hr:           { icon: Briefcase,     label: 'HR & Payroll', route: '/hr'           },
-  accounting:   { icon: Calculator,    label: 'Accounting',   route: '/accounting'   },
-  bookings:     { icon: CalendarCheck, label: 'Bookings',     route: '/bookings'     },
-  clinic:       { icon: HeartPulse,    label: 'Clinic',       route: '/clinic'       },
-  events:       { icon: PartyPopper,   label: 'Events',       route: '/events'       },
-  contracting:  { icon: FilePen,       label: 'Contracts',    route: '/contracts'    },
-  expenses:     { icon: Wallet,        label: 'Expenses',     route: '/expenses'     },
-  creative:     { icon: Palette,       label: 'Creative',     route: '/creative'     },
-  desk:         { icon: Headphones,    label: 'Desk',         route: '/desk'         },
-  tasks:        { icon: CheckSquare,   label: 'Tasks',        route: '/tasks'        },
-  marketing:    { icon: Megaphone,     label: 'Marketing',    route: '/marketing'    },
-  recruiter:    { icon: UserCheck,     label: 'Recruiter',    route: '/recruiter'    },
-  pos:          { icon: ShoppingCart,  label: 'POS & Stock',  route: '/pos'          },
-  supply_chain: { icon: Truck,         label: 'Supply Chain', route: '/supply-chain' },
-  ap:           { icon: Receipt,       label: 'Payables',     route: '/ap'           },
-  accountant:   { icon: UserCog,       label: 'Accountant',   route: '/accountant'   },
-  bookkeeping:  { icon: BookOpen,      label: 'Bookkeeping',  route: '/bookkeeping'  },
-  legalpractice: { icon: Scale,        label: 'Legal Practice', route: '/legal-practice' },
-  insurance:    { icon: ShieldCheck,   label: 'Insurance',    route: '/insurance'    },
-  insurancebrokerage: { icon: Handshake, label: 'Insurance Brokerage', route: '/insurance-brokerage' },
-  'internal-audit': { icon: ShieldCheck, label: 'Internal Audit', route: '/internal-audit' },
-  agriculture:  { icon: Wheat,         label: 'Agriculture',  route: '/agriculture'  },
+/** Every module with a page. scripts/check-navigation.mjs checks that each has a row in the catalogue, and each row a page. */
+export const MODULE_ROUTES: Record<string, ModuleRoute> = {
+  crm:          { route: '/customers' },
+  invoicing:    { route: '/invoices',    aliases: ['/recurring'] },
+  catalogue:    { route: '/catalogue' },
+  security:     { route: '/security' },
+  fuel:         { route: '/fuel' },
+  facilities:   { route: '/facilities' },
+  facilitiesmanagement: { route: '/facilitiesmanagement' },
+  earthmoving:  { route: '/earthmoving' },
+  property:     { route: '/property' },
+  fleet:        { route: '/fleet' },
+  hr:           { route: '/hr' },
+  accounting:   { route: '/accounting' },
+  bookings:     { route: '/bookings' },
+  clinic:       { route: '/clinic' },
+  events:       { route: '/events' },
+  contracting:  { route: '/contracts' },
+  expenses:     { route: '/expenses' },
+  creative:     { route: '/creative' },
+  desk:         { route: '/desk' },
+  tasks:        { route: '/tasks' },
+  marketing:    { route: '/marketing' },
+  recruiter:    { route: '/recruiter' },
+  pos:          { route: '/pos' },
+  supply_chain: { route: '/supply-chain' },
+  ap:           { route: '/ap' },
+  accountant:   { route: '/accountant' },
+  bookkeeping:  { route: '/bookkeeping' },
+  legalpractice: { route: '/legal-practice' },
+  insurance:    { route: '/insurance' },
+  insurancebrokerage: { route: '/insurance-brokerage' },
+  'internal-audit': { route: '/internal-audit' },
+  agriculture:  { route: '/agriculture' },
   // Present on the dashboard but missing here until now, so they were absent
   // from the sidebar and the Ctrl+K switcher.
-  collectionsagency:  { icon: Handshake,      label: 'Collections Agency',           route: '/collections-agency' },
-  warehousing:        { icon: Warehouse,      label: 'Warehousing',                  route: '/warehousing'        },
-  legalcompliance:    { icon: Scale,          label: 'Legal & Compliance',           route: '/legalcompliance'    },
-  compliancetender:   { icon: ClipboardCheck, label: 'Business Compliance & Tender', route: '/compliancetender'   },
-  complianceservices: { icon: Building2,      label: 'Compliance Services',          route: '/complianceservices' },
-  debtcollection:     { icon: Landmark,       label: 'Debt Collection',              route: '/debtcollection'     },
-  projects:           { icon: HardHat,        label: 'Projects',                     route: '/projects'           },
+  collectionsagency:  { route: '/collections-agency' },
+  warehousing:        { route: '/warehousing' },
+  legalcompliance:    { route: '/legalcompliance' },
+  compliancetender:   { route: '/compliancetender' },
+  complianceservices: { route: '/complianceservices' },
+  debtcollection:     { route: '/debtcollection' },
+  projects:           { route: '/projects' },
   // Active catalogue modules that were on neither the dashboard nor the sidebar.
-  training:           { icon: BookOpen,       label: 'Training & L&D',               route: '/training'           },
-  trainingprovider:   { icon: GraduationCap,  label: 'Training Provider',            route: '/training-provider'  },
+  training:           { route: '/training' },
+  trainingprovider:   { route: '/training-provider' },
   // Routed in App.tsx and enforced by the backend (requireModule) but never registered here, so a
   // subscribed tenant could not reach them from the sidebar or Ctrl+K.
-  bookingagency:      { icon: CalendarClock,  label: 'Booking Agency',               route: '/booking-agency'     },
-  payrollbureau:      { icon: Banknote,       label: 'Payroll Bureau',               route: '/payroll-bureau'     },
-  recruitmentagency:  { icon: UserSearch,     label: 'Recruitment Agency',           route: '/recruitment-agency' },
-  externalaudit:      { icon: FileSearch,     label: 'External Audit',               route: '/external-audit'     },
-  auditpractice:      { icon: FileSearch,     label: 'Auditor Practice',             route: '/auditor-practice'   },
+  bookingagency:      { route: '/booking-agency' },
+  payrollbureau:      { route: '/payroll-bureau' },
+  recruitmentagency:  { route: '/recruitment-agency' },
+  externalaudit:      { route: '/external-audit' },
+  auditpractice:      { route: '/auditor-practice' },
 }
 
 /** Always reachable regardless of subscription. */
 export const WORKSPACE_NAV: Omit<ModuleNavItem, 'key'>[] = [
   { icon: FileText,   label: 'Quotes',   route: '/quotes'   },
-  { icon: CreditCard, label: 'Billing',  route: '/billing'  },
+  { icon: CreditCard, label: 'Billing',  route: '/billing', permission: 'BILLING_READ' },
   { icon: Settings,   label: 'Settings', route: '/settings' },
   // A cross-module "needs attention" board, open to any signed-in user (the API only requires
-  // authentication). It is not a subscribed module, so it lives here, not in MODULE_REGISTRY.
+  // authentication). It is not a subscribed module, so it lives here, not in MODULE_ROUTES.
   { icon: ShieldAlert, label: 'Control Exceptions', route: '/control-exceptions' },
   // Steps done by the only person who could (the sole-user rule); the API needs AUDIT_ADMIN.
   { icon: ShieldAlert, label: 'Sole-approver report', route: '/self-approvals', permission: 'AUDIT_ADMIN' },
@@ -113,15 +109,25 @@ export const WORKSPACE_NAV: Omit<ModuleNavItem, 'key'>[] = [
  */
 const CORE_ALWAYS = FREE_CORE
 
+/** What GET /billing/modules/mine says about a module besides its key: it also has the name of a module that is no longer sold. */
+interface NamedModule { moduleKey: string; accessible: boolean; shortName?: string; summary?: string | null; icon?: string | null; colour?: string | null }
+
 /**
- * Modules the tenant can open right now, in registry-key order with core
- * modules first. Unknown keys from the API are ignored.
+ * Modules the tenant can open right now, core modules first. A module without a page is left out.
+ * Empty until the names are known, so that no made-up name shows first; when the first try fails, the key stands in
+ * until a later one works.
  */
 export function useSubscribedModules(): { modules: ModuleNavItem[]; isLoading: boolean } {
   const { rows, isLoading } = useTenantModules()
-  const accessible = rows.filter(m => m.accessible).map(m => m.moduleKey)
-  const keys = [...CORE_ALWAYS, ...accessible].filter((k, i, arr) => MODULE_REGISTRY[k] && arr.indexOf(k) === i)
-  return { modules: keys.map(key => ({ key, ...MODULE_REGISTRY[key] })), isLoading }
+  const { data: catalogue, isLoading: namesLoading, failureCount } = useModuleCatalogue()
+  if (namesLoading && failureCount === 0) return { modules: [], isLoading: true }
+  const accessible = (rows as NamedModule[]).filter(m => m.accessible)
+  const keys = [...CORE_ALWAYS, ...accessible.map(m => m.moduleKey)].filter((k, i, arr) => MODULE_ROUTES[k] && arr.indexOf(k) === i)
+  const modules = keys.map(key => {
+    const about = catalogue?.find(c => c.key === key) ?? accessible.find(m => m.moduleKey === key)
+    return { key, ...MODULE_ROUTES[key], label: about?.shortName ?? readable(key), summary: about?.summary, icon: moduleIcon(about?.icon), tone: moduleTone(about?.colour) }
+  })
+  return { modules, isLoading }
 }
 
 /** The module whose route the given path is inside, if any. */

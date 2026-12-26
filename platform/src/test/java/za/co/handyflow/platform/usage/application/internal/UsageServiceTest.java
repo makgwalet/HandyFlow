@@ -92,4 +92,34 @@ class UsageServiceTest {
         assertThat(s.quotes().level()).isEqualTo(UsageRules.CLOSE);
         assertThat(s.invoices().level()).isEqualTo(UsageRules.NONE);
     }
+
+    @Test
+    void theForecastWaitsThreeDaysAndNeverFallsBelowWhatWasUsed() {
+        assertThat(UsageRules.forecast(10, 3, 30)).isNull();
+        assertThat(UsageRules.forecast(10, 10, 30)).isEqualTo(30L);
+        assertThat(UsageRules.forecast(10, 9, 31)).isEqualTo(35L);   // 34.4, rounded up
+        assertThat(UsageRules.forecast(7, 31, 31)).isEqualTo(7L);
+        assertThat(UsageRules.forecast(0, 20, 30)).isZero();
+    }
+
+    @Test
+    void aMeterThatNobodyMeasuresHasNoNumber() {
+        answer("SELECT count(*) FROM usage_events", Long.class, 9L);
+        answer("SELECT (SELECT count(*) FROM users", Long.class, 4L);
+        limits = Map.of("INVOICES_ISSUED", limit(50, false), "SEATS", limit(5, false));
+
+        var m = service.meters(tenant, java.time.YearMonth.of(2027, 2), LocalDate.of(2027, 2, 14));
+        assertThat(m.current()).isTrue();
+        var byKey = m.lines().stream().collect(java.util.stream.Collectors.toMap(UsageService.MeterLine::key, l -> l));
+        assertThat(byKey.get("STORAGE_MB").used()).isNull();
+        assertThat(byKey.get("MESSAGES").used()).isNull();
+        assertThat(byKey.get("ACTIVE_WORKERS").used()).isNull();
+        assertThat(byKey.get("INVOICES_ISSUED").forecast()).isEqualTo(18L);
+        assertThat(byKey.get("SEATS").percent()).isEqualTo(80);
+        assertThat(byKey.get("SEATS").forecast()).isNull();
+
+        var before = service.meters(tenant, java.time.YearMonth.of(2027, 1), LocalDate.of(2027, 2, 14));
+        assertThat(before.lines().get(0).used()).isNull();   // nobody wrote down how many people there were
+        assertThat(before.lines().get(2).forecast()).isNull();
+    }
 }

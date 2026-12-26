@@ -31,6 +31,16 @@ public interface TierBillingFacade {
     /** @param kind NEW, UPGRADE, DOWNGRADE or SAME_TIER @param from the day it starts */
     record Change(String kind, LocalDate from) {}
 
+    /**
+     * A tier in the price book. Before VAT. Null amounts: no approved price, so a customer cannot choose it alone.
+     *
+     * @param unitName what one more costs {@code unitAmount}, after {@code unitsIncluded}
+     */
+    record Offer(String moduleKey, String tierCode, String tierName, BigDecimal monthly, BigDecimal annual, String unitName, BigDecimal unitAmount, Integer unitsIncluded) {}
+
+    /** Every active tier of every module, lowest first, with the prices approved for a day. */
+    List<Offer> offers(LocalDate on);
+
     /** Agreed prices in effect on a day, by module key. A yearly price is given with the year that holds {@code yearsAsOf}. */
     Map<String, Terms> termsOn(UUID tenantId, LocalDate on, LocalDate yearsAsOf);
 

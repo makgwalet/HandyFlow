@@ -43,7 +43,7 @@ class BillingChangesControllerTest {
     @MockitoBean SubscriptionInvoices invoices;
 
     private static ChangeService.Result result() {
-        return new ChangeService.Result(QUOTE, null, "NOW", "ZAR", new Money("1500.00", "225.00", "1725.00", null), new Money("1850.00", "277.50", "2127.50", null),
+        return new ChangeService.Result(QUOTE, null, "NOW", "ZAR", new Money("1500.00", "225.00", "1725.00", null), new Money("1850.00", "277.50", "2127.50", null), new Money("350.00", "52.50", "402.50", null),
                 new Money("135.48", "20.32", "155.80", "12 of 31 days"), List.of(), List.of(), List.of(), List.of(), null);
     }
 

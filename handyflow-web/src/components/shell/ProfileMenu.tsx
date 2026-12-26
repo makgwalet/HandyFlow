@@ -29,6 +29,7 @@ export function ProfileMenu() {
         onClick={() => setOpen(o => !o)}>
         <span className="hf-avatar" aria-hidden="true">{initials}</span>
         <span className="hf-profile-name">{user?.firstName}</span>
+        <span className="hf-sr-only"> Account menu</span>
         <ChevronDown size={14} aria-hidden="true" style={{ color: 'var(--hf-text-faint)' }} />
       </button>
 

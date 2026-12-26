@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { CreditCard } from 'lucide-react'
+import { usePermission } from '../../hooks/usePermission'
 import { apiClient } from '../../api/client'
 
 interface CardView { available: boolean; method: { id: string; brand: string | null; last4: string | null } | null }
@@ -9,19 +10,17 @@ interface Invoice { id: string; invoice_number: string; due_date: string; balanc
 interface PaymentView { status: string; failure: string | null }
 
 const rand = (n: number | string) => `R ${Number(n).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const button = { padding: '8px 16px', background: 'var(--hf-primary)', color: 'var(--hf-text-on-solid)', border: 'none', borderRadius: 9, fontSize: 13, fontWeight: 600, cursor: 'pointer' } as const
-const link = { background: 'none', border: 'none', color: 'var(--hf-text-muted)', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' } as const
 
 /**
  * Paying HandyFlow by card. The card is typed on the payment provider's own page, never here. Coming back with ?payment=... only makes the server ask the
- * provider what happened. Shows nothing until HandyFlow has switched card payments on.
+ * provider what happened. Says how to pay by EFT until HandyFlow has switched card payments on.
  */
 export function CardSection() {
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
   const [consent, setConsent] = useState(false)
   const [message, setMessage] = useState('')
-  const returned = params.get('payment')
+  const returned = params.get('payment'), canManage = usePermission('BILLING_MANAGE')
 
   const { data: card } = useQuery<CardView>({
     queryKey: ['billing-card'],
@@ -32,7 +31,7 @@ export function CardSection() {
     queryFn: async () => (await apiClient.get('/api/v1/billing/invoices')).data,
   })
 
-  const refresh = () => ['billing-card', 'billing-invoices', 'billing-overview'].forEach(k => qc.invalidateQueries({ queryKey: [k] }))
+  const refresh = () => ['billing-card', 'billing-invoices', 'billing-documents', 'billing-overview'].forEach(k => qc.invalidateQueries({ queryKey: [k] }))
 
   const check = useMutation({
     mutationFn: async (reference: string) => (await apiClient.post(`/api/v1/billing/card/payments/${encodeURIComponent(reference)}/check`)).data as PaymentView,
@@ -61,21 +60,23 @@ export function CardSection() {
     onError: (e: any) => setMessage(e.response?.data?.message || 'The card could not be removed.'),
   })
 
-  if (!card?.available) return null
+  // Nothing about cards until HandyFlow has switched them on; saying how to pay instead is better than an empty page.
+  if (card && !card.available) return <section aria-label="How to pay" className="hf-bill-panel"><h2>How to pay</h2><p>Pay each invoice by EFT, with the invoice number as the reference. The bank details are on the invoice. Paying by card is not open yet.</p></section>
+  if (!card) return null
   const open = invoices.filter(i => i.status === 'SENT' && Number(i.balance) > 0)
-  const busy = start.isPending || check.isPending
+  const busy = start.isPending || check.isPending || !canManage
 
   return (
-    <section aria-label="Pay by card" style={{ background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 14, padding: '18px 24px', marginBottom: 20, fontSize: 13, color: 'var(--hf-text)' }}>
+    <section aria-label="Pay by card" className="hf-bill-panel">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-        <CreditCard size={16} />
+        <CreditCard size={16} aria-hidden="true" />
         <strong>{card.method ? `Saved card: ${card.method.brand ?? 'card'}${card.method.last4 ? ` ending ${card.method.last4}` : ''}` : 'No saved card'}</strong>
-        {card.method && <button style={link} disabled={remove.isPending} onClick={() => remove.mutate(card.method!.id)}>Remove</button>}
+        {card.method && <button type="button" className="hf-btn secondary" disabled={remove.isPending || !canManage} onClick={() => remove.mutate(card.method!.id)}>Remove card</button>}
       </div>
       {open.map(i => (
-        <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '8px 0', borderTop: '1px solid var(--hf-border)' }}>
-          <span>{i.invoice_number}: {rand(i.balance)}, due {new Date(i.due_date).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-          <button style={button} disabled={busy} onClick={() => start.mutate(i.id)}>Pay by card</button>
+        <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: '8px 0', borderTop: '1px solid var(--hf-border)' }}>
+          <span>{i.invoice_number}: {rand(i.balance)} incl. VAT, due {new Date(i.due_date).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+          <button type="button" className="hf-btn primary" disabled={busy} onClick={() => start.mutate(i.id)}>Pay by card</button>
         </div>
       ))}
       <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 10, color: 'var(--hf-text-muted)' }}>
@@ -84,7 +85,7 @@ export function CardSection() {
       </label>
       {open.length === 0 && consent && (
         <div style={{ marginTop: 10 }}>
-          <button style={button} disabled={busy} onClick={() => start.mutate(null)}>{card.method ? 'Replace card' : 'Save a card'}</button>
+          <button type="button" className="hf-btn primary" disabled={busy} onClick={() => start.mutate(null)}>{card.method ? 'Replace card' : 'Save a card'}</button>
           <span style={{ marginLeft: 10, color: 'var(--hf-text-muted)' }}>We charge R 1,00 to check the card and refund it.</span>
         </div>
       )}

@@ -21,15 +21,15 @@ export function Button({
   return (
     <button
       className={cn(
-        'inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2',
+        'inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus-visible:shadow-[var(--hf-focus-ring)]',
         {
-          'bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-500':
+          'bg-primary text-ink-on-solid hover:bg-primary-hover':
             variant === 'primary',
-          'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-blue-500':
+          'bg-surface text-ink-secondary border border-line-strong hover:bg-surface-sunken':
             variant === 'secondary',
-          'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500':
+          'bg-danger text-ink-on-solid hover:opacity-90':
             variant === 'danger',
-          'text-gray-600 hover:bg-gray-100 focus:ring-gray-500':
+          'text-ink-muted hover:bg-surface-sunken':
             variant === 'ghost',
           'px-3 py-1.5 text-sm': size === 'sm',
           'px-4 py-2 text-sm': size === 'md',

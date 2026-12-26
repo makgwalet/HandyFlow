@@ -41,6 +41,7 @@ za/co/handyflow/platform/audittrail/api/AuditTrailController.java
 za/co/handyflow/platform/billing/api/AccessController.java
 za/co/handyflow/platform/billing/api/AdminInvoiceController.java
 za/co/handyflow/platform/billing/api/AdminPaymentsController.java
+za/co/handyflow/platform/billing/api/BillingCentreController.java
 za/co/handyflow/platform/billing/api/BillingChangesController.java
 za/co/handyflow/platform/billing/api/CardController.java
 za/co/handyflow/platform/billing/api/ModuleController.java

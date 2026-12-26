@@ -23,7 +23,7 @@ import { CreateQuotePage, CreateInvoicePage, EditInvoicePage, EditQuotePage } fr
 import { QuoteDetailPage }              from "./pages/quotes/QuoteDetailPage"
 import { PublicQuotePage }              from "./pages/quotes-public/PublicQuotePage"
 import { CataloguePage }                from "./pages/catalogue/CataloguePage"
-import { BillingPage }                  from "./pages/billing/BillingPage"
+import { billingRoutes }                from "./pages/billing/routes"
 import { SecurityPage }                 from "./pages/security/SecurityPage"
 import GuardProfilePage                 from "./pages/security/GuardProfilePage"
 import ComplaintDetailPage              from "./pages/security/ComplaintDetailPage"
@@ -500,7 +500,7 @@ export default function App() {
             <Route path="/quotes/:id/edit" element={<EditQuotePage />} />
             <Route path="/quotes/:id"  element={<QuoteDetailPage />} />
             <Route path="/catalogue/:section?" element={<CataloguePage />} />
-            <Route path="/billing"     element={<BillingPage />} />
+            {billingRoutes}
             <Route path="/security/guards/:guardId" element={<GuardProfilePage />} />
             <Route path="/security/complaints/:id" element={<ComplaintDetailPage />} />
             <Route path="/security/incidents/:id" element={<IncidentDetailPage />} />

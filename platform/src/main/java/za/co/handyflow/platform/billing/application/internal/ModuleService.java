@@ -2,6 +2,7 @@ package za.co.handyflow.platform.billing.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.admin.DiscountFacade;
@@ -13,9 +14,10 @@ import za.co.handyflow.platform.billing.domain.repository.TenantModuleRepository
 import za.co.handyflow.platform.billing.dto.*;
 import za.co.handyflow.platform.shared.BusinessTime;
 import za.co.handyflow.platform.shared.EntitlementChanges;
+import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.ModuleRecords;
 import za.co.handyflow.platform.shared.TenantId;
 import org.springframework.jdbc.core.JdbcTemplate;
-import za.co.handyflow.platform.billing.dto.CancelPreviewResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -51,6 +53,7 @@ public class ModuleService {
     private final TrialSettings trial;
     private final TierBillingFacade tiers;
     private final java.time.Clock clock;
+    private final ModuleImpact impact;
 
     // ── Catalogue ─────────────────────────────────────────────────────────────
 
@@ -101,6 +104,8 @@ public class ModuleService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Unknown module: " + moduleKey));
 
+        mayAdd(tenantId, catalogue);
+
         // Check if already active
         var existing = tenantModuleRepo.findByTenantAndKey(
                 tenantId.getValue(), moduleKey);
@@ -149,6 +154,23 @@ public class ModuleService {
                 discount.pct() != null && discount.pct().compareTo(BigDecimal.ZERO) > 0
                         ? discount.source() : "none");
         return toTenantModuleResponse(module, tenantId);
+    }
+
+    /** Customers and Catalogue come free and the platform services are always there, so there is nothing to add. (Invoicing has had a row of its own from the start.) */
+    private void mayAdd(TenantId tenantId, ModuleCatalogue m) {
+        if (!m.isSold() && !"invoicing".equals(m.getKey()))
+            throw new HandyFlowException(m.menuName() + " is included. There is nothing to add", HttpStatus.CONFLICT, "ALREADY_INCLUDED");
+        if (m.getMinPlatformTier() == null) return;   // nothing is set yet, so nothing is asked
+        String tier = jdbc.queryForObject("SELECT usage_tier FROM tenants WHERE id = ?", String.class, tenantId.getValue());
+        if (tierTooLow(tier, m.getMinPlatformTier()))
+            throw new HandyFlowException(m.menuName() + " needs a higher HandyFlow plan", HttpStatus.FORBIDDEN, "TIER_REQUIRED");
+    }
+
+    private static final List<String> TIERS = List.of("STARTER", "GROWTH", "BUSINESS", "ENTERPRISE");
+
+    /** A company without a tier has no tier limits. */
+    public static boolean tierTooLow(String tier, String needed) {
+        return tier != null && needed != null && TIERS.contains(tier) && TIERS.indexOf(tier) < TIERS.indexOf(needed);
     }
 
     /**
@@ -302,54 +324,21 @@ public class ModuleService {
         return tenantModuleRepo.hasAccess(tenantId.getValue(), moduleKey);
     }
 
-    @Transactional(readOnly = true)
+    /** Not in a transaction: a module whose count fails must not stop the rest. */
     public CancelPreviewResponse getCancelPreview(TenantId tenantId, String moduleKey) {
-        // WHY JDBC here? We need to count records across modules without
-        // creating cross-module JPA dependencies.
-        // Each count query is module-specific and safe to read.
-        int recordCount = switch (moduleKey) {
-            case "hr"          -> countRows("hr_employees",    tenantId);
-            case "security"    -> countRows("security_guards", tenantId);
-            case "fleet"       -> countRows("fleet_vehicles",  tenantId);
-            case "fuel"        -> countRows("fuel_tanks",       tenantId);
-            case "property"    -> countRows("properties", tenantId);
-            case "clinic"      -> countRows("clinic_patients", tenantId);
-            case "bookings"    -> countRows("bookings",        tenantId);
-            case "events"      -> countRows("events",          tenantId);
-            case "accounting"  -> countRows("acc_accounts",   tenantId);
-            case "expenses"    -> countRows("expense_claims",  tenantId);
-            case "contracting" -> countRows("contracts",       tenantId);
-            case "invoicing"   -> countRows("invoices",        tenantId);
-            case "earthmoving" -> countRows("earthmoving_assets", tenantId);
-            default -> 0;
-        };
-
-        // Calculate access until date for display
-        var existing = tenantModuleRepo.findByTenantAndKey(tenantId.getValue(), moduleKey);
-        Instant accessUntil = existing.map(m -> m.accessUntilIfCancelled(lastMoment(tiers.paidUntil(tenantId.getValue(), moduleKey, today())))).orElse(null);
-
-        String moduleName = catalogueRepo.findByKey(moduleKey)
-                .map(ModuleCatalogue::getName).orElse(moduleKey);
-
-        return new CancelPreviewResponse(
-                moduleKey, moduleName, recordCount,
-                recordCount > 0
-                        ? "Cancelling will hide " + recordCount + " records. Your data is kept and restored if you re-activate."
-                        : "No data will be affected.",
-                accessUntil
-        );
+        UUID tenant = tenantId.getValue();
+        Instant accessUntil = tenantModuleRepo.findByTenantAndKey(tenant, moduleKey)
+                .map(m -> m.accessUntilIfCancelled(lastMoment(tiers.paidUntil(tenant, moduleKey, today())))).orElse(null);
+        List<ModuleRecords.Count> counts = impact.records(tenant, moduleKey).orElse(null);
+        Long total = counts == null ? null : counts.stream().mapToLong(ModuleRecords.Count::count).sum();
+        return new CancelPreviewResponse(moduleKey, moduleName(moduleKey), total, recordsMessage(total), accessUntil,
+                counts == null ? List.of() : counts, impact.people(tenant).getOrDefault(moduleKey, 0), impact.linked(tenant, moduleKey));
     }
 
-    private int countRows(String table, TenantId tenantId) {
-        try {
-            Integer count = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM " + table + " WHERE tenant_id = ?",
-                    Integer.class, tenantId.getValue());
-            return count != null ? count : 0;
-        } catch (Exception e) {
-            log.warn("Could not count rows in {}: {}", table, e.getMessage());
-            return 0;
-        }
+    static String recordsMessage(Long total) {
+        if (total == null) return "We could not count the records in this module just now. Whatever is there is kept.";
+        if (total == 0) return "Nothing has been entered in this module yet.";
+        return total + (total == 1 ? " record is kept and comes back" : " records are kept and come back") + " when you add the module again.";
     }
 
     // ── Mappers ───────────────────────────────────────────────────────────────
@@ -357,19 +346,16 @@ public class ModuleService {
     private ModuleCatalogueResponse toCatalogueResponse(ModuleCatalogue m) {
         return new ModuleCatalogueResponse(m.getId(), m.getKey(), m.getName(),
                 m.getDescription(), m.getMonthlyPrice(), m.getCurrency(),
-                m.getIcon(), m.getCategory(), m.getSortOrder(), trial.days());
+                m.getIcon(), m.getCategory(), m.getSortOrder(), trial.days(),
+                m.menuName(), m.getSummary(), m.getColour(), m.getKind(), m.getAudience(), m.isAtSignup());
     }
 
     private TenantModuleResponse toTenantModuleResponse(TenantModule m,
                                                         TenantId tenantId) {
-        String name = catalogueRepo.findByKey(m.getModuleKey())
-                .map(ModuleCatalogue::getName).orElse(m.getModuleKey());
-        String desc = catalogueRepo.findByKey(m.getModuleKey())
-                .map(ModuleCatalogue::getDescription).orElse(null);
-        var price = catalogueRepo.findByKey(m.getModuleKey())
-                .map(ModuleCatalogue::getMonthlyPrice).orElse(null);
-        return new TenantModuleResponse(m.getId(), m.getModuleKey(), name, desc,
-                price, m.getStatus(), m.getTrialEndsAt(), m.getActivatedAt(),
-                m.isAccessible());
+        ModuleCatalogue c = catalogueRepo.findByKey(m.getModuleKey()).orElse(null);
+        String key = m.getModuleKey();
+        return new TenantModuleResponse(m.getId(), key, c == null ? key : c.getName(), c == null ? null : c.getDescription(),
+                c == null ? null : c.getMonthlyPrice(), m.getStatus(), m.getTrialEndsAt(), m.getActivatedAt(),
+                m.isAccessible(), c == null ? key : c.menuName(), c == null ? null : c.getSummary(), c == null ? null : c.getIcon(), c == null ? null : c.getColour());
     }
 }

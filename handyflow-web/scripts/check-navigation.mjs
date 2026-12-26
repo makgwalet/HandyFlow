@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
- * Registry coverage (runs after the section checks):
- *   - the sidebar registry (navigation/modules.ts) and the dashboard registry (pages/dashboard/
- *     DashboardPage.tsx) list the same module keys. The dashboard silently drops a subscribed
- *     module it has no tile for, and so does the sidebar, so a mismatch hides a module;
+ * Catalogue coverage (runs after the section checks):
+ *   - every module with a page (navigation/modules.ts) has a name and an icon in the catalogue migration, and the other way round;
+ *   - no page keeps its own list of module names, icons or colours;
  *   - every top-level route in App.tsx is owned by a registry entry, one of its aliases, or a
  *     workspace link, or is listed in NON_MODULE_ROUTES below with a reason.
  *
@@ -74,7 +73,7 @@ for (const c of consts) {
   if (missing.length) fail(`no content for ${missing.join(', ')}`)
   if (extra.length) fail(`content for non-sections ${extra.join(', ')}`)
   if (!ids.has(def)) fail(`default section '${def}' is not a section`)
-  if (!new RegExp(`^\\s*'?${key}'?:\\s*\\{\\s*icon`, 'm').test(registry)) fail(`module key '${key}' is not in the sidebar registry`)
+  if (!new RegExp(`^\\s*'?${key}'?:\\s*\\{\\s*route`, 'm').test(registry)) fail(`module key '${key}' is not in the sidebar registry`)
   if (!app.includes(`path="${base}/:section?"`)) fail(`App.tsx has no route ${base}/:section?`)
 
   const targets = new Set()
@@ -88,16 +87,26 @@ for (const c of consts) {
   if (badTargets.length) fail(`navigation targets that are not sections: ${badTargets.join(', ')}`)
 }
 
-// ---- Registry coverage -------------------------------------------------------------------
-const dashboard = src('pages/dashboard/DashboardPage.tsx')
+// ---- Catalogue coverage -------------------------------------------------------------------
+// Names, icons and texts live in module_catalogue on the server. The migration that filled them is the only copy this script can read.
 const between = (text, startRe, end = '\n}\n') => { const m = startRe.exec(text); return m ? text.slice(m.index, text.indexOf(end, m.index)) : '' }
-const navBlock = between(registry, /export const MODULE_REGISTRY/)
-const dashBlock = between(dashboard, /const MODULE_REGISTRY: Record<string, AppTile> = \{/)
-const keysOf = (blk, first) => new Set([...blk.matchAll(new RegExp(`^\\s*'?([a-z_-]+)'?:\\s*\\{\\s*${first}`, 'gm'))].map(m => m[1]))
-const navKeys = keysOf(navBlock, 'icon'), dashKeys = keysOf(dashBlock, 'key')
-if (!navKeys.size || !dashKeys.size) problems.push('registry: could not read module keys (did the registry format change?)')
-for (const k of navKeys) if (!dashKeys.has(k)) problems.push(`registry: module '${k}' is in the sidebar registry but has no dashboard tile`)
-for (const k of dashKeys) if (!navKeys.has(k)) problems.push(`registry: module '${k}' has a dashboard tile but is not in the sidebar registry`)
+const routeKeys = new Set([...between(registry, /export const MODULE_ROUTES/).matchAll(/^\s*'?([a-z_-]+)'?:\s*\{\s*route/gm)].map(m => m[1]))
+const migration = path.join(root, '..', 'platform/src/main/resources/db/migration/V1526__module_catalogue_details.sql')
+const rows = fs.existsSync(migration) ? [...readText(migration).matchAll(/^ {4}\('([a-z_-]+)', '(\w+)', '\w+', '(?:SOLD|CORE|SERVICE)', /gm)] : []
+if (!routeKeys.size) problems.push('modules: could not read MODULE_ROUTES (did the format change?)')
+if (rows.length) {
+  const icons = new Set(between(src('navigation/moduleCatalogue.ts'), /export const MODULE_ICONS/).replace(/\/\/.*$/gm, '').match(/\b[A-Z]\w+/g))
+  const named = new Set(rows.map(m => m[1]))
+  for (const k of routeKeys) if (!named.has(k)) problems.push(`modules: '${k}' has a page but no name in the catalogue migration`)
+  for (const [, k, icon] of rows) {
+    if (!routeKeys.has(k)) problems.push(`modules: '${k}' is in the catalogue but has no page in MODULE_ROUTES`)
+    if (!icons.has(icon)) problems.push(`modules: the icon ${icon} of '${k}' is not in MODULE_ICONS, so it would show the box`)
+  }
+}
+// The copies that used to exist must not come back.
+for (const f of ['pages/dashboard/DashboardPage.tsx', 'pages/auth/RegisterPage.tsx', 'pages/auth/signupModules.ts', 'navigation/modules.ts']) {
+  if (/\b(MODULE_REGISTRY|MODULE_COLORS|MODULE_ICONS)\b/.test(stripComments(src(f)))) problems.push(`modules: ${f} has its own list of module names, icons or colours; they come from the catalogue`)
+}
 
 // Routes that are deliberately not modules: auth screens, public and external-user surfaces, home, profile.
 const NON_MODULE_ROUTES = new Set([
@@ -114,4 +123,4 @@ for (const b of [...appBases].sort()) {
 }
 
 if (problems.length) { console.error(problems.join('\n')); console.error(`\n${problems.length} problem(s) in ${consts.length} section configs`); process.exit(1) }
-console.log(`${consts.length} section configs OK; ${navKeys.size} modules and ${appBases.size} route bases covered`)
+console.log(`${consts.length} section configs OK; ${routeKeys.size} modules and ${appBases.size} route bases covered`)

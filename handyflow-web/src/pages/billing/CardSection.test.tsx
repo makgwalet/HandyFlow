@@ -5,10 +5,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }))
 vi.mock('../../api/client', () => ({ apiClient: api }))
+import { useAuthStore } from '../../store/auth.store'
 import { CardSection } from './CardSection'
 
 let card: unknown, invoices: unknown[]
 beforeEach(() => {
+  useAuthStore.setState({ user: { permissions: ['BILLING_READ', 'BILLING_MANAGE'] } as never })
   card = { available: true, method: { id: 'm1', brand: 'visa', last4: '4081' } }
   invoices = [{ id: 'i1', invoice_number: 'HF-INV-2027-0001', due_date: '2027-03-03', balance: '343.85', status: 'SENT' }, { id: 'i2', invoice_number: 'PAID-ONE', due_date: '2027-02-03', balance: '0.00', status: 'PAID' }]
   api.get.mockImplementation((u: string) => Promise.resolve({ data: u.endsWith('/card') ? card : invoices }))
@@ -20,9 +22,9 @@ function Where() { return <span data-testid="where">{useLocation().search}</span
 const show = (at = '/billing') => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[at]}><CardSection /><Where /></MemoryRouter></QueryClientProvider>)
 
 describe('paying by card', () => {
-  it('shows nothing while card payments are off', async () => {
+  it('says how to pay while card payments are off', async () => {
     card = { available: false, method: null }; show()
-    await waitFor(() => expect(api.get).toHaveBeenCalled())
+    expect(await screen.findByText(/Pay each invoice by EFT/)).toBeTruthy()
     expect(screen.queryByLabelText('Pay by card')).toBeNull()
   })
   it('shows only the brand and last four digits, and only unpaid invoices', async () => {
@@ -45,7 +47,12 @@ describe('paying by card', () => {
     expect(screen.getByTestId('where').textContent).toBe('?status=success')
   })
   it('a card can be removed', async () => {
-    show(); fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+    show(); fireEvent.click(await screen.findByRole('button', { name: 'Remove card' }))
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/v1/billing/card/m1'))
+  })
+  it('someone who may only look cannot pay or remove the card', async () => {
+    useAuthStore.setState({ user: { permissions: ['BILLING_READ'] } as never }); show()
+    expect((await screen.findByRole('button', { name: 'Pay by card' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Remove card' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })

@@ -71,9 +71,10 @@ public class ChangeService {
 
     /**
      * @param effective NOW, LATER or MIXED @param current next month's invoice without the change @param next with it
+     * @param difference next less current; below zero when the company will pay less
      * @param chargeNow what is charged for the rest of this period @param invoiceNumber set when the change was made and something was charged
      */
-    public record Result(UUID quoteId, Instant expiresAt, String effective, String currency, Money current, Money next, Money chargeNow, List<Line> nextLines, List<Line> chargeLines,
+    public record Result(UUID quoteId, Instant expiresAt, String effective, String currency, Money current, Money next, Money difference, Money chargeNow, List<Line> nextLines, List<Line> chargeLines,
                          List<Step> changes, List<Impact> impact, String invoiceNumber) {}
 
     private final JdbcTemplate jdbc;
@@ -157,7 +158,7 @@ public class ChangeService {
             // With several changes in one go the difference belongs to all of them; it is written once.
             events.write(tenant, x.kind(), x.moduleKey(), Actor.CUSTOMER, user, null, Map.of("nextMonthExVat", before.exVat().toPlainString()), what, i == 0 ? after.exVat().subtract(before.exVat()) : null);
         }
-        return new Result(null, null, immediate == steps.size() ? "NOW" : immediate == 0 ? "LATER" : "MIXED", "ZAR", Money.of(before, null), Money.of(after, null), Money.of(totals(now), reason(now)),
+        return new Result(null, null, immediate == steps.size() ? "NOW" : immediate == 0 ? "LATER" : "MIXED", "ZAR", Money.of(before, null), Money.of(after, null), difference(before, after), Money.of(totals(now), reason(now)),
                 nextLines.stream().map(Line::of).toList(), now.stream().map(Line::of).toList(), steps, impact(tenant, steps, today), null);
     }
 
@@ -293,6 +294,10 @@ public class ChangeService {
 
     private InvoiceMath.Totals totals(List<BillingLine> lines) { return InvoiceMath.totals(lines, reader.vatFraction()); }
 
+    private static Money difference(InvoiceMath.Totals a, InvoiceMath.Totals b) {
+        return new Money(b.exVat().subtract(a.exVat()).toPlainString(), b.vat().subtract(a.vat()).toPlainString(), b.incVat().subtract(a.incVat()).toPlainString(), null);
+    }
+
     private static String reason(List<BillingLine> lines) {
         if (lines.isEmpty()) return null;
         String d = lines.get(0).description();
@@ -300,7 +305,7 @@ public class ChangeService {
     }
 
     private static Result with(Result r, UUID quote, Instant until, String invoice) {
-        return new Result(quote, until, r.effective(), r.currency(), r.current(), r.next(), r.chargeNow(), r.nextLines(), r.chargeLines(), r.changes(), r.impact(), invoice);
+        return new Result(quote, until, r.effective(), r.currency(), r.current(), r.next(), r.difference(), r.chargeNow(), r.nextLines(), r.chargeLines(), r.changes(), r.impact(), invoice);
     }
 
     /** The money and the dates. Ids and seat counts that do not change a price may differ. */

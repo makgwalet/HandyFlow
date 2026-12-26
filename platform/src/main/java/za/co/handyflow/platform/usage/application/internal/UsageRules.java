@@ -21,6 +21,14 @@ public final class UsageRules {
         return limit == null || limit <= 0 || used < limit;
     }
 
+    /**
+     * Where a monthly count will end if it goes on like this, rounded up. Null in the first three days: too early to say. Never below what was already used.
+     */
+    public static Long forecast(long used, int day, int daysInMonth) {
+        if (day <= 3) return null;
+        return Math.max(used, (used * daysInMonth + day - 1) / day);
+    }
+
     /** Whole percent of the limit used, or null when there is no limit. */
     public static Integer percent(long used, Integer limit) {
         return limit == null || limit <= 0 ? null : (int) Math.min(Integer.MAX_VALUE, used * 100 / limit);

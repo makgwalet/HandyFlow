@@ -296,6 +296,21 @@ public class ModuleTierService implements TierBillingFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public List<Offer> offers(LocalDate on) {
+        return jdbc.query("""
+            SELECT t.module_key, t.tier_code, t.name, m.amount AS monthly, y.amount AS annual, m.unit_name, m.unit_amount, m.units_included
+              FROM module_tiers t
+              LEFT JOIN LATERAL (SELECT amount, unit_name, unit_amount, units_included FROM module_tier_prices p WHERE p.module_key = t.module_key AND p.tier_code = t.tier_code
+                                    AND p.billing_period = 'MONTHLY' AND p.approved AND p.effective_from <= ? ORDER BY p.effective_from DESC LIMIT 1) m ON TRUE
+              LEFT JOIN LATERAL (SELECT amount FROM module_tier_prices p WHERE p.module_key = t.module_key AND p.tier_code = t.tier_code
+                                    AND p.billing_period = 'ANNUAL' AND p.approved AND p.effective_from <= ? ORDER BY p.effective_from DESC LIMIT 1) y ON TRUE
+             WHERE t.active ORDER BY t.module_key, t.sort_order
+            """, (rs, i) -> new Offer(rs.getString("module_key"), rs.getString("tier_code"), rs.getString("name"), rs.getBigDecimal("monthly"), rs.getBigDecimal("annual"),
+                rs.getString("unit_name"), rs.getBigDecimal("unit_amount"), rs.getObject("units_included", Integer.class)), on, on);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public UnitPrice unitPrice(UUID tenantId, String addOnKey, String tierCode, LocalDate on) {
         Terms own = termsOn(tenantId, on, on).get(addOnKey);
         if (own != null && own.unitAmount() != null) return new UnitPrice(own.unitAmount(), own.unitsIncluded());

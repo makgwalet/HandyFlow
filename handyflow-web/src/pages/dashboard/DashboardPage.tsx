@@ -1,87 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Users, FileText, Package, Clock, Bell, Settings, ChevronDown, Search, ExternalLink, User, Lock, CreditCard, LogOut, TrendingUp, ChevronRight, Building2, Shield, Fuel, HardHat, Car, Briefcase, BookOpen, Calculator, Calendar, HeartPulse, PartyPopper, FilePen, Wallet, Palette, Headphones, CheckSquare, Megaphone, UserCheck, ShoppingCart, Truck, Receipt, Scale, Landmark, Handshake, Warehouse, ClipboardCheck, ShieldCheck, Wheat, GraduationCap, CalendarClock, Banknote, UserSearch, Wrench, FileSearch } from 'lucide-react'
+import { Users, FileText, Clock, Bell, Settings, ChevronDown, Search, ExternalLink, User, Lock, CreditCard, LogOut, TrendingUp, ChevronRight, Building2 } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { useAuthStore } from '../../store/auth.store'
 import type { Subscription } from '../../types/billing.types'
 import { NotificationDrawer } from '../../components/layout/NotificationDrawer'
-
-interface AppTile {
-  key: string
-  name: string
-  description: string
-  icon: React.ElementType
-  bg: string
-  iconColor: string
-  route: string
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MODULE_REGISTRY
-// Keys MUST match moduleKey values returned by GET /api/v1/billing/modules/mine
-// Missing keys are silently filtered out — that's why tiles don't appear.
-// ─────────────────────────────────────────────────────────────────────────────
-const MODULE_REGISTRY: Record<string, AppTile> = {
-  // ── Core (always shown — not gated by billing API) ────────────────────────
-  crm:         { key: 'crm',         name: 'CRM',            description: 'Customers & contacts',          icon: Users,        bg: 'var(--hf-info-soft-strong)', iconColor: 'var(--hf-info-text)', route: '/customers'    },
-  catalogue:   { key: 'catalogue',   name: 'Catalogue',      description: 'Products & services',           icon: Package,      bg: 'var(--hf-violet-soft-strong)', iconColor: 'var(--hf-violet-text)', route: '/catalogue'    },
-
-  // ── Billing-gated modules ─────────────────────────────────────────────────
-  invoicing:   { key: 'invoicing',   name: 'Invoicing',      description: 'Quotes & invoices',             icon: FileText,     bg: 'var(--hf-success-soft-strong)', iconColor: 'var(--hf-success-text-strong)', route: '/invoices'     },
-  accounting:  { key: 'accounting',  name: 'Accounting',     description: 'Accounts & reports',            icon: Calculator,   bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text)', route: '/accounting'   },
-  security:    { key: 'security',    name: 'Security',       description: 'Guards, sites & QR patrols',   icon: Shield,       bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-accent-text)', route: '/security'     },
-  fuel:        { key: 'fuel',        name: 'Fuel',           description: 'Tanks, dispatch & deliveries', icon: Fuel,         bg: 'var(--hf-warning-soft-strong)', iconColor: 'var(--hf-warning-text)', route: '/fuel'         },
-  facilities:  { key: 'facilities',  name: 'Facilities',     description: 'Sites, assets & work orders',  icon: Wrench,       bg: 'var(--hf-info-soft-strong)', iconColor: 'var(--hf-info-text)', route: '/facilities'   },
-  facilitiesmanagement: { key: 'facilitiesmanagement', name: 'Facilities Management', description: 'Client sites, work orders & shared documents', icon: Wrench, bg: 'var(--hf-info-soft-strong)', iconColor: 'var(--hf-info-text)', route: '/facilitiesmanagement' },
-  earthmoving: { key: 'earthmoving', name: 'Earthmoving',    description: 'Assets & operators',           icon: HardHat,      bg: 'var(--hf-warning-soft)', iconColor: 'var(--hf-warning-text-deep)', route: '/earthmoving'  },
-  property:    { key: 'property',    name: 'Property',       description: 'Units, leases & rent',         icon: Building2,    bg: 'var(--hf-violet-soft-strong)', iconColor: 'var(--hf-violet-text)', route: '/property'     },
-  fleet:       { key: 'fleet',       name: 'Fleet',          description: 'Vehicles & trips',             icon: Car,          bg: 'var(--hf-sky-soft-strong)', iconColor: 'var(--hf-sky-text-strong)', route: '/fleet'        },
-  hr:          { key: 'hr',          name: 'HR & Payroll',   description: 'Employees & pay runs',         icon: Briefcase,    bg: 'var(--hf-danger-soft)', iconColor: 'var(--hf-danger-text-strong)', route: '/hr'           },
-  bookings:    { key: 'bookings',    name: 'Bookings',       description: 'Appointments & scheduling',    icon: Calendar,     bg: 'var(--hf-orange-soft)', iconColor: 'var(--hf-orange-text)', route: '/bookings'     },
-  clinic:      { key: 'clinic',      name: 'Clinic',         description: 'Patients & consultations',     icon: HeartPulse,   bg: 'var(--hf-danger-soft)', iconColor: 'var(--hf-danger-text-strong)', route: '/clinic'       },
-  events:      { key: 'events',      name: 'Events',         description: 'Ticketing & QR check-in',      icon: PartyPopper,  bg: 'var(--hf-sky-soft)', iconColor: 'var(--hf-sky-text)', route: '/events'       },
-  contracting: { key: 'contracting', name: 'Contracting',    description: 'Contracts & OTP signing',      icon: FilePen,      bg: 'var(--hf-sky-soft)', iconColor: 'var(--hf-sky-text)', route: '/contracts'    },
-  expenses:    { key: 'expenses',    name: 'Expenses',       description: 'Staff expense claims',         icon: Wallet,       bg: 'var(--hf-violet-soft)', iconColor: 'var(--hf-violet-text)', route: '/expenses'     },
-  creative:    { key: 'creative',    name: 'Creative',       description: 'Design jobs & proofs',         icon: Palette,      bg: 'var(--hf-violet-soft)', iconColor: 'var(--hf-violet-text)', route: '/creative'     },
-  desk:        { key: 'desk',        name: 'Desk Support',   description: 'Helpdesk & SLA tracking',      icon: Headphones,   bg: 'var(--hf-sky-soft)', iconColor: 'var(--hf-sky-text-strong)', route: '/desk'         },
-  tasks:       { key: 'tasks',       name: 'Tasks',          description: 'Kanban boards & time logs',    icon: CheckSquare,  bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text)', route: '/tasks'        },
-  marketing:   { key: 'marketing',   name: 'Marketing',      description: 'Email campaigns & contacts',   icon: Megaphone,    bg: 'var(--hf-orange-soft)', iconColor: 'var(--hf-orange-text)', route: '/marketing'    },
-  recruiter:   { key: 'recruiter',   name: 'Recruiter',      description: 'Jobs, pipeline & hiring',      icon: UserCheck,    bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text)', route: '/recruiter'    },
-  pos:         { key: 'pos',         name: 'POS & Stock',    description: 'Point of sale & inventory',    icon: ShoppingCart, bg: 'var(--hf-info-soft)', iconColor: 'var(--hf-info-text)', route: '/pos'          },
-  bookkeeping: { key: 'bookkeeping', name: 'Bookkeeping',    description: 'Client books, bank lines & billing', icon: BookOpen,   bg: 'var(--hf-info-soft)', iconColor: 'var(--hf-info-text)', route: '/bookkeeping'  },
-  legalpractice: { key: 'legalpractice', name: 'Legal Practice', description: 'Matters, time, trust & fee invoices', icon: Scale, bg: 'var(--hf-indigo-soft)', iconColor: 'var(--hf-indigo-text)', route: '/legal-practice' },
-  insurance:   { key: 'insurance',   name: 'Insurance',      description: 'Your own policies & renewals',  icon: ShieldCheck,  bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text-strong)', route: '/insurance' },
-  insurancebrokerage: { key: 'insurancebrokerage', name: 'Insurance Brokerage', description: 'Clients, insurers, policies & commission', icon: Handshake, bg: 'var(--hf-violet-soft)', iconColor: 'var(--hf-violet-text-strong)', route: '/insurance-brokerage' },
-  accountant:  { key: 'accountant',  name: 'Accountant',     description: 'Clients, SARS & billing',      icon: BookOpen,     bg: 'var(--hf-info-soft)', iconColor: 'var(--hf-primary-text)', route: '/accountant'   },
-  collectionsagency: { key: 'collectionsagency', name: 'Collections Agency', description: 'Client portfolios, placement & trust ledger', icon: Handshake, bg: 'var(--hf-violet-soft)', iconColor: 'var(--hf-violet-text-strong)', route: '/collections-agency' },
-  warehousing: { key: 'warehousing', name: 'Warehousing', description: '3PL stock, shipments & billing', icon: Warehouse, bg: 'var(--hf-accent-soft)', iconColor: 'var(--hf-accent-text-strong)', route: '/warehousing' },
-  legalcompliance: { key: 'legalcompliance', name: 'Legal & Compliance', description: 'Obligations, litigation & POPIA', icon: Scale, bg: 'var(--hf-indigo-soft)', iconColor: 'var(--hf-indigo-text)', route: '/legalcompliance' },
-  compliancetender: { key: 'compliancetender', name: 'Business Compliance & Tender', description: 'CIPC, SARS, PSIRA registrations & tender workspace', icon: ClipboardCheck, bg: 'var(--hf-sky-soft-strong)', iconColor: 'var(--hf-sky-text-strong)', route: '/compliancetender' },
-  complianceservices: { key: 'complianceservices', name: 'Compliance Services', description: 'Manage compliance and tender work for your client companies', icon: Building2, bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text-strong)', route: '/complianceservices' },
-  'internal-audit': { key: 'internal-audit', name: 'Internal Audit', description: 'Risk-based audit planning, annual plan and engagement management', icon: ShieldCheck, bg: 'var(--hf-surface-sunken)', iconColor: 'var(--hf-text-secondary)', route: '/internal-audit' },
-  trainingprovider: { key: 'trainingprovider', name: 'Training Provider', description: 'Courses, sessions & certificates', icon: GraduationCap, bg: 'var(--hf-warning-soft)', iconColor: 'var(--hf-warning-text-strong)', route: '/training-provider' },
-  bookingagency: { key: 'bookingagency', name: 'Booking Agency', description: 'Resources, offerings, bookings & client invoicing', icon: CalendarClock, bg: 'var(--hf-sky-soft)', iconColor: 'var(--hf-sky-text-strong)', route: '/booking-agency' },
-  payrollbureau: { key: 'payrollbureau', name: 'Payroll Bureau', description: 'Client employees, pay runs, deadlines & fee notes', icon: Banknote, bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text-strong)', route: '/payroll-bureau' },
-  recruitmentagency: { key: 'recruitmentagency', name: 'Recruitment Agency', description: 'Candidate pool, requisitions & placements', icon: UserSearch, bg: 'var(--hf-orange-soft)', iconColor: 'var(--hf-orange-text-strong)', route: '/recruitment-agency' },
-  externalaudit: { key: 'externalaudit', name: 'External Audit', description: 'For a business being audited: invite auditors, link your audit firm, answer requests and queries', icon: FileSearch, bg: 'var(--hf-info-soft)', iconColor: 'var(--hf-info-text)', route: '/external-audit' },
-  auditpractice: { key: 'auditpractice', name: 'Auditor Practice', description: 'For audit firms: clients, engagements, workpapers, methodology & quality', icon: FileSearch, bg: 'var(--hf-info-soft)', iconColor: 'var(--hf-info-text)', route: '/auditor-practice' },
-  training: { key: 'training', name: 'Training & L&D', description: 'Employee courses & certifications', icon: BookOpen, bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text)', route: '/training' },
-  agriculture: { key: 'agriculture', name: 'Agriculture', description: 'Farms, livestock, health, breeding & feed', icon: Wheat, bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text-strong)', route: '/agriculture' },
-  debtcollection: { key: 'debtcollection',  name: 'Debt Collection', description: 'Cases, contact trail & payment plans', icon: Landmark, bg: 'var(--hf-orange-soft)', iconColor: 'var(--hf-orange-text-strong)', route: '/debtcollection',
-
-},
-
-  // ── Previously missing — added to match API moduleKey values ─────────────
-  // JWT has SCM_READ, SCM_ORDER, SCM_ADMIN, SCM_INVENTORY, SCM_INVOICE → supply_chain
-  supply_chain: { key: 'supply_chain', name: 'Supply Chain', description: 'Suppliers, POs & inventory',    icon: Truck,        bg: 'var(--hf-warning-soft-strong)', iconColor: 'var(--hf-warning-text)', route: '/supply-chain' },
-
-  // JWT has PM_READ, PM_WRITE, PM_APPROVE → projects
-  projects:    { key: 'projects',    name: 'Projects',       description: 'Gantt, budget & field ops',    icon: HardHat,      bg: 'var(--hf-info-soft-strong)', iconColor: 'var(--hf-primary-text)', route: '/projects'     },
-
-  // JWT has AP_MANAGE, AP_READ → ap
-  ap:          { key: 'ap',          name: 'Accounts Payable', description: 'Supplier invoices & payments', icon: Receipt,      bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text)', route: '/ap'           },
-}
+import { useSubscribedModules, type ModuleNavItem } from '../../navigation/modules'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -127,7 +52,7 @@ function getGreeting(firstName: string | undefined): string {
   return options[dayOfYear % options.length]
 }
 
-function AppTileCard({ app, onClick }: { app: AppTile; onClick: () => void }) {
+function AppTileCard({ app, onClick }: { app: ModuleNavItem; onClick: () => void }) {
   const [hovered, setHovered] = useState(false)
   return (
     <button
@@ -148,12 +73,12 @@ function AppTileCard({ app, onClick }: { app: AppTile; onClick: () => void }) {
       }}
     >
       {hovered && <ExternalLink size={12} style={{ color: 'var(--hf-text-faint)', position: 'absolute', top: 12, right: 12 }} />}
-      <div style={{ width: 56, height: 56, borderRadius: 16, background: app.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 2px 8px ${app.bg}` }}>
-        <app.icon size={26} style={{ color: app.iconColor }} />
+      <div style={{ width: 56, height: 56, borderRadius: 16, background: app.tone?.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 2px 8px ${app.tone?.bg}` }}>
+        <app.icon size={26} style={{ color: app.tone?.color }} />
       </div>
       <div>
-        <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--hf-text)', margin: '0 0 3px' }}>{app.name}</p>
-        <p style={{ fontSize: 12, color: 'var(--hf-text-faint)', margin: 0, lineHeight: 1.4 }}>{app.description}</p>
+        <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--hf-text)', margin: '0 0 3px' }}>{app.label}</p>
+        <p style={{ fontSize: 12, color: 'var(--hf-text-faint)', margin: 0, lineHeight: 1.4 }}>{app.summary}</p>
       </div>
     </button>
   )
@@ -223,20 +148,8 @@ export function DashboardPage() {
   const revenueMTD     = invoices.filter(i => i.status === 'PAID' && new Date(i.createdAt) >= startOfMonth).reduce((s, i) => s + (i.total || 0), 0)
   const totalQuoted    = quotes.reduce((s, q) => s + (q.total || 0), 0)
 
-  const { data: tenantModules = [] } = useQuery<{ moduleKey: string; accessible: boolean }[]>({
-    queryKey: ['tenant-modules-dashboard'],
-    queryFn: async () => { const r = await apiClient.get('/api/v1/billing/modules/mine'); return r.data || [] },
-    staleTime: 5 * 60 * 1000,
-  })
-
-  // Free core always shows regardless of billing API response
-  // Free core (decision M1): CRM, Catalogue and Invoicing. Same list as moduleRules.FREE_CORE.
-  const CORE_ALWAYS = ['crm', 'catalogue', 'invoicing']
-  const apiModuleKeys = new Set(tenantModules.filter(m => m.accessible).map(m => m.moduleKey))
-  const allActiveKeys = [...CORE_ALWAYS, ...Array.from(apiModuleKeys)]
-  const activeApps = allActiveKeys
-    .filter(key => MODULE_REGISTRY[key])   // silently drops keys not in registry
-    .map(key => MODULE_REGISTRY[key])
+  // Free core always shows, whatever the billing API answers (decision M1).
+  const { modules: activeApps } = useSubscribedModules()
 
   const today = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -382,7 +295,7 @@ export function DashboardPage() {
             <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--hf-text-faint)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 2px' }}>Your apps</p>
             <p style={{ fontSize: 13, color: 'var(--hf-text-muted)', margin: 0 }}>{activeApps.length} active {activeApps.length === 1 ? 'app' : 'apps'} on your plan</p>
           </div>
-          <button onClick={() => navigate('/billing')}
+          <button onClick={() => navigate('/billing/marketplace')}
             style={{ background: 'none', border: '1px solid var(--hf-border)', cursor: 'pointer', fontSize: 13, color: 'var(--hf-primary-text)', fontWeight: 600, padding: '7px 14px', borderRadius: 9 }}>
             Explore more apps →
           </button>

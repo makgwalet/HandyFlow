@@ -39,6 +39,7 @@
       <div class="party-name" th:text="${doc.customerName()}">Company</div>
       <div class="muted" th:if="${doc.hasCustomerEmail()}" th:text="${doc.customerEmail()}">email</div>
       <div class="muted" th:if="${doc.hasCustomerVat()}" th:text="'VAT Reg: ' + ${doc.customerVat()}">VAT number</div>
+      <div class="muted" th:if="${doc.hasCustomerOrder()}" th:text="'Your order number: ' + ${doc.customerOrder()}">Order number</div>
     </td>
   </tr>
 </table>
@@ -61,7 +62,7 @@
 <table class="totals-wrap">
   <tr>
     <td style="width:56%; padding-right:16pt">
-      <table class="pay"><tr><td class="bank accent-soft accent-line">
+      <table class="pay" th:if="${doc.hasBankRows()}"><tr><td class="bank accent-soft accent-line">
         <div class="label">How to pay</div>
         <table class="kv">
           <tr th:each="r : ${doc.bankRows()}"><td class="k" th:text="${r.label()}">Bank</td><td class="v" th:text="${r.value()}">Bank name</td></tr>
@@ -71,7 +72,7 @@
     <td>
       <table class="totals">
         <tr th:each="r : ${doc.totalRows()}"><td class="muted" th:text="${r.label()}">Subtotal</td><td class="num" th:text="${r.value()}">R 0.00</td></tr>
-        <tr class="grand"><td>Total due</td><td class="num" th:text="${doc.totalText()}">R 0.00</td></tr>
+        <tr class="grand"><td th:text="${doc.totalLabel()}">Total due</td><td class="num" th:text="${doc.totalText()}">R 0.00</td></tr>
       </table>
     </td>
   </tr>

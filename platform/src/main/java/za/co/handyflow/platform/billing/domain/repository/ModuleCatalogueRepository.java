@@ -10,7 +10,7 @@ import java.util.UUID;
 
 public interface ModuleCatalogueRepository extends JpaRepository<ModuleCatalogue, UUID> {
 
-    @Query("SELECT m FROM ModuleCatalogue m WHERE m.active = true ORDER BY m.sortOrder")
+    @Query("SELECT m FROM ModuleCatalogue m WHERE m.active = true AND m.offered = true ORDER BY m.sortOrder")
     List<ModuleCatalogue> findAllActive();
 
     Optional<ModuleCatalogue> findByKey(String key);

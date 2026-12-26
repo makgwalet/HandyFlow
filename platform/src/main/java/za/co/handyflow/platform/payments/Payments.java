@@ -37,6 +37,12 @@ public interface Payments {
     /** Asks the provider about one of the company's payments, for example after the payer came back in the browser. 404 for another company's. */
     Payment check(UUID tenantId, String reference);
 
+    /** @param ownerId what the refunded payment was for @param at when it was paid back, or approved while it is on its way */
+    record Refund(UUID id, UUID ownerId, BigDecimal amount, boolean done, Instant at) {}
+
+    /** The company's refunds that were approved: paid back or on their way. Newest first, at most 200. */
+    List<Refund> refunds(UUID tenantId);
+
     void removeMethod(UUID tenantId, UUID methodId, UUID user);
 
     /** Every charge of a saved card for something, oldest first. */

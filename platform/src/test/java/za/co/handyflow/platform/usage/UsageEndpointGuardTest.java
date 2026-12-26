@@ -23,7 +23,7 @@ class UsageEndpointGuardTest {
         String s = Files.readString(Path.of(SRC));
         int maps = s.split("@(Get|Post|Put|Delete|Patch)Mapping", -1).length - 1;
         int guards = s.split("@PreAuthorize", -1).length - 1;
-        assertThat(maps).isEqualTo(1);
+        assertThat(maps).isEqualTo(2);
         assertThat(guards).isEqualTo(maps);
     }
 }

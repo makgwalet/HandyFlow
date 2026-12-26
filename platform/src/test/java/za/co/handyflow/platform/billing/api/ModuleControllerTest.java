@@ -35,8 +35,9 @@ class ModuleControllerTest {
 
     @Test @DisplayName("The price list is readable without signing in, with the trial length; nothing else under it is")
     void onlyThePriceListIsPublic() throws Exception {
-        when(modules.getCatalogue()).thenReturn(List.of(new ModuleCatalogueResponse(UUID.randomUUID(), "fleet", "Fleet", "", new BigDecimal("299"), "ZAR", "", "Industry", 1, 30)));
-        mvc.perform(get(BASE)).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].monthlyPrice").value(299)).andExpect(jsonPath("$.data[0].trialDays").value(30));
+        when(modules.getCatalogue()).thenReturn(List.of(new ModuleCatalogueResponse(UUID.randomUUID(), "fleet", "Fleet", "", new BigDecimal("299"), "ZAR", "Car", "INDUSTRY", 1, 30, "Fleet", "Vehicles & trips", "SKY", "SOLD", "BUSINESS", true)));
+        mvc.perform(get(BASE)).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].monthlyPrice").value(299)).andExpect(jsonPath("$.data[0].trialDays").value(30))
+                .andExpect(jsonPath("$.data[0].icon").value("Car")).andExpect(jsonPath("$.data[0].shortName").value("Fleet"));
         mvc.perform(get(BASE + "/mine")).andExpect(status().is4xxClientError());
         mvc.perform(get(BASE + "/fleet/activation-preview")).andExpect(status().is4xxClientError());
         mvc.perform(post(BASE + "/activate-batch").contentType(MediaType.APPLICATION_JSON).content("{\"moduleKeys\":[\"fleet\"]}")).andExpect(status().is4xxClientError());

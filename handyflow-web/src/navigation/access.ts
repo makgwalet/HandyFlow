@@ -2,7 +2,7 @@
 //
 // What GET /api/v1/me/access says the company may open now. The server decides and checks
 // every request again; this only chooses which page to show.
-import { MODULE_REGISTRY, isNavItemActive } from './modules'
+import { MODULE_ROUTES, isNavItemActive } from './modules'
 
 export type AccountAccess = 'FULL' | 'READ_ONLY' | 'EXPORT_ONLY' | 'NONE'
 
@@ -23,7 +23,7 @@ export interface MyAccess {
 
 /** The module a page belongs to, or null for pages every company has (dashboard, billing, settings). */
 export function moduleOfPath(pathname: string): string | null {
-  return Object.entries(MODULE_REGISTRY).find(([, item]) => isNavItemActive(pathname, item))?.[0]
+  return Object.entries(MODULE_ROUTES).find(([, item]) => isNavItemActive(pathname, item))?.[0]
     ?? (pathname === '/quotes' || pathname.startsWith('/quotes/') ? 'invoicing' : null)
 }
 

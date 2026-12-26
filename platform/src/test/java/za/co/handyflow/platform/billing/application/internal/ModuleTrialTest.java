@@ -35,7 +35,7 @@ class ModuleTrialTest {
     final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     final DiscountFacade discounts = mock(DiscountFacade.class);
     final TierBillingFacade tiers = mock(TierBillingFacade.class);
-    final ModuleService service = new ModuleService(catalogue, modules, jdbc, discounts, new TrialSettings(30), tiers, java.time.Clock.systemUTC());
+    final ModuleService service = new ModuleService(catalogue, modules, jdbc, discounts, new TrialSettings(30), tiers, java.time.Clock.systemUTC(), mock(ModuleImpact.class));
     final UUID id = UUID.randomUUID();
     final TenantId tenant = TenantId.of(id);
 
@@ -43,6 +43,7 @@ class ModuleTrialTest {
         when(tiers.paidUntil(any(), any(), any())).thenReturn(java.time.LocalDate.now().withDayOfMonth(1).plusMonths(1));
         ModuleCatalogue fleet = mock(ModuleCatalogue.class);
         when(fleet.getName()).thenReturn("Fleet");
+        when(fleet.isSold()).thenReturn(true);
         when(fleet.getMonthlyPrice()).thenReturn(new BigDecimal("299"));
         when(catalogue.findByKey("fleet")).thenReturn(Optional.of(fleet));
         when(discounts.resolveAndRecordDiscount(any(), any(), any(), any(), any())).thenReturn(new DiscountFacade.DiscountOutcome(null, null));

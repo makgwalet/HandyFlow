@@ -36,8 +36,10 @@ export const toast = {
 
 /** A readable message from a failed request (axios error) or anything else that was thrown. */
 export function errorMessage(e: unknown, fallback = 'Something went wrong. Please try again.'): string {
-  const err = e as { response?: { status?: number; data?: { message?: string } }; message?: string; code?: string }
+  const err = e as { response?: { status?: number; data?: { message?: string; errorCode?: string } }; message?: string; code?: string }
   const status = err?.response?.status
+  // the plan refuses, not the person's role: only the server's own words help
+  if (status === 403 && err?.response?.data?.errorCode === 'TIER_REQUIRED' && err.response.data.message) return err.response.data.message
   if (status === 403) return "You don't have permission to do that."
   if (status === 401) return 'Your session has expired. Please sign in again.'
   const serverMessage = err?.response?.data?.message

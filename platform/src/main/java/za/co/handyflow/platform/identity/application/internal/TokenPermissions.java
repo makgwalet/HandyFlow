@@ -20,8 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * grant access to a module the tenant has not got, even if a controller forgot its module check.
  * <p>
  * The owning module of each permission is {@code permissions.module_key} (V590). Never dropped: {@code core} permissions,
- * {@code unassigned} ones, and permissions of modules that have no {@code module_catalogue} row (projects, ap,
- * accountant and similar, which stay report-only exactly as in ModuleEntitlementPaths).
+ * {@code unassigned} ones, and permissions of modules that are not sold ({@code module_catalogue.kind}: customers, catalogue, projects,
+ * ap and similar, which stay report-only exactly as in ModuleEntitlementPaths).
  * <p>
  * Mode: {@code handyflow.entitlement.token-enforce} (env ENTITLEMENT_TOKEN_ENFORCE), default false. Off = report only:
  * what would be dropped is logged once per tenant and module ("TOKEN-ENTITLEMENT-REPORT") and the permissions are returned
@@ -34,6 +34,9 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 @Component
 public class TokenPermissions {
+
+    /** Customers and Catalogue have a catalogue row since V1526 so that the web can read their names. Their permissions are left alone, as before. */
+    static final String CATALOGUED_SQL = "SELECT key FROM module_catalogue WHERE kind = 'SOLD' OR key = 'invoicing'";
 
     private final JdbcTemplate jdbc;
     private final BillingFacade billing;
@@ -53,7 +56,7 @@ public class TokenPermissions {
         Map<String, String> moduleOf = new HashMap<>();
         Set<String> catalogued = new HashSet<>();
         try {
-            catalogued.addAll(jdbc.queryForList("SELECT key FROM module_catalogue", String.class));
+            catalogued.addAll(jdbc.queryForList(CATALOGUED_SQL, String.class));
             jdbc.query("SELECT name, module_key FROM permissions WHERE name = ANY (?)",
                     (org.springframework.jdbc.core.RowCallbackHandler) rs -> { moduleOf.put(rs.getString(1), rs.getString(2)); },
                     (Object) all.toArray(new String[0]));

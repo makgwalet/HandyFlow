@@ -261,8 +261,8 @@ public class SecurityConfig {
                                 // Notifications of HandyFlow's own payment provider. The signature proves the sender; 404 while no provider is chosen.
                                 "/api/v1/public/provider-payments/**"
                         ).permitAll()
-                        // Module names and list prices, read by the sign-up page before anyone has an account. This exact GET only.
-                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/billing/modules").permitAll()
+                        // Module names and list prices, read by the sign-up page before anyone has an account. These exact GETs only.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/billing/modules", "/api/v1/billing/catalogue").permitAll()
                         // Everything else requires authentication
                         .anyRequest().authenticated()
                 )

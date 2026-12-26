@@ -18,7 +18,7 @@ public record PlatformInvoiceModel(
         String customerName, String customerEmail, String customerVat,
         List<Line> lines,
         List<Row> totalRows, String totalText,
-        List<Row> bankRows, String legalText) {
+        List<Row> bankRows, String legalText, String totalLabel, String customerOrder) {
 
     /** One line as printed. A trial module is listed at no charge; a discount says which one it is. */
     public record Line(String name, String discount, String price, boolean trial) {
@@ -28,6 +28,7 @@ public record PlatformInvoiceModel(
     /** HandyFlow's own details as they were hard-coded in the iText version; moved here unchanged so they can be set in one place. */
     static final String SELLER_NAME = "HandyFlow";
     static final String SELLER_VAT = "VAT Reg: 4560000001";
+    private static final String SELLER_LEGAL = "HandyFlow (Pty) Ltd — Reg No. 2024/000001/07 — VAT Reg No. 4560000001. ";
     static final String SELLER_WEB = "handyflow.co.za";
     static final List<Row> BANK = List.of(
             new Row("Bank", "First National Bank"),
@@ -37,6 +38,26 @@ public record PlatformInvoiceModel(
 
     /** A line as charged. @param gross before the discount @param off the discount in rand @param source as stored, for example "VOLUME:5 modules" */
     public record Charge(String name, boolean trial, BigDecimal gross, BigDecimal pct, BigDecimal off, String source) {}
+
+    /** A credit note has nothing to pay. */
+    public boolean hasBankRows() { return !bankRows.isEmpty(); }
+
+    public boolean hasCustomerOrder() { return customerOrder != null && !customerOrder.isBlank(); }
+
+    /** The same document with the company's own order number on it. */
+    public PlatformInvoiceModel withCustomerOrder(String order) {
+        return new PlatformInvoiceModel(heading, number, periodText, issuedText, dueText, sellerName, sellerLines, customerName, customerEmail, customerVat, lines, totalRows, totalText, bankRows, legalText, totalLabel, order);
+    }
+
+    /** @param invoiceNumber the invoice it takes money off */
+    public static PlatformInvoiceModel creditNote(String creditNumber, String invoiceNumber, String reason, String tenantName, String tenantEmail, String tenantVat, LocalDate issued,
+                                                  BigDecimal subtotal, BigDecimal vat, BigDecimal vatPercent, BigDecimal total) {
+        String pct = vatPercent == null ? "" : vatPercent.stripTrailingZeros().toPlainString();
+        return new PlatformInvoiceModel("CREDIT NOTE", creditNumber, "For invoice " + invoiceNumber, "Issued: " + DocumentFormat.date(issued), "", SELLER_NAME, List.of(SELLER_VAT, SELLER_WEB),
+                tenantName == null ? "" : tenantName, tenantEmail, tenantVat, List.of(new Line("Credit on invoice " + invoiceNumber + ": " + reason, "", DocumentFormat.money(subtotal), false)),
+                List.of(new Row("Subtotal (excl. VAT)", DocumentFormat.money(subtotal)), new Row("VAT (" + pct + "%)", DocumentFormat.money(vat))), DocumentFormat.money(total), List.of(),
+                "This credit note is issued in accordance with South African VAT Act No. 89 of 1991. " + SELLER_LEGAL, "Total credited", null);
+    }
 
     public boolean hasCustomerVat() { return customerVat != null && !customerVat.isBlank(); }
 
@@ -73,7 +94,6 @@ public record PlatformInvoiceModel(
                 DocumentFormat.money(total),
                 List.copyOf(bank),
                 "This is a tax invoice issued in accordance with South African VAT Act No. 89 of 1991. "
-                        + "HandyFlow (Pty) Ltd — Reg No. 2024/000001/07 — VAT Reg No. 4560000001. "
-                        + "Payment due by the date shown. Queries: billing@handyflow.co.za");
+                        + SELLER_LEGAL + "Payment due by the date shown. Queries: billing@handyflow.co.za", "Total due", null);
     }
 }

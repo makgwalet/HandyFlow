@@ -65,6 +65,44 @@ public class UsageService {
         return s;
     }
 
+    /**
+     * One line of the Usage screen.
+     *
+     * @param used     null when it is not measured, or nothing was recorded for the period. Never zero for "not known"
+     * @param forecast for the running month: where it will end if it goes on like this
+     */
+    public record MeterLine(String key, String label, String unit, Long used, Integer limit, Integer percent, String level, Long forecast, boolean monthly) {}
+
+    /** @param period the month looked at @param current true for the running month @param tier null when none has been assigned; then there are no limits to show */
+    public record Meters(String period, boolean current, String tier, List<MeterLine> lines) {}
+
+    @Transactional(readOnly = true)
+    public Meters meters(TenantId tenantId, java.time.YearMonth month, LocalDate today) {
+        EntitlementSnapshot plan = entitlements.of(tenantId);
+        java.util.UUID t = tenantId.getValue();
+        String period = month.toString();
+        boolean current = month.equals(java.time.YearMonth.from(today));
+        java.util.function.Function<String, Long> events = metric -> single("SELECT count(*) FROM usage_events WHERE tenant_id = ? AND metric = ? AND period = ?", Long.class, t, metric, period);
+        // People are counted now; nobody recorded how many there were in an earlier month.
+        Long seats = !current ? null : single("SELECT (SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE') + (SELECT count(*) FROM user_invitations WHERE tenant_id = ? AND status = 'PENDING' AND expires_at > now())", Long.class, t, t);
+        Long workers = single("SELECT quantity FROM billing_meter_readings WHERE tenant_id = ? AND meter = 'ACTIVE_WORKERS' AND period = ?", Long.class, t, period);
+        return new Meters(period, current, plan.usageTier(), List.of(
+                line("SEATS", "People", "people", seats, limit(plan, SEATS), null, false),
+                line("ACTIVE_WORKERS", "Active field workers", "workers", workers, null, null, true),
+                line(INVOICES, "Invoices sent", "invoices", events.apply(INVOICES), limit(plan, INVOICES), today(current, today), true),
+                line(QUOTES, "Quotes sent", "quotes", events.apply(QUOTES), limit(plan, QUOTES), today(current, today), true),
+                // Files and messages are kept by many modules and nobody adds them up yet. Saying nothing is better than saying zero.
+                line("STORAGE_MB", "File storage", "MB", null, null, null, false),
+                line("MESSAGES", "Emails and SMS", "messages", null, null, null, true)));
+    }
+
+    private static LocalDate today(boolean current, LocalDate today) { return current ? today : null; }
+
+    private static MeterLine line(String key, String label, String unit, Long used, Integer limit, LocalDate today, boolean monthly) {
+        return new MeterLine(key, label, unit, used, limit, used == null ? null : UsageRules.percent(used, limit), used == null ? UsageRules.NO_LIMIT : UsageRules.level(used, limit),
+                used == null || today == null ? null : UsageRules.forecast(used, today.getDayOfMonth(), today.lengthOfMonth()), monthly);
+    }
+
     /** One log line per look when a meter is at 80% or more, so the pattern can be reviewed before anything is enforced. */
     private void report(TenantId tenantId, Snapshot s) {
         for (var e : List.of(java.util.Map.entry(INVOICES, s.invoices()), java.util.Map.entry(QUOTES, s.quotes()), java.util.Map.entry(SEATS, s.seats()))) {

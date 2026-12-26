@@ -1,45 +1,13 @@
 // src/pages/auth/RegisterPage.tsx
-import { useState } from 'react'
+import { createElement, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { useAuthStore } from '../../store/auth.store'
 import type { User } from '../../types/auth.types'
-import { CORE_KEYS, priceLabel, signupModules, trialPrefix, type CatalogueEntry } from './signupModules'
-import {
-  Building2, User as UserIcon, ChevronRight, ChevronLeft,
-  Check, Shield, Fuel, HardHat, Car, Package,
-  Briefcase, Calculator, CalendarCheck, HeartPulse,
-  PartyPopper, FileText, Wallet, FilePen, Eye, EyeOff,
-  Zap, Clock, ExternalLink,
-} from 'lucide-react'
-
-const MODULE_ICONS: Record<string, React.ElementType> = {
-  crm: UserIcon, invoicing: FileText, catalogue: Package,
-  security: Shield, fuel: Fuel, earthmoving: HardHat,
-  property: Building2, fleet: Car, hr: Briefcase,
-  accounting: Calculator, bookings: CalendarCheck,
-  clinic: HeartPulse, events: PartyPopper,
-  contracting: FilePen, expenses: Wallet,
-}
-
-const MODULE_COLORS: Record<string, { bg: string; color: string }> = {
-  crm:         { bg: '#DBEAFE', color: '#1D4ED8' },
-  invoicing:   { bg: '#DCFCE7', color: '#166534' },
-  catalogue:   { bg: '#F3E8FF', color: '#7C3AED' },
-  security:    { bg: '#F0FDF4', color: '#0D9488' },
-  fuel:        { bg: '#FEF3C7', color: '#D97706' },
-  earthmoving: { bg: '#FEF9C3', color: '#854D0E' },
-  property:    { bg: '#EDE9FE', color: '#7C3AED' },
-  fleet:       { bg: '#E0F2FE', color: '#0369A1' },
-  hr:          { bg: '#FCE7F3', color: '#9D174D' },
-  accounting:  { bg: '#ECFDF5', color: '#059669' },
-  bookings:    { bg: '#FFF7ED', color: '#EA580C' },
-  clinic:      { bg: '#FFF1F2', color: '#BE123C' },
-  events:      { bg: '#FFFBEB', color: '#D97706' },
-  contracting: { bg: '#F0F9FF', color: '#0284C7' },
-  expenses:    { bg: '#FDF4FF', color: '#9333EA' },
-}
+import { categoryLabel, moduleIcon, moduleTone, useModuleCatalogue, type CatalogueModule } from '../../navigation/moduleCatalogue'
+import { isFree, names, priceLabel, signupModules, trialPrefix } from './signupModules'
+import { Building2, ChevronRight, ChevronLeft, Check, Eye, EyeOff, Zap, Clock, ExternalLink } from 'lucide-react'
 
 type PlanType = 'pilot' | 'paid'
 
@@ -54,14 +22,12 @@ export function RegisterPage() {
   const [error, setError]                     = useState('')
   const [agreedToTerms, setAgreedToTerms]     = useState(false)
   const [pilotModule, setPilotModule]         = useState<string | null>(null)
-  const [selectedModules, setSelectedModules] = useState<Set<string>>(new Set(CORE_KEYS))
+  const [selectedModules, setSelectedModules] = useState<Set<string>>(new Set())   // nothing is chosen beforehand
 
-  const { data: catalogue, isError: pricesFailed, refetch: retryPrices, isFetching: pricesLoading } = useQuery<CatalogueEntry[]>({
-    queryKey: ['module-catalogue'],
-    queryFn: async () => (await apiClient.get('/api/v1/billing/modules')).data,
-  })
+  const { data: catalogue, isError: pricesFailed, refetch: retryPrices, isFetching: pricesLoading } = useModuleCatalogue()
   const modules = signupModules(catalogue)
-  const industryModules = modules.filter(m => m.category !== 'Core')
+  const free = modules.filter(isFree), priced = modules.filter(m => !isFree(m))
+  const freeKeys = free.map(m => m.key), freeNames = names(free) || 'The core apps'
   const trial = trialPrefix(catalogue)          // "30-day ", from the server's one trial setting
 
   const [company, setCompany] = useState({ companyName: '', slug: '', phone: '' })
@@ -81,15 +47,14 @@ export function RegisterPage() {
     : ['Plan', 'Company', 'Modules', 'Account']
 
   const activeModuleKeys = planType === 'pilot'
-    ? [...CORE_KEYS, ...(pilotModule ? [pilotModule] : [])]
-    : Array.from(selectedModules)
+    ? [...freeKeys, ...(pilotModule ? [pilotModule] : [])]
+    : [...freeKeys, ...selectedModules]
 
-  const monthlyTotal = modules
-    .filter(m => activeModuleKeys.includes(m.moduleKey))
-    .reduce((s, m) => s + m.monthlyPrice, 0)
+  const monthlyTotal = priced
+    .filter(m => activeModuleKeys.includes(m.key))
+    .reduce((s, m) => s + Number(m.monthlyPrice), 0)
 
   const togglePaidModule = (key: string) => {
-    if (CORE_KEYS.includes(key)) return
     setSelectedModules(prev => {
       const next = new Set(prev)
       next.has(key) ? next.delete(key) : next.add(key)
@@ -130,7 +95,7 @@ export function RegisterPage() {
       lastName: account.lastName,
       email: account.email,
       password: account.password,
-      moduleKeys: planType === 'pilot' ? [...CORE_KEYS, pilotModule!] : Array.from(selectedModules),
+      moduleKeys: activeModuleKeys,
     })
   }
 
@@ -208,7 +173,7 @@ export function RegisterPage() {
                     icon: Clock, iconBg: '#F0FDF4', iconBorder: '#86EFAC', iconColor: '#0D9488',
                     title: `Start a free ${trial}pilot`,
                     badge: 'No card required', badgeBg: '#DCFCE7', badgeColor: '#166534',
-                    desc: 'Try HandyFlow with one industry module of your choice. Core apps (CRM, Invoicing, Catalogue) always included free. Upgrade to add more modules anytime.',
+                    desc: `Try HandyFlow with one industry module of your choice. ${freeNames} are always included free. Upgrade to add more modules anytime.`,
                     features: ['Core apps included', '1 industry module', trial ? `${trial.trim().replace('-day', ' days')} free` : 'Free trial', 'No commitment'],
                     featColor: '#0D9488',
                     selectedBorder: '#0D9488', selectedBg: '#F0FDF4',
@@ -311,34 +276,14 @@ export function RegisterPage() {
           {step === 2 && planType === 'pilot' && (
             <div>
               <h2 style={{ fontSize: 22, fontWeight: 800, color: 'var(--hf-text)', margin: '0 0 4px' }}>Choose your pilot module</h2>
-              <p style={{ fontSize: 14, color: 'var(--hf-text-muted)', margin: '0 0 8px' }}>Select <strong>one module</strong> to trial. CRM, Invoicing & Catalogue are always free.</p>
+              <p style={{ fontSize: 14, color: 'var(--hf-text-muted)', margin: '0 0 8px' }}>Select <strong>one module</strong> to trial. {freeNames} are always free.</p>
               <div style={{ padding: '10px 14px', background: 'var(--hf-success-soft)', border: '1px solid var(--hf-success-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-success-text-strong)', marginBottom: 20 }}>
                 After your {trial}pilot you can add more modules. Your data is always kept safe.
               </div>
 
               {pricesNotice}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 10, marginBottom: 20 }}>
-                {industryModules.map(m => {
-                  const sel = pilotModule === m.moduleKey
-                  const Icon = MODULE_ICONS[m.moduleKey] || Package
-                  const c = MODULE_COLORS[m.moduleKey] || { bg: '#F8FAFC', color: '#64748B' }
-                  return (
-                    <div key={m.moduleKey} onClick={() => setPilotModule(m.moduleKey)}
-                      style={{ border: sel ? `2px solid ${c.color}` : '2px solid var(--hf-border)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer', background: sel ? c.bg : 'var(--hf-surface)', position: 'relative', transition: 'all 0.15s' }}>
-                      {sel && (
-                        <div style={{ position: 'absolute', top: 8, right: 8, width: 18, height: 18, borderRadius: '50%', background: c.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Check size={10} color="white" strokeWidth={3} />
-                        </div>
-                      )}
-                      <div style={{ width: 32, height: 32, borderRadius: 8, background: c.bg, border: `1px solid ${c.color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
-                        <Icon size={16} color={c.color} />
-                      </div>
-                      <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--hf-text)', marginBottom: 2 }}>{m.name}</div>
-                      <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', lineHeight: 1.4, marginBottom: 6 }}>{m.description}</div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: c.color }}>{priceLabel(m.monthlyPrice)}</div>
-                    </div>
-                  )
-                })}
+                {priced.map(m => <ModuleCard key={m.key} module={m} chosen={pilotModule === m.key} onChoose={() => setPilotModule(m.key)} />)}
               </div>
 
               {error && <ErrMsg msg={error} />}
@@ -364,44 +309,20 @@ export function RegisterPage() {
                 <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: 20 }}>
                   <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginBottom: 2 }}>AFTER {trial.toUpperCase()}TRIAL</div>
                   <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--hf-primary-text)' }}>R {monthlyTotal.toLocaleString('en-ZA')}/mo</div>
-                  <div style={{ fontSize: 11, color: 'var(--hf-text-faint)' }}>{selectedModules.size} modules · Free now</div>
+                  <div style={{ fontSize: 11, color: 'var(--hf-text-faint)' }}>{activeModuleKeys.length} modules · excl. VAT · free now</div>
                 </div>
               </div>
 
               <div style={{ padding: '10px 14px', background: 'var(--hf-info-soft)', border: '1px solid var(--hf-info-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-info-text)', marginBottom: 20 }}>
-                CRM, Invoicing and Catalogue are free in every plan.
+                {freeNames} are free with any module you subscribe to.
               </div>
 
               {pricesNotice}
-              {['Core', 'Industry', 'Business'].map(cat => (
+              {[...new Set(modules.map(groupOf))].map(cat => (
                 <div key={cat} style={{ marginBottom: 20 }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--hf-text-faint)', letterSpacing: '0.06em', marginBottom: 10 }}>{cat.toUpperCase()}</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))', gap: 10 }}>
-                    {modules.filter(m => m.category === cat).map(m => {
-                      const isCore = CORE_KEYS.includes(m.moduleKey)
-                      const sel = selectedModules.has(m.moduleKey)
-                      const Icon = MODULE_ICONS[m.moduleKey] || Package
-                      const c = MODULE_COLORS[m.moduleKey] || { bg: '#F8FAFC', color: '#64748B' }
-                      return (
-                        <div key={m.moduleKey} onClick={() => !isCore && togglePaidModule(m.moduleKey)}
-                          style={{ border: sel ? `2px solid ${c.color}` : '2px solid var(--hf-border)', borderRadius: 12, padding: '14px 16px', cursor: isCore ? 'default' : 'pointer', background: sel ? c.bg : 'var(--hf-surface)', position: 'relative', transition: 'all 0.15s' }}>
-                          {sel && !isCore && (
-                            <div style={{ position: 'absolute', top: 8, right: 8, width: 18, height: 18, borderRadius: '50%', background: c.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <Check size={10} color="white" strokeWidth={3} />
-                            </div>
-                          )}
-                          {isCore && <div style={{ position: 'absolute', top: 8, right: 8, fontSize: 9, background: 'var(--hf-surface-sunken)', color: 'var(--hf-text-muted)', padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>FREE</div>}
-                          <div style={{ width: 32, height: 32, borderRadius: 8, background: c.bg, border: `1px solid ${c.color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
-                            <Icon size={16} color={c.color} />
-                          </div>
-                          <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--hf-text)', marginBottom: 2 }}>{m.name}</div>
-                          <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', lineHeight: 1.4, marginBottom: 6 }}>{m.description}</div>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: isCore ? 'var(--hf-success-text-strong)' : c.color }}>
-                            {isCore ? 'Included free' : priceLabel(m.monthlyPrice)}
-                          </div>
-                        </div>
-                      )
-                    })}
+                    {modules.filter(m => groupOf(m) === cat).map(m => <ModuleCard key={m.key} module={m} chosen={selectedModules.has(m.key)} onChoose={() => togglePaidModule(m.key)} />)}
                   </div>
                 </div>
               ))}
@@ -411,7 +332,7 @@ export function RegisterPage() {
               <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
                 <button onClick={goBack} style={btnOutline}><ChevronLeft size={15} /> Back</button>
                 <button onClick={goNext} disabled={!catalogue} style={{ ...btnPrimary, flex: 1, justifyContent: 'center', opacity: catalogue ? 1 : 0.4 }}>
-                  Continue with {selectedModules.size} modules <ChevronRight size={16} />
+                  Continue with {activeModuleKeys.length} modules <ChevronRight size={16} />
                 </button>
               </div>
             </div>
@@ -481,7 +402,7 @@ export function RegisterPage() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, borderTop: '1px solid var(--hf-border)', paddingTop: 8, marginTop: 4 }}>
                   <span style={{ color: 'var(--hf-text-muted)' }}>After trial</span>
                   <span style={{ fontWeight: 700, color: monthlyTotal === 0 ? 'var(--hf-success-text-strong)' : 'var(--hf-text)' }}>
-                    {monthlyTotal === 0 ? 'Free' : `R ${monthlyTotal.toLocaleString('en-ZA')}/month`}
+                    {monthlyTotal === 0 ? 'Free' : `R ${monthlyTotal.toLocaleString('en-ZA')}/month excl. VAT`}
                   </span>
                 </div>
               </div>
@@ -522,6 +443,30 @@ export function RegisterPage() {
       </div>
     </div>
   )
+}
+
+const groupOf = (m: CatalogueModule) => isFree(m) ? 'Always free' : categoryLabel(m.category)
+
+/** A free module is shown but cannot be chosen; the others are buttons, so a keyboard can choose them too. */
+function ModuleCard({ module: m, chosen, onChoose }: { module: CatalogueModule; chosen: boolean; onChoose: () => void }) {
+  const t = moduleTone(m.colour), free = isFree(m)
+  const box: React.CSSProperties = { font: 'inherit', textAlign: 'left', border: `2px solid ${chosen ? t.color : 'var(--hf-border)'}`, borderRadius: 12, padding: '14px 16px', background: chosen ? t.bg : 'var(--hf-surface)', position: 'relative' }
+  const inside = (
+    <>
+      {chosen && (
+        <span aria-hidden="true" style={{ position: 'absolute', top: 8, right: 8, width: 18, height: 18, borderRadius: '50%', background: t.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Check size={10} style={{ color: 'var(--hf-surface)' }} strokeWidth={3} />
+        </span>
+      )}
+      <span aria-hidden="true" style={{ width: 32, height: 32, borderRadius: 8, background: t.bg, border: '1px solid var(--hf-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+        {createElement(moduleIcon(m.icon), { size: 16, style: { color: t.color } })}
+      </span>
+      <span style={{ display: 'block', fontWeight: 700, fontSize: 13, color: 'var(--hf-text)', marginBottom: 2 }}>{m.shortName}</span>
+      <span style={{ display: 'block', fontSize: 11, color: 'var(--hf-text-muted)', lineHeight: 1.4, marginBottom: 6 }}>{m.summary}</span>
+      <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: free ? 'var(--hf-success-text-strong)' : 'var(--hf-text-secondary)' }}>{free ? 'Included free' : priceLabel(m.monthlyPrice)}</span>
+    </>
+  )
+  return free ? <div style={box}>{inside}</div> : <button type="button" aria-pressed={chosen} onClick={onChoose} style={{ ...box, cursor: 'pointer' }}>{inside}</button>
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
