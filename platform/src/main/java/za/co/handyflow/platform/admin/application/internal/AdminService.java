@@ -36,12 +36,9 @@ public class AdminService {
         long activeTenants  = count("SELECT COUNT(*) FROM subscriptions WHERE status = 'ACTIVE'");
         long suspendedTenants = count("SELECT COUNT(*) FROM subscriptions WHERE status = 'SUSPENDED'");
 
-        // MRR — sum of module prices for all ACTIVE module subscriptions
+        // MRR — what this month's invoices really charge every month (billing_monthly_revenue), not catalogue prices (L4). R0 before the first run.
         BigDecimal mrr = queryDecimal("""
-            SELECT COALESCE(SUM(mc.monthly_price), 0)
-            FROM tenant_modules tm
-            JOIN module_catalogue mc ON mc.key = tm.module_key
-            WHERE tm.status = 'ACTIVE'
+            SELECT COALESCE(SUM(net), 0) FROM billing_monthly_revenue
             """);
 
         // New signups this week
@@ -92,12 +89,10 @@ public class AdminService {
         // Top 10 tenants by MRR
         List<Map<String, Object>> top10 = jdbc.queryForList("""
             SELECT t.id, t.name, t.slug,
-                   COALESCE(SUM(mc.monthly_price), 0) AS tenant_mrr,
+                   (SELECT COALESCE(SUM(r.net), 0) FROM billing_monthly_revenue r WHERE r.tenant_id = t.id) AS tenant_mrr,
                    COUNT(tm.id) AS module_count
             FROM tenants t
             LEFT JOIN tenant_modules tm ON tm.tenant_id = t.id AND tm.status = 'ACTIVE'
-            LEFT JOIN module_catalogue mc ON mc.key = tm.module_key
-            WHERE 1=1
             GROUP BY t.id, t.name, t.slug
             ORDER BY tenant_mrr DESC
             LIMIT 10
@@ -121,13 +116,12 @@ public class AdminService {
             SELECT t.id, t.name, t.slug, t.created_at,
                    s.status AS subscription_status,
                    s.pilot_ends_at,
-                   COALESCE(SUM(mc.monthly_price), 0) AS mrr,
+                   (SELECT COALESCE(SUM(r.net), 0) FROM billing_monthly_revenue r WHERE r.tenant_id = t.id) AS mrr,
                    COUNT(DISTINCT tm.id) AS module_count,
                    COUNT(DISTINCT u.id) AS user_count
             FROM tenants t
             LEFT JOIN subscriptions s ON s.tenant_id = t.id
             LEFT JOIN tenant_modules tm ON tm.tenant_id = t.id AND tm.status = 'ACTIVE'
-            LEFT JOIN module_catalogue mc ON mc.key = tm.module_key
             LEFT JOIN users u ON u.tenant_id = t.id 
             WHERE 1=1
             """);
@@ -198,7 +192,7 @@ public class AdminService {
 
         // MRR for this tenant
         BigDecimal tenantMrr = queryDecimal(
-                "SELECT COALESCE(SUM(mc.monthly_price), 0) FROM tenant_modules tm JOIN module_catalogue mc ON mc.key = tm.module_key WHERE tm.tenant_id = ? AND tm.status = 'ACTIVE'",
+                "SELECT COALESCE(SUM(net), 0) FROM billing_monthly_revenue WHERE tenant_id = ?",
                 tenantId);
 
         // Recent audit events for this tenant
@@ -383,7 +377,7 @@ public class AdminService {
             SELECT mc.key, mc.name, mc.category, mc.monthly_price,
                    COUNT(CASE WHEN tm.status = 'ACTIVE' THEN 1 END) AS active_count,
                    COUNT(CASE WHEN tm.status = 'TRIAL' THEN 1 END) AS trial_count,
-                   COUNT(CASE WHEN tm.status = 'ACTIVE' THEN 1 END) * mc.monthly_price AS module_mrr
+                   (SELECT COALESCE(SUM(r.net), 0) FROM billing_monthly_revenue r WHERE r.module_key = mc.key) AS module_mrr
             FROM module_catalogue mc
             LEFT JOIN tenant_modules tm ON tm.module_key = mc.key
             GROUP BY mc.key, mc.name, mc.category, mc.monthly_price, mc.sort_order
@@ -400,13 +394,10 @@ public class AdminService {
                    s.past_due_since,
                    EXTRACT(DAY FROM NOW() - s.past_due_since) AS days_overdue,
                    s.grace_period_days,
-                   COALESCE(SUM(mc.monthly_price), 0) AS amount_owed
+                   (SELECT COALESCE(SUM(i.total - i.amount_paid - i.amount_credited), 0) FROM billing_invoices i WHERE i.tenant_id = t.id AND i.status = 'SENT') AS amount_owed
             FROM subscriptions s
             JOIN tenants t ON t.id = s.tenant_id
-            LEFT JOIN tenant_modules tm ON tm.tenant_id = t.id AND tm.status = 'ACTIVE'
-            LEFT JOIN module_catalogue mc ON mc.key = tm.module_key
             WHERE s.status IN ('PAST_DUE','SUSPENDED')
-                        GROUP BY t.id, t.name, t.slug, t.email, s.past_due_since, s.grace_period_days
             ORDER BY days_overdue DESC
             """);
     }

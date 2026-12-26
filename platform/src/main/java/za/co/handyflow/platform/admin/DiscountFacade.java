@@ -48,4 +48,15 @@ public interface DiscountFacade {
     DiscountOutcome resolveAndRecordDiscount(UUID tenantId, String moduleKey,
                                              String discountCode, BigDecimal originalPrice,
                                              UUID activatedBy);
+
+    record VolumeStep(int fromModules, BigDecimal pct) {}
+
+    /** @param moduleKey null when the agreement covers every module */
+    record PartnerDiscount(String partnerName, BigDecimal pct, String moduleKey) {}
+
+    /** The active steps of the volume ladder (admin_volume_discounts). */
+    java.util.List<VolumeStep> volumeLadder();
+
+    /** Partner agreements that cover this company on a day. */
+    java.util.List<PartnerDiscount> partnerDiscounts(UUID tenantId, java.time.LocalDate on);
 }

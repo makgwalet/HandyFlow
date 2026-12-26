@@ -102,13 +102,10 @@ public class TenantModule {
         this.updatedAt = Instant.now();
     }
 
-    public void cancel() {
-        // WHY grace period? Tenant paid for the month — they keep access
-        // until the end of their billing period, not immediately.
-        // billingAnchor = day they first activated (e.g. day 13).
-        // Grace = next occurrence of that day after today.
-        // A trial was never paid for, so it keeps only what is left of the trial, not a billing month.
-        this.accessUntil = accessUntilIfCancelled();
+    public void cancel(Instant paidUntil) {
+        // The company paid for the month (or year), so it keeps access until that ends. Invoices run per calendar month, not from the day of activation.
+        // A trial was never paid for, so it keeps only what is left of the trial.
+        this.accessUntil = accessUntilIfCancelled(paidUntil);
         this.status      = "CANCELLED";
         this.cancelledAt = Instant.now();
         this.updatedAt   = Instant.now();
@@ -133,36 +130,22 @@ public class TenantModule {
         this.updatedAt      = Instant.now();
     }
 
-    // WHY calculate billing period end this way?
-    // If anchor = 13 and today is May 13, grace runs until June 13.
-    // If anchor = 31 and month has 28 days, use last day of month.
-    private Instant calculateEndOfBillingPeriod() {
-        ZonedDateTime now = ZonedDateTime.now(ZoneOffset.UTC);
-        int anchor = this.billingAnchor > 0 ? this.billingAnchor : 1;
-
-        ZonedDateTime endOfPeriod;
-        if (now.getDayOfMonth() < anchor) {
-            // We're before the anchor this month — period ends this month on anchor day
-            int lastDay = now.toLocalDate().lengthOfMonth();
-            int day = Math.min(anchor, lastDay);
-            endOfPeriod = now.withDayOfMonth(day).withHour(23).withMinute(59).withSecond(59);
-        } else {
-            // We're on or after anchor — period ends next month on anchor day
-            ZonedDateTime nextMonth = now.plusMonths(1);
-            int lastDay = nextMonth.toLocalDate().lengthOfMonth();
-            int day = Math.min(anchor, lastDay);
-            endOfPeriod = nextMonth.withDayOfMonth(day).withHour(23).withMinute(59).withSecond(59);
-        }
-        return endOfPeriod.toInstant();
-    }
-
-    /** The last moment of access if this were cancelled now. */
-    public Instant accessUntilIfCancelled() {
+    /** The last moment of access if this were cancelled now. @param paidUntil the end of what is paid for, from the price book */
+    public Instant accessUntilIfCancelled(Instant paidUntil) {
         return switch (status) {
-            case "ACTIVE"    -> calculateEndOfBillingPeriod();
+            case "ACTIVE"    -> paidUntil;
             case "TRIAL"     -> trialEndsAt != null ? trialEndsAt : Instant.now();
             case "CANCELLED" -> accessUntil;   // cancelling twice must not buy another month
             default          -> Instant.now();
         };
+    }
+
+    /** Takes a cancellation back while the module is still on: it was never away, so nothing starts again. */
+    public void keep() {
+        if (!"CANCELLED".equals(status) || accessUntil == null) throw new IllegalStateException("Only a cancelled module can be kept");
+        this.status      = trialEndsAt != null ? "TRIAL" : "ACTIVE";
+        this.accessUntil = null;
+        this.cancelledAt = null;
+        this.updatedAt   = Instant.now();
     }
 }

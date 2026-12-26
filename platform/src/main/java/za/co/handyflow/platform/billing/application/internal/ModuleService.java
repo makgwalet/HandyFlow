@@ -5,17 +5,20 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.admin.DiscountFacade;
+import za.co.handyflow.platform.admin.TierBillingFacade;
 import za.co.handyflow.platform.billing.domain.model.ModuleCatalogue;
 import za.co.handyflow.platform.billing.domain.model.TenantModule;
 import za.co.handyflow.platform.billing.domain.repository.ModuleCatalogueRepository;
 import za.co.handyflow.platform.billing.domain.repository.TenantModuleRepository;
 import za.co.handyflow.platform.billing.dto.*;
+import za.co.handyflow.platform.shared.BusinessTime;
 import za.co.handyflow.platform.shared.EntitlementChanges;
 import za.co.handyflow.platform.shared.TenantId;
 import org.springframework.jdbc.core.JdbcTemplate;
 import za.co.handyflow.platform.billing.dto.CancelPreviewResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 import java.util.List;
 import java.util.UUID;
@@ -46,6 +49,8 @@ public class ModuleService {
     private final JdbcTemplate jdbc;
     private final DiscountFacade discountFacade;
     private final TrialSettings trial;
+    private final TierBillingFacade tiers;
+    private final java.time.Clock clock;
 
     // ── Catalogue ─────────────────────────────────────────────────────────────
 
@@ -62,6 +67,11 @@ public class ModuleService {
         }
         EntitlementChanges.of(tenantId.getValue());
     }
+
+    private LocalDate today() { return LocalDate.ofInstant(clock.instant(), BusinessTime.DEFAULT_ZONE); }
+
+    /** 23:59:59 on the last paid day, so that the date shown is that day. */
+    private static Instant lastMoment(LocalDate dayAfter) { return dayAfter.atStartOfDay(BusinessTime.DEFAULT_ZONE).toInstant().minusSeconds(1); }
 
     @Transactional(readOnly = true)
     public List<ModuleCatalogueResponse> getCatalogue() {
@@ -133,6 +143,7 @@ public class ModuleService {
         }
 
         tenantModuleRepo.save(module);
+        if ("ACTIVE".equals(module.getStatus())) tiers.moduleStarted(tenantId.getValue(), moduleKey, today());
         log.info("Activated module={} tenant={} status={} discount={}",
                 moduleKey, tenantId, module.getStatus(),
                 discount.pct() != null && discount.pct().compareTo(BigDecimal.ZERO) > 0
@@ -233,9 +244,11 @@ public class ModuleService {
         invalidateTokens(tenantId);
         tenantModuleRepo.findByTenantAndKey(tenantId.getValue(), moduleKey)
                 .ifPresent(m -> {
-                    m.cancel();
+                    LocalDate until = tiers.paidUntil(tenantId.getValue(), moduleKey, today());
+                    m.cancel(lastMoment(until));
                     m.endLegacyAccess();
                     tenantModuleRepo.save(m);
+                    tiers.end(tenantId.getValue(), moduleKey, until, "Module cancelled");
                     closeModuleSubscription(tenantId, moduleKey);
                     log.info("Cancelled module={} tenant={}", moduleKey, tenantId);
                 });
@@ -271,7 +284,7 @@ public class ModuleService {
             try {
                 tenantModuleRepo.findByTenantAndKey(tenantId.getValue(), moduleKey)
                         .ifPresent(module -> {
-                            module.cancel();
+                            module.cancel(Instant.now());
                             tenantModuleRepo.save(module);
                             closeModuleSubscription(tenantId, moduleKey);
                         });
@@ -313,7 +326,7 @@ public class ModuleService {
 
         // Calculate access until date for display
         var existing = tenantModuleRepo.findByTenantAndKey(tenantId.getValue(), moduleKey);
-        Instant accessUntil = existing.map(TenantModule::accessUntilIfCancelled).orElse(null);
+        Instant accessUntil = existing.map(m -> m.accessUntilIfCancelled(lastMoment(tiers.paidUntil(tenantId.getValue(), moduleKey, today())))).orElse(null);
 
         String moduleName = catalogueRepo.findByKey(moduleKey)
                 .map(ModuleCatalogue::getName).orElse(moduleKey);

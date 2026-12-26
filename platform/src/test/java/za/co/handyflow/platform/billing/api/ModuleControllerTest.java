@@ -43,6 +43,13 @@ class ModuleControllerTest {
     }
 
     @Test @WithMockUser(authorities = "BILLING_MANAGE")
+    @DisplayName("A discount code reaches the service (H4)")
+    void theDiscountCodeIsPassedOn() throws Exception {
+        mvc.perform(post(BASE + "/activate").contentType(MediaType.APPLICATION_JSON).content("{\"moduleKey\":\"fleet\",\"discountCode\":\"WELCOME\"}")).andExpect(status().isOk());
+        verify(modules).activateModule(any(TenantId.class), eq("fleet"), eq("WELCOME"), any());
+    }
+
+    @Test @WithMockUser(authorities = "BILLING_MANAGE")
     @DisplayName("A trial length sent with a batch is accepted and ignored (H3)")
     void trialDaysAreIgnored() throws Exception {
         mvc.perform(post(BASE + "/activate-batch").contentType(MediaType.APPLICATION_JSON).content("{\"moduleKeys\":[\"fleet\"],\"trialDays\":3650}")).andExpect(status().isOk());

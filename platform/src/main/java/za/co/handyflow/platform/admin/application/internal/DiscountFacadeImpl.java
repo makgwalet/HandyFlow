@@ -31,4 +31,10 @@ public class DiscountFacadeImpl implements DiscountFacade {
         }
         return new DiscountOutcome(result.pct(), result.source());
     }
+
+    @Override
+    public java.util.List<VolumeStep> volumeLadder() { return discountService.volumeLadder(); }
+
+    @Override
+    public java.util.List<PartnerDiscount> partnerDiscounts(UUID tenantId, java.time.LocalDate on) { return discountService.partnerDiscounts(tenantId, on); }
 }

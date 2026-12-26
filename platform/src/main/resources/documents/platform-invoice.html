@@ -38,6 +38,7 @@
       <div class="label">Bill to</div>
       <div class="party-name" th:text="${doc.customerName()}">Company</div>
       <div class="muted" th:if="${doc.hasCustomerEmail()}" th:text="${doc.customerEmail()}">email</div>
+      <div class="muted" th:if="${doc.hasCustomerVat()}" th:text="'VAT Reg: ' + ${doc.customerVat()}">VAT number</div>
     </td>
   </tr>
 </table>
@@ -45,16 +46,14 @@
 <table class="lines">
   <thead>
     <tr>
-      <th style="width:60%">Module</th>
-      <th style="width:16%">Status</th>
-      <th class="num" style="width:24%">Monthly price</th>
+      <th style="width:76%">Description</th>
+      <th class="num" style="width:24%">Amount (excl. VAT)</th>
     </tr>
   </thead>
   <tbody>
     <tr th:each="l : ${doc.lines()}">
-      <td class="desc" th:text="${l.name()}">Module</td>
-      <td th:text="${l.status()}" th:classappend="${l.trial()} ? 'warn' : ''">Active</td>
-      <td class="num" th:text="${l.price()}">R 0.00</td>
+      <td class="desc"><span th:text="${l.name()}">Module</span><div class="muted" th:if="${l.hasDiscount()}" th:text="${l.discount()}">Volume discount</div></td>
+      <td class="num" th:text="${l.price()}" th:classappend="${l.trial()} ? 'warn' : ''">R 0.00</td>
     </tr>
   </tbody>
 </table>

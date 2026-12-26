@@ -2,13 +2,14 @@ package za.co.handyflow.platform.admin.application.internal;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import za.co.handyflow.platform.admin.TierBillingFacade;
 import za.co.handyflow.platform.admin.application.internal.TierPricing.Period;
 import za.co.handyflow.platform.shared.HandyFlowException;
 
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.LocalDate;
-import java.time.YearMonth;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -58,43 +59,43 @@ class ModuleTierServiceTest {
     }
 
     private Map<String, Object> sub(String period, String from, String price) {
-        return Map.of("id", UUID.randomUUID(), "module_key", "warehousing", "tier_code", "SME", "tier_name", "SME",
-                "billing_period", period, "effective_from", Date.valueOf(from), "price_snapshot", new BigDecimal(price));
+        Map<String, Object> m = new HashMap<>(Map.of("id", UUID.randomUUID(), "module_key", "warehousing", "tier_code", "SME", "tier_name", "SME",
+                "billing_period", period, "effective_from", Date.valueOf(from), "price_snapshot", new BigDecimal(price)));
+        for (String c : List.of("unit_name", "unit_amount", "units_included", "quantity")) m.put(c, null);
+        return m;
+    }
+
+    private TierBillingFacade.Terms terms(Map<String, Object> row, String on) {
+        when(jdbc.queryForList(contains("s.price_snapshot IS NOT NULL"), any(Object[].class))).thenReturn(List.of(row));
+        when(jdbc.queryForList(contains("ORDER BY effective_from DESC"), any(Object[].class))).thenReturn(List.of(row));
+        return service.termsOn(tenant, LocalDate.parse(on), LocalDate.parse(on)).get("warehousing");
     }
 
     @Test
-    void monthlyPricedSubscriptionChargesItsSnapshot() {
-        when(jdbc.queryForList(contains("s.price_snapshot IS NOT NULL"), any(Object[].class)))
-                .thenReturn(List.of(sub("MONTHLY", "2026-01-01", "100.00")));
-        when(jdbc.queryForList(contains("proration_amount IS NOT NULL"), any(Object[].class))).thenReturn(List.of());
-        var charges = service.chargesFor(tenant, YearMonth.of(2026, 7));
-        assertEquals(new BigDecimal("100.00"), charges.get("warehousing").amount());
-        assertFalse(charges.get("warehousing").prepaid());
+    void aMonthlyPriceIsTheAgreedOneForTheCalendarMonth() {
+        var t = terms(sub("MONTHLY", "2026-01-01", "100.00"), "2026-07-14");
+        assertEquals(new BigDecimal("100.00"), t.amount());
+        assertEquals(LocalDate.parse("2026-07-01"), t.periodStart());
+        assertEquals(LocalDate.parse("2026-08-01"), t.periodEnd());
     }
 
     @Test
-    void annualSubscriptionIsPrepaidBetweenAnniversaries() {
-        when(jdbc.queryForList(contains("s.price_snapshot IS NOT NULL"), any(Object[].class)))
-                .thenReturn(List.of(sub("ANNUAL", "2026-03-01", "1000.00")));
-        when(jdbc.queryForList(contains("proration_amount IS NOT NULL"), any(Object[].class))).thenReturn(List.of());
-        when(jdbc.queryForList(contains("ORDER BY effective_from DESC"), any(Object[].class)))
-                .thenReturn(List.of(Map.<String, Object>of("billing_period", "ANNUAL", "effective_from", Date.valueOf("2026-03-01"))));
-        var june = service.chargesFor(tenant, YearMonth.of(2026, 6)).get("warehousing");
-        assertEquals(0, june.amount().signum());
-        assertTrue(june.prepaid());
-        var nextMarch = service.chargesFor(tenant, YearMonth.of(2027, 3)).get("warehousing");
-        assertEquals(new BigDecimal("1000.00"), nextMarch.amount());
+    void aYearlyPriceRunsFromItsAnniversary() {
+        var first = terms(sub("ANNUAL", "2026-03-10", "1000.00"), "2026-06-01");
+        assertTrue(first.annual() && first.firstYear());
+        assertEquals(LocalDate.parse("2027-03-10"), first.periodEnd());
+        var second = terms(sub("ANNUAL", "2026-03-10", "1000.00"), "2027-03-31");
+        assertFalse(second.firstYear());
+        assertEquals(LocalDate.parse("2027-03-10"), second.periodStart());
     }
 
     @Test
-    void pendingUpgradeAdjustmentIsAttachedToTheModuleCharge() {
-        UUID adjId = UUID.randomUUID();
-        when(jdbc.queryForList(contains("s.price_snapshot IS NOT NULL"), any(Object[].class)))
-                .thenReturn(List.of(sub("MONTHLY", "2026-07-17", "200.00")));
-        when(jdbc.queryForList(contains("proration_amount IS NOT NULL"), any(Object[].class)))
-                .thenReturn(List.of(Map.of("id", adjId, "module_key", "warehousing", "proration_amount", new BigDecimal("48.39"))));
-        var c = service.chargesFor(tenant, YearMonth.of(2026, 8)).get("warehousing");
-        assertEquals(new BigDecimal("48.39"), c.proration());
-        assertEquals(adjId, c.prorationSubscriptionId());
+    void unitsAboveTheIncludedNumberArePartOfThePrice() {
+        var row = sub("MONTHLY", "2026-01-01", "790.00");
+        row.put("unit_name", "guard");
+        row.put("unit_amount", new BigDecimal("39.00"));
+        row.put("units_included", 0);
+        row.put("quantity", 440);
+        assertEquals(new BigDecimal("17950.00"), terms(row, "2026-07-01").amount());
     }
 }

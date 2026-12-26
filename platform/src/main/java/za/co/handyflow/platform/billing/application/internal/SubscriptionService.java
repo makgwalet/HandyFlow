@@ -33,6 +33,8 @@ public class SubscriptionService {
     private final za.co.handyflow.platform.notifications.application.BillingRecipients billingRecipients;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final TrialSettings trial;
+    private final za.co.handyflow.platform.billing.invoicing.SubscriptionEvents events;
+    private final java.time.Clock clock;
 
     // ── Create trial ──────────────────────────────────────────────────────────
 
@@ -92,14 +94,15 @@ public class SubscriptionService {
     @Transactional
     public void suspendGraceExpired() {
         // Find all PAST_DUE subscriptions where grace period has elapsed
-        // Use 7-day cutoff — any PAST_DUE older than 7 days is grace-expired
-        Instant cutoff = java.time.Instant.now().minus(7, java.time.temporal.ChronoUnit.DAYS);
+        // Use 7-day cutoff, counted from past_due_since (the due date of the unpaid invoice), not from the last edit of the row (M8)
+        Instant cutoff = clock.instant().minus(7, java.time.temporal.ChronoUnit.DAYS);
         List<Subscription> pastDue = subscriptionRepository.findPastDueOlderThan(cutoff);
 
         pastDue.stream()
                 .forEach(sub -> {
                     sub.suspend();
                     subscriptionRepository.save(sub);
+                    events.system(sub.getTenantId().getValue(), "SUSPENDED", "Not paid within 7 days after " + sub.getPastDueSince());
                     log.warn("SUSPENDED tenant={} — grace period expired", sub.getTenantId());
 
                     // NEW: previously nothing here touched module-level

@@ -420,10 +420,10 @@ public class AdminLookupService {
                 mc.is_active,
                 COUNT(CASE WHEN tm.status = 'ACTIVE' THEN 1 END)  AS active_tenants,
                 COUNT(CASE WHEN tm.status = 'TRIAL'  THEN 1 END)  AS trial_tenants,
-                COALESCE(SUM(CASE WHEN tm.status = 'ACTIVE' THEN mc.monthly_price ELSE 0 END), 0) AS mrr
+                (SELECT COALESCE(SUM(r.net), 0) FROM billing_monthly_revenue r WHERE r.module_key = mc.key) AS mrr
             FROM module_catalogue mc
             LEFT JOIN tenant_modules tm ON tm.module_key = mc.key
-            GROUP BY mc.key, mc.name, mc.category, mc.monthly_price, mc.is_active
+            GROUP BY mc.key, mc.name, mc.category, mc.monthly_price, mc.is_active, mc.sort_order
             ORDER BY mc.sort_order, mc.name
             """);
     }

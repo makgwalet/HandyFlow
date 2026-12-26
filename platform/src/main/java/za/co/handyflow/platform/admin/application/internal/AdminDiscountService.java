@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.admin.DiscountFacade;
 import za.co.handyflow.platform.admin.domain.model.AdminAuditLog;
 import za.co.handyflow.platform.admin.domain.repository.AdminAuditLogRepository;
 import za.co.handyflow.platform.shared.HandyFlowException;
@@ -51,6 +52,23 @@ public class AdminDiscountService {
             FROM admin_volume_discounts
             ORDER BY min_modules
             """);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DiscountFacade.VolumeStep> volumeLadder() {
+        return jdbc.query("SELECT min_modules, discount_pct FROM admin_volume_discounts WHERE active ORDER BY min_modules",
+                (rs, i) -> new DiscountFacade.VolumeStep(rs.getInt(1), rs.getBigDecimal(2)));
+    }
+
+    /** An agreement with no companies listed covers every company, as in {@link #resolveDiscount}. */
+    @Transactional(readOnly = true)
+    public List<DiscountFacade.PartnerDiscount> partnerDiscounts(UUID tenantId, java.time.LocalDate on) {
+        return jdbc.query("""
+            SELECT partner_name, discount_pct, CASE WHEN applies_to = 'MODULE' THEN module_key END FROM admin_partnerships
+            WHERE active AND (valid_from IS NULL OR valid_from <= ?) AND (valid_to IS NULL OR valid_to >= ?)
+              AND (? = ANY(tenant_ids) OR tenant_ids = '{}') AND (applies_to = 'ALL' OR module_key IS NOT NULL)
+            ORDER BY discount_pct DESC, partner_name
+            """, (rs, i) -> new DiscountFacade.PartnerDiscount(rs.getString(1), rs.getBigDecimal(2), rs.getString(3)), on, on, tenantId);
     }
 
     @Transactional

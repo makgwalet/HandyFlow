@@ -45,9 +45,8 @@ public class ModuleController {
         return ResponseEntity.ok(ApiResponse.success("Module activated",
                 moduleService.activateModule(
                         TenantContext.getTenantIdAsObject(), req.moduleKey(),
-                        null, TenantContext.getCurrentUserId())));
+                        req.discountCode(), TenantContext.getCurrentUserId())));
     }
-
 
     @PostMapping("/activate-batch")
     @PreAuthorize("hasAuthority('BILLING_MANAGE')")

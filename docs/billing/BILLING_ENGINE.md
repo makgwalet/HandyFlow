@@ -1,0 +1,75 @@
+# The billing engine
+
+What HandyFlow charges a company, from price to payment. Code: `platform/.../billing/invoicing`. Tables: `V1524__billing_engine.sql`.
+It replaces `AdminInvoiceService`. The staff portal addresses did not change.
+
+## Switches (both off)
+
+| Setting | Off (now) | On |
+|---|---|---|
+| `BILLING_AUTO_SEND` | Every invoice is a draft. Staff check it and press Send | Invoices are sent as soon as they are made |
+| `BILLING_OVERDUE_ENFORCE` | The daily job lists who is overdue in the platform inbox and changes nothing | A company with an overdue invoice moves to PAST_DUE |
+| `BILLING_DUE_DAYS` | 30 | Days to pay, counted from the day of sending |
+
+## Before the first run
+
+1. Run `PRE_DEPLOY_REPORTS.sql`.
+2. **Check the seller details on the invoice.** The bank account, VAT number and registration number in `PlatformInvoiceModel` and `EmailTemplates` look like placeholders.
+3. Approve the prices you want. V1524 adds the platform tier, extra-seat and extra-worker prices as **proposals**; an unapproved price is never charged. A company with no platform tier is charged only for its modules at catalogue price.
+
+## The rules
+
+- **Lines:** platform tier; each module at its agreed tier price, or at the catalogue price; extra seats; extra active workers; one-off lines for days and upgrades not charged yet. Trials are listed at R0.
+- **Rounding:** each line to cents, half up. VAT once, on the invoice total, from `VatRateProvider`; the rate is stored on the invoice.
+- **Agreed prices** stay as agreed (`tenant_module_subscriptions.price_snapshot`). Catalogue prices have no agreed copy: a change reaches everyone on the next invoice.
+- **Discount:** per module, the highest of a code, a partner agreement and the volume ladder. Never two. The ladder (`admin_volume_discounts`) is read each time and counts modules that are paid for. The tier, seats and workers are never discounted.
+- **Seats:** active people above the included number (`usage_limits`, SEATS). An invitation does not count.
+- **Workers:** last month's reading, `PUT /api/v1/admin/tenants/{slug}/active-workers`. Field workers have no sign-in to count yet, so without a reading nothing is charged.
+- **Days:** the day of the change counts. 12 of 31 days left means 12/31 of the price.
+- **Not charged:** the free core, access kept from an old plan (LEGACY), a company in its trial, suspended or cancelled, and a module that staff switched on by hand, until the next month.
+
+## Jobs (all leased, all safe to repeat)
+
+| When | What |
+|---|---|
+| 00:05 daily | Starts scheduled changes: closes the record and moves the usage tier |
+| 02:15 daily | Overdue: report, or PAST_DUE when switched on |
+| 02:30 daily | (existing) Suspends 7 days after the due date passed. It counted from the last edit of the row before (M8) |
+| 06:00, 1st to 5th | The month's invoices. The later days pick up what failed. Summary in the platform inbox |
+
+Each invoice is its own transaction and first locks the company's subscription row. `ux_billing_invoices_month` makes a second invoice for the same month impossible, whatever runs twice.
+Work is signed by the row `billing-scheduler@handyflow.co.za` in `admin_users`, which cannot sign in (C5).
+
+## Paying
+
+`mark-paid` pays the balance; `payments` records part of it, once per `Idempotency-Key`. When no overdue invoice is left the company is ACTIVE again, also from SUSPENDED (H6). A company that staff suspended stays suspended.
+With another overdue invoice left, the days count from that one. Invoices copied from the old table are reported and never start the process.
+
+A credit note belongs to an invoice and needs a second person. If only one person can approve money, that person may, and the note is marked `self_approved`.
+An invoice without a payment can be voided; what it charged is owed again and goes onto the next one.
+
+## Changes by the company
+
+`POST /billing/changes/preview` makes the change in a transaction, reads the figures and rolls back. `POST /billing/changes` takes the `quoteId`, does the same work and commits. If its figures differ from the preview it is refused (`QUOTE_CHANGED`). So the amount shown is the amount charged. A quote is valid for 30 minutes; the same quote twice gives the first answer.
+
+| Kind | Starts | Money |
+|---|---|---|
+| ADD_MODULE | now | a trial if it never had one, otherwise the days left |
+| CHANGE_TIER, CHANGE_PLAN up | now | the difference for the days left |
+| CHANGE_TIER, CHANGE_PLAN down, REMOVE_MODULE | when the paid period ends | no refund |
+| CHANGE_PERIOD (monthly, yearly) | when the paid period ends | the new price then |
+
+`DELETE /billing/changes/{id}` undoes one that has not started. `GET /billing/overview`, `/billing/invoices` and `/billing/invoices/{id}/pdf` are for the Billing page.
+
+## Monthly revenue
+
+The view `billing_monthly_revenue` is the only definition: lines of this month's invoices after discount, before VAT, a yearly price as a twelfth. It is R0 until the first run of a month.
+
+## Not built
+
+Extra legal entities, refunds and card payments. The old `plans` (R599, R1,299, R2,999) are not charged; `/billing/subscription/change-plan` still exists and has no effect on an invoice.
+
+## How this was tested where it was written
+
+There was no Maven and no Docker there. The real classes of `billing/invoicing`, `ModuleTierService`, `AdminDiscountService`, `ModuleService` and `SubscriptionService` were compiled with small stand-ins for Spring and JPA, and the methods of
+`BillingEngineIntegrationTest` ran unchanged against PostgreSQL 16 with V1524 applied, with the server in UTC and in South African time. Run them properly with `mvn -Dtest='Billing*,Invoice*,ModuleT*,TierPricing*,AdminInvoice*' test`.

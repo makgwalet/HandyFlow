@@ -3,15 +3,11 @@ package za.co.handyflow.platform.admin.application.internal;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Optional;
 
 /**
  * Pure pricing rules for module tiers. The same rules serve every module, so no module needs its own billing engine.
- * Nothing here reads prices from anywhere: callers pass the price history in.
+ * Nothing here reads prices from anywhere: callers pass them in.
  */
 public final class TierPricing {
 
@@ -20,21 +16,6 @@ public final class TierPricing {
     public enum Period { MONTHLY, ANNUAL }
 
     public enum ChangeKind { NEW, UPGRADE, DOWNGRADE, SAME_TIER }
-
-    /** One row of the price book. amount null = negotiated per tenant. */
-    public record Price(String tierCode, Period period, BigDecimal amount, LocalDate effectiveFrom, boolean approved) {}
-
-    /**
-     * The price to use on a date: approved only, already in effect, latest effective date wins.
-     * An unapproved price is never returned, which is what keeps customer charges off until approval.
-     */
-    public static Optional<Price> effective(List<Price> book, String tierCode, Period period, LocalDate on) {
-        return book.stream()
-                .filter(Price::approved)
-                .filter(p -> p.tierCode().equals(tierCode) && p.period() == period)
-                .filter(p -> !p.effectiveFrom().isAfter(on))
-                .max(Comparator.comparing(Price::effectiveFrom));
-    }
 
     public static ChangeKind classify(Integer currentSort, int newSort) {
         if (currentSort == null) return ChangeKind.NEW;
@@ -83,22 +64,11 @@ public final class TierPricing {
                 .divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
     }
 
-    /**
-     * What a subscription bills in an invoice month. Monthly bills every month. Annual bills the full year in the
-     * month the subscription starts and on each anniversary, and nothing in between.
-     */
-    public static BigDecimal chargeForMonth(Period period, BigDecimal amount, LocalDate subscriptionStart, YearMonth month) {
-        if (amount == null) return BigDecimal.ZERO;
-        if (period == Period.MONTHLY) return amount;
-        YearMonth start = YearMonth.from(subscriptionStart);
-        long months = ChronoUnit.MONTHS.between(start, month);
-        return months >= 0 && months % 12 == 0 ? amount : BigDecimal.ZERO;
-    }
-
-    /** True when an annual subscription is paid for this month but not billed (shown as a prepaid line). */
-    public static boolean prepaid(Period period, LocalDate subscriptionStart, YearMonth month) {
-        return period == Period.ANNUAL
-                && chargeForMonth(period, BigDecimal.ONE, subscriptionStart, month).signum() == 0
-                && !month.isBefore(YearMonth.from(subscriptionStart));
+    /** A base price plus a price for each unit above the included number. */
+    public static BigDecimal withUnits(BigDecimal base, BigDecimal perUnit, Integer included, Integer quantity) {
+        BigDecimal b = base == null ? BigDecimal.ZERO : base;
+        if (perUnit == null || quantity == null) return b.setScale(2, RoundingMode.HALF_UP);
+        long extra = Math.max(0, quantity - (included == null ? 0 : included));
+        return b.add(perUnit.multiply(BigDecimal.valueOf(extra))).setScale(2, RoundingMode.HALF_UP);
     }
 }

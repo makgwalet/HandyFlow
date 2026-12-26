@@ -376,7 +376,7 @@ public class EmailTemplates {
               <p>Invoice <strong>%s</strong> &nbsp;&middot;&nbsp; Period: <strong>%s</strong>
                  &nbsp;&middot;&nbsp; Total due: <strong>%s</strong></p>
             </div>
-            <p>Payment terms: 30 days from invoice date. Please use your invoice number
+            <p>Please pay by the date on the invoice. Please use your invoice number
                <strong>%s</strong> as the payment reference when making your EFT payment.</p>
             <p><strong>Banking details:</strong><br/>
                Bank: First National Bank<br/>

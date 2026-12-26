@@ -1,4 +1,4 @@
-package za.co.handyflow.platform.admin.application.internal;
+package za.co.handyflow.platform.billing.invoicing;
 
 import za.co.handyflow.platform.shared.document.DocumentFormat;
 import za.co.handyflow.platform.shared.document.DocumentParts.Row;
@@ -15,13 +15,15 @@ import java.util.List;
 public record PlatformInvoiceModel(
         String heading, String number, String periodText, String issuedText, String dueText,
         String sellerName, List<String> sellerLines,
-        String customerName, String customerEmail,
+        String customerName, String customerEmail, String customerVat,
         List<Line> lines,
         List<Row> totalRows, String totalText,
         List<Row> bankRows, String legalText) {
 
-    /** One module on the invoice; a trial module is listed at no charge. */
-    public record Line(String name, String status, String price, boolean trial) {}
+    /** One line as printed. A trial module is listed at no charge; a discount says which one it is. */
+    public record Line(String name, String discount, String price, boolean trial) {
+        public boolean hasDiscount() { return !discount.isEmpty(); }
+    }
 
     /** HandyFlow's own details as they were hard-coded in the iText version; moved here unchanged so they can be set in one place. */
     static final String SELLER_NAME = "HandyFlow";
@@ -33,19 +35,29 @@ public record PlatformInvoiceModel(
             new Row("Account number", "62012345678"),
             new Row("Branch code", "250655"));
 
-    /** A module as billed: its name, whether it is a trial, and what it costs this month. */
-    public record Module(String name, boolean active, BigDecimal price) {}
+    /** A line as charged. @param gross before the discount @param off the discount in rand @param source as stored, for example "VOLUME:5 modules" */
+    public record Charge(String name, boolean trial, BigDecimal gross, BigDecimal pct, BigDecimal off, String source) {}
+
+    public boolean hasCustomerVat() { return customerVat != null && !customerVat.isBlank(); }
+
+    /** The stored source in words a customer understands. */
+    static String discountText(BigDecimal pct, BigDecimal off, String source) {
+        if (off == null || off.signum() == 0) return "";
+        String name = source == null ? "Discount" : source.startsWith("VOLUME:") ? "Volume discount for " + source.substring(7)
+                : source.startsWith("PARTNERSHIP:") ? "Partner discount, " + source.substring(12) : source.startsWith("CODE:") ? "Discount code " + source.substring(5) : "Discount";
+        return name + ", " + pct.stripTrailingZeros().toPlainString() + "%: -" + DocumentFormat.money(off);
+    }
 
     public boolean hasCustomerEmail() { return customerEmail != null && !customerEmail.isBlank(); }
 
-    public static PlatformInvoiceModel build(String invoiceNumber, String tenantName, String tenantEmail, String periodLabel,
-                                             LocalDate issued, LocalDate due, List<Module> modules,
+    public static PlatformInvoiceModel build(String invoiceNumber, String tenantName, String tenantEmail, String tenantVat, String periodLabel,
+                                             LocalDate issued, LocalDate due, List<Charge> charges,
                                              BigDecimal subtotal, BigDecimal vat, BigDecimal vatPercent, BigDecimal total) {
         List<Line> lines = new ArrayList<>();
-        for (Module m : modules) {
-            boolean active = m.active();
-            lines.add(new Line(m.name() == null ? "" : m.name(), active ? "Active" : "Trial",
-                    active ? DocumentFormat.money(m.price()) : "FREE (Trial)", !active));
+        for (Charge c : charges) {
+            BigDecimal off = c.off() == null ? BigDecimal.ZERO : c.off();
+            lines.add(new Line(c.name() == null ? "" : c.name(), discountText(c.pct(), off, c.source()),
+                    c.trial() ? "FREE (Trial)" : DocumentFormat.money(c.gross().subtract(off)), c.trial()));
         }
         List<Row> bank = new ArrayList<>(BANK);
         bank.add(new Row("Reference", invoiceNumber));
@@ -54,7 +66,7 @@ public record PlatformInvoiceModel(
                 "TAX INVOICE", invoiceNumber, "Period: " + periodLabel,
                 "Issued: " + DocumentFormat.date(issued), "Due: " + DocumentFormat.date(due),
                 SELLER_NAME, List.of(SELLER_VAT, SELLER_WEB),
-                tenantName == null ? "" : tenantName, tenantEmail,
+                tenantName == null ? "" : tenantName, tenantEmail, tenantVat,
                 List.copyOf(lines),
                 List.of(new Row("Subtotal (excl. VAT)", DocumentFormat.money(subtotal)),
                         new Row("VAT (" + pct + "%)", DocumentFormat.money(vat))),
@@ -62,6 +74,6 @@ public record PlatformInvoiceModel(
                 List.copyOf(bank),
                 "This is a tax invoice issued in accordance with South African VAT Act No. 89 of 1991. "
                         + "HandyFlow (Pty) Ltd — Reg No. 2024/000001/07 — VAT Reg No. 4560000001. "
-                        + "Payment due within 30 days of invoice date. Queries: billing@handyflow.co.za");
+                        + "Payment due by the date shown. Queries: billing@handyflow.co.za");
     }
 }

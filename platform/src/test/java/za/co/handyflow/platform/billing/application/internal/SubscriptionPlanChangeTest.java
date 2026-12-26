@@ -31,7 +31,8 @@ class SubscriptionPlanChangeTest {
     final SubscriptionRepository subscriptions = mock(SubscriptionRepository.class);
     final PlanRepository plans = mock(PlanRepository.class);
     final SubscriptionService service = new SubscriptionService(subscriptions, plans, mock(EmailService.class), mock(ModuleService.class),
-            mock(BillingRecipients.class), mock(JdbcTemplate.class), new TrialSettings(30));
+            mock(BillingRecipients.class), mock(JdbcTemplate.class), new TrialSettings(30),
+            mock(za.co.handyflow.platform.billing.invoicing.SubscriptionEvents.class), java.time.Clock.systemUTC());
     final TenantId tenant = TenantId.of(UUID.randomUUID());
 
     private Plan plan(String name, int modules) throws Exception {

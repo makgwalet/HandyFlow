@@ -14,6 +14,7 @@ const STATUS: Record<string, { label: string; color: string; bg: string; border:
   DRAFT: { label: 'Draft',  color: '#718096', bg: '#1A202C', border: '#2D3748' },
   SENT:  { label: 'Sent',   color: '#60A5FA', bg: '#1D4ED820', border: '#1D4ED840' },
   PAID:  { label: 'Paid',   color: '#68D391', bg: '#16653420', border: '#16653440' },
+  CREDITED: { label: 'Credited', color: '#D6BCFA', bg: '#6B46C120', border: '#6B46C140' },
   VOID:  { label: 'Void',   color: '#FC8181', bg: '#DC262620', border: '#DC262640' },
 }
 
@@ -96,7 +97,7 @@ function GenerateModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
             <div>
               <label style={lbl}>Year</label>
               <select value={year} onChange={e => setYear(Number(e.target.value))} style={{ ...inp, background: '#1A202C' }}>
-                {[2024,2025,2026,2027].map(y => <option key={y}>{y}</option>)}
+                {[-1, 0, 1].map(n => new Date().getFullYear() + n).map(y => <option key={y}>{y}</option>)}
               </select>
             </div>
           </div>

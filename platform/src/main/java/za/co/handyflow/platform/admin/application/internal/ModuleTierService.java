@@ -5,30 +5,32 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.admin.TierBillingFacade;
 import za.co.handyflow.platform.admin.application.internal.TierPricing.ChangeKind;
 import za.co.handyflow.platform.admin.application.internal.TierPricing.Period;
-import za.co.handyflow.platform.admin.application.internal.TierPricing.Price;
 import za.co.handyflow.platform.shared.EntitlementChanges;
 import za.co.handyflow.platform.shared.HandyFlowException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.*;
 
 /**
- * Tier price book and tenant tier subscriptions for any module. A tier price only reaches an invoice once it has
- * been approved; a subscription without a price keeps billing at the flat catalogue price.
+ * Tier price book and tenant tier subscriptions for any module, and for the platform tier itself ('platform'). A tier price only reaches an
+ * invoice once it has been approved; a subscription without a price keeps billing at the flat catalogue price. The billing engine reads and
+ * changes tiers through {@link TierBillingFacade}.
  */
 @Service
 @RequiredArgsConstructor
-public class ModuleTierService {
+public class ModuleTierService implements TierBillingFacade {
+
+    /** Not modules, so there is no tenant_modules row to look for. */
+    static final Set<String> PLATFORM_KEYS = Set.of("platform", "platform-seat", "platform-worker");
 
     private final JdbcTemplate jdbc;
 
-    /** What one module bills for a tenant in an invoice month. */
-    public record Charge(UUID subscriptionId, String tierCode, String tierName, Period period,
-                         BigDecimal amount, boolean prepaid, BigDecimal proration, UUID prorationSubscriptionId) {}
+    /** The price per unit above an included number. */
+    public record Units(String unitName, BigDecimal unitAmount, Integer included) {}
 
     // ── Price book ───────────────────────────────────────────────────────────────
 
@@ -38,7 +40,7 @@ public class ModuleTierService {
 
     public List<Map<String, Object>> prices(String moduleKey) {
         return jdbc.queryForList("""
-            SELECT id, tier_code, billing_period, amount, currency, effective_from, approved, approved_by, approved_at, created_at, note
+            SELECT id, tier_code, billing_period, amount, unit_name, unit_amount, units_included, currency, effective_from, approved, approved_by, approved_at, created_at, note
             FROM module_tier_prices WHERE module_key = ? ORDER BY tier_code, billing_period, effective_from DESC
             """, moduleKey);
     }
@@ -47,15 +49,24 @@ public class ModuleTierService {
     @Transactional
     public UUID proposePrice(String moduleKey, String tierCode, Period period, BigDecimal amount,
                              LocalDate effectiveFrom, UUID adminId, String note) {
+        return proposePrice(moduleKey, tierCode, period, amount, null, effectiveFrom, adminId, note);
+    }
+
+    @Transactional
+    public UUID proposePrice(String moduleKey, String tierCode, Period period, BigDecimal amount, Units units,
+                             LocalDate effectiveFrom, UUID adminId, String note) {
         requireTier(moduleKey, tierCode);
         if (amount != null && amount.signum() < 0) throw bad("Price cannot be negative", "PRICE_NEGATIVE");
         if (effectiveFrom == null) throw bad("An effective date is required", "PRICE_DATE_REQUIRED");
+        if (units != null && units.unitAmount() != null && (units.unitAmount().signum() < 0 || units.unitName() == null || units.unitName().isBlank()))
+            throw bad("A price per unit needs the name of the unit and cannot be negative", "PRICE_UNIT_INVALID");
         UUID id = UUID.randomUUID();
         try {
             jdbc.update("""
-                INSERT INTO module_tier_prices (id, module_key, tier_code, billing_period, amount, effective_from, created_by, note)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, moduleKey, tierCode, period.name(), amount, effectiveFrom, adminId, trim(note));
+                INSERT INTO module_tier_prices (id, module_key, tier_code, billing_period, amount, unit_name, unit_amount, units_included, effective_from, created_by, note)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, id, moduleKey, tierCode, period.name(), amount, units == null ? null : units.unitName(), units == null ? null : units.unitAmount(),
+                    units == null ? null : units.included(), effectiveFrom, adminId, trim(note));
         } catch (org.springframework.dao.DuplicateKeyException e) {
             throw bad("A price for this tier and period already starts on that date", "PRICE_EXISTS");
         }
@@ -84,7 +95,7 @@ public class ModuleTierService {
     public List<Map<String, Object>> history(UUID tenantId, String moduleKey) {
         return jdbc.queryForList("""
             SELECT s.id, s.tier_code, t.name AS tier_name, s.billing_period, s.effective_from, s.effective_to, s.price_snapshot,
-                   s.negotiated, s.change_kind, s.proration_amount, s.proration_invoiced, s.cancelled, s.created_at, s.note
+                   s.unit_name, s.unit_amount, s.units_included, s.quantity, s.negotiated, s.change_kind, s.proration_amount, s.proration_invoiced, s.cancelled, s.created_at, s.note
             FROM tenant_module_subscriptions s JOIN module_tiers t ON t.module_key = s.module_key AND t.tier_code = s.tier_code
             WHERE s.tenant_id = ? AND s.module_key = ? ORDER BY s.effective_from DESC, s.created_at DESC
             """, tenantId, moduleKey);
@@ -92,88 +103,127 @@ public class ModuleTierService {
 
     /**
      * Puts a tenant on a tier from a date. Upgrades start on the requested date and bill a prorated difference once.
-     * Downgrades start when the current period ends. With no approved price (and no negotiated amount) the tier is
-     * recorded but unpriced, and the module keeps billing at the flat catalogue price.
+     * Downgrades and a change between monthly and yearly start when the current period ends. With no approved price (and no negotiated amount) the
+     * tier is recorded but unpriced, and the module keeps billing at the flat catalogue price.
      */
     @Transactional
     public Map<String, Object> assign(UUID tenantId, String moduleKey, String tierCode, Period period,
                                       LocalDate requestedFrom, BigDecimal negotiatedAmount, UUID adminId, String note) {
-        int newSort = requireTier(moduleKey, tierCode);
+        return assign(tenantId, moduleKey, tierCode, period, requestedFrom, negotiatedAmount, null, null, adminId, note);
+    }
+
+    @Transactional
+    public Map<String, Object> assign(UUID tenantId, String moduleKey, String tierCode, Period period, LocalDate requestedFrom, BigDecimal negotiatedAmount,
+                                      Units negotiatedUnits, Integer quantity, UUID adminId, String note) {
         if (requestedFrom == null) throw bad("An effective date is required", "DATE_REQUIRED");
         if (negotiatedAmount != null && negotiatedAmount.signum() < 0) throw bad("Price cannot be negative", "PRICE_NEGATIVE");
-        Integer active = jdbc.queryForObject("""
-            SELECT count(*) FROM tenant_modules WHERE tenant_id = ? AND module_key = ? AND status IN ('ACTIVE','TRIAL')
-            """, Integer.class, tenantId, moduleKey);
-        if (active == null || active == 0) throw bad("The tenant does not have this module active", "MODULE_NOT_ACTIVE");
+        if (quantity != null && quantity < 0) throw bad("The number of units cannot be negative", "QUANTITY_NEGATIVE");
+        if (!PLATFORM_KEYS.contains(moduleKey)) {
+            Integer active = jdbc.queryForObject("""
+                SELECT count(*) FROM tenant_modules WHERE tenant_id = ? AND module_key = ? AND status IN ('ACTIVE','TRIAL')
+                """, Integer.class, tenantId, moduleKey);
+            if (active == null || active == 0) throw bad("The tenant does not have this module active", "MODULE_NOT_ACTIVE");
+        }
+        Draft d = draft(tenantId, moduleKey, tierCode, period, requestedFrom, negotiatedAmount, negotiatedUnits, quantity);
+        UUID id = save(tenantId, moduleKey, d, adminId, note);
 
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", id);
+        out.put("change", d.kind().name());
+        out.put("effectiveFrom", d.from());
+        out.put("priced", d.base() != null);
+        out.put("price", d.base() == null ? null : d.amount());
+        out.put("prorationAmount", d.owed().signum() == 0 ? null : d.owed());
+        if (d.base() == null) out.put("warning", "No approved price for this tier yet. The module keeps billing at the flat catalogue price.");
+        return out;
+    }
+
+    /** A tier change worked out in full, before anything is written. */
+    private record Draft(ChangeKind kind, String tierCode, Period period, LocalDate from, UUID replaces, UUID priceId, boolean negotiated, BigDecimal base, Units units,
+                         Integer quantity, BigDecimal owed, LocalDate periodStart, LocalDate periodEnd, boolean firstDay) {
+        BigDecimal amount() { return base == null ? BigDecimal.ZERO : total(base, units, quantity); }
+    }
+
+    private Draft draft(UUID tenantId, String moduleKey, String tierCode, Period period, LocalDate requested, BigDecimal negotiatedAmount, Units negotiatedUnits,
+                        Integer quantity) {
+        int newSort = requireTier(moduleKey, tierCode);
         Map<String, Object> current = openRow(tenantId, moduleKey);
-        Integer currentSort = null;
-        BigDecimal currentAmount = null;
-        LocalDate currentStart = null;
-        LocalDate anchor = null;
-        Period currentPeriod = null;
-        if (current != null) {
-            currentSort = sortOf(moduleKey, (String) current.get("tier_code"));
-            currentAmount = (BigDecimal) current.get("price_snapshot");
-            currentStart = ((java.sql.Date) current.get("effective_from")).toLocalDate();
-            currentPeriod = Period.valueOf((String) current.get("billing_period"));
-            anchor = currentPeriod == Period.ANNUAL ? originOf(tenantId, moduleKey, currentPeriod, currentStart) : currentStart;
-        }
+        Integer currentSort = current == null ? null : sortOf(moduleKey, (String) current.get("tier_code"));
+        LocalDate currentStart = current == null ? null : date(current, "effective_from");
+        Period currentPeriod = current == null ? null : Period.valueOf((String) current.get("billing_period"));
+        LocalDate anchor = current == null ? requested : currentPeriod == Period.ANNUAL ? originOf(tenantId, moduleKey, currentPeriod, currentStart) : currentStart;
+        Integer units = quantity != null || current == null ? quantity : (Integer) current.get("quantity");
+
         ChangeKind kind = TierPricing.classify(currentSort, newSort);
-        if (kind == ChangeKind.SAME_TIER && current != null && currentPeriod == period && negotiatedAmount == null) {
+        if (kind == ChangeKind.SAME_TIER && currentPeriod == period && negotiatedAmount == null && negotiatedUnits == null && Objects.equals(units, current.get("quantity")))
             throw bad("The tenant is already on this tier", "ALREADY_ON_TIER");
-        }
-        LocalDate from = requestedFrom;
+        LocalDate from = requested;
         if (current != null) {
-            LocalDate periodEnd = TierPricing.periodEnd(currentPeriod, anchor, requestedFrom);
-            from = TierPricing.changeEffective(kind, requestedFrom, periodEnd);
+            LocalDate end = TierPricing.periodEnd(currentPeriod, anchor, requested);
+            if (currentPeriod != period) {
+                // The money for the running period is already charged one way; changing the way waits until it ends.
+                if (kind == ChangeKind.UPGRADE) throw bad("Upgrade first, then change between monthly and yearly", "CHANGE_ONE_AT_A_TIME");
+                from = end;
+            } else from = TierPricing.changeEffective(kind, requested, end);
             if (!from.isAfter(currentStart)) throw bad("The change must start after the current subscription began", "DATE_TOO_EARLY");
         }
 
         UUID priceId = null;
-        BigDecimal snapshot = null;
-        boolean negotiated = false;
-        if (negotiatedAmount != null) {
-            snapshot = negotiatedAmount;
-            negotiated = true;
-        } else {
-            Optional<Price> p = TierPricing.effective(priceBook(moduleKey), tierCode, period, from);
-            if (p.isPresent() && p.get().amount() != null) {
-                snapshot = p.get().amount();
-                priceId = priceIdFor(moduleKey, tierCode, period, p.get().effectiveFrom());
-            }
+        boolean negotiated = negotiatedAmount != null || negotiatedUnits != null;
+        BigDecimal base = negotiatedAmount;
+        Units unitPrice = negotiatedUnits;
+        Map<String, Object> book = approvedPrice(moduleKey, tierCode, period, from);
+        if (book != null) {
+            if (base == null) base = (BigDecimal) book.get("amount");
+            if (unitPrice == null && book.get("unit_amount") != null)
+                unitPrice = new Units((String) book.get("unit_name"), (BigDecimal) book.get("unit_amount"), (Integer) book.get("units_included"));
+            if (!negotiated && base != null) priceId = (UUID) book.get("id");
         }
 
-        BigDecimal proration = null;
-        if (current != null && kind == ChangeKind.UPGRADE && snapshot != null && currentAmount != null && currentPeriod == period) {
-            LocalDate ps = TierPricing.periodStart(period, anchor, from);
-            LocalDate pe = TierPricing.periodEnd(period, anchor, from);
-            BigDecimal amt = TierPricing.prorateUpgrade(currentAmount, snapshot, from, ps, pe);
-            if (amt.signum() > 0) proration = amt;
-        }
+        LocalDate anchorAfter = period == currentPeriod ? anchor : from;
+        LocalDate start = TierPricing.periodStart(period, anchorAfter, from), end = TierPricing.periodEnd(period, anchorAfter, from);
+        boolean firstDay = startedOn(tenantId, moduleKey, from);
+        BigDecimal owed = base == null || firstDay || !paying(tenantId) ? BigDecimal.ZERO
+                : owedNow(tenantId, moduleKey, kind, period, current, total(base, unitPrice, units), from, start, end);
+        return new Draft(kind, tierCode, period, from, current == null ? null : (UUID) current.get("id"), priceId, negotiated, base, unitPrice, units, owed, start, end, firstDay);
+    }
 
-        if (current != null) {
-            jdbc.update("UPDATE tenant_module_subscriptions SET effective_to = ? WHERE id = ?", from, current.get("id"));
+    /**
+     * The one-off charge for a change during a period: the higher price less the old one, for the days left. A change on the 1st, before that
+     * month's invoice exists, owes nothing: the invoice itself uses the new price.
+     */
+    private BigDecimal owedNow(UUID tenantId, String moduleKey, ChangeKind kind, Period period, Map<String, Object> current, BigDecimal amount, LocalDate from, LocalDate start, LocalDate end) {
+        if (from.getDayOfMonth() == 1 && !monthInvoiced(tenantId, from)) return BigDecimal.ZERO;
+        if (kind == ChangeKind.DOWNGRADE) return BigDecimal.ZERO;
+        if (current == null) {
+            BigDecimal flat = PLATFORM_KEYS.contains(moduleKey) ? BigDecimal.ZERO : flatPrice(moduleKey);
+            if (period == Period.MONTHLY) return TierPricing.prorateUpgrade(flat, amount, from, start, end);
+            // A first yearly price is charged in full, less the days of this month already paid at the monthly price.
+            LocalDate month = from.withDayOfMonth(1);
+            return amount.subtract(TierPricing.prorateUpgrade(BigDecimal.ZERO, flat, from, month, month.plusMonths(1))).max(BigDecimal.ZERO);
         }
+        if (Period.valueOf((String) current.get("billing_period")) != period) return BigDecimal.ZERO;
+        BigDecimal was = current.get("price_snapshot") == null ? flatPrice(moduleKey) : total(current);
+        return TierPricing.prorateUpgrade(was, amount, from, start, end);
+    }
+
+    private UUID save(UUID tenantId, String moduleKey, Draft d, UUID by, String note) {
+        if (d.replaces() != null) jdbc.update("UPDATE tenant_module_subscriptions SET effective_to = ? WHERE id = ?", d.from(), d.replaces());
         UUID id = UUID.randomUUID();
+        Units u = d.units();
         jdbc.update("""
             INSERT INTO tenant_module_subscriptions
-              (id, tenant_id, module_key, tier_code, billing_period, effective_from, price_id, price_snapshot, negotiated,
+              (id, tenant_id, module_key, tier_code, billing_period, effective_from, price_id, price_snapshot, unit_name, unit_amount, units_included, quantity, negotiated,
                change_kind, proration_amount, created_by, note)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, id, tenantId, moduleKey, tierCode, period.name(), from, priceId, snapshot, negotiated,
-                kind.name(), proration, adminId, trim(note));
-
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, id, tenantId, moduleKey, d.tierCode(), d.period().name(), d.from(), d.priceId(), d.base(), u == null ? null : u.unitName(), u == null ? null : u.unitAmount(),
+                u == null ? null : u.included(), d.quantity(), d.negotiated(), d.kind().name(), d.owed().signum() == 0 ? null : d.owed(), by, trim(note));
+        // The module itself starts on this day and its days are not charged yet: they are charged at the tier's price, not at the flat one plus a difference.
+        if (d.firstDay() && d.base() != null) jdbc.update("""
+            UPDATE billing_unbilled_periods SET full_amount = ?, tier_code = ?, period_from = ?, period_to = ? WHERE tenant_id = ? AND module_key = ? AND from_date = ? AND invoice_id IS NULL
+            """, d.amount(), d.tierCode(), d.periodStart(), d.periodEnd(), tenantId, moduleKey, d.from());
         EntitlementChanges.of(tenantId);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("id", id);
-        out.put("change", kind.name());
-        out.put("effectiveFrom", from);
-        out.put("priced", snapshot != null);
-        out.put("price", snapshot);
-        out.put("prorationAmount", proration);
-        if (snapshot == null) out.put("warning", "No approved price for this tier yet. The module keeps billing at the flat catalogue price.");
-        return out;
+        return id;
     }
 
     /** Ends the tenant's subscription on a date (cancellation or expiry); billing falls back to the catalogue price rule. */
@@ -188,51 +238,126 @@ public class ModuleTierService {
         EntitlementChanges.of(tenantId);
     }
 
-    // ── Used by invoicing ────────────────────────────────────────────────────────
+    // ── Used by the billing engine ───────────────────────────────────────────────
 
-    /**
-     * Priced subscriptions to bill for the invoice month, by module key. Bills the subscription in effect on the first of
-     * the month, plus any prorated upgrade adjustment not yet invoiced. Unpriced subscriptions are left out so the flat
-     * catalogue price still applies.
-     */
-    public Map<String, Charge> chargesFor(UUID tenantId, YearMonth month) {
-        LocalDate first = month.atDay(1);
-        Map<String, Charge> out = new LinkedHashMap<>();
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Terms> termsOn(UUID tenantId, LocalDate on, LocalDate yearsAsOf) {
+        Map<String, Terms> out = new LinkedHashMap<>();
         for (Map<String, Object> r : jdbc.queryForList("""
-            SELECT s.id, s.module_key, s.tier_code, t.name AS tier_name, s.billing_period, s.effective_from, s.price_snapshot
+            SELECT s.id, s.module_key, s.tier_code, t.name AS tier_name, s.billing_period, s.effective_from, s.price_snapshot, s.unit_name, s.unit_amount, s.units_included, s.quantity
             FROM tenant_module_subscriptions s JOIN module_tiers t ON t.module_key = s.module_key AND t.tier_code = s.tier_code
             WHERE s.tenant_id = ? AND s.price_snapshot IS NOT NULL AND s.effective_from <= ?
               AND (s.effective_to IS NULL OR s.effective_to > ?)
-            """, tenantId, first, first)) {
+            ORDER BY s.effective_from
+            """, tenantId, on, on)) {
+            String key = (String) r.get("module_key");
             Period period = Period.valueOf((String) r.get("billing_period"));
-            LocalDate start = ((java.sql.Date) r.get("effective_from")).toLocalDate();
-            BigDecimal price = (BigDecimal) r.get("price_snapshot");
-            BigDecimal amount = TierPricing.chargeForMonth(period, price, start, month);
-            // Annual subscriptions run on the anniversary of the first subscription row, not of each tier change.
-            if (period == Period.ANNUAL) {
-                LocalDate origin = originOf(tenantId, (String) r.get("module_key"), period, start);
-                amount = TierPricing.chargeForMonth(period, price, origin, month);
-            }
-            boolean prepaid = amount.signum() == 0 && period == Period.ANNUAL;
-            out.put((String) r.get("module_key"), new Charge((UUID) r.get("id"), (String) r.get("tier_code"),
-                    (String) r.get("tier_name"), period, amount, prepaid, null, null));
-        }
-        // Prorated upgrade adjustments due on this invoice (effective on or before the end of the invoice month).
-        for (Map<String, Object> r : jdbc.queryForList("""
-            SELECT id, module_key, proration_amount FROM tenant_module_subscriptions
-            WHERE tenant_id = ? AND proration_amount IS NOT NULL AND proration_invoiced = FALSE AND effective_from < ?
-            """, tenantId, month.plusMonths(1).atDay(1))) {
-            Charge base = out.get((String) r.get("module_key"));
-            if (base == null) continue;
-            out.put((String) r.get("module_key"), new Charge(base.subscriptionId(), base.tierCode(), base.tierName(), base.period(),
-                    base.amount(), base.prepaid(), (BigDecimal) r.get("proration_amount"), (UUID) r.get("id")));
+            LocalDate start = date(r, "effective_from");
+            // A yearly price runs on the anniversary of the first yearly row, not of each tier change.
+            LocalDate origin = period == Period.ANNUAL ? originOf(tenantId, key, period, start) : start;
+            LocalDate asOf = period == Period.ANNUAL ? yearsAsOf : on;
+            LocalDate from = TierPricing.periodStart(period, origin, asOf);
+            out.put(key, new Terms((UUID) r.get("id"), key, (String) r.get("tier_code"), (String) r.get("tier_name"), period == Period.ANNUAL, total(r), (String) r.get("unit_name"),
+                    (BigDecimal) r.get("unit_amount"), (Integer) r.get("units_included"), (Integer) r.get("quantity"), from, TierPricing.periodEnd(period, origin, asOf), from.equals(origin)));
         }
         return out;
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<Owed> owed(UUID tenantId) {
+        List<Owed> out = new ArrayList<>();
+        for (Map<String, Object> r : jdbc.queryForList("""
+            SELECT s.id, s.module_key, t.name AS tier_name, s.billing_period, s.effective_from, s.proration_amount
+            FROM tenant_module_subscriptions s JOIN module_tiers t ON t.module_key = s.module_key AND t.tier_code = s.tier_code
+            WHERE s.tenant_id = ? AND s.proration_amount IS NOT NULL AND s.proration_invoiced = FALSE ORDER BY s.effective_from, s.module_key
+            """, tenantId)) {
+            Period period = Period.valueOf((String) r.get("billing_period"));
+            LocalDate from = date(r, "effective_from"), origin = period == Period.ANNUAL ? originOf(tenantId, (String) r.get("module_key"), period, from) : from;
+            out.add(new Owed((UUID) r.get("id"), (String) r.get("module_key"), (String) r.get("tier_name"), (BigDecimal) r.get("proration_amount"), from,
+                    TierPricing.periodStart(period, origin, from), TierPricing.periodEnd(period, origin, from)));
+        }
+        return out;
+    }
+
+    @Override
     @Transactional
-    public void markProrationInvoiced(Collection<UUID> subscriptionIds) {
-        for (UUID id : subscriptionIds) jdbc.update("UPDATE tenant_module_subscriptions SET proration_invoiced = TRUE WHERE id = ?", id);
+    public void markCharged(Collection<UUID> subscriptionIds) { charged(subscriptionIds, true); }
+
+    @Override
+    @Transactional
+    public void markNotCharged(Collection<UUID> subscriptionIds) { charged(subscriptionIds, false); }
+
+    private void charged(Collection<UUID> ids, boolean invoiced) {
+        for (UUID id : ids) jdbc.update("UPDATE tenant_module_subscriptions SET proration_invoiced = ? WHERE id = ?", invoiced, id);
+        // No EntitlementChanges: whether something was invoiced does not change what the company may use.
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UnitPrice unitPrice(UUID tenantId, String addOnKey, String tierCode, LocalDate on) {
+        Terms own = termsOn(tenantId, on, on).get(addOnKey);
+        if (own != null && own.unitAmount() != null) return new UnitPrice(own.unitAmount(), own.unitsIncluded());
+        if (tierCode == null) return null;
+        Map<String, Object> book = approvedPrice(addOnKey, tierCode, Period.MONTHLY, on);
+        return book == null || book.get("unit_amount") == null ? null : new UnitPrice((BigDecimal) book.get("unit_amount"), (Integer) book.get("units_included"));
+    }
+
+    @Override
+    @Transactional
+    public Change change(UUID tenantId, String moduleKey, String tierCode, boolean annual, LocalDate today, UUID by, String note) {
+        Draft d = draft(tenantId, moduleKey, tierCode, annual ? Period.ANNUAL : Period.MONTHLY, today, null, null, null);
+        if (d.base() == null) throw new HandyFlowException("This tier is arranged with HandyFlow. Please contact us to move to it.", HttpStatus.CONFLICT, "TIER_NOT_ON_SALE");
+        save(tenantId, moduleKey, d, by, note);
+        return new Change(d.kind().name(), d.from());
+    }
+
+    @Override
+    @Transactional
+    public void moduleStarted(UUID tenantId, String moduleKey, LocalDate today) {
+        if (!paying(tenantId)) return;
+        Terms t = termsOn(tenantId, today, today).get(moduleKey);
+        if (t != null && t.annual()) return;   // the year is paid
+        BigDecimal full = t == null ? flatPrice(moduleKey) : t.amount();
+        if (full.signum() <= 0) return;
+        Integer charged = jdbc.queryForObject("""
+            SELECT (SELECT count(*) FROM billing_invoice_lines l JOIN billing_invoices i ON i.id = l.invoice_id
+                     WHERE i.tenant_id = ? AND i.status <> 'VOID' AND l.module_key = ? AND l.kind IN ('MODULE', 'PRORATION') AND l.period_from <= ? AND l.period_to > ?)
+                 + (SELECT count(*) FROM billing_unbilled_periods WHERE tenant_id = ? AND module_key = ? AND invoice_id IS NULL AND from_date <= ? AND period_to > ?)
+            """, Integer.class, tenantId, moduleKey, today, today, tenantId, moduleKey, today, today);
+        if (charged != null && charged > 0) return;
+        LocalDate month = today.withDayOfMonth(1);
+        jdbc.update("INSERT INTO billing_unbilled_periods (tenant_id, module_key, from_date, period_from, period_to, full_amount, tier_code) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                tenantId, moduleKey, today, month, month.plusMonths(1), full, t == null ? null : t.tierCode());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LocalDate paidUntil(UUID tenantId, String moduleKey, LocalDate today) {
+        Terms t = termsOn(tenantId, today, today).get(moduleKey);
+        return t == null ? today.withDayOfMonth(1).plusMonths(1) : t.periodEnd();
+    }
+
+    @Override
+    @Transactional
+    public void end(UUID tenantId, String moduleKey, LocalDate endDate, String note) {
+        jdbc.update("""
+            UPDATE tenant_module_subscriptions SET effective_to = ?, cancelled = TRUE, note = COALESCE(?, note)
+            WHERE tenant_id = ? AND module_key = ? AND effective_to IS NULL AND effective_from < ?
+            """, endDate, trim(note), tenantId, moduleKey, endDate);
+        // Its price is no longer wanted from this day on: what was agreed for later never starts.
+        jdbc.update("DELETE FROM tenant_module_subscriptions WHERE tenant_id = ? AND module_key = ? AND effective_from >= ?", tenantId, moduleKey, endDate);
+        EntitlementChanges.of(tenantId);
+    }
+
+    @Override
+    @Transactional
+    public void undoScheduled(UUID tenantId, String moduleKey, LocalDate today) {
+        jdbc.update("DELETE FROM tenant_module_subscriptions WHERE tenant_id = ? AND module_key = ? AND effective_from > ?", tenantId, moduleKey, today);
+        jdbc.update("UPDATE tenant_module_subscriptions SET effective_to = NULL, cancelled = FALSE WHERE tenant_id = ? AND module_key = ? AND effective_to > ? AND effective_from <= ?",
+                tenantId, moduleKey, today, today);
+        EntitlementChanges.of(tenantId);
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────
@@ -252,23 +377,47 @@ public class ModuleTierService {
         return origin;
     }
 
-    private List<Price> priceBook(String moduleKey) {
-        List<Price> out = new ArrayList<>();
-        for (Map<String, Object> r : jdbc.queryForList("""
-            SELECT tier_code, billing_period, amount, effective_from, approved FROM module_tier_prices WHERE module_key = ?
-            """, moduleKey)) {
-            out.add(new Price((String) r.get("tier_code"), Period.valueOf((String) r.get("billing_period")),
-                    (BigDecimal) r.get("amount"), ((java.sql.Date) r.get("effective_from")).toLocalDate(), (Boolean) r.get("approved")));
-        }
-        return out;
+    /** The approved price in effect on a day, latest first; null when none is approved. */
+    private Map<String, Object> approvedPrice(String moduleKey, String tier, Period period, LocalDate on) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            SELECT id, amount, unit_name, unit_amount, units_included FROM module_tier_prices
+            WHERE module_key = ? AND tier_code = ? AND billing_period = ? AND approved AND effective_from <= ? ORDER BY effective_from DESC LIMIT 1
+            """, moduleKey, tier, period.name(), on);
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
-    private UUID priceIdFor(String moduleKey, String tier, Period period, LocalDate from) {
-        List<UUID> ids = jdbc.query("""
-            SELECT id FROM module_tier_prices WHERE module_key = ? AND tier_code = ? AND billing_period = ? AND effective_from = ?
-            """, (rs, i) -> (UUID) rs.getObject(1), moduleKey, tier, period.name(), from);
-        return ids.isEmpty() ? null : ids.get(0);
+    /** Trials, suspended and cancelled companies are not charged, so nothing builds up for them either. */
+    private boolean paying(UUID tenantId) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM subscriptions WHERE tenant_id = ? AND status IN ('ACTIVE', 'PAST_DUE')", Integer.class, tenantId);
+        return n != null && n > 0;
     }
+
+    private boolean startedOn(UUID tenantId, String moduleKey, LocalDate day) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM billing_unbilled_periods WHERE tenant_id = ? AND module_key = ? AND from_date = ? AND invoice_id IS NULL",
+                Integer.class, tenantId, moduleKey, day);
+        return n != null && n > 0;
+    }
+
+    private boolean monthInvoiced(UUID tenantId, LocalDate day) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM billing_invoices WHERE tenant_id = ? AND kind = 'MONTHLY' AND status <> 'VOID' AND period_start = ?",
+                Integer.class, tenantId, day.withDayOfMonth(1));
+        return n != null && n > 0;
+    }
+
+    private BigDecimal flatPrice(String moduleKey) {
+        List<BigDecimal> p = jdbc.queryForList("SELECT monthly_price FROM module_catalogue WHERE key = ?", BigDecimal.class, moduleKey);
+        return p.isEmpty() || p.get(0) == null ? BigDecimal.ZERO : p.get(0);
+    }
+
+    private static BigDecimal total(Map<String, Object> row) {
+        return total((BigDecimal) row.get("price_snapshot"), new Units(null, (BigDecimal) row.get("unit_amount"), (Integer) row.get("units_included")), (Integer) row.get("quantity"));
+    }
+
+    private static BigDecimal total(BigDecimal base, Units units, Integer quantity) {
+        return TierPricing.withUnits(base, units == null ? null : units.unitAmount(), units == null ? null : units.included(), quantity);
+    }
+
+    private static LocalDate date(Map<String, Object> row, String column) { return ((java.sql.Date) row.get(column)).toLocalDate(); }
 
     /** The tier code the tenant is on today for the module, or null when none is assigned (a cancelled one still counts until its end date). */
     public String currentTierCode(UUID tenantId, String moduleKey) {
@@ -282,7 +431,7 @@ public class ModuleTierService {
 
     private Map<String, Object> openRow(UUID tenantId, String moduleKey) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            SELECT id, tier_code, billing_period, effective_from, price_snapshot FROM tenant_module_subscriptions
+            SELECT id, tier_code, billing_period, effective_from, price_snapshot, unit_amount, units_included, quantity FROM tenant_module_subscriptions
             WHERE tenant_id = ? AND module_key = ? AND effective_to IS NULL ORDER BY effective_from DESC LIMIT 1
             """, tenantId, moduleKey);
         return rows.isEmpty() ? null : rows.get(0);

@@ -233,6 +233,11 @@ handyflow:
   # Free trial length in days, for a new company and for a module it adds later (owner decision D-03: 30). Running trials keep the date they have.
   billing:
     trial-days: ${BILLING_TRIAL_DAYS:30}
+    # The billing engine (docs/billing/BILLING_ENGINE.md). Both switches are off: invoices are made as drafts for staff to check and send,
+    # and the daily overdue job only reports.
+    auto-send: ${BILLING_AUTO_SEND:false}
+    overdue-enforce: ${BILLING_OVERDUE_ENFORCE:false}
+    due-days: ${BILLING_DUE_DAYS:30}
   # First platform admin, created at start-up only when no active admin exists. See docs/platform/ADMIN_SIGN_IN.md. Remove the password afterwards.
   admin:
     bootstrap:

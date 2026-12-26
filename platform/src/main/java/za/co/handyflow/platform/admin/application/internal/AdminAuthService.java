@@ -182,7 +182,7 @@ public class AdminAuthService {
                 target.getId().toString(), target.getFullName(), details, ip));
     }
 
-    static String json(Map<String, String> details) {
+    static String json(Map<String, ?> details) {
         try {
             return JSON.writeValueAsString(details);
         } catch (JsonProcessingException e) {

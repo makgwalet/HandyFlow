@@ -28,7 +28,7 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
     @Query("""
         SELECT s FROM Subscription s
         WHERE s.status = 'PAST_DUE'
-        AND s.updatedAt < :cutoff
+        AND s.pastDueSince < :cutoff
         """)
     List<Subscription> findPastDueOlderThan(Instant cutoff);
 }

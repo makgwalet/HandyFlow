@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import za.co.handyflow.platform.admin.DiscountFacade;
+import za.co.handyflow.platform.admin.TierBillingFacade;
 import za.co.handyflow.platform.billing.domain.model.ModuleCatalogue;
 import za.co.handyflow.platform.billing.domain.model.TenantModule;
 import za.co.handyflow.platform.billing.domain.repository.ModuleCatalogueRepository;
@@ -33,11 +34,13 @@ class ModuleTrialTest {
     final TenantModuleRepository modules = mock(TenantModuleRepository.class);
     final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     final DiscountFacade discounts = mock(DiscountFacade.class);
-    final ModuleService service = new ModuleService(catalogue, modules, jdbc, discounts, new TrialSettings(30));
+    final TierBillingFacade tiers = mock(TierBillingFacade.class);
+    final ModuleService service = new ModuleService(catalogue, modules, jdbc, discounts, new TrialSettings(30), tiers, java.time.Clock.systemUTC());
     final UUID id = UUID.randomUUID();
     final TenantId tenant = TenantId.of(id);
 
     @BeforeEach void fleetExists() {
+        when(tiers.paidUntil(any(), any(), any())).thenReturn(java.time.LocalDate.now().withDayOfMonth(1).plusMonths(1));
         ModuleCatalogue fleet = mock(ModuleCatalogue.class);
         when(fleet.getName()).thenReturn("Fleet");
         when(fleet.getMonthlyPrice()).thenReturn(new BigDecimal("299"));
@@ -85,12 +88,12 @@ class ModuleTrialTest {
     void cancellingATrialBuysNoTime() {
         Instant end = in(1);
         TenantModule m = TenantModule.createTrial(id, "fleet", end);
-        m.cancel();
+        m.cancel(in(20));
         assertThat(m.getAccessUntil()).isEqualTo(end);
-        m.cancel();
+        m.cancel(in(20));
         assertThat(m.getAccessUntil()).isEqualTo(end);
         TenantModule over = TenantModule.createTrial(id, "fleet", in(-3));
-        over.cancel();
+        over.cancel(in(20));
         assertThat(over.isAccessible()).isFalse();
     }
 
@@ -100,6 +103,24 @@ class ModuleTrialTest {
         assertThat(service.getActivationPreview(tenant, "fleet").trialEndsAt()).isNull();
         service.activateModule(tenant, "fleet", null, null);
         assertThat(saved().getStatus()).isEqualTo("ACTIVE");
+        verify(tiers).moduleStarted(eq(id), eq("fleet"), any());   // its days are charged on the next invoice
+    }
+
+    @Test @DisplayName("A trial is not charged for")
+    void aTrialStartsNoCharge() {
+        companyTrialEnds(null); has(null);
+        service.activateModule(tenant, "fleet", null, null);
+        verify(tiers, never()).moduleStarted(any(), any(), any());
+    }
+
+    @Test @DisplayName("A paid module stays on until the end of what is paid for, and its price ends then")
+    void cancellingAPaidModule() {
+        TenantModule m = TenantModule.createActive(id, "fleet");
+        has(m);
+        when(tiers.paidUntil(any(), any(), any())).thenReturn(java.time.LocalDate.of(2030, 3, 1));
+        service.cancelModule(tenant, "fleet");
+        assertThat(m.getAccessUntil()).isEqualTo(Instant.parse("2030-02-28T21:59:59Z"));
+        verify(tiers).end(eq(id), eq("fleet"), eq(java.time.LocalDate.of(2030, 3, 1)), any());
     }
 
     @Test @DisplayName("A running trial is left as it is")

@@ -58,6 +58,15 @@ const MODULE_COLORS: Record<string, { bg: string; color: string }> = {
   contracting: { bg: 'var(--hf-sky-soft)', color: 'var(--hf-sky-text)' },
   expenses:    { bg: 'var(--hf-violet-soft)', color: 'var(--hf-violet-text)' },
 }
+/** GET /billing/overview. Money is text with two decimals; the server works out every figure, discounts included. */
+interface BillingOverview {
+  status: string; balance: string; trialEndsAt: string | null
+  next: { from: string; afterTrial: boolean; total: { exVat: string; vat: string; incVat: string }; lines: { description: string; net: string; discountSource: string | null }[] } | null
+  overdue: { since: string; readOnlyFrom: string; access: string } | null
+  changes: { id: string; kind: string; moduleKey: string; tier: string | null; effectiveOn: string }[]
+}
+const rand = (amount: string) => `R ${Number(amount).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
 const CORE_KEYS = ['crm', 'invoicing', 'catalogue']
 
 function fmtDate(d: string) {
@@ -81,6 +90,11 @@ export function BillingPage() {
     queryFn: async () => (await apiClient.get('/api/v1/billing/subscription')).data,
   })
 
+  const { data: overview } = useQuery<BillingOverview>({
+    queryKey: ['billing-overview'],
+    queryFn: async () => (await apiClient.get('/api/v1/billing/overview')).data,
+  })
+
   const { data: tenantModules = [], isLoading: loadingMine } = useQuery<TenantModule[]>({
     queryKey: ['tenant-modules'],
     queryFn: async () => (await apiClient.get('/api/v1/billing/modules/mine')).data,
@@ -99,6 +113,7 @@ export function BillingPage() {
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['tenant-modules'] })
+    qc.invalidateQueries({ queryKey: ['billing-overview'] })
     qc.invalidateQueries({ queryKey: ['tenant-modules-nav'] })
     qc.invalidateQueries({ queryKey: MY_ACCESS_QUERY_KEY })
     qc.invalidateQueries({ queryKey: ['tenant-modules-dashboard'] })
@@ -135,7 +150,11 @@ export function BillingPage() {
     return acc
   }, {} as Record<string, CatalogueModule[]>)
 
-  const monthlyTotal = tenantModules.reduce((s, m) => s + (m.monthlyPrice || 0), 0)
+  const undo = useMutation({
+    mutationFn: (id: string) => apiClient.delete(`/api/v1/billing/changes/${id}`),
+    onSuccess: invalidate,
+    onError: (e: any) => alert(e.response?.data?.message || 'Could not undo this change'),
+  })
 
   return (
     <div style={{ fontFamily: "'Inter', system-ui, sans-serif", maxWidth: 960, margin: '0 auto' }}>
@@ -154,7 +173,8 @@ export function BillingPage() {
               { label: 'Status', value: subscription.status },
               { label: 'Plan',   value: subscription.planDisplayName },
               { label: 'Active apps', value: `${tenantModules.length + CORE_KEYS.length}` },
-              { label: 'After trial', value: `R ${monthlyTotal.toLocaleString('en-ZA')}/mo` },
+              ...(overview?.next ? [{ label: overview.next.afterTrial ? 'After trial, per month' : `Next invoice, ${fmtDate(overview.next.from)}`, value: `${rand(overview.next.total.incVat)} incl. VAT` }] : []),
+              ...(overview && Number(overview.balance) > 0 ? [{ label: 'To pay', value: rand(overview.balance) }] : []),
               ...(subscription.status === 'PILOT' && subscription.pilotDaysRemaining != null
                 ? [{ label: 'Pilot ends', value: `${subscription.pilotDaysRemaining} days left` }]
                 : []),
@@ -173,6 +193,19 @@ export function BillingPage() {
           )}
         </div>
       )}
+
+      {overview?.overdue && (
+        <div role="alert" style={{ background: 'var(--hf-warning-soft)', border: '1px solid var(--hf-warning-border-strong)', borderRadius: 12, padding: '14px 18px', marginBottom: 20, fontSize: 13, color: 'var(--hf-warning-text-deep)' }}>
+          An invoice is overdue since {fmtDate(overview.overdue.since)}. {overview.overdue.access === 'FULL' ? `Please pay ${rand(overview.balance)} before ${fmtDate(overview.overdue.readOnlyFrom)} to keep full use of your apps.` : `Pay ${rand(overview.balance)} to get full use of your apps back.`}
+        </div>
+      )}
+
+      {(overview?.changes ?? []).map(c => (
+        <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--hf-info-soft)', borderRadius: 12, padding: '10px 18px', marginBottom: 12, fontSize: 13, color: 'var(--hf-info-text)' }}>
+          <span>{c.moduleKey === 'platform' ? 'Your plan' : catalogue.find(m => m.key === c.moduleKey)?.name ?? c.moduleKey} {c.kind === 'REMOVE_MODULE' ? 'ends' : `changes${c.tier ? ` to ${c.tier.charAt(0)}${c.tier.slice(1).toLowerCase()}` : ''}`} on {fmtDate(c.effectiveOn)}</span>
+          <button onClick={() => undo.mutate(c.id)} disabled={undo.isPending} style={{ background: 'none', border: 'none', color: 'inherit', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>Undo</button>
+        </div>
+      ))}
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--hf-border)', marginBottom: 24 }}>
@@ -274,7 +307,7 @@ export function BillingPage() {
                           </div>
                         )}
                         {m.status === 'ACTIVE' && (
-                          <div style={{ fontSize: 11, color: 'var(--hf-text-muted)', marginTop: 2 }}>Active · renews {fmtDate(m.activatedAt)}</div>
+                          <div style={{ fontSize: 11, color: 'var(--hf-text-muted)', marginTop: 2 }}>Active since {fmtDate(m.activatedAt)}</div>
                         )}
                       </div>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

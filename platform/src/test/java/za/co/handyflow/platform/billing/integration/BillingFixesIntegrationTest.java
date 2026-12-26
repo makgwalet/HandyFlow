@@ -120,7 +120,10 @@ class BillingFixesIntegrationTest {
     }
 
     @Test void oneLiveInvoicePerCompanyAndMonth() {
-        String sql = "INSERT INTO admin_tenant_invoices (invoice_number, tenant_id, tenant_name, tenant_email, period_year, period_month, period_label, subtotal, total, status) VALUES (?, ?, 'Zeta', 'z', 2026, 12, 'Dec', 1, 1, ?)";
+        // The old table is kept to read only since V1524; the rule lives on billing_invoices.
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO admin_tenant_invoices (invoice_number, tenant_id, tenant_name, tenant_email, period_year, period_month, period_label, subtotal, total, status) VALUES (?, ?, 'Zeta', 'z', 2026, 12, 'Dec', 1, 1, 'DRAFT')", slug, id))
+                .hasMessageContaining("read only");
+        String sql = "INSERT INTO billing_invoices (invoice_number, tenant_id, tenant_name, tenant_email, kind, period_start, period_label, subtotal, vat_rate, vat_amount, total, status, due_date) VALUES (?, ?, 'Zeta', 'z', 'MONTHLY', DATE '2026-12-01', 'Dec', 1, 0, 0, 1, ?, DATE '2027-01-01')";
         jdbc.update(sql, slug + "1", id, "VOID");
         jdbc.update(sql, slug + "2", id, "SENT");
         assertThatThrownBy(() -> jdbc.update(sql, slug + "3", id, "DRAFT")).isInstanceOf(DuplicateKeyException.class);

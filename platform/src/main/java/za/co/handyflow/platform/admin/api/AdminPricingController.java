@@ -27,8 +27,10 @@ public class AdminPricingController {
 
     private final ModuleTierService tiers;
 
-    public record PriceRequest(String tierCode, String period, BigDecimal amount, LocalDate effectiveFrom, String note) {}
-    public record AssignRequest(String tierCode, String period, LocalDate effectiveFrom, BigDecimal negotiatedAmount, String note) {}
+    public record PriceRequest(String tierCode, String period, BigDecimal amount, String unitName, BigDecimal unitAmount, Integer unitsIncluded,
+                               LocalDate effectiveFrom, String note) {}
+    public record AssignRequest(String tierCode, String period, LocalDate effectiveFrom, BigDecimal negotiatedAmount, String unitName, BigDecimal unitAmount,
+                                Integer unitsIncluded, Integer quantity, String note) {}
     public record CancelRequest(LocalDate endDate, String note) {}
 
     @GetMapping("/modules/{moduleKey}/tiers")
@@ -50,7 +52,7 @@ public class AdminPricingController {
     @Operation(summary = "Propose a tier price. It is not billed until approved.")
     public ResponseEntity<ApiResponse<Map<String, Object>>> propose(@PathVariable String moduleKey,
                                                                     @RequestBody PriceRequest req, Authentication auth) {
-        UUID id = tiers.proposePrice(moduleKey, req.tierCode(), period(req.period()), req.amount(),
+        UUID id = tiers.proposePrice(moduleKey, req.tierCode(), period(req.period()), req.amount(), units(req.unitName(), req.unitAmount(), req.unitsIncluded()),
                 req.effectiveFrom(), adminId(auth), req.note());
         return ResponseEntity.ok(ApiResponse.success(Map.of("id", id)));
     }
@@ -84,7 +86,7 @@ public class AdminPricingController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> assign(@PathVariable UUID tenantId, @PathVariable String moduleKey,
                                                                    @RequestBody AssignRequest req, Authentication auth) {
         return ResponseEntity.ok(ApiResponse.success(tiers.assign(tenantId, moduleKey, req.tierCode(), period(req.period()),
-                req.effectiveFrom(), req.negotiatedAmount(), adminId(auth), req.note())));
+                req.effectiveFrom(), req.negotiatedAmount(), units(req.unitName(), req.unitAmount(), req.unitsIncluded()), req.quantity(), adminId(auth), req.note())));
     }
 
     @PostMapping("/tenants/{tenantId}/modules/{moduleKey}/subscription/cancel")
@@ -100,6 +102,10 @@ public class AdminPricingController {
         try { return Period.valueOf(p == null ? "MONTHLY" : p.toUpperCase()); }
         catch (IllegalArgumentException e) { throw new za.co.handyflow.platform.shared.HandyFlowException(
                 "Billing period must be MONTHLY or ANNUAL", org.springframework.http.HttpStatus.BAD_REQUEST, "PERIOD_INVALID"); }
+    }
+
+    private static ModuleTierService.Units units(String name, BigDecimal amount, Integer included) {
+        return amount == null ? null : new ModuleTierService.Units(name, amount, included);
     }
 
     private static UUID adminId(Authentication auth) {

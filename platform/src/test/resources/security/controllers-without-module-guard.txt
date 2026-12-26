@@ -19,7 +19,6 @@ za/co/handyflow/platform/admin/api/AdminAuthController.java
 za/co/handyflow/platform/admin/api/AdminBillingChecksController.java
 za/co/handyflow/platform/admin/api/AdminController.java
 za/co/handyflow/platform/admin/api/AdminDiscountController.java
-za/co/handyflow/platform/admin/api/AdminInvoiceController.java
 za/co/handyflow/platform/admin/api/AdminLookupController.java
 za/co/handyflow/platform/admin/api/AdminNotificationController.java
 za/co/handyflow/platform/admin/api/AdminOnboardingController.java
@@ -40,6 +39,8 @@ za/co/handyflow/platform/auditor/api/ExternalAuditDashboardController.java
 za/co/handyflow/platform/auditor/api/ExternalAuditEngagementController.java
 za/co/handyflow/platform/audittrail/api/AuditTrailController.java
 za/co/handyflow/platform/billing/api/AccessController.java
+za/co/handyflow/platform/billing/api/AdminInvoiceController.java
+za/co/handyflow/platform/billing/api/BillingChangesController.java
 za/co/handyflow/platform/billing/api/ModuleController.java
 za/co/handyflow/platform/billing/api/SubscriptionController.java
 za/co/handyflow/platform/bookingagency/api/BookingAgencyPortalAuthController.java

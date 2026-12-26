@@ -59,7 +59,7 @@ public class AdminReportingService {
                    COUNT(CASE WHEN tm.status = 'ACTIVE'    THEN 1 END) AS active_count,
                    COUNT(CASE WHEN tm.status = 'TRIAL'     THEN 1 END) AS trial_count,
                    COUNT(CASE WHEN tm.status = 'CANCELLED' THEN 1 END) AS cancelled_count,
-                   COUNT(CASE WHEN tm.status = 'ACTIVE' THEN 1 END) * mc.monthly_price AS module_mrr,
+                   (SELECT COALESCE(SUM(r.net), 0) FROM billing_monthly_revenue r WHERE r.module_key = mc.key) AS module_mrr,
                    CASE WHEN COUNT(CASE WHEN tm.trial_ends_at IS NOT NULL
                                         AND tm.status IN ('ACTIVE','CANCELLED') THEN 1 END) > 0
                         THEN ROUND(100.0 * COUNT(CASE WHEN tm.status = 'ACTIVE' AND tm.trial_ends_at IS NOT NULL THEN 1 END)

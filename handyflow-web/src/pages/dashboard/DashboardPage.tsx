@@ -188,6 +188,11 @@ export function DashboardPage() {
     return () => document.removeEventListener('mousedown', handler)
   }, [])
 
+  const { data: billing } = useQuery<{ next: { from: string; total: { incVat: string } } | null }>({
+    queryKey: ['billing-overview'],
+    queryFn: async () => (await apiClient.get('/api/v1/billing/overview')).data,
+  })
+
   const { data: subscription } = useQuery<Subscription>({
     queryKey: ['subscription'],
     queryFn: async () => (await apiClient.get('/api/v1/billing/subscription')).data,
@@ -242,12 +247,12 @@ export function DashboardPage() {
     // FIX: this was 'Active apps' with the same count already shown right
     // below in the Your Apps section header ("N active apps on your
     // plan") — a duplicate sitting directly above its own duplicate.
-    // Next renewal date is genuinely new information instead, and isn't
+    // The date and amount of the next invoice are genuinely new information instead, and isn't
     // shown anywhere else now that the detailed subscription card was
     // simplified to a link-out prompt.
     subscription?.status === 'PILOT'
       ? { label: 'Pilot days',    value: subscription?.pilotDaysRemaining ?? '—', sub: subscription?.pilotEndsAt ? `Ends ${new Date(subscription.pilotEndsAt).toLocaleDateString('en-ZA')}` : 'Loading…', icon: Clock, bg: 'var(--hf-danger-soft)', iconColor: 'var(--hf-danger-text-strong)' }
-      : { label: 'Next renewal',  value: subscription?.currentPeriodEnd ? new Date(subscription.currentPeriodEnd).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '—', sub: subscription?.priceInRands != null ? `R ${subscription.priceInRands}/month` : '', icon: Clock, bg: 'var(--hf-info-soft)', iconColor: 'var(--hf-info-text)' },
+      : { label: 'Next invoice',  value: billing?.next ? new Date(billing.next.from).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '—', sub: billing?.next ? `R ${Number(billing.next.total.incVat).toLocaleString('en-ZA', { minimumFractionDigits: 2 })} incl. VAT` : '', icon: Clock, bg: 'var(--hf-info-soft)', iconColor: 'var(--hf-info-text)' },
   ]
 
   return (
