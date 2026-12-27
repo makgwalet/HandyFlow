@@ -21,4 +21,24 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENC
 REVOKE INSERT, UPDATE, DELETE ON hf_rls_modules, hf_rls_tables, hf_rls_config, flyway_schema_history FROM handyflow_app;
 REVOKE EXECUTE ON FUNCTION hf_rls_set_mode(TEXT, TEXT, BOOLEAN), hf_rls_apply_all(), hf_rls_put(TEXT) FROM PUBLIC;
 COMMIT;
-SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'handyflow_app';
+
+-- Speed. For a user that row-level security holds back, PostgreSQL uses a condition inside an index only if the comparison is marked as leaking nothing.
+-- Comparing a "timestamp" column with a moment that has a time zone is not marked, and that is how the application sends every moment. Without the mark, a list
+-- of one month reads all months. These comparisons answer yes or no and never show a value, so the mark is right. Only a superuser may set it.
+-- Run this block again after a restore on another server or a major upgrade of PostgreSQL: the mark is kept in the server, not in a backup.
+DO $$
+DECLARE f REGPROCEDURE; n INT := 0;
+BEGIN
+    FOR f IN SELECT p.oid FROM pg_proc p WHERE p.pronamespace = 'pg_catalog'::regnamespace AND NOT p.proleakproof
+              AND p.proname ~ '^(timestamp_(lt|le|eq|ne|ge|gt)_timestamptz|timestamptz_(lt|le|eq|ne|ge|gt)_timestamp)$' LOOP
+        EXECUTE format('ALTER FUNCTION %s LEAKPROOF', f);
+        n := n + 1;
+    END LOOP;
+    RAISE NOTICE '% comparisons marked', n;
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE WARNING 'Not a superuser, so the comparisons are not marked. Everything works; lists by date are slower with row-level security. Ask the database provider.';
+END $$;
+
+SELECT rolname, rolsuper, rolbypassrls,
+       (SELECT count(*) FROM pg_proc WHERE proleakproof AND proname ~ '^(timestamp_(lt|le|eq|ne|ge|gt)_timestamptz|timestamptz_(lt|le|eq|ne|ge|gt)_timestamp)$') AS fast_comparisons   -- 12
+  FROM pg_roles WHERE rolname = 'handyflow_app';

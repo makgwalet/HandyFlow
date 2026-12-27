@@ -75,7 +75,7 @@ public class Workers {
         return pages.page(ListQuery.of("workers", tenant).id("r.membership_id").join("JOIN users u ON u.id = r.membership_id").and("r.left_at IS NULL")
                         .search("u.first_name || ' ' || u.last_name", "r.staff_no", "r.phone")
                         .by("lastName", ListQuery.Key.text("lower(u.last_name)"), ListQuery.Key.text("lower(u.first_name)")).by("staffNo", ListQuery.Key.text("COALESCE(r.staff_no, '')")).newest("createdAt", ListQuery.Key.instant("r.created_at")),
-                ask, ids -> rows(" AND w.membership_id = ANY(string_to_array(?, ',')::uuid[])", tenant.getValue(), ListQuery.joined(ids)), Worker::membershipId, found -> found);
+                ask, ids -> rows(" AND w.membership_id = ANY(string_to_array(?, ',')::uuid[])", tenant.getValue(), ListQuery.joined(ids)), Worker::id, found -> found);
     }
 
     private List<Worker> rows(String limit, Object... values) {

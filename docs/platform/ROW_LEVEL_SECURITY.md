@@ -66,6 +66,10 @@ A new table with a `tenant_id` needs nothing: it gets its rule after the migrati
 
 The differences are noise. In REPORT and ON a scan of a whole table cannot run in parallel (296 ms for the count).
 
+Two effects on indexes. PostgreSQL uses a condition inside an index only when the comparison is marked as leaking nothing. Comparing a `timestamp` column with a moment is not marked by itself:
+the last block of `ops/db/application-role.sql` marks it, and without that block a list of one month reads all months (129 ms in place of 0.05 ms on 800,000 shifts). Run the block again after a restore
+on another server or a major upgrade. And a search for the middle of a word (`LIKE '%nkosi%'`) no longer uses a trigram index: 23 ms in place of 5 ms among 120,000 customers. Measurements: `INDEXES_V1535_V1536.md`.
+
 ## Scheduled jobs
 
 Every `@Scheduled` method takes a `SchedulerLease`, so with two servers it runs once. `ScheduledJobLeaseTest` fails for one that does not. A method that must run on every

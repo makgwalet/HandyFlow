@@ -37,7 +37,7 @@ class HrSchemaIntegrationTest {
     @BeforeAll
     static void migrate() {
         ds = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        Flyway.configure().dataSource(ds).locations("classpath:db/migration").configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false")).load().migrate();
         jdbc = new JdbcTemplate(ds);
     }
 

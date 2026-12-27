@@ -37,6 +37,7 @@ class RowLevelSecurityIntegrationTest {
 
     @BeforeAll static void migrate() throws SQLException {
         Flyway.configure().dataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword()).locations("classpath:db/migration").outOfOrder(true)
+                .configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))   // or V1521 waits for ever
                 .initSql("SET app.rls_bypass = 'on'").load().migrate();
         owner = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
         run("CREATE ROLE handyflow_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'app'; GRANT USAGE ON SCHEMA public TO handyflow_app; "

@@ -39,7 +39,7 @@ class AccessConversionMigrationTest {
         try (var c = db.getConnection()) { ScriptUtils.executeSqlScript(c, new ClassPathResource("iam/before-v1528.sql")); }
     }
 
-    private void to(String version) { Flyway.configure().dataSource(db).locations("classpath:db/migration").target(version).load().migrate(); }
+    private void to(String version) { Flyway.configure().dataSource(db).locations("classpath:db/migration").configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false")).target(version).load().migrate(); }
 
     private Map<String, TreeSet<String>> rights() {
         Map<String, TreeSet<String>> out = new TreeMap<>();
