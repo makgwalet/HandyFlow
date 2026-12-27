@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.clinic.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -38,6 +43,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class ClinicLabService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final ClinicLabResultRepository labRepo;
     private final ClinicPatientRepository   patientRepo;
@@ -281,5 +289,15 @@ public class ClinicLabService {
                 r.getPdfUrl(), r.getPdfFilename(), r.getStatus(),
                 r.getPatientNameRaw(), r.getParsedMarkersJson(), r.getInterpretation(),
                 r.isNotified(), r.getCreatedAt(), r.isHasAbnormal(), r.isHasCritical());
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #getResults}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<LabResultResponse> getResultsPage(TenantId tenantId, String status, ListRequest ask) {
+        return pages.page(ListQuery.of("clinic_lab_results", tenantId).and("r.status = ?", status).search("r.patient_name_raw", "r.lab_reference")
+                        .newest("receivedAt", ListQuery.Key.time("r.received_at")),
+                ask, ClinicLabResult.class, ClinicLabResult::getId, found -> found.stream().map(this::toResponse).toList());
     }
 }

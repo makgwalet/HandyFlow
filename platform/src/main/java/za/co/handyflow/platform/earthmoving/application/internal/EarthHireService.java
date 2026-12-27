@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.earthmoving.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -44,6 +49,9 @@ import java.util.*;
 @RequiredArgsConstructor
 public class EarthHireService {
 
+    @Autowired(required = false)
+    private ListPages pages;
+
     static final ZoneId ZONE = ZoneId.of("Africa/Johannesburg");
 
     /** Today in the company's time zone. */
@@ -75,11 +83,15 @@ public class EarthHireService {
     public List<HireChargeResponse> list(TenantId tenantId, String status) {
         access.require(EarthmovingRules.READ, "view hire charges");
         String s = status == null || status.isBlank() ? null : EarthmovingRules.oneOf(status, Set.of(HireRules.PENDING, HireRules.INVOICED, HireRules.VOIDED), "Status");
+        return views(tenantId, charges.findForTenant(tenantId, s));
+    }
+
+    private List<HireChargeResponse> views(TenantId tenantId, List<EarthHireCharge> found) {
         Map<UUID, String> customerNames = new HashMap<>();
         Map<UUID, String> machines = new HashMap<>();
         Map<UUID, String> sites = new HashMap<>();
         List<HireChargeResponse> out = new ArrayList<>();
-        for (EarthHireCharge c : charges.findForTenant(tenantId, s)) {
+        for (EarthHireCharge c : found) {
             String customer = customerNames.computeIfAbsent(c.getCustomerId(), id -> crm.findCustomerById(tenantId, id).map(CustomerSummary::name).orElse(null));
             String machine = machines.computeIfAbsent(c.getAssetId(), id -> assets.findActiveById(tenantId, id).map(EarthHireService::label).orElse("A removed machine"));
             String site = sites.computeIfAbsent(c.getDeploymentId(), id -> deployments.findByTenantAndId(tenantId, id).map(EarthDeployment::getSiteName).orElse(null));
@@ -408,5 +420,17 @@ public class EarthHireService {
                 c.getPeriodFrom(), c.getPeriodTo(), c.getBasis(), c.getQuantity(), c.getUnitRate(), c.getVatRate(), c.getAmount(), c.getVatAmount(),
                 c.getTotal(), c.getDescription(), c.getStatus(), c.getInvoiceId(), c.getInvoiceNumber(), c.getNote(), c.getCreatedAt(),
                 c.getRateSource(), c.getIncludedKm(), c.getAttention(), c.getRecalculatedAt());
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<HireChargeResponse> page(TenantId tenantId, String status, ListRequest ask) {
+        access.require(EarthmovingRules.READ, "view hire charges");
+        String s = status == null || status.isBlank() ? null : EarthmovingRules.oneOf(status, Set.of(HireRules.PENDING, HireRules.INVOICED, HireRules.VOIDED), "Status");
+        return pages.page(ListQuery.of("earthmoving_hire_charges", tenantId).and("r.status = ?", s).search("r.description", "r.invoice_number")
+                        .newest("createdAt", ListQuery.Key.time("r.created_at")).newest("amount", ListQuery.Key.number("r.amount")),
+                ask, EarthHireCharge.class, EarthHireCharge::getId, found -> views(tenantId, found));
     }
 }

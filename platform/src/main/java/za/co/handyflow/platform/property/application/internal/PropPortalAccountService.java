@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.property.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import za.co.handyflow.platform.property.domain.model.PropertyScopeRules;
 import org.springframework.http.HttpStatus;
@@ -30,6 +35,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class PropPortalAccountService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final PropPortalAccessGrantRepository grantRepo;
     private final LeaseRepository leaseRepository;
@@ -219,4 +227,18 @@ public class PropPortalAccountService {
     }
 
     private static String blank(String s) { return s == null || s.isBlank() ? null : s.trim(); }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #staffList}, one page at a time: open and urgent first. */
+    @Transactional(readOnly = true)
+    public ListPage<MaintenanceRow> staffPage(TenantId tenantId, String status, ListRequest ask) {
+        List<UUID> only = scope.allowed(tenantId);
+        ListQuery query = ListQuery.of("maintenance_requests", tenantId).and("r.status = ?", status);
+        if (!only.isEmpty()) query.and("r.lease_id IN (SELECT ls.id FROM leases ls JOIN property_units pu ON pu.id = ls.unit_id WHERE pu.property_id = ANY(string_to_array(?, ',')::uuid[]))", ListQuery.joined(only));
+        return pages.page(query.search("r.title", "r.description")
+                        .by("urgency", ListQuery.Key.number("CASE r.status WHEN 'OPEN' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END"), ListQuery.Key.number("CASE WHEN r.urgent THEN 0 ELSE 1 END"), ListQuery.Key.newestFirst("r.created_at"))
+                        .newest("createdAt", ListQuery.Key.time("r.created_at")),
+                ask, ids -> rows("WHERE m.tenant_id = ? AND m.id = ANY(string_to_array(?, ',')::uuid[])", tenantId.getValue(), ListQuery.joined(ids)), MaintenanceRow::id, found -> found);
+    }
 }

@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.clinic.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -27,6 +32,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class ClinicService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final ClinicPatientRepository      patientRepo;
     private final ClinicPractitionerRepository practitionerRepo;
@@ -1133,5 +1141,16 @@ public class ClinicService {
                 p.getQuantity(), p.getRepeats(), p.getInstructions(),
                 p.isDispensed(), p.getPrescribedAt(), p.getNappiCode(), p.getSchedule(),
                 p.getAllergyOverrideReason(), p.getAllergyAlertSummary(), p.getFillsUsed(), p.fillsRemaining());
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #getAppointmentsInRange}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<AppointmentResponse> getAppointmentsInRangePage(TenantId tenantId, java.time.Instant from, java.time.Instant to, ListRequest ask) {
+        if (from == null || to == null || !to.isAfter(from)) throw new IllegalArgumentException("from and to are required and to must be after from");
+        return pages.page(ListQuery.of("clinic_appointments", tenantId).and("r.deleted_at IS NULL").and("r.scheduled_at >= ?", from).and("r.scheduled_at < ?", to)
+                        .search("r.reason").by("scheduledAt", ListQuery.Key.time("r.scheduled_at")),
+                ask, ClinicAppointment.class, ClinicAppointment::getId, found -> mapAppointmentsList(found, tenantId));
     }
 }

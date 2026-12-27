@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.fuel.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -37,6 +42,9 @@ import java.util.*;
 @RequiredArgsConstructor
 public class FuelInvoicingService {
 
+    @Autowired(required = false)
+    private ListPages pages;
+
     private static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy");
 
@@ -48,9 +56,13 @@ public class FuelInvoicingService {
 
     @Transactional(readOnly = true)
     public List<InvoiceQueueLine> queue(TenantId tenantId) {
+        return queueLines(tenantId, deliveries.findNotInvoiced(tenantId));
+    }
+
+    private List<InvoiceQueueLine> queueLines(TenantId tenantId, List<FuelDelivery> found) {
         Map<UUID, String> names = new HashMap<>();
         List<InvoiceQueueLine> out = new ArrayList<>();
-        for (FuelDelivery d : deliveries.findNotInvoiced(tenantId)) {
+        for (FuelDelivery d : found) {
             String name = d.getCustomerId() == null ? null
                     : names.computeIfAbsent(d.getCustomerId(), id -> crm.findCustomerById(tenantId, id).map(CustomerSummary::name).orElse("(customer removed)"));
             out.add(new InvoiceQueueLine(d.getId(), d.getReceiptNumber(), d.getCustomerId(), name, d.getFuelType(),
@@ -137,5 +149,16 @@ public class FuelInvoicingService {
         } catch (RuntimeException e) {
             log.error("Could not update the invoice attempt record: {}", e.getMessage());
         }
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #queue}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<InvoiceQueueLine> queuePage(TenantId tenantId, ListRequest ask) {
+        return pages.page(ListQuery.of("fuel_deliveries", tenantId).and("r.status = 'DELIVERED' AND r.invoice_state IN ('NONE','FAILED') AND r.deleted_at IS NULL").search("r.receipt_number")
+                        // A delivery without a time comes last, as before.
+                        .by("deliveredAt", ListQuery.Key.time("COALESCE(r.delivered_at, 'infinity'::timestamp)")),
+                ask, FuelDelivery.class, FuelDelivery::getId, found -> queueLines(tenantId, found));
     }
 }

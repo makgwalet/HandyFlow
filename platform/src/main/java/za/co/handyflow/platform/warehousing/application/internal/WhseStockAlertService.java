@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.warehousing.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -25,6 +30,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class WhseStockAlertService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final JdbcTemplate jdbc;
 
@@ -222,5 +230,18 @@ public class WhseStockAlertService {
     private void audit(TenantId tenantId, UUID actor, String action, UUID itemId, String detail) {
         jdbc.update("INSERT INTO audit_events (tenant_id, actor_type, actor_id, action, item_type, item_id, after_json) VALUES (?, 'STAFF', ?, ?, 'WHSE_STOCK_ALERT', ?, jsonb_build_object('detail', ?::text))",
                 tenantId.getValue(), actor, action, itemId, detail);
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #thresholds}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<Threshold> thresholdsPage(TenantId tenantId, UUID warehouseId, UUID itemId, ListRequest ask) {
+        return pages.rows(ListQuery.of("whse_stock_thresholds", tenantId)
+                        .join("JOIN whse_warehouses w ON w.id = r.warehouse_id AND w.tenant_id = r.tenant_id JOIN whse_items it ON it.id = r.item_id AND it.tenant_id = r.tenant_id")
+                        .and("r.warehouse_id = ?", warehouseId).and("r.item_id = ?", itemId).search("it.sku", "it.description")
+                        .by("warehouse", ListQuery.Key.text("w.code"), ListQuery.Key.text("it.sku")).by("sku", ListQuery.Key.text("it.sku")),
+                ask, "r.warehouse_id, w.code, r.item_id, it.sku, r.min_qty, r.max_qty, it.min_qty AS item_min, it.max_qty AS item_max",
+                (rs, i) -> new Threshold((UUID) rs.getObject(1), rs.getString(2), (UUID) rs.getObject(3), rs.getString(4), rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getBigDecimal(7), rs.getBigDecimal(8)));
     }
 }

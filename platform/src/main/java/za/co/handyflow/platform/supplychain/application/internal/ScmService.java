@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.supplychain.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import za.co.handyflow.platform.supplychain.application.internal.documents.ScmPdfService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +40,9 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class ScmService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final ScmSeparationOfDuties sod;
     private final PriceOverrideGate priceOverrideGate;
@@ -1058,4 +1066,22 @@ public class ScmService {
 
     // performThreeWayMatch() and MATCH_TOLERANCE were removed — see InvoiceMatchingService,
     // ThreeWayMatchEngine and ScmMatchTolerances.
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #getInventory}, one page at a time. The old list has no order; this one shows the newest first. */
+    @Transactional(readOnly = true)
+    public ListPage<ScInventory> getInventoryPage(TenantId tenantId, UUID locationId, ListRequest ask) {
+        return pages.page(ListQuery.of("sc_inventory", tenantId).and("r.location_id = ?", locationId).search("r.bin_location")
+                        .newest("createdAt", ListQuery.Key.time("r.created_at")).by("qtyOnHand", ListQuery.Key.number("r.qty_on_hand")),
+                ask, ScInventory.class, ScInventory::getId, found -> found);
+    }
+
+    /** {@link #getLowStockAlerts}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<ScInventory> getLowStockPage(TenantId tenantId, ListRequest ask) {
+        return pages.page(ListQuery.of("sc_inventory", tenantId).and("r.reorder_point > 0 AND r.qty_on_hand <= r.reorder_point").search("r.bin_location")
+                        .newest("createdAt", ListQuery.Key.time("r.created_at")).by("qtyOnHand", ListQuery.Key.number("r.qty_on_hand")),
+                ask, ScInventory.class, ScInventory::getId, found -> found);
+    }
 }

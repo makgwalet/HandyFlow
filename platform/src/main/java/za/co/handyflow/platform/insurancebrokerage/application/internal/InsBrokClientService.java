@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.insurancebrokerage.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +23,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class InsBrokClientService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final InsBrokClientRepository repository;
     private final InsBrokHistoryService history;
@@ -130,5 +138,16 @@ public class InsBrokClientService {
     InsBrokClient findActive(TenantId tenantId, UUID id) {
         return repository.findActiveById(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("InsBrokClient", id.toString()));
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #listAll}, one page at a time. A broker who is limited to an adviser or a branch sees only those clients. */
+    @Transactional(readOnly = true)
+    public ListPage<InsBrokClient> pageAll(TenantId tenantId, ListRequest ask) {
+        InsBrokAccessService.ClientScope s = access.scope(tenantId);
+        return pages.page(ListQuery.of("insbrok_clients", tenantId).and("r.deleted_at IS NULL").and("r.adviser_user_id = ?", s.adviserId()).and("r.branch_label_id = ?", s.branchId())
+                        .search("r.client_name", "r.registration_or_id_number", "r.contact_email").by("clientName", ListQuery.Key.text("r.client_name")).newest("createdAt", ListQuery.Key.instant("r.created_at")),
+                ask, InsBrokClient.class, InsBrokClient::getId, found -> found);
     }
 }

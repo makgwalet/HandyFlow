@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.warehousing.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,6 +23,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class WhseLocationService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final WhseLocationRepository repository;
     private final WhseWarehouseService warehouses;
@@ -98,5 +106,15 @@ public class WhseLocationService {
     WhseLocation findActive(TenantId tenantId, UUID id) {
         return repository.findActiveById(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("WhseLocation", id.toString()));
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #listAll}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<WhseLocation> page(TenantId tenantId, UUID warehouseId, ListRequest ask) {
+        return pages.page(ListQuery.of("whse_locations", tenantId).and("r.deleted_at IS NULL").and("r.warehouse_id = ?", warehouseId).search("r.code", "r.zone", "r.description", "r.barcode")
+                        .by("code", ListQuery.Key.text("r.code")),
+                ask, WhseLocation.class, WhseLocation::getId, found -> found);
     }
 }

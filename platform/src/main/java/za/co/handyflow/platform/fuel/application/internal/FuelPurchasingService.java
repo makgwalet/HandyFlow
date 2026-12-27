@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.fuel.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +37,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class FuelPurchasingService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
 
@@ -185,5 +193,20 @@ public class FuelPurchasingService {
         return new PurchaseOrderResponse(p.getId(), p.getPoNumber(), p.getSupplierId(), name, p.getFuelType(), p.getLitresOrdered(), received,
                 outstanding, p.getPricePerLitre(), p.getLitresOrdered().multiply(p.getPricePerLitre()).setScale(2, java.math.RoundingMode.HALF_UP),
                 p.getStatus(), p.getExpectedDate(), overdue, p.getCancelReason(), p.getCloseReason(), p.getNotes(), p.getApprovalNote());
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<PurchaseOrderResponse> page(TenantId tenantId, ListRequest ask) {
+        return pages.page(ListQuery.of("fuel_purchase_orders", tenantId).and("r.deleted_at IS NULL").search("r.po_number")
+                        .newest("createdAt", ListQuery.Key.instant("r.created_at")).newest("poNumber", ListQuery.Key.text("r.po_number")),
+                ask, FuelPurchaseOrder.class, FuelPurchaseOrder::getId, found -> {
+                    Map<UUID, BigDecimal> received = new HashMap<>();
+                    for (Object[] row : receipts.sumReceivedFor(tenantId, found.stream().map(FuelPurchaseOrder::getId).toList())) received.put((UUID) row[0], (BigDecimal) row[1]);
+                    Map<UUID, String> names = new HashMap<>();
+                    return found.stream().map(p -> toResponse(tenantId, p, received.getOrDefault(p.getId(), BigDecimal.ZERO), names)).toList();
+                });
     }
 }

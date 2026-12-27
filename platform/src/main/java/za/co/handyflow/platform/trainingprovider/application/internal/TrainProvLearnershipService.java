@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.trainingprovider.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,6 +35,9 @@ import java.util.function.Supplier;
 @Service
 @RequiredArgsConstructor
 public class TrainProvLearnershipService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final TrainProvLearnershipAgreementRepository agreements;
     private final TrainProvLearnerEnrolmentRepository enrolments;
@@ -145,5 +153,15 @@ public class TrainProvLearnershipService {
         } catch (IllegalArgumentException e) {
             throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "TP_LEARNERSHIP_INVALID");
         }
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<AgreementView> page(TenantId t, UUID enrolmentId, String status, ListRequest ask) {
+        return pages.page(ListQuery.of("trainprov_learnership_agreements", t).and("r.enrolment_id = ?", enrolmentId).and("r.status = ?", blank(status))
+                        .search("r.agreement_no", "r.employer_name", "r.registration_ref").newest("agreementNo", ListQuery.Key.text("r.agreement_no")),
+                ask, TrainProvLearnershipAgreement.class, TrainProvLearnershipAgreement::getId, found -> found.stream().<AgreementView>map(a -> view(t, a)).toList());
     }
 }

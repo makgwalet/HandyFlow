@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.hr.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -70,6 +72,13 @@ public class AttendanceController {
                                                                    @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                                                    Authentication auth) {
         return ResponseEntity.ok(ApiResponse.success(service.register(TenantContext.getTenantIdAsObject(), from, to, HrAccess.held(auth), user(auth))));
+    }
+
+    @GetMapping("/register/page")
+    @PreAuthorize(SIGNED_IN)
+    @Operation(summary = "One page of the list /register", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<RegisterRow>>> registerPage(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from, @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to, Authentication auth, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(service.registerPage(TenantContext.getTenantIdAsObject(), from, to, HrAccess.held(auth), user(auth), ask)));
     }
 
     @PostMapping("/entries")

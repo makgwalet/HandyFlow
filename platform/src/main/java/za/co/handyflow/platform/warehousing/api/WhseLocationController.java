@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.warehousing.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -35,6 +37,14 @@ public class WhseLocationController {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success(
                 locationService.listAll(TenantContext.getTenantIdAsObject(), warehouseId).stream().map(this::toResponse).toList()));
+    }
+
+    @GetMapping("/page")
+    @PreAuthorize("hasAnyAuthority('WAREHOUSING_READ','WAREHOUSING_MANAGE','WAREHOUSING_ADMIN')")
+    @Operation(summary = "One page of the list above", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<LocationResponse>>> page(@RequestParam(required = false) UUID warehouseId, ListRequest ask) {
+        featureGuard.requireModule("warehousing");
+        return ResponseEntity.ok(ApiResponse.success(locationService.page(TenantContext.getTenantIdAsObject(), warehouseId, ask).map(this::toResponse)));
     }
 
     @GetMapping("/{id}")

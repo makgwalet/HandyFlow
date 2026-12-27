@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.trainingprovider.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,6 +32,9 @@ import java.util.function.Supplier;
 @Service
 @RequiredArgsConstructor
 public class TrainProvEnrolmentService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final TrainProvLearnerRepository learners;
     private final TrainProvLearnerApplicationRepository applications;
@@ -220,5 +228,25 @@ public class TrainProvEnrolmentService {
         } catch (IllegalArgumentException e) {
             throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "TP_ENROLMENT_INVALID");
         }
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #enrolments}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<EnrolmentView> enrolmentsPage(TenantId t, String status, UUID learnerId, UUID programmeId, ListRequest ask) {
+        return pages.page(ListQuery.of("trainprov_learner_enrolments", t).and("r.status = ?", status).and("r.learner_id = ?", learnerId).and("r.programme_id = ?", programmeId)
+                        .search("r.enrolment_no", "(SELECT l.first_names || ' ' || l.surname FROM trainprov_learners l WHERE l.id = r.learner_id AND l.tenant_id = r.tenant_id)")
+                        .newest("createdAt", ListQuery.Key.instant("r.created_at")).newest("startDate", ListQuery.Key.day("r.start_date")),
+                ask, TrainProvLearnerEnrolment.class, TrainProvLearnerEnrolment::getId, found -> found.stream().<EnrolmentView>map(e -> enrolmentView(t, e)).toList());
+    }
+
+    /** {@link #applications}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<ApplicationView> applicationsPage(TenantId t, String status, UUID learnerId, UUID programmeId, ListRequest ask) {
+        return pages.page(ListQuery.of("trainprov_learner_applications", t).and("r.status = ?", status).and("r.learner_id = ?", learnerId).and("r.programme_id = ?", programmeId)
+                        .search("(SELECT l.first_names || ' ' || l.surname FROM trainprov_learners l WHERE l.id = r.learner_id AND l.tenant_id = r.tenant_id)")
+                        .newest("createdAt", ListQuery.Key.instant("r.created_at")),
+                ask, TrainProvLearnerApplication.class, TrainProvLearnerApplication::getId, found -> found.stream().<ApplicationView>map(a -> applicationView(t, a)).toList());
     }
 }

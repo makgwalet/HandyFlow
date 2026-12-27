@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.collectionsagency.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -83,6 +85,14 @@ public class CollAgencyDebtorAccountController {
         return ResponseEntity.ok(ApiResponse.success(
                 debtorAccountService.listAllForClient(TenantContext.getTenantIdAsObject(), clientId)
                         .stream().map(CollAgencyDebtorAccountController::toResponseStatic).toList()));
+    }
+
+    @GetMapping("/clients/{clientId}/debtor-accounts/all/page")
+    @PreAuthorize("hasAnyAuthority('COLLECTIONSAGENCY_READ','COLLECTIONSAGENCY_MANAGE','COLLECTIONSAGENCY_ADMIN')")
+    @Operation(summary = "One page of the list /clients/{clientId}/debtor-accounts/all", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<DebtorAccountResponse>>> pageAll(@PathVariable UUID clientId, ListRequest ask) {
+        featureGuard.requireModule("collectionsagency");
+        return ResponseEntity.ok(ApiResponse.success(debtorAccountService.pageAllForClient(TenantContext.getTenantIdAsObject(), clientId, ask).map(CollAgencyDebtorAccountController::toResponseStatic)));
     }
 
     @GetMapping("/debtor-accounts/{id}")

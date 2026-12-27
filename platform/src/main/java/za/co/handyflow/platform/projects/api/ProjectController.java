@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.projects.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -265,6 +267,13 @@ public class ProjectController {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 projectService.getPendingTimeApprovals(TenantContext.getTenantIdAsObject())
                         .stream().map(TimeEntryResponse::of).toList()));
+    }
+
+    @GetMapping("/time-approvals/page")
+    @PreAuthorize("hasAuthority('PM_APPROVE')")
+    @Operation(summary = "One page of the list /time-approvals", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<TimeEntryResponse>>> getPendingApprovalsPage(ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(projectService.getPendingTimeApprovalsPage(TenantContext.getTenantIdAsObject(), ask).map(TimeEntryResponse::of)));
     }
 
     @PostMapping("/time-entries/{entryId}/approve")

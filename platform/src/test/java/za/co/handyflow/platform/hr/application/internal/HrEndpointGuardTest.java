@@ -51,7 +51,7 @@ class HrEndpointGuardTest {
             case "BenefitController" -> method.equals("list") ? PAYROLL + "canReview(authentication)" : PAYROLL + "canPrepare(authentication)";
             case "Emp201Controller" -> PAYROLL + "canFinalise(authentication)";
             case "PayRunPaymentController" -> method.equals("summary") ? PAYROLL + "canReview(authentication)" : PAYROLL + "canFinalise(authentication)";
-            case "PayAdjustmentController" -> Set.of("etiFor", "list", "forEmployee", "leaveAdvance", "noticePay", "severance", "corrections").contains(method)
+            case "PayAdjustmentController" -> Set.of("etiFor", "list", "page", "forEmployee", "leaveAdvance", "noticePay", "severance", "corrections").contains(method)
                     ? PAYROLL + "canReview(authentication)" : PAYROLL + "canPrepare(authentication)";
             case "ProfileController" -> HR + (method.equals("list") ? "sensitive" : "seesAll") + "(" + HR + "held(authentication))";
             default -> null;

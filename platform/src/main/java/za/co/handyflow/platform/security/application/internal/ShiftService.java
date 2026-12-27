@@ -2,6 +2,11 @@
 
 package za.co.handyflow.platform.security.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import za.co.handyflow.platform.security.domain.rules.OverrideReasonRules;
 import lombok.RequiredArgsConstructor;
 import java.time.Instant;
@@ -47,6 +52,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ShiftService {
 
+    @Autowired(required = false)
+    private ListPages pages;
+
     /** Optional so a service built by hand (tests) still works; without it the South African default zone is used, never the server's. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.shared.BusinessCalendar calendar;
@@ -91,15 +99,19 @@ public class ShiftService {
         return getRange(tenantId, from, to, null);
     }
 
-    /** `allowedSites` null = the whole company; otherwise only shifts at those sites. The window is at most 35 days, so filtering here is cheap. */
-    @Transactional(readOnly = true)
-    public java.util.List<ShiftResponse> getRange(TenantId tenantId, Instant from, Instant to, java.util.Set<UUID> allowedSites) {
+    private static void checkRange(Instant from, Instant to) {
         if (from == null || to == null || !to.isAfter(from)) {
             throw new HandyFlowException("'to' must be after 'from'", HttpStatus.BAD_REQUEST, "INVALID_RANGE");
         }
         if (java.time.Duration.between(from, to).compareTo(MAX_RANGE) > 0) {
             throw new HandyFlowException("Ask for at most " + MAX_RANGE.toDays() + " days at a time", HttpStatus.BAD_REQUEST, "RANGE_TOO_LONG");
         }
+    }
+
+    /** `allowedSites` null = the whole company; otherwise only shifts at those sites. The window is at most 35 days, so filtering here is cheap. */
+    @Transactional(readOnly = true)
+    public java.util.List<ShiftResponse> getRange(TenantId tenantId, Instant from, Instant to, java.util.Set<UUID> allowedSites) {
+        checkRange(from, to);
         return SiteScopeRules.keep(allowedSites, shiftRepository.findByTenantInRange(tenantId, from, to).stream().map(this::toResponse).toList(), ShiftResponse::siteId);
     }
 
@@ -429,5 +441,16 @@ public class ShiftService {
                 "SHIFT", shiftId, action,
                 null, null,
                 "{\"reason\":\"" + reason.replace("\"", "\\\"") + "\"}"));
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #getRange}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<ShiftResponse> getRangePage(TenantId tenantId, Instant from, Instant to, java.util.Set<UUID> allowedSites, ListRequest ask) {
+        checkRange(from, to);
+        return pages.page(ListQuery.of("security_shifts", tenantId).and("r.deleted_at IS NULL").and("r.start_at >= ?", from).and("r.start_at < ?", to).in("r.site_id", allowedSites)
+                        .search("r.notes").by("startAt", ListQuery.Key.time("r.start_at")),
+                ask, Shift.class, Shift::getId, found -> found.stream().map(this::toResponse).toList());
     }
 }

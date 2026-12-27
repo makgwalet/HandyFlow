@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.workers.application;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,6 +33,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class Workers {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     public enum Status { ACTIVE, PAUSED, ENDED }
 
@@ -60,18 +68,28 @@ public class Workers {
     // ── Reading ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
-    public List<Worker> list(TenantId tenant) {
+    public List<Worker> list(TenantId tenant) { return rows("", tenant.getValue()); }
+
+    /** {@link #list}, one page at a time. */
+    public ListPage<Worker> page(TenantId tenant, ListRequest ask) {
+        return pages.page(ListQuery.of("workers", tenant).id("r.membership_id").join("JOIN users u ON u.id = r.membership_id").and("r.left_at IS NULL")
+                        .search("u.first_name || ' ' || u.last_name", "r.staff_no", "r.phone")
+                        .by("lastName", ListQuery.Key.text("lower(u.last_name)"), ListQuery.Key.text("lower(u.first_name)")).by("staffNo", ListQuery.Key.text("COALESCE(r.staff_no, '')")).newest("createdAt", ListQuery.Key.instant("r.created_at")),
+                ask, ids -> rows(" AND w.membership_id = ANY(string_to_array(?, ',')::uuid[])", tenant.getValue(), ListQuery.joined(ids)), Worker::membershipId, found -> found);
+    }
+
+    private List<Worker> rows(String limit, Object... values) {
         Instant now = clock.instant();
         return jdbc.query("""
                 SELECT w.membership_id, w.employee_id, trim(u.first_name || ' ' || u.last_name), w.staff_no, w.phone, u.status, u.ends_at, u.member_type <> 'WORKER', w.pin_must_change, w.pin_locked_until,
                        ARRAY(SELECT a.app::text FROM worker_apps a WHERE a.membership_id = w.membership_id ORDER BY 1),
                        (SELECT count(*)::int FROM worker_devices d WHERE d.membership_id = w.membership_id AND d.revoked_at IS NULL), (SELECT max(day)::text FROM worker_activity_days x WHERE x.tenant_id = w.tenant_id AND x.membership_id = w.membership_id)
-                  FROM workers w JOIN users u ON u.id = w.membership_id WHERE w.tenant_id = ? AND w.left_at IS NULL ORDER BY lower(u.last_name), lower(u.first_name)""", (rs, i) -> {
+                  FROM workers w JOIN users u ON u.id = w.membership_id WHERE w.tenant_id = ? AND w.left_at IS NULL""" + limit + " ORDER BY lower(u.last_name), lower(u.first_name)", (rs, i) -> {
             Instant ends = at(rs.getTimestamp(7)), locked = at(rs.getTimestamp(10));
             boolean over = ends != null && !ends.isAfter(now);
             return new Worker(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), rs.getString(5), over ? Status.ENDED : "ACTIVE".equals(rs.getString(6)) ? Status.ACTIVE : Status.PAUSED, ends, rs.getBoolean(8),
                     List.of((String[]) rs.getArray(11).getArray()), rs.getBoolean(9), locked != null && locked.isAfter(now) ? locked : null, rs.getInt(12), rs.getString(13));
-        }, tenant.getValue());
+        }, values);
     }
 
     @Transactional(readOnly = true)

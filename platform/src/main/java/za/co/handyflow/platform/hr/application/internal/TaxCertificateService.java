@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.hr.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import za.co.handyflow.platform.shared.BusinessTime;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +33,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class TaxCertificateService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final HrPayRunRepository payRunRepo;
     private final HrPayslipRepository payslipRepo;
@@ -493,5 +501,17 @@ public class TaxCertificateService {
         String s = v;
         if (!s.isEmpty() && "=+-@\t\r".indexOf(s.charAt(0)) >= 0) s = "'" + s;
         return "\"" + s.replace("\"", "\"\"") + "\"";
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #issuedCertificates}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<Certificate> issuedCertificatesPage(TenantId tenantId, int taxYear, String period, ListRequest ask) {
+        TaxCertificateRules.window(taxYear, period);
+        return pages.page(ListQuery.of("hr_tax_certificates", tenantId).and("r.tax_year = ?", taxYear).and("r.period = ?", period)
+                        .search("r.first_names || ' ' || r.surname", "r.employee_number", "r.certificate_number")
+                        .by("surname", ListQuery.Key.text("r.surname"), ListQuery.Key.text("r.first_names"), ListQuery.Key.number("r.version")),
+                ask, HrTaxCertificate.class, HrTaxCertificate::getId, this::respond);
     }
 }

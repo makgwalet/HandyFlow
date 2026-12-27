@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.trainingprovider.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,6 +29,9 @@ import java.util.function.Supplier;
 @Service
 @RequiredArgsConstructor
 public class TrainProvDocumentService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final TrainProvLearnerDocumentRepository documents;
     private final TrainProvLearnerEnrolmentRepository enrolments;
@@ -102,5 +110,15 @@ public class TrainProvDocumentService {
         } catch (IllegalArgumentException e) {
             throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "TP_DOCUMENT_INVALID");
         }
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<DocumentView> page(TenantId t, UUID enrolmentId, UUID learnerId, String docType, String status, ListRequest ask) {
+        return pages.page(ListQuery.of("trainprov_learner_documents", t).and("r.enrolment_id = ?", enrolmentId).and("r.learner_id = ?", learnerId).and("r.doc_type = ?", blank(docType)).and("r.status = ?", blank(status))
+                        .search("r.document_no", "r.learner_name", "r.programme_title").newest("documentNo", ListQuery.Key.text("r.document_no")).newest("issuedOn", ListQuery.Key.day("r.issued_on")),
+                ask, TrainProvLearnerDocument.class, TrainProvLearnerDocument::getId, found -> found.stream().<DocumentView>map(d -> view(t, d)).toList());
     }
 }

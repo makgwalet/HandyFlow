@@ -94,7 +94,7 @@ class WhseFinerRightsSlice4WiringTest {
     void replenishmentOpensRulesAndSync() throws IOException { everyChangeAccepts("WhseReplenController.java", "REPLENISHMENT", 3, 1); }
 
     @Test
-    void alertsOpensAcknowledgeResolveAndThresholds() throws IOException { everyChangeAccepts("WhseStockAlertController.java", "ALERTS", 4, 2); }
+    void alertsOpensAcknowledgeResolveAndThresholds() throws IOException { everyChangeAccepts("WhseStockAlertController.java", "ALERTS", 4, 3); }
 
     @Test
     void noRightLeaksIntoAnotherArea() throws IOException {

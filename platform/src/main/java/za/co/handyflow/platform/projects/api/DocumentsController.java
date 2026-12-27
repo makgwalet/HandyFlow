@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.projects.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -64,6 +66,13 @@ public class DocumentsController {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 documentService.getDocuments(TenantContext.getTenantIdAsObject(), projectId, type, liveOnly)
                         .stream().map(DocumentResponse::of).toList()));
+    }
+
+    @GetMapping("/{projectId}/documents/page")
+    @PreAuthorize("hasAuthority('PM_READ')")
+    @Operation(summary = "One page of the list /{projectId}/documents", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<DocumentResponse>>> getDocumentsPage(@PathVariable UUID projectId, @RequestParam(required = false) String type, @RequestParam(defaultValue = "false") boolean liveOnly, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(documentService.getDocumentsPage(TenantContext.getTenantIdAsObject(), projectId, type, liveOnly, ask).map(DocumentResponse::of)));
     }
 
     @GetMapping("/{projectId}/documents/revisions")

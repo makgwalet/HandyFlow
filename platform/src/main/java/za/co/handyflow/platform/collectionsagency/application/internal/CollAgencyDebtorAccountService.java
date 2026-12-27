@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.collectionsagency.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,6 +21,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class CollAgencyDebtorAccountService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final CollAgencyDebtorAccountRepository repository;
 
@@ -60,5 +68,15 @@ public class CollAgencyDebtorAccountService {
     CollAgencyDebtorAccount findActive(TenantId tenantId, UUID id) {
         return repository.findActiveById(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("CollAgencyDebtorAccount", id.toString()));
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #listAllForClient}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<CollAgencyDebtorAccount> pageAllForClient(TenantId tenantId, UUID clientId, ListRequest ask) {
+        return pages.page(ListQuery.of("collagency_debtor_accounts", tenantId).and("r.client_id = ?", clientId).and("r.deleted_at IS NULL").search("r.account_reference", "r.debtor_name")
+                        .newest("placedDate", ListQuery.Key.day("r.placed_date")).by("debtorName", ListQuery.Key.text("r.debtor_name")).newest("currentBalance", ListQuery.Key.number("r.current_balance")),
+                ask, CollAgencyDebtorAccount.class, CollAgencyDebtorAccount::getId, found -> found);
     }
 }

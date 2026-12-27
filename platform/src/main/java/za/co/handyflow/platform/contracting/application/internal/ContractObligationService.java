@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.contracting.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,6 +30,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class ContractObligationService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final ContractRepository contractRepo;
     private final ContractPartyRepository partyRepo;
@@ -226,5 +234,21 @@ public class ContractObligationService {
 
     private RenewalDecisionResponse toResponse(ContractRenewalDecision d) {
         return new RenewalDecisionResponse(d.getId(), d.getContractId(), d.getDecision(), d.getNote(), d.getDecidedAt(), d.getSuccessorContractId());
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #open}, one page at a time. Confidential contracts are left out before the page is cut, so a page is never short. */
+    @Transactional(readOnly = true)
+    public ListPage<ObligationResponse> openPage(TenantId tenantId, Integer dueWithinDays, boolean overdueOnly, ListRequest ask) {
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
+        LocalDate until = overdueOnly ? today.minusDays(1) : dueWithinDays == null ? null : today.plusDays(dueWithinDays);
+        return pages.page(ListQuery.of("contract_obligations", tenantId).and("r.status IN ('OPEN','IN_PROGRESS')").and("r.due_date <= ?", until).notIn("r.contract_id", hiddenContracts(tenantId))
+                        .search("r.title", "r.description").by("dueDate", ListQuery.Key.day("r.due_date")),
+                ask, ContractObligation.class, ContractObligation::getId, found -> {
+                    Map<UUID, Contract> contracts = contractRepo.findAllById(found.stream().map(ContractObligation::getContractId).collect(Collectors.toSet()))
+                            .stream().collect(Collectors.toMap(Contract::getId, Function.identity()));
+                    return found.stream().filter(o -> contracts.containsKey(o.getContractId())).map(o -> toResponse(o, contracts.get(o.getContractId()), today)).toList();
+                });
     }
 }

@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.clinic.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +42,13 @@ public class ClinicLabController {
             @RequestParam(required = false) String status) {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 labService.getResults(TenantContext.getTenantIdAsObject(), status)));
+    }
+
+    @GetMapping("/results/page")
+    @PreAuthorize("hasAuthority('CLINIC_RESULT_READ')")
+    @Operation(summary = "One page of the list /results", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<LabResultResponse>>> getResultsPage(@RequestParam(required = false) String status, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(labService.getResultsPage(TenantContext.getTenantIdAsObject(), status, ask)));
     }
 
     @GetMapping("/patients/{patientId}/results")

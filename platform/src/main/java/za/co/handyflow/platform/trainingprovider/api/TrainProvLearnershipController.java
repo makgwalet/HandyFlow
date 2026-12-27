@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.trainingprovider.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +41,13 @@ public class TrainProvLearnershipController {
     public ResponseEntity<ApiResponse<List<AgreementView>>> list(@RequestParam(required = false) UUID enrolmentId, @RequestParam(required = false) String status) {
         featureGuard.requireModule("trainingprovider");
         return ResponseEntity.ok(ApiResponse.success(service.list(TenantContext.getTenantIdAsObject(), enrolmentId, status)));
+    }
+
+    @GetMapping("/page")
+    @PreAuthorize(READ)
+    public ResponseEntity<ApiResponse<ListPage<AgreementView>>> page(@RequestParam(required = false) UUID enrolmentId, @RequestParam(required = false) String status, ListRequest ask) {
+        featureGuard.requireModule("trainingprovider");
+        return ResponseEntity.ok(ApiResponse.success(service.page(TenantContext.getTenantIdAsObject(), enrolmentId, status, ask)));
     }
 
     @GetMapping("/{id}")

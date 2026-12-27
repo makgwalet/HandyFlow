@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.projects.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -92,6 +97,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class DocumentService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private static final ZoneId ZONE = ZoneId.of("Africa/Johannesburg");
 
@@ -642,4 +650,19 @@ public class DocumentService {
     }
 
     private static String blankToNull(String s) { return (s == null || s.isBlank()) ? null : s.trim(); }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #getDocuments}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<ProjectDocument> getDocumentsPage(TenantId tenantId, UUID projectId, String type, boolean liveOnly, ListRequest ask) {
+        verifyProject(tenantId, projectId);
+        return pages.page(ListQuery.of("project_documents", tenantId).and("r.project_id = ?", projectId).and("r.document_type = ?", type == null ? null : type.trim().toUpperCase())
+                        .and(liveOnly ? "r.status IN ('CURRENT','FOR_REVIEW','APPROVED')" : "r.status <> 'VOIDED'").search("r.title", "r.document_number", "r.file_name")
+                        // A document without a number comes after those that have one, as before.
+                        .by("type", ListQuery.Key.text("r.document_type"), ListQuery.Key.number("CASE WHEN r.document_number IS NULL THEN 1 ELSE 0 END"),
+                                ListQuery.Key.text("COALESCE(r.document_number, '')"), ListQuery.Key.newestFirst("r.created_at"))
+                        .newest("createdAt", ListQuery.Key.time("r.created_at")).by("title", ListQuery.Key.text("r.title")),
+                ask, ProjectDocument.class, ProjectDocument::getId, found -> found);
+    }
 }

@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.clinic.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,6 +34,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class ClinicBillingService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final ClinicClaimRepository              claimRepo;
     private final ClinicConsultationRepository       consultationRepo;
@@ -285,7 +293,7 @@ public class ClinicBillingService {
                 : practitionerRepo.findAllByIds(tenantId, practitionerIds).stream()
                 .collect(Collectors.toMap(ClinicPractitioner::getId, ClinicPractitioner::getFullName));
 
-        Map<UUID, ClaimLedgerRules.Totals> ledgerTotals = ledger.totalsByClaim(tenantId.getValue());
+        Map<UUID, ClaimLedgerRules.Totals> ledgerTotals = ledger.totalsOf(tenantId.getValue(), claims.stream().map(ClinicClaim::getId).toList());
         return claims.stream()
                 .map(c -> toResponseWithNames(c, patientNames, practNames, ledgerTotals))
                 .toList();
@@ -589,6 +597,10 @@ public class ClinicBillingService {
     public List<PaymentResponse> getPayments(TenantId tenantId, String period) {
         Instant[] range = resolvePeriodRange(period);
         List<ClinicPayment> payments = paymentRepo.findByPeriod(tenantId, range[0], range[1]);
+        return paymentViews(tenantId, payments);
+    }
+
+    private List<PaymentResponse> paymentViews(TenantId tenantId, List<ClinicPayment> payments) {
         if (payments.isEmpty()) return List.of();
 
         Set<UUID> patientIds = payments.stream()
@@ -720,5 +732,16 @@ public class ClinicBillingService {
                 lines, c.getCreatedAt(),
                 t.paid(), t.writtenOff(), t.credited(), ClaimLedgerRules.outstanding(c.getSchemePortion(), t),
                 c.getNotes(), c.getCorrectsClaimId());
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #getPayments}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<PaymentResponse> getPaymentsPage(TenantId tenantId, String period, ListRequest ask) {
+        Instant[] range = resolvePeriodRange(period);
+        return pages.page(ListQuery.of("clinic_payments", tenantId).and("r.recorded_at >= ?", range[0]).and("r.recorded_at < ?", range[1])
+                        .search("r.reference").newest("recordedAt", ListQuery.Key.time("r.recorded_at")).newest("amount", ListQuery.Key.number("r.amount")),
+                ask, ClinicPayment.class, ClinicPayment::getId, found -> paymentViews(tenantId, found));
     }
 }

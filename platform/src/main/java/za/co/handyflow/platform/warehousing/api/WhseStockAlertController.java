@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.warehousing.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -62,6 +64,14 @@ public class WhseStockAlertController {
     public ResponseEntity<ApiResponse<List<WhseStockAlertService.Threshold>>> thresholds(@RequestParam(required = false) UUID warehouseId, @RequestParam(required = false) UUID itemId) {
         featureGuard.requireModule("warehousing");
         return ResponseEntity.ok(ApiResponse.success(service.thresholds(TenantContext.getTenantIdAsObject(), warehouseId, itemId)));
+    }
+
+    @GetMapping("/thresholds/page")
+    @PreAuthorize(READ)
+    @Operation(summary = "One page of the list /thresholds", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<WhseStockAlertService.Threshold>>> thresholdsPage(@RequestParam(required = false) UUID warehouseId, @RequestParam(required = false) UUID itemId, ListRequest ask) {
+        featureGuard.requireModule("warehousing");
+        return ResponseEntity.ok(ApiResponse.success(service.thresholdsPage(TenantContext.getTenantIdAsObject(), warehouseId, itemId, ask)));
     }
 
     @PutMapping("/thresholds")

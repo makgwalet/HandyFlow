@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.supplychain.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -187,12 +189,26 @@ public class ScmController {
                 scmService.getInventory(TenantContext.getTenantIdAsObject(), locationId)));
     }
 
+    @GetMapping("/inventory/page")
+    @PreAuthorize("hasAuthority('SCM_READ')")
+    @Operation(summary = "One page of the list /inventory", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<ScInventory>>> getInventoryPage(@RequestParam(required = false) UUID locationId, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(scmService.getInventoryPage(TenantContext.getTenantIdAsObject(), locationId, ask)));
+    }
+
     @GetMapping("/inventory/low-stock")
     @PreAuthorize("hasAuthority('SCM_READ')")
     @Operation(summary = "Items at or below their reorder point")
     public ResponseEntity<ApiResponse<List<ScInventory>>> getLowStock() {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 scmService.getLowStockAlerts(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/inventory/low-stock/page")
+    @PreAuthorize("hasAuthority('SCM_READ')")
+    @Operation(summary = "One page of the list /inventory/low-stock", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<ScInventory>>> getLowStockPage(ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(scmService.getLowStockPage(TenantContext.getTenantIdAsObject(), ask)));
     }
 
     @PostMapping("/inventory/opening")

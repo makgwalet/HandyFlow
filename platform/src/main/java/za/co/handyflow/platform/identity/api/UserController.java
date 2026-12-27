@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.identity.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,6 +61,13 @@ public class UserController {
     public ResponseEntity<ApiResponse<List<UserResponse>>> getUsers() {
         return ResponseEntity.ok(ApiResponse.success(
                 userService.getUsers(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/users/page")
+    @PreAuthorize("hasAuthority('USER_READ')")
+    @Operation(summary = "One page of the list /users", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<UserListItem>>> getUsersPage(@RequestParam(required = false) String status, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(userService.getUsersPage(TenantContext.getTenantIdAsObject(), status, ask)));
     }
 
     @GetMapping("/users/{id}")
@@ -128,6 +137,13 @@ public class UserController {
     public ResponseEntity<ApiResponse<List<InvitationResponse>>> getInvitations() {
         return ResponseEntity.ok(ApiResponse.success(
                 userService.getInvitations(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/invitations/page")
+    @PreAuthorize("hasAuthority('USER_INVITE')")
+    @Operation(summary = "One page of the list /invitations", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<InvitationResponse>>> getInvitationsPage(@RequestParam(required = false) String status, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(userService.getInvitationsPage(TenantContext.getTenantIdAsObject(), status, ask)));
     }
 
     @PostMapping("/invitations/{id}/resend")

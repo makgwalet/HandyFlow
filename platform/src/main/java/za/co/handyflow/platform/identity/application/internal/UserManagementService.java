@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.identity.application.internal;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class UserManagementService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final UserRepository           userRepository;
     private final RoleRepository           roleRepository;
@@ -698,5 +702,28 @@ public class UserManagementService {
         }
         securitySweep.revokeAllActiveSessionsForUser(userId);
         log.info("User changed password: userId={}", userId);
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #getUsers}, one page at a time and without anybody's rights: a list of people does not need them. */
+    @Transactional(readOnly = true)
+    public ListPage<UserListItem> getUsersPage(TenantId tenantId, String status, ListRequest ask) {
+        return pages.rows(ListQuery.of("users", tenantId).and("r.member_type <> 'WORKER'").and("r.status = ?", status == null ? null : status.trim().toUpperCase())
+                        .search("r.first_name || ' ' || r.last_name", "r.email", "r.job_title", "r.department")
+                        .by("lastName", ListQuery.Key.text("r.last_name"), ListQuery.Key.text("r.first_name")).by("email", ListQuery.Key.text("r.email")).newest("createdAt", ListQuery.Key.time("r.created_at")),
+                ask, "r.id, r.email, r.first_name, r.last_name, r.phone, r.job_title, r.department, r.status, r.created_at, "
+                        + "ARRAY(SELECT ro.name::text FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id WHERE ur.user_id = r.id ORDER BY 1)",
+                (rs, i) -> new UserListItem(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8),
+                        List.of((String[]) rs.getArray(10).getArray()), rs.getTimestamp(9).toInstant()));
+    }
+
+    /** {@link #getInvitations}, one page at a time. Not read-only for the same reason. */
+    @Transactional
+    public ListPage<InvitationResponse> getInvitationsPage(TenantId tenantId, String status, ListRequest ask) {
+        invitationRepository.markExpired(java.time.Instant.now(), UserInvitation.InvitationStatus.PENDING, UserInvitation.InvitationStatus.EXPIRED);
+        return pages.page(ListQuery.of("user_invitations", tenantId).and("r.status = ?", status == null ? null : status.trim().toUpperCase())
+                        .search("r.email", "COALESCE(r.first_name, '') || ' ' || COALESCE(r.last_name, '')").newest("createdAt", ListQuery.Key.time("r.created_at")).by("email", ListQuery.Key.text("r.email")),
+                ask, UserInvitation.class, UserInvitation::getId, found -> found.stream().map(this::toInvitationResponse).toList());
     }
 }

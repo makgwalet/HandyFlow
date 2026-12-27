@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.hr.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -34,6 +39,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class PayAdjustmentService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private static final ZoneId ZONE = ZoneId.of("Africa/Johannesburg");
 
@@ -207,5 +215,15 @@ public class PayAdjustmentService {
 
     private HrEmployee employee(TenantId tenantId, UUID id) {
         return employeeRepo.findActiveById(tenantId, id).orElseThrow(() -> new ResourceNotFoundException("Employee", id.toString()));
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<View> page(TenantId tenantId, String status, ListRequest ask) {
+        return pages.page(ListQuery.of("hr_pay_adjustments", tenantId).and("r.status = ?", status == null ? null : status.trim().toUpperCase()).search("r.description")
+                        .newest("createdAt", ListQuery.Key.time("r.created_at")),
+                ask, HrPayAdjustment.class, HrPayAdjustment::getId, found -> views(tenantId, found));
     }
 }

@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.warehousing.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.data.domain.Page;
@@ -22,6 +27,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class WhseItemService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final WhseItemRepository repository;
     private final WhseClientService clientService;
@@ -159,5 +167,15 @@ public class WhseItemService {
     WhseItem findActive(TenantId tenantId, UUID id) {
         return repository.findActiveById(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("WhseItem", id.toString()));
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #listAllActiveForClient}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<WhseItem> pageAllActiveForClient(TenantId tenantId, UUID clientId, ListRequest ask) {
+        return pages.page(ListQuery.of("whse_items", tenantId).and("r.client_id = ?", clientId).and("r.deleted_at IS NULL").search("r.sku", "r.description", "r.barcode")
+                        .by("sku", ListQuery.Key.text("r.sku")).by("description", ListQuery.Key.text("r.description")),
+                ask, WhseItem.class, WhseItem::getId, found -> found);
     }
 }

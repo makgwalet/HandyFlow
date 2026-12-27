@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.hr.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -31,6 +36,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class OvertimeService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final HrOvertimeClaimRepository claimRepo;
     private final HrEmployeeRepository employeeRepo;
@@ -209,5 +217,19 @@ public class OvertimeService {
 
     private HrOvertimeClaim claim(TenantId tenantId, UUID id) {
         return claimRepo.findByTenantAndId(tenantId, id).orElseThrow(() -> new ResourceNotFoundException("OvertimeClaim", id.toString()));
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time, with the same rule on who sees whom. */
+    @Transactional(readOnly = true)
+    public ListPage<Claim> page(TenantId tenantId, String status, Set<String> held, UUID actor, ListRequest ask) {
+        Set<UUID> team = null;
+        if (HrAccess.teamOnly(held)) team = viewService.teamOf(tenantId, actor);
+        else if (!HrAccess.seesAll(held) && !canDecide(held)) throw new AccessDeniedException("You do not have access to everyone's overtime. Use My overtime.");
+        return pages.page(ListQuery.of("hr_overtime_claims", tenantId).and("r.status = ?", status == null ? null : status.trim().toUpperCase()).in("r.employee_id", team)
+                        .search("(SELECT e.first_name || ' ' || e.last_name || ' ' || e.employee_number FROM hr_employees e WHERE e.id = r.employee_id AND e.tenant_id = r.tenant_id)")
+                        .newest("workDate", ListQuery.Key.day("r.work_date")).newest("createdAt", ListQuery.Key.instant("r.created_at")),
+                ask, HrOvertimeClaim.class, HrOvertimeClaim::getId, found -> views(tenantId, found, held));
     }
 }

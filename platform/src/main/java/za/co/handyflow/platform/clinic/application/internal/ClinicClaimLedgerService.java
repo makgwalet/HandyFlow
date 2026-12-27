@@ -43,6 +43,15 @@ public class ClinicClaimLedgerService {
         return out;
     }
 
+    /** As {@link #totalsByClaim}, for these claims only. */
+    public Map<UUID, Totals> totalsOf(UUID tenantId, java.util.Collection<UUID> claimIds) {
+        Map<UUID, Totals> out = new HashMap<>();
+        if (claimIds.isEmpty()) return out;
+        jdbc.query(TOTALS_SELECT + "AND c.id = ANY(string_to_array(?, ',')::uuid[])", rs -> { out.put((UUID) rs.getObject(1), totals(rs)); },
+                tenantId, tenantId, tenantId, tenantId, String.join(",", claimIds.stream().map(UUID::toString).toList()));
+        return out;
+    }
+
     public Totals totals(UUID tenantId, UUID claimId) {
         List<Totals> r = jdbc.query(TOTALS_SELECT + "AND c.id = ?", (rs, i) -> totals(rs), tenantId, tenantId, tenantId, tenantId, claimId);
         return r.isEmpty() ? Totals.NONE : r.get(0);

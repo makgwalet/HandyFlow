@@ -61,6 +61,10 @@ public interface FuelReceiptRepository extends JpaRepository<FuelReceipt, UUID> 
     @Query("SELECT r.purchaseOrderId, SUM(r.litresReceived) FROM FuelReceipt r WHERE r.tenantId = :tenantId AND r.purchaseOrderId IS NOT NULL AND r.deletedAt IS NULL AND r.reversedAt IS NULL GROUP BY r.purchaseOrderId")
     List<Object[]> sumReceivedByPo(TenantId tenantId);
 
+    /** Same, for these orders only. */
+    @Query("SELECT r.purchaseOrderId, SUM(r.litresReceived) FROM FuelReceipt r WHERE r.tenantId = :tenantId AND r.purchaseOrderId IN :orderIds AND r.deletedAt IS NULL AND r.reversedAt IS NULL GROUP BY r.purchaseOrderId")
+    List<Object[]> sumReceivedFor(TenantId tenantId, java.util.Collection<UUID> orderIds);
+
     @Query("SELECT r FROM FuelReceipt r WHERE r.tenantId = :tenantId AND r.purchaseOrderId = :poId AND r.deletedAt IS NULL ORDER BY r.receivedAt")
     List<FuelReceipt> findByPo(TenantId tenantId, UUID poId);
 

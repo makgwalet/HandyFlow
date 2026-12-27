@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.trainingprovider.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +52,13 @@ public class TrainProvLearnerController {
                                                                @RequestParam(required = false) String q) {
         featureGuard.requireModule("trainingprovider");
         return ResponseEntity.ok(ApiResponse.success(learners.list(TenantContext.getTenantIdAsObject(), status, clientId, q)));
+    }
+
+    @GetMapping("/learners/page")
+    @PreAuthorize(READ)
+    public ResponseEntity<ApiResponse<ListPage<LearnerView>>> page(@RequestParam(required = false) String status, @RequestParam(required = false) UUID clientId, ListRequest ask) {
+        featureGuard.requireModule("trainingprovider");
+        return ResponseEntity.ok(ApiResponse.success(learners.page(TenantContext.getTenantIdAsObject(), status, clientId, ask)));
     }
 
     @GetMapping("/learners/{id}")
@@ -108,6 +117,13 @@ public class TrainProvLearnerController {
         return ResponseEntity.ok(ApiResponse.success(enrolments.applications(TenantContext.getTenantIdAsObject(), status, learnerId, programmeId)));
     }
 
+    @GetMapping("/applications/page")
+    @PreAuthorize(READ)
+    public ResponseEntity<ApiResponse<ListPage<ApplicationView>>> applicationsPage(@RequestParam(required = false) String status, @RequestParam(required = false) UUID learnerId, @RequestParam(required = false) UUID programmeId, ListRequest ask) {
+        featureGuard.requireModule("trainingprovider");
+        return ResponseEntity.ok(ApiResponse.success(enrolments.applicationsPage(TenantContext.getTenantIdAsObject(), status, learnerId, programmeId, ask)));
+    }
+
     @GetMapping("/applications/{id}")
     @PreAuthorize(READ)
     public ResponseEntity<ApiResponse<ApplicationDetail>> application(@PathVariable UUID id) {
@@ -141,6 +157,13 @@ public class TrainProvLearnerController {
                                                                       @RequestParam(required = false) UUID programmeId) {
         featureGuard.requireModule("trainingprovider");
         return ResponseEntity.ok(ApiResponse.success(enrolments.enrolments(TenantContext.getTenantIdAsObject(), status, learnerId, programmeId)));
+    }
+
+    @GetMapping("/learner-enrolments/page")
+    @PreAuthorize(READ)
+    public ResponseEntity<ApiResponse<ListPage<EnrolmentView>>> enrolmentsPage(@RequestParam(required = false) String status, @RequestParam(required = false) UUID learnerId, @RequestParam(required = false) UUID programmeId, ListRequest ask) {
+        featureGuard.requireModule("trainingprovider");
+        return ResponseEntity.ok(ApiResponse.success(enrolments.enrolmentsPage(TenantContext.getTenantIdAsObject(), status, learnerId, programmeId, ask)));
     }
 
     @GetMapping("/learner-enrolments/{id}")

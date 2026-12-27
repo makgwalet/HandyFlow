@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.earthmoving.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,6 +35,14 @@ public class EarthHireController {
     public ResponseEntity<ApiResponse<List<HireChargeResponse>>> list(@RequestParam(required = false) String status) {
         featureGuard.requireModule("earthmoving");
         return ResponseEntity.ok(ApiResponse.success("Hire charges", hire.list(TenantContext.getTenantIdAsObject(), status)));
+    }
+
+    @GetMapping("/page")
+    @PreAuthorize("hasAuthority('EARTHMOVING_READ')")
+    @Operation(summary = "One page of the list above", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<HireChargeResponse>>> page(@RequestParam(required = false) String status, ListRequest ask) {
+        featureGuard.requireModule("earthmoving");
+        return ResponseEntity.ok(ApiResponse.success(hire.page(TenantContext.getTenantIdAsObject(), status, ask)));
     }
 
     @PostMapping("/preview")

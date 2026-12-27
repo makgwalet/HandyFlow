@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.trainingprovider.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,6 +35,9 @@ import java.util.function.Supplier;
 @Service
 @RequiredArgsConstructor
 public class TrainProvLearnerService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final TrainProvLearnerRepository learners;
     private final TrainProvLearnerEnrolmentRepository enrolments;
@@ -193,5 +201,15 @@ public class TrainProvLearnerService {
         } catch (IllegalArgumentException e) {
             throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "TP_LEARNER_INVALID");
         }
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<LearnerView> page(TenantId t, String status, UUID clientId, ListRequest ask) {
+        return pages.page(ListQuery.of("trainprov_learners", t).and("r.status = ?", status).and("r.client_id = ?", clientId)
+                        .search("r.first_names || ' ' || r.surname", "r.learner_no", "r.id_number").by("surname", ListQuery.Key.text("r.surname"), ListQuery.Key.text("r.first_names")).newest("createdAt", ListQuery.Key.instant("r.created_at")),
+                ask, TrainProvLearner.class, TrainProvLearner::getId, found -> found.stream().<LearnerView>map(l -> view(t, l, false)).toList());
     }
 }

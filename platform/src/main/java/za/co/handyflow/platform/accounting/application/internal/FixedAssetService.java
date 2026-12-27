@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.accounting.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +31,9 @@ import java.util.*;
  */
 @Service
 public class FixedAssetService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     /** A depreciation line counts while its journal is a live draft or posted. */
     private static final String VALID_JOURNAL = "j.status IN ('DRAFT', 'POSTED') AND j.deleted_at IS NULL";
@@ -315,5 +323,15 @@ public class FixedAssetService {
                 (rs, n) -> rs.getString(1) + "|" + rs.getString(2), accountId, tenantId.getValue());
         String[] p = info.isEmpty() ? new String[]{"?", "?"} : info.get(0).split("\\|", 2);
         return new ReconRow(accountId, p[0], p[1], role, ledger, register, FixedAssetRules.difference(ledger, register));
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<Asset> page(TenantId tenantId, ListRequest ask) {
+        return pages.page(ListQuery.of("acc_asset_register", tenantId).search("r.asset_number", "r.name", "r.serial_number", "r.location")
+                        .by("assetNumber", ListQuery.Key.text("r.asset_number")).by("name", ListQuery.Key.text("r.name")).newest("acquiredOn", ListQuery.Key.day("r.acquired_on")),
+                ask, ids -> jdbc.query(ASSET_SELECT + " AND a.id = ANY(string_to_array(?, ',')::uuid[])", (rs, n) -> map(rs), tenantId.getValue(), ListQuery.joined(ids)), Asset::id, found -> found);
     }
 }

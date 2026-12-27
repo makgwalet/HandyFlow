@@ -30,6 +30,11 @@ public interface HrAttendanceEntryRepository extends JpaRepository<HrAttendanceE
               AND e.status = 'ACTIVE' AND e.workDate BETWEEN :from AND :to ORDER BY e.employeeId, e.clockIn""")
     List<HrAttendanceEntry> forTenant(TenantId tenantId, LocalDate from, LocalDate to);
 
+    @Query("""
+            SELECT e FROM HrAttendanceEntry e WHERE e.tenantId = :#{#tenantId.value} AND e.employeeId IN :employeeIds
+              AND e.status = 'ACTIVE' AND e.workDate BETWEEN :from AND :to ORDER BY e.employeeId, e.clockIn""")
+    List<HrAttendanceEntry> forEmployees(TenantId tenantId, java.util.Collection<UUID> employeeIds, LocalDate from, LocalDate to);
+
     /** Entries that overlap the span, other than the one being changed (pass a random id when adding). */
     @Query("""
             SELECT e FROM HrAttendanceEntry e WHERE e.tenantId = :#{#tenantId.value} AND e.employeeId = :employeeId

@@ -1,5 +1,11 @@
 package za.co.handyflow.platform.crm.application.internal;
 
+import za.co.handyflow.platform.crm.domain.model.Customer;
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +25,9 @@ import za.co.handyflow.platform.shared.TenantId;
 @Service
 @RequiredArgsConstructor
 public class LeadScoringService {
+
+    @Autowired(required = false)
+    private ListPages pages;
     static final int MAX_RULES = 50;
 
     private final ScoringRuleRepository ruleRepository;
@@ -61,12 +70,18 @@ public class LeadScoringService {
     /** The score, band and reasons of every active lead. */
     @Transactional(readOnly = true)
     public List<LeadScoreResponse> scores(TenantId tenantId) {
-        List<LeadScoring.Rule> rules = ruleRepository.findAllActive(tenantId).stream().filter(ScoringRule::isActive)
+        List<LeadScoring.Rule> rules = activeRules(tenantId);
+        return customerRepository.findAllActiveLeads(tenantId).stream().map(c -> score(rules, c)).toList();
+    }
+
+    private List<LeadScoring.Rule> activeRules(TenantId tenantId) {
+        return ruleRepository.findAllActive(tenantId).stream().filter(ScoringRule::isActive)
                 .map(r -> new LeadScoring.Rule(r.getName(), new Condition(r.getField(), r.getOp(), r.getValue()), r.getPoints())).toList();
-        return customerRepository.findAllActiveLeads(tenantId).stream().map(c -> {
-            var res = LeadScoring.score(rules, LeadFacts.of(c));
-            return new LeadScoreResponse(c.getId(), res.score(), res.band(), res.reasons());
-        }).toList();
+    }
+
+    private static LeadScoreResponse score(List<LeadScoring.Rule> rules, Customer c) {
+        var res = LeadScoring.score(rules, LeadFacts.of(c));
+        return new LeadScoreResponse(c.getId(), res.score(), res.band(), res.reasons());
     }
 
     private ScoringRule require(TenantId tenantId, UUID id) {
@@ -76,5 +91,16 @@ public class LeadScoringService {
     static ScoringRuleResponse toResponse(ScoringRule r) {
         return new ScoringRuleResponse(r.getId(), r.getName(), r.getField(), r.getOp(), r.getValue(), r.getPoints(), r.isActive(),
                 LeadConditions.describe(new Condition(r.getField(), r.getOp(), r.getValue())));
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #scores}, one page at a time, the newest lead first. The score is worked out here, so a page cannot be sorted by it. */
+    @Transactional(readOnly = true)
+    public ListPage<LeadScoreResponse> scoresPage(TenantId tenantId, ListRequest ask) {
+        List<LeadScoring.Rule> rules = activeRules(tenantId);
+        return pages.page(ListQuery.of("customers", tenantId).and("r.deleted_at IS NULL").and("r.customer_type = 'LEAD' OR r.pipeline_stage IS NOT NULL").search("r.name", "r.email")
+                        .newest("createdAt", ListQuery.Key.time("r.created_at")).by("name", ListQuery.Key.text("r.name")),
+                ask, Customer.class, Customer::getId, found -> found.stream().map(c -> score(rules, c)).toList());
     }
 }

@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.hr.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +63,14 @@ public class PayAdjustmentController {
     public ResponseEntity<ApiResponse<List<View>>> list(@RequestParam(required = false) String status, Authentication authentication) {
         if (!PayrollAccess.canReview(authentication)) throw new AccessDeniedException("You may not see bonuses and back pay.");
         return ResponseEntity.ok(ApiResponse.success(service.list(TenantContext.getTenantIdAsObject(), status)));
+    }
+
+    @GetMapping("/pay-adjustments/page")
+    @PreAuthorize("T(za.co.handyflow.platform.hr.application.internal.PayrollAccess).canReview(authentication)")
+    @Operation(summary = "One page of the list /pay-adjustments", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<View>>> page(@RequestParam(required = false) String status, Authentication authentication, ListRequest ask) {
+        if (!PayrollAccess.canReview(authentication)) throw new AccessDeniedException("You may not see bonuses and back pay.");
+        return ResponseEntity.ok(ApiResponse.success(service.page(TenantContext.getTenantIdAsObject(), status, ask)));
     }
 
     @GetMapping("/employees/{id}/pay-adjustments")

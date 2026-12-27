@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.workers.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -51,6 +53,13 @@ public class WorkerAdminController {
     @GetMapping("/workers")
     @PreAuthorize("hasAnyAuthority('WORKER_MANAGE', 'DEVICE_MANAGE')")
     public ResponseEntity<ApiResponse<List<Workers.Worker>>> list() { return ok(workers.list(tenant())); }
+
+    @GetMapping("/workers/page")
+    @PreAuthorize("hasAnyAuthority('WORKER_MANAGE', 'DEVICE_MANAGE')")
+    @Operation(summary = "One page of the list /workers", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<Workers.Worker>>> page(ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(workers.page(tenant(), ask)));
+    }
 
     @GetMapping("/workers/options")
     @PreAuthorize("hasAuthority('WORKER_MANAGE')")

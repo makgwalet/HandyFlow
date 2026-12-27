@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.insurancebrokerage.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -48,6 +50,14 @@ public class InsBrokClientController {
         featureGuard.requireModule("insurancebrokerage");
         return ResponseEntity.ok(ApiResponse.success(
                 clientService.listAll(TenantContext.getTenantIdAsObject()).stream().map(this::toResponse).toList()));
+    }
+
+    @GetMapping("/all/page")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "One page of the list /all", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<InsBrokClientResponse>>> pageAll(ListRequest ask) {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok(ApiResponse.success(clientService.pageAll(TenantContext.getTenantIdAsObject(), ask).map(this::toResponse)));
     }
 
     @GetMapping("/{id}")

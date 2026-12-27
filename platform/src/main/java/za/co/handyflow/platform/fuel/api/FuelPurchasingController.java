@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.fuel.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +36,13 @@ public class FuelPurchasingController {
     public ResponseEntity<ApiResponse<List<PurchaseOrderResponse>>> list() {
         featureGuard.requireModule("fuel");
         return ResponseEntity.ok(ApiResponse.success(purchasing.list(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/page")
+    @PreAuthorize("hasAuthority('FUEL_READ')")
+    public ResponseEntity<ApiResponse<ListPage<PurchaseOrderResponse>>> page(ListRequest ask) {
+        featureGuard.requireModule("fuel");
+        return ResponseEntity.ok(ApiResponse.success(purchasing.page(TenantContext.getTenantIdAsObject(), ask)));
     }
 
     @GetMapping("/{id}/match")

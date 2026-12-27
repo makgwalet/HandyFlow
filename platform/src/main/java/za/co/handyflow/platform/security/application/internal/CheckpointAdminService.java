@@ -1,6 +1,11 @@
 // security/application/internal/CheckpointAdminService.java
 package za.co.handyflow.platform.security.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +31,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CheckpointAdminService {
 
+    @Autowired(required = false)
+    private ListPages pages;
+
     private final JdbcTemplate jdbc;
     private final CheckpointRepository checkpoints;
 
@@ -41,6 +49,10 @@ public class CheckpointAdminService {
 
     @Transactional(readOnly = true)
     List<Row> list(TenantId tenantId, UUID siteId, boolean includeInactive, Instant now, java.util.Set<UUID> allowed) {
+        return rows(tenantId, SiteScopeRules.siteClause("c.site_id", siteId, allowed) + (includeInactive ? "" : " AND c.active = TRUE"), SiteScopeRules.siteArgs(siteId, allowed), now);
+    }
+
+    private List<Row> rows(TenantId tenantId, String limit, List<Object> values, Instant now) {
         StringBuilder sql = new StringBuilder("""
                 SELECT c.id, c.site_id, s.name AS site_name, c.name, c.description, c.active,
                        c.nfc_tag_uid IS NOT NULL AS has_nfc, c.ble_beacon_id IS NOT NULL AS has_ble, s.require_signed_qr,
@@ -51,9 +63,8 @@ public class CheckpointAdminService {
                 FROM security_checkpoints c JOIN security_sites s ON s.id = c.site_id
                 WHERE c.tenant_id = ?""");
         List<Object> p = new ArrayList<>(List.of(Timestamp.from(now.minus(Duration.ofDays(30))), tenantId.getValue()));
-        sql.append(SiteScopeRules.siteClause("c.site_id", siteId, allowed));
-        p.addAll(SiteScopeRules.siteArgs(siteId, allowed));
-        if (!includeInactive) sql.append(" AND c.active = TRUE");
+        sql.append(limit);
+        p.addAll(values);
         sql.append(" ORDER BY s.name, c.sort_order, c.name");
         return jdbc.query(sql.toString(), (rs, n) -> {
             Timestamp last = rs.getTimestamp("last_scan");
@@ -113,4 +124,16 @@ public class CheckpointAdminService {
     }
 
     private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s.trim(); }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<Row> page(TenantId tenantId, UUID siteId, boolean includeInactive, java.util.Set<UUID> allowed, ListRequest ask) {
+        ListQuery query = ListQuery.of("security_checkpoints", tenantId).join("JOIN security_sites s ON s.id = r.site_id AND s.tenant_id = r.tenant_id")
+                .and("r.site_id = ?", siteId).in("r.site_id", allowed);
+        if (!includeInactive) query.and("r.active = TRUE");
+        return pages.page(query.search("r.name", "s.name").by("site", ListQuery.Key.text("s.name"), ListQuery.Key.number("r.sort_order"), ListQuery.Key.text("r.name")).by("name", ListQuery.Key.text("r.name")),
+                ask, ids -> rows(tenantId, " AND c.id = ANY(string_to_array(?, ',')::uuid[])", List.of(ListQuery.joined(ids)), Instant.now()), Row::id, found -> found);
+    }
 }

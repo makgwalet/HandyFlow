@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.contracting.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,6 +35,13 @@ public class ContractObligationController {
     public ResponseEntity<ApiResponse<List<ObligationResponse>>> open(@RequestParam(required = false) Integer dueWithinDays,
                                                                       @RequestParam(defaultValue = "false") boolean overdueOnly) {
         return ResponseEntity.ok(ApiResponse.success("Obligations", service.open(TenantContext.getTenantIdAsObject(), dueWithinDays, overdueOnly)));
+    }
+
+    @GetMapping("/obligations/page")
+    @PreAuthorize(READ)
+    @Operation(summary = "One page of the list /obligations", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<ObligationResponse>>> openPage(@RequestParam(required = false) Integer dueWithinDays, @RequestParam(defaultValue = "false") boolean overdueOnly, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(service.openPage(TenantContext.getTenantIdAsObject(), dueWithinDays, overdueOnly, ask)));
     }
 
     @GetMapping("/obligations/summary")

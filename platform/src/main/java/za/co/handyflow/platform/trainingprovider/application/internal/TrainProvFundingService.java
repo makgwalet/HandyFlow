@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.trainingprovider.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,6 +36,9 @@ import java.util.function.Supplier;
 @Service
 @RequiredArgsConstructor
 public class TrainProvFundingService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final TrainProvFunderRepository funders;
     private final TrainProvEnrolmentFundingRepository links;
@@ -150,5 +158,15 @@ public class TrainProvFundingService {
         } catch (IllegalArgumentException e) {
             throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "TP_FUNDING_INVALID");
         }
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #listLinks}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<LinkView> linksPage(TenantId t, UUID enrolmentId, UUID funderId, String status, ListRequest ask) {
+        return pages.page(ListQuery.of("trainprov_enrolment_funding", t).and("r.enrolment_id = ?", enrolmentId).and("r.funder_id = ?", funderId).and("r.status = ?", blank(status))
+                        .search("r.agreement_ref", "r.funder_reference").newest("fundedFrom", ListQuery.Key.day("r.funded_from"), ListQuery.Key.instant("r.created_at")),
+                ask, TrainProvEnrolmentFunding.class, TrainProvEnrolmentFunding::getId, found -> found.stream().<LinkView>map(l -> linkView(t, l)).toList());
     }
 }

@@ -2,6 +2,8 @@
 
 package za.co.handyflow.platform.security.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import za.co.handyflow.platform.security.application.internal.SiteScopeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -91,6 +93,14 @@ public class ShiftController {
         java.util.Set<UUID> allowed = allowed();
         return ResponseEntity.ok(ApiResponse.success(
                 shiftService.getRange(TenantContext.getTenantIdAsObject(), from, to, allowed)));
+    }
+
+    @GetMapping("/range/page")
+    @PreAuthorize("hasAuthority('SECURITY_READ')")
+    @Operation(summary = "One page of the list /range", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<ShiftResponse>>> getRangePage(@RequestParam java.time.Instant from, @RequestParam java.time.Instant to, ListRequest ask) {
+        featureGuard.requireModule("security");
+        return ResponseEntity.ok(ApiResponse.success(shiftService.getRangePage(TenantContext.getTenantIdAsObject(), from, to, allowed(), ask)));
     }
 
     @PostMapping

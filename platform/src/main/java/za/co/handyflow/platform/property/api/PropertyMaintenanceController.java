@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.property.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,13 @@ public class PropertyMaintenanceController {
     public ResponseEntity<ApiResponse<List<MaintenanceRow>>> list(@RequestParam(required = false) String status) {
         featureGuard.requireModule("property");
         return ResponseEntity.ok(ApiResponse.success(service.staffList(TenantContext.getTenantIdAsObject(), status)));
+    }
+
+    @GetMapping("/page")
+    @PreAuthorize("hasAuthority('PROPERTY_READ')")
+    public ResponseEntity<ApiResponse<ListPage<MaintenanceRow>>> page(@RequestParam(required = false) String status, ListRequest ask) {
+        featureGuard.requireModule("property");
+        return ResponseEntity.ok(ApiResponse.success(service.staffPage(TenantContext.getTenantIdAsObject(), status, ask)));
     }
 
     @PutMapping("/{id}")

@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.hr.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,6 +33,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class AttendanceService implements AttendanceRegister {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private static final int MAX_DAYS = 62;
 
@@ -173,13 +181,17 @@ public class AttendanceService implements AttendanceRegister {
         } else if (!HrAccess.seesAll(held) && !canManage(held)) {
             throw new AccessDeniedException("You do not have access to the attendance register.");
         }
-        Map<UUID, List<HrAttendanceEntry>> entries = entryRepo.forTenant(tenantId, from, to).stream().collect(Collectors.groupingBy(HrAttendanceEntry::getEmployeeId));
+        List<HrLeaveRequest> leave = people.isEmpty() ? List.of() : leaveRepo.approvedFor(tenantId, people.stream().map(HrEmployee::getId).toList(), from, to);
+        return registerRows(tenantId, people, from, to, entryRepo.forTenant(tenantId, from, to), leave);
+    }
+
+    private List<RegisterRow> registerRows(TenantId tenantId, List<HrEmployee> people, LocalDate from, LocalDate to, List<HrAttendanceEntry> allEntries, List<HrLeaveRequest> allLeave) {
+        Map<UUID, List<HrAttendanceEntry>> entries = allEntries.stream().collect(Collectors.groupingBy(HrAttendanceEntry::getEmployeeId));
         Set<LocalDate> holidays = new HashSet<>(holidayRepo.datesBetween(from, to));
-        Map<UUID, List<HrLeaveRequest>> leave = new HashMap<>();
-        for (HrEmployee e : people) leave.put(e.getId(), approvedLeave(tenantId, e.getId(), from, to));
+        Map<UUID, List<HrLeaveRequest>> leave = allLeave.stream().collect(Collectors.groupingBy(HrLeaveRequest::getEmployeeId));
         List<RegisterRow> out = new ArrayList<>();
         for (HrEmployee e : people) {
-            Timesheet t = build(tenantId, e, from, to, entries.getOrDefault(e.getId(), List.of()), holidays, leave.get(e.getId()), Map.of(), false);
+            Timesheet t = build(tenantId, e, from, to, entries.getOrDefault(e.getId(), List.of()), holidays, leave.getOrDefault(e.getId(), List.of()), Map.of(), false);
             int present = 0, late = 0, absent = 0, onLeave = 0, flagged = 0;
             for (Day d : t.days()) {
                 switch (d.status()) {
@@ -410,5 +422,23 @@ public class AttendanceService implements AttendanceRegister {
 
     private HrAttendanceEntry entry(TenantId tenantId, UUID id) {
         return entryRepo.findByTenantAndId(tenantId, id).orElseThrow(() -> new ResourceNotFoundException("AttendanceEntry", id.toString()));
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #register}, one page of people at a time. Only their entries and leave are read. */
+    @Transactional
+    public ListPage<RegisterRow> registerPage(TenantId tenantId, LocalDate from, LocalDate to, Set<String> held, UUID actor, ListRequest ask) {
+        checkRange(from, to);
+        Set<UUID> team = null;
+        if (HrAccess.teamOnly(held)) team = viewService.teamOf(tenantId, actor);
+        else if (!HrAccess.seesAll(held) && !canManage(held)) throw new AccessDeniedException("You do not have access to the attendance register.");
+        return pages.page(ListQuery.of("hr_employees", tenantId).and("r.status = 'ACTIVE' AND r.deleted_at IS NULL").in("r.id", team)
+                        .search("r.first_name || ' ' || r.last_name", "r.employee_number", "r.department")
+                        .by("lastName", ListQuery.Key.text("r.last_name"), ListQuery.Key.text("r.first_name")).by("employeeNumber", ListQuery.Key.text("r.employee_number")),
+                ask, HrEmployee.class, HrEmployee::getId, people -> {
+                    List<UUID> ids = people.stream().map(HrEmployee::getId).toList();
+                    return registerRows(tenantId, people, from, to, entryRepo.forEmployees(tenantId, ids, from, to), leaveRepo.approvedFor(tenantId, ids, from, to));
+                });
     }
 }

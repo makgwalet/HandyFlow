@@ -103,7 +103,7 @@ class SiteScopeMoreEndpointsTest {
                 checked++;
             }
         }
-        assertEquals(18, checked, "18 endpoints take a site id in these controllers");
+        assertEquals(19, checked, "19 endpoints take a site id in these controllers");
     }
 
     @Test

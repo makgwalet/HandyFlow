@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.projects.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import za.co.handyflow.platform.projects.application.internal.notify.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,6 +75,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class ProjectService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private final ProjectRepository          projectRepo;
     private final ProjectTaskRepository      taskRepo;
@@ -649,4 +657,24 @@ public class ProjectService {
         @Override public long getCompletedTaskCount() { return 0; }
         @Override public long getOpenRiskCount()      { return 0; }
     };
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #getTimeEntries}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<TimeEntry> getTimeEntriesPage(TenantId tenantId, UUID projectId, ListRequest ask) {
+        getProject(tenantId, projectId);
+        return pages.page(ListQuery.of("time_entries", tenantId).and("r.project_id = ?", projectId).search("r.user_name", "r.description")
+                        .newest("entryDate", ListQuery.Key.day("r.entry_date")).newest("createdAt", ListQuery.Key.time("r.created_at")),
+                ask, TimeEntry.class, TimeEntry::getId, found -> found);
+    }
+
+    /** {@link #getPendingTimeApprovals}, one page at a time. A person who is limited to their own projects sees only those. */
+    @Transactional(readOnly = true)
+    public ListPage<TimeEntry> getPendingTimeApprovalsPage(TenantId tenantId, ListRequest ask) {
+        return pages.page(ListQuery.of("time_entries", tenantId).and("r.status = 'SUBMITTED'")
+                        .and("r.project_id IN (SELECT m.project_id FROM project_members m WHERE m.tenant_id = r.tenant_id AND m.user_id = ?)", accessGuard.memberScopeUserId())
+                        .search("r.user_name", "r.description").by("entryDate", ListQuery.Key.day("r.entry_date")),
+                ask, TimeEntry.class, TimeEntry::getId, found -> found);
+    }
 }

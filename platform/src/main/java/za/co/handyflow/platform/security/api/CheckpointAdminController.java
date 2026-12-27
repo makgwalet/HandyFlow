@@ -1,6 +1,8 @@
 // security/api/CheckpointAdminController.java
 package za.co.handyflow.platform.security.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import za.co.handyflow.platform.security.application.internal.SiteScopeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -65,6 +67,15 @@ public class CheckpointAdminController {
         featureGuard.requireModule("security");
         if (siteId != null) site(siteId);
         return ResponseEntity.ok(ApiResponse.success(service.list(TenantContext.getTenantIdAsObject(), siteId, includeInactive, allowed())));
+    }
+
+    @GetMapping("/page")
+    @PreAuthorize("hasAuthority('SECURITY_READ')")
+    @Operation(summary = "One page of the list above", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<Row>>> page(@RequestParam(required = false) UUID siteId, @RequestParam(defaultValue = "false") boolean includeInactive, ListRequest ask) {
+        featureGuard.requireModule("security");
+        if (siteId != null) site(siteId);
+        return ResponseEntity.ok(ApiResponse.success(service.page(TenantContext.getTenantIdAsObject(), siteId, includeInactive, allowed(), ask)));
     }
 
     @PatchMapping("/{id}")

@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.hr.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +56,13 @@ public class TaxCertificateController {
     @PreAuthorize(EXPORT)
     public ResponseEntity<ApiResponse<List<Certificate>>> issued(@RequestParam int taxYear, @RequestParam String period) {
         return ResponseEntity.ok(ApiResponse.success(service.issuedCertificates(TenantContext.getTenantIdAsObject(), taxYear, period.toUpperCase())));
+    }
+
+    @GetMapping("/issued/page")
+    @PreAuthorize(EXPORT)
+    @Operation(summary = "One page of the list /issued", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<Certificate>>> issuedPage(@RequestParam int taxYear, @RequestParam String period, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(service.issuedCertificatesPage(TenantContext.getTenantIdAsObject(), taxYear, period.toUpperCase(), ask)));
     }
 
     // ── For the employee: their own released annual certificates ──────────────────────────────────

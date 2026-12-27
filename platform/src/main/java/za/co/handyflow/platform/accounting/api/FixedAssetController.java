@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.accounting.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,13 @@ public class FixedAssetController {
     @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
     public ResponseEntity<ApiResponse<List<Asset>>> list() {
         return ResponseEntity.ok(ApiResponse.success("Success", service.list(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/page")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    @Operation(summary = "One page of the list above", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<Asset>>> page(ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(service.page(TenantContext.getTenantIdAsObject(), ask)));
     }
 
     @PostMapping

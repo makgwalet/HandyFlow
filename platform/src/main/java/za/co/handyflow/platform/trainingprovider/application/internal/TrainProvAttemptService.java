@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.trainingprovider.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -32,6 +37,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TrainProvAttemptService {
 
+    @Autowired(required = false)
+    private ListPages pages;
+
     private final TrainProvAssessmentAttemptRepository attempts;
     private final TrainProvAssessmentDecisionRepository decisions;
     private final TrainProvAssessmentAttemptEventRepository events;
@@ -47,7 +55,10 @@ public class TrainProvAttemptService {
     private final TrainProvNumberGenerator numbers;
 
     public List<AttemptView> list(TenantId t, UUID cohortId, UUID instrumentId, UUID enrolmentId) {
-        List<TrainProvAssessmentAttempt> rows = attempts.search(t, cohortId, instrumentId, enrolmentId);
+        return views(t, attempts.search(t, cohortId, instrumentId, enrolmentId));
+    }
+
+    private List<AttemptView> views(TenantId t, List<TrainProvAssessmentAttempt> rows) {
         Map<UUID, TrainProvAssessmentDecision> byAttempt = rows.isEmpty() ? Map.of() : decisions.findForAttempts(t, rows.stream().map(TrainProvAssessmentAttempt::getId).toList())
                 .stream().collect(Collectors.toMap(TrainProvAssessmentDecision::getAttemptId, Function.identity()));
         return rows.stream().<AttemptView>map(a -> view(t, a, byAttempt.get(a.getId()), false)).toList();
@@ -227,5 +238,15 @@ public class TrainProvAttemptService {
         } catch (IllegalArgumentException e) {
             throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "TP_ATTEMPT_INVALID");
         }
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<AttemptView> page(TenantId t, UUID cohortId, UUID instrumentId, UUID enrolmentId, ListRequest ask) {
+        return pages.page(ListQuery.of("trainprov_assessment_attempts", t).and("r.cohort_id = ?", cohortId).and("r.instrument_id = ?", instrumentId).and("r.enrolment_id = ?", enrolmentId)
+                        .search("r.attempt_no").newest("attemptNo", ListQuery.Key.text("r.attempt_no")).newest("assessedOn", ListQuery.Key.day("r.assessed_on")),
+                ask, TrainProvAssessmentAttempt.class, TrainProvAssessmentAttempt::getId, found -> views(t, found));
     }
 }

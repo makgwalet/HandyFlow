@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.collectionsagency.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -53,6 +58,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class CollAgencyTrustTransactionService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     private static final String AR_ACCOUNT_CODE = "1100";      // Accounts Receivable — same code every other provider module in this codebase resolves against
     private static final String REVENUE_ACCOUNT_CODE = "4000"; // Revenue/Sales
@@ -287,5 +295,15 @@ public class CollAgencyTrustTransactionService {
     @Transactional(readOnly = true)
     public java.util.List<CollAgencyDebtorAccount> overpaidAccounts(TenantId tenantId) {
         return debtorAccountRepository.findOverpaid(tenantId.getValue());
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #listForClient}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<CollAgencyTrustTransaction> pageForClient(TenantId tenantId, UUID clientId, ListRequest ask) {
+        return pages.page(ListQuery.of("collagency_trust_transactions", tenantId).and("r.client_id = ?", clientId).search("r.reference", "r.notes")
+                        .newest("transactionDate", ListQuery.Key.day("r.transaction_date"), ListQuery.Key.instant("r.created_at")),
+                ask, CollAgencyTrustTransaction.class, CollAgencyTrustTransaction::getId, found -> found);
     }
 }

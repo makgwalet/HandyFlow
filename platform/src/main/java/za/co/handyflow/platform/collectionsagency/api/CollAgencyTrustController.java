@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.collectionsagency.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -49,6 +51,14 @@ public class CollAgencyTrustController {
         return ResponseEntity.ok(ApiResponse.success(
                 trustService.listForClient(TenantContext.getTenantIdAsObject(), clientId)
                         .stream().map(this::toResponse).toList()));
+    }
+
+    @GetMapping("/clients/{clientId}/trust-transactions/page")
+    @PreAuthorize("hasAnyAuthority('COLLECTIONSAGENCY_READ','COLLECTIONSAGENCY_MANAGE','COLLECTIONSAGENCY_ADMIN')")
+    @Operation(summary = "One page of the list /clients/{clientId}/trust-transactions", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<TrustTransactionResponse>>> pageForClient(@PathVariable UUID clientId, ListRequest ask) {
+        featureGuard.requireModule("collectionsagency");
+        return ResponseEntity.ok(ApiResponse.success(trustService.pageForClient(TenantContext.getTenantIdAsObject(), clientId, ask).map(this::toResponse)));
     }
 
     @GetMapping("/debtor-accounts/{debtorAccountId}/trust-transactions")

@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.crm.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -57,5 +59,12 @@ public class LeadScoringController {
     @Operation(summary = "Score, band and reasons for every active lead")
     public ResponseEntity<ApiResponse<List<LeadScoreResponse>>> scores() {
         return ResponseEntity.ok(ApiResponse.success(service.scores(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/scores/page")
+    @PreAuthorize("hasAuthority('CUSTOMER_READ')")
+    @Operation(summary = "One page of the list /scores", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<LeadScoreResponse>>> scoresPage(ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(service.scoresPage(TenantContext.getTenantIdAsObject(), ask)));
     }
 }

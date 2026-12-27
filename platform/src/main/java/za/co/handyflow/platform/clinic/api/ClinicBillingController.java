@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.clinic.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -427,6 +429,13 @@ public class ClinicBillingController {
             @RequestParam(required = false, defaultValue = "month") String period) {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 billingService.getPayments(TenantContext.getTenantIdAsObject(), period)));
+    }
+
+    @GetMapping("/payments/page")
+    @PreAuthorize("hasAuthority('CLINIC_PAYMENT_READ')")
+    @Operation(summary = "One page of the list /payments", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<PaymentResponse>>> getPaymentsPage(@RequestParam(required = false, defaultValue = "month") String period, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(billingService.getPaymentsPage(TenantContext.getTenantIdAsObject(), period, ask)));
     }
 
     @GetMapping("/revenue")

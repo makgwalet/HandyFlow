@@ -42,6 +42,12 @@ public interface HrLeaveRequestRepository extends JpaRepository<HrLeaveRequest, 
               AND r.status IN ('PENDING', 'APPROVED') AND r.startDate <= :to AND r.endDate >= :from""")
     List<HrLeaveRequest> overlapping(TenantId tenantId, UUID employeeId, java.time.LocalDate from, java.time.LocalDate to);
 
+    /** Approved leave of these people that touches the dates. */
+    @Query("""
+            SELECT r FROM HrLeaveRequest r WHERE r.tenantId = :#{#tenantId.value} AND r.employeeId IN :employeeIds
+              AND r.status = 'APPROVED' AND r.startDate <= :to AND r.endDate >= :from""")
+    List<HrLeaveRequest> approvedFor(TenantId tenantId, java.util.Collection<UUID> employeeIds, java.time.LocalDate from, java.time.LocalDate to);
+
     /** Approved unpaid leave that touches a pay period. Payroll does not deduct it yet, so the run review says so. */
     @Query("""
             SELECT r FROM HrLeaveRequest r WHERE r.tenantId = :#{#tenantId.value} AND r.status = 'APPROVED'

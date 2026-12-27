@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.clinic.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -176,6 +178,13 @@ public class ClinicController {
             @RequestParam java.time.Instant from, @RequestParam java.time.Instant to) {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 clinicService.getAppointmentsInRange(TenantContext.getTenantIdAsObject(), from, to)));
+    }
+
+    @GetMapping("/appointments/range/page")
+    @PreAuthorize("hasAuthority('CLINIC_APPOINTMENT_READ')")
+    @Operation(summary = "One page of the list /appointments/range", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<AppointmentResponse>>> getAppointmentsInRangePage(@RequestParam java.time.Instant from, @RequestParam java.time.Instant to, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(clinicService.getAppointmentsInRangePage(TenantContext.getTenantIdAsObject(), from, to, ask)));
     }
 
     @GetMapping("/appointments/{id}")

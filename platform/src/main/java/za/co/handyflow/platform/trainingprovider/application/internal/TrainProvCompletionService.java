@@ -1,5 +1,10 @@
 package za.co.handyflow.platform.trainingprovider.application.internal;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListQuery;
+import za.co.handyflow.platform.shared.ListPages;
+import za.co.handyflow.platform.shared.ListPage;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,6 +35,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class TrainProvCompletionService {
+
+    @Autowired(required = false)
+    private ListPages pages;
 
     static final String NOTE = "Readiness is built from competency decisions and moderation. It is advice. A person records the outcome, and completion is not a certificate.";
 
@@ -136,5 +144,15 @@ public class TrainProvCompletionService {
         } catch (IllegalArgumentException e) {
             throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "TP_COMPLETION_INVALID");
         }
+    }
+
+    // ── One page at a time ──────────────────────────────────────────────────────
+
+    /** {@link #list}, one page at a time. */
+    @Transactional(readOnly = true)
+    public ListPage<CompletionView> page(TenantId t, UUID enrolmentId, String outcome, String status, ListRequest ask) {
+        return pages.page(ListQuery.of("trainprov_completions", t).and("r.enrolment_id = ?", enrolmentId).and("r.outcome = ?", blank(outcome)).and("r.status = ?", blank(status))
+                        .search("r.completion_no").newest("completionNo", ListQuery.Key.text("r.completion_no")).newest("outcomeOn", ListQuery.Key.day("r.outcome_on")),
+                ask, TrainProvCompletion.class, TrainProvCompletion::getId, found -> found.stream().<CompletionView>map(c -> view(t, c)).toList());
     }
 }

@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.hr.api;
 
+import za.co.handyflow.platform.shared.ListRequest;
+import za.co.handyflow.platform.shared.ListPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +44,13 @@ public class OvertimeController {
     @Operation(summary = "Claims, optionally by status. Team managers see their own team")
     public ResponseEntity<ApiResponse<List<Claim>>> list(@RequestParam(required = false) String status, Authentication auth) {
         return ResponseEntity.ok(ApiResponse.success(service.list(TenantContext.getTenantIdAsObject(), status, HrAccess.held(auth), user(auth))));
+    }
+
+    @GetMapping("/page")
+    @PreAuthorize(SIGNED_IN)
+    @Operation(summary = "One page of the list above", description = "?q=&sort=&size=50&cursor=&total=true")
+    public ResponseEntity<ApiResponse<ListPage<Claim>>> page(@RequestParam(required = false) String status, Authentication auth, ListRequest ask) {
+        return ResponseEntity.ok(ApiResponse.success(service.page(TenantContext.getTenantIdAsObject(), status, HrAccess.held(auth), user(auth), ask)));
     }
 
     @GetMapping("/mine")

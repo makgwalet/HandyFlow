@@ -72,6 +72,14 @@ public final class ModuleEntitlementPaths {
         PREFIX_TO_MODULE.put("/api/v1/crm/", "crm");
         PREFIX_TO_MODULE.put("/api/v1/invoicing/", "invoicing");
         PREFIX_TO_MODULE.put("/api/v1/catalogue/", "catalogue");
+        // one address, many owners: each kind counts as its own module
+        PREFIX_TO_MODULE.put("/api/v1/lookups/customers/", "crm");
+        PREFIX_TO_MODULE.put("/api/v1/lookups/suppliers/", "supply_chain");
+        PREFIX_TO_MODULE.put("/api/v1/lookups/employees/", "hr");
+        PREFIX_TO_MODULE.put("/api/v1/lookups/products/", "catalogue");
+        PREFIX_TO_MODULE.put("/api/v1/lookups/vehicles/", "fleet");
+        PREFIX_TO_MODULE.put("/api/v1/lookups/accounts/", "accounting");
+        PREFIX_TO_MODULE.put("/api/v1/lookups/patients/", "clinic");
         // no catalogue row yet: report only (see REPORT_ONLY)
         PREFIX_TO_MODULE.put("/api/v1/projects/", "projects");
         PREFIX_TO_MODULE.put("/api/v1/project-client/", "projects");
@@ -82,7 +90,7 @@ public final class ModuleEntitlementPaths {
 
     /** Never needs a module: signing in, billing, platform services, people outside the company, and HandyFlow staff. */
     static final List<String> SHARED_PREFIXES = List.of(
-            "/api/v1/auth/", "/api/v1/onboarding/", "/api/v1/legal/", "/api/v1/people/", "/api/v1/workers/", "/api/v1/worker/", "/api/v1/devices/", "/api/v1/sync/", "/api/v1/settings/", "/api/v1/identity/", "/api/v1/me/", "/api/v1/billing/", "/api/v1/usage/", "/api/v1/organisation/",
+            "/api/v1/auth/", "/api/v1/onboarding/", "/api/v1/legal/", "/api/v1/people/", "/api/v1/workers/", "/api/v1/worker/", "/api/v1/devices/", "/api/v1/sync/", "/api/v1/settings/", "/api/v1/lookups/", "/api/v1/identity/", "/api/v1/me/", "/api/v1/billing/", "/api/v1/usage/", "/api/v1/organisation/",
             "/api/v1/approvals/", "/api/v1/audit-trail/", "/api/v1/capture/", "/api/v1/control-exceptions/", "/api/v1/evidence/", "/api/v1/records/",
             "/api/v1/notifications/", "/api/v1/secure-access/", "/api/v1/bank-accounts/", "/api/v1/platform/",
             "/api/v1/admin/", "/api/v1/dev/", "/api/v1/public/", "/api/public/",
