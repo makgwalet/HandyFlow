@@ -33,7 +33,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     // ── User management queries ───────────────────────────────────────────────
 
     /** People with a sign-in of the web, sorted alphabetically. Field workers have a list of their own (workers module). */
-    @Query("SELECT u FROM User u WHERE u.tenantId = :tenantId AND u.memberType <> 'WORKER' ORDER BY u.lastName, u.firstName")
+    @Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.roles WHERE u.tenantId = :tenantId AND u.memberType <> 'WORKER' ORDER BY u.lastName, u.firstName")
     List<User> findByTenantIdOrderByLastNameAscFirstNameAsc(TenantId tenantId);
 
     /** Get a specific user, scoped to the tenant — prevents cross-tenant access. */
@@ -41,6 +41,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     /** Check if email is already taken in this tenant — used before sending invitation. */
     boolean existsByTenantIdAndEmail(TenantId tenantId, String email);
+
+    /** How many people have each role: rows of [role id, count]. A role that nobody has is not in it. */
+    @Query("SELECT r.id, COUNT(u) FROM User u JOIN u.roles r WHERE u.tenantId = :tenantId GROUP BY r.id")
+    List<Object[]> countByRole(TenantId tenantId);
 
     /** Count users assigned to a specific role name in this tenant — used for role display. */
     @Query("""

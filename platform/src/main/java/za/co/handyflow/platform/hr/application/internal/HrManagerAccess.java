@@ -23,9 +23,6 @@ public class HrManagerAccess {
         if (authentication == null || !authentication.isAuthenticated()) return false;
         UUID user;
         try { user = UUID.fromString(authentication.getName()); } catch (IllegalArgumentException e) { return false; }
-        var tenant = TenantContext.getTenantIdAsObject();
-        return employeeRepo.findByUserId(tenant, user)
-                .map(me -> employeeRepo.findNotTerminated(tenant).stream().anyMatch(e -> me.getId().equals(e.getManagerId())))
-                .orElse(false);
+        return employeeRepo.hasDirectReports(TenantContext.getTenantIdAsObject(), user);   // asked on every request of the endpoint
     }
 }

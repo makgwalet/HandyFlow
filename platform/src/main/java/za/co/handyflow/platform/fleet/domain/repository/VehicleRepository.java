@@ -25,6 +25,10 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     @Query("SELECT v FROM Vehicle v WHERE v.tenantId = :tenantId AND v.id = :id AND v.deletedAt IS NULL")
     Optional<Vehicle> findActiveById(TenantId tenantId, UUID id);
 
+    /** The registrations of these vehicles: rows of [id, registration]. */
+    @Query("SELECT v.id, v.registration FROM Vehicle v WHERE v.tenantId = :tenantId AND v.id IN :ids AND v.deletedAt IS NULL")
+    List<Object[]> findRegistrations(TenantId tenantId, java.util.Collection<UUID> ids);
+
     // FIX: status is now the VehicleStatus enum (was a raw String) — see
     // VehicleStatus.java. Same fix as earthmoving's EarthAssetRepository.
     @Query("SELECT v FROM Vehicle v WHERE v.tenantId = :tenantId AND v.status = :status AND v.deletedAt IS NULL ORDER BY v.registration")

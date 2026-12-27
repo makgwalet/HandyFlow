@@ -40,10 +40,13 @@ class HrManagerAndTemplatesWiringTest {
         assertThat(s.contains("@Component(\"hrManagerAccess\")")).isTrue();
         assertThat(s.contains("authentication == null || !authentication.isAuthenticated()")).isTrue();
         assertThat(s.contains("catch (IllegalArgumentException e) { return false; }")).isTrue();
-        assertThat(s.contains("employeeRepo.findNotTerminated(tenant).stream().anyMatch(e -> me.getId().equals(e.getManagerId()))")).isTrue();
-        assertThat(s.contains("employeeRepo.findByUserId(tenant, user)")).isTrue();
-        // someone with no employee record is never a manager
-        assertThat(s.contains(".orElse(false);")).isTrue();
+        assertThat(s.contains("employeeRepo.hasDirectReports(TenantContext.getTenantIdAsObject(), user)")).isTrue();
+        // One yes-or-no question to the database. Someone with no employee record is never a manager, and neither is one whose people have all left.
+        String q = between(read("domain/repository/HrEmployeeRepository.java"), "/** Whether somebody who has not left reports directly", "boolean hasDirectReports(");
+        assertThat(q.contains("SELECT EXISTS (")).isTrue();
+        assertThat(q.contains("m.user_id = :userId AND m.deleted_at IS NULL")).isTrue();
+        assertThat(q.contains("e.status <> 'TERMINATED' AND e.deleted_at IS NULL")).isTrue();
+        assertThat(q.contains("e.tenant_id = m.tenant_id") && q.contains("m.tenant_id = :#{#tenantId.value}")).isTrue();
     }
 
     @Test
@@ -52,7 +55,7 @@ class HrManagerAndTemplatesWiringTest {
         String m = between(s, "private boolean teamView(", "/** Whether anyone");
         assertThat(m.contains("if (HrAccess.seesAll(held)) return false;")).isTrue();
         assertThat(m.contains("HrAccess.teamOnly(held) || isLineManager(tenantId, actorUserId)")).isTrue();
-        assertThat(s.contains("if (me.get().getId().equals(e.getManagerId())) out.add(e.getId())") || s.contains("me.get().getId().equals(e.getManagerId())")).isTrue();
+        assertThat(s.contains("employeeRepo.teamOf(tenantId, actorUserId)") && s.contains("employeeRepo.directReportsOf(tenantId, actorUserId)")).isTrue();
         assertThat(between(s, "public Page<EmployeeViewResponse> list(", "listExpiring").contains("teamView(tenantId, held, actorUserId)")).isTrue();
         assertThat(between(s, "public EmployeeViewResponse get(", "isLineManager").contains("teamView(tenantId, held, actorUserId)")).isTrue();
     }

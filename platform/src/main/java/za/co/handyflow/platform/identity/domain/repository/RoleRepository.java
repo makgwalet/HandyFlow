@@ -13,6 +13,10 @@ public interface RoleRepository extends JpaRepository<Role, UUID> {
     /** List all roles for a tenant — used in role management UI. */
     List<Role> findByTenantId(TenantId tenantId);
 
+    /** Every role with its permissions, in one query. Afterwards the roles of a list of people need no query of their own in the same transaction. */
+    @org.springframework.data.jpa.repository.Query("SELECT DISTINCT r FROM Role r LEFT JOIN FETCH r.permissions WHERE r.tenantId = :tenantId")
+    List<Role> findWithPermissions(TenantId tenantId);
+
     /** Get a specific role scoped to the tenant — prevents cross-tenant role access. */
     Optional<Role> findByIdAndTenantId(UUID id, TenantId tenantId);
 

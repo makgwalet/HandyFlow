@@ -184,8 +184,9 @@ public class WriteOffService {
     @Transactional(readOnly = true)
     public List<WriteOffDtos.Response> list(TenantId tenantId, String status) {
         String s = status == null || status.isBlank() ? null : status.trim().toUpperCase(java.util.Locale.ROOT);
-        return writeOffs.findByStatus(tenantId.getValue(), s).stream().limit(200)
-                .map(w -> view(w, invoiceRepo.findActiveByIdWithLineItems(tenantId, w.getInvoiceId()).map(Invoice::getInvoiceNumber).orElse(null))).toList();
+        List<InvoiceWriteOff> rows = writeOffs.findByStatus(tenantId.getValue(), s, org.springframework.data.domain.PageRequest.of(0, 200));
+        Map<UUID, String> numbers = invoiceRepo.numbersOf(tenantId, rows.stream().map(InvoiceWriteOff::getInvoiceId).collect(java.util.stream.Collectors.toSet()));
+        return rows.stream().map(w -> view(w, numbers.get(w.getInvoiceId()))).toList();
     }
 
     @Transactional(readOnly = true)

@@ -19,7 +19,9 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * FIX: "no statement of account PDF" gap — a rolled-up "everything you owe
@@ -90,9 +92,11 @@ public class StatementOfAccountService {
                 d90 = BigDecimal.ZERO, d90p = BigDecimal.ZERO;
         BigDecimal totalBilled = BigDecimal.ZERO, totalPaid = BigDecimal.ZERO, totalCredited = BigDecimal.ZERO;
 
+        Map<UUID, List<CreditNote>> creditNotes = creditNoteRepo.findByCustomer(tenantId, customerId).stream().collect(Collectors.groupingBy(CreditNote::getInvoiceId));
+
         List<InvoiceStatementLine> lines = new ArrayList<>();
         for (Invoice inv : invoices) {
-            BigDecimal creditedTotal = creditNoteRepo.findByInvoice(tenantId, inv.getId()).stream().filter(CreditNote::isIssued)
+            BigDecimal creditedTotal = creditNotes.getOrDefault(inv.getId(), List.of()).stream().filter(CreditNote::isIssued)
                     .map(CreditNote::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal balance = inv.getBalanceDue();   // finance patch F8: the same balance everywhere
 
@@ -135,7 +139,7 @@ public class StatementOfAccountService {
         BigDecimal totalOutstanding = totalBilled.subtract(totalPaid).subtract(totalCredited).max(BigDecimal.ZERO);
 
         List<Invoice> everyIssued = invoiceRepo.findByCustomer(tenantId, customerId).stream().filter(i -> i.getIssuedAt() != null).toList();
-        StatementLedger.Result ledger = StatementLedger.build(ledgerTxns(tenantId, customerId, everyIssued), from, to);
+        StatementLedger.Result ledger = StatementLedger.build(ledgerTxns(tenantId, customerId, everyIssued, creditNotes), from, to);
         Boolean reconciles = to == null || !to.isBefore(today) ? checkLedger(tenantId, customerId, everyIssued, ledger) : null;
         if (Boolean.FALSE.equals(reconciles)) {
             log.warn("Statement ledger for customer={} tenant={} does not agree with the invoice balances", customerId, tenantId);
@@ -161,8 +165,9 @@ public class StatementOfAccountService {
     }
 
     /** Every dated movement on the customer's account, all time (the ledger folds what is before the period into the opening balance). */
-    private List<StatementLedger.Txn> ledgerTxns(TenantId tenantId, UUID customerId, List<Invoice> issued) {
+    private List<StatementLedger.Txn> ledgerTxns(TenantId tenantId, UUID customerId, List<Invoice> issued, Map<UUID, List<CreditNote>> creditNotes) {
         java.time.ZoneId zone = za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId);
+        var writeOffs = writeOffRepo.findForCustomer(tenantId.getValue(), customerId).stream().collect(Collectors.groupingBy(w -> w.getInvoiceId()));
         List<StatementLedger.Txn> t = new ArrayList<>();
         for (Invoice inv : issued) {
             if (inv.getStatus() == InvoiceStatus.DRAFT) continue;
@@ -172,12 +177,12 @@ public class StatementOfAccountService {
             if (inv.getStatus() == InvoiceStatus.CANCELLED && inv.getVoidedAt() != null) {
                 t.add(new StatementLedger.Txn(inv.getVoidedAt().atZone(zone).toLocalDate(), StatementLedger.Kind.VOID, n, "Invoice " + n + " voided", null, inv.getTotal()));
             }
-            for (CreditNote cn : creditNoteRepo.findByInvoice(tenantId, inv.getId())) {
+            for (CreditNote cn : creditNotes.getOrDefault(inv.getId(), List.of())) {
                 if (!cn.isIssued() || cn.getIssuedAt() == null) continue;
                 t.add(new StatementLedger.Txn(cn.getIssuedAt().atZone(zone).toLocalDate(), StatementLedger.Kind.CREDIT_NOTE, cn.getCreditNoteNumber(),
                         "Credit note against " + n, null, cn.getTotal()));
             }
-            for (var w : writeOffRepo.findForInvoice(tenantId.getValue(), inv.getId())) {
+            for (var w : writeOffs.getOrDefault(inv.getId(), List.of())) {
                 if (!"APPROVED".equals(w.getStatus()) || w.getWrittenOffOn() == null) continue;
                 t.add(new StatementLedger.Txn(w.getWrittenOffOn(), StatementLedger.Kind.WRITE_OFF, n, "Written off as bad debt: " + n, null, w.getAmount()));
             }

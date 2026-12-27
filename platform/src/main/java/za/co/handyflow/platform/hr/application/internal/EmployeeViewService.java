@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.hr.domain.model.EmployeeRules;
 import za.co.handyflow.platform.hr.domain.model.ForeignIdentityRules;
 import za.co.handyflow.platform.hr.domain.model.HrEmployee;
-import za.co.handyflow.platform.hr.domain.model.OrgRules;
 import za.co.handyflow.platform.hr.domain.repository.HrEmployeeRepository;
 import za.co.handyflow.platform.hr.dto.EmployeeViewResponse;
 import za.co.handyflow.platform.hr.dto.ForeignIdentity;
@@ -35,20 +34,10 @@ public class EmployeeViewService {
                                            Set<String> held, UUID actorUserId) {
         if (teamView(tenantId, held, actorUserId)) {
             Set<UUID> team = teamOf(tenantId, actorUserId);
-            String q = search == null ? "" : search.toLowerCase();
-            List<EmployeeViewResponse> rows = employeeRepo.findNotTerminated(tenantId).stream()
-                    .filter(e -> team.contains(e.getId()))
-                    .filter(e -> status == null || status.equals(e.getStatus()))
-                    .filter(e -> q.isBlank() || e.getFullName().toLowerCase().contains(q) || e.getEmployeeNumber().contains(search))
-                    .sorted(Comparator.comparing(HrEmployee::getLastName).thenComparing(HrEmployee::getFirstName))
-                    .map(e -> view(e, Map.of(), Set.of()))
-                    .toList();
-            int from = (int) Math.min(pageable.getOffset(), rows.size());
-            int to = Math.min(from + pageable.getPageSize(), rows.size());
-            return new PageImpl<>(rows.subList(from, to), pageable, rows.size());
+            if (team.isEmpty()) return new PageImpl<>(List.of(), pageable, 0);
+            return employeeRepo.findTeam(tenantId, team, status, search == null || search.isBlank() ? null : search, pageable).map(e -> view(e, Map.of(), Set.of()));
         }
-        Map<UUID, String> names = names(tenantId);
-        return employeeRepo.findAllActive(tenantId, status, search, pageable).map(e -> view(e, names, held));
+        return views(tenantId, employeeRepo.findAllActive(tenantId, status, search, pageable), held);
     }
 
     /**
@@ -61,8 +50,7 @@ public class EmployeeViewService {
         if (!HrAccess.sensitive(held)) throw new AccessDeniedException("You may not look at identity documents.");
         String problem = ForeignIdentityRules.filterProblem(withinDays);
         if (problem != null) throw new IllegalArgumentException(problem);
-        Map<UUID, String> names = names(tenantId);
-        return employeeRepo.findAllActiveExpiring(tenantId, status, search, ForeignIdentityRules.filterLimit(today, withinDays), pageable).map(e -> view(e, names, held));
+        return views(tenantId, employeeRepo.findAllActiveExpiring(tenantId, status, search, ForeignIdentityRules.filterLimit(today, withinDays), pageable), held);
     }
 
     @Transactional
@@ -75,7 +63,7 @@ public class EmployeeViewService {
         Set<String> effective = team ? Set.of() : held;
         if (!team && HrAccess.sensitive(held)) audit.recordViewOnce(tenantId, id, "VIEWED_PERSONAL_DATA", actorUserId);
         if (!team && HrAccess.compensation(held)) audit.recordViewOnce(tenantId, id, "VIEWED_PAY", actorUserId);
-        return view(e, names(tenantId), effective);
+        return view(e, managerNames(tenantId, List.of(e)), effective);
     }
 
     /** Team-only reading applies to an HR_TEAM_READ holder, and to a line manager with no wider HR access. Admins are never asked about reporting lines. */
@@ -86,32 +74,29 @@ public class EmployeeViewService {
 
     /** Whether anyone who is not terminated reports directly to the employee linked to this login. */
     public boolean isLineManager(TenantId tenantId, UUID actorUserId) {
-        return !directReportsOf(tenantId, actorUserId).isEmpty();
+        return actorUserId != null && employeeRepo.hasDirectReports(tenantId, actorUserId);
     }
 
     /** The people who report directly to the employee linked to this login (not the person themselves). */
     public Set<UUID> directReportsOf(TenantId tenantId, UUID actorUserId) {
-        if (actorUserId == null) return Set.of();
-        Optional<HrEmployee> me = employeeRepo.findByUserId(tenantId, actorUserId);
-        if (me.isEmpty()) return Set.of();
-        Set<UUID> out = new HashSet<>();
-        for (HrEmployee e : employeeRepo.findNotTerminated(tenantId)) if (me.get().getId().equals(e.getManagerId())) out.add(e.getId());
-        return out;
+        return actorUserId == null ? Set.of() : new HashSet<>(employeeRepo.directReportsOf(tenantId, actorUserId));
     }
 
     /** The people who report, directly or through others, to the employee linked to this login. */
     public Set<UUID> teamOf(TenantId tenantId, UUID actorUserId) {
-        if (actorUserId == null) return Set.of();
-        Optional<HrEmployee> me = employeeRepo.findByUserId(tenantId, actorUserId);
-        if (me.isEmpty()) return Set.of();
-        Map<UUID, UUID> managerOf = new HashMap<>();
-        for (HrEmployee e : employeeRepo.findNotTerminated(tenantId)) if (e.getManagerId() != null) managerOf.put(e.getId(), e.getManagerId());
-        return OrgRules.team(me.get().getId(), managerOf);
+        return actorUserId == null ? Set.of() : new HashSet<>(employeeRepo.teamOf(tenantId, actorUserId));
     }
 
-    private Map<UUID, String> names(TenantId tenantId) {
+    private Page<EmployeeViewResponse> views(TenantId tenantId, Page<HrEmployee> page, Set<String> held) {
+        Map<UUID, String> names = managerNames(tenantId, page.getContent());
+        return page.map(e -> view(e, names, held));
+    }
+
+    /** The names of these people's managers, and of nobody else. */
+    private Map<UUID, String> managerNames(TenantId tenantId, List<HrEmployee> of) {
+        Set<UUID> managers = of.stream().map(HrEmployee::getManagerId).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         Map<UUID, String> m = new HashMap<>();
-        for (HrEmployee e : employeeRepo.findNotTerminated(tenantId)) m.put(e.getId(), e.getFullName());
+        if (!managers.isEmpty()) for (Object[] r : employeeRepo.findNames(tenantId, managers)) m.put((UUID) r[0], r[1] + " " + r[2]);
         return m;
     }
 

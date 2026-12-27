@@ -35,7 +35,9 @@ import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.UserContext;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -249,11 +251,16 @@ public class FleetService {
     @Transactional(readOnly = true)
     public Page<TripResponse> getAllTrips(TenantId tenantId, String status,
                                           Pageable pageable) {
-        if (status != null && !status.isBlank())
-            return tripRepository.findAllActiveByStatus(tenantId, status.toUpperCase(), pageable)
-                    .map(t -> toTripResponseWithReg(t, tenantId));
-        return tripRepository.findAllActive(tenantId, pageable)
-                .map(t -> toTripResponseWithReg(t, tenantId));
+        Page<Trip> trips = status != null && !status.isBlank()
+                ? tripRepository.findAllActiveByStatus(tenantId, status.toUpperCase(), pageable)
+                : tripRepository.findAllActive(tenantId, pageable);
+        Map<UUID, String> registrations = new HashMap<>();   // of this page's vehicles, together
+        if (!trips.isEmpty()) {
+            for (Object[] r : vehicleRepository.findRegistrations(tenantId, trips.stream().map(Trip::getVehicleId).collect(java.util.stream.Collectors.toSet()))) {
+                registrations.put((UUID) r[0], (String) r[1]);
+            }
+        }
+        return trips.map(t -> toTripResponse(t, registrations.get(t.getVehicleId())));
     }
 
     @Transactional(readOnly = true)
@@ -599,9 +606,7 @@ public class FleetService {
         );
     }
 
-    private TripResponse toTripResponseWithReg(Trip t, TenantId tenantId) {
-        String reg = vehicleRepository.findActiveById(tenantId, t.getVehicleId())
-                .map(Vehicle::getRegistration).orElse(null);
+    private TripResponse toTripResponse(Trip t, String reg) {
         return new TripResponse(
                 t.getId(), t.getVehicleId(), reg,
                 t.getDriverName(), t.getPurpose(), t.getTripType(),

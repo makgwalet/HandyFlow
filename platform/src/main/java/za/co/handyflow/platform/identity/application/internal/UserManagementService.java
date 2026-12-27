@@ -90,6 +90,7 @@ public class UserManagementService {
     @Transactional(readOnly = true)
     public List<UserResponse> getUsers(TenantId tenantId) {
         boolean showPermissions = GrantCeiling.callerAuthorities().contains("ROLE_READ");
+        roleRepository.findWithPermissions(tenantId);   // or each person's roles would load their permissions one role at a time
         return userRepository.findByTenantIdOrderByLastNameAscFirstNameAsc(tenantId)
                 .stream().map(u -> toUserResponse(u, showPermissions)).collect(Collectors.toList());
     }
@@ -521,12 +522,10 @@ public class UserManagementService {
 
     @Transactional(readOnly = true)
     public List<RoleResponse> getRoles(TenantId tenantId) {
-        return roleRepository.findByTenantId(tenantId).stream()
-                .map(role -> {
-                    int count = userRepository.countByTenantIdAndRoleName(
-                            tenantId, role.getName());
-                    return toRoleResponse(role, count);
-                }).collect(Collectors.toList());
+        Map<UUID, Integer> people = new HashMap<>();
+        for (Object[] r : userRepository.countByRole(tenantId)) people.put((UUID) r[0], ((Number) r[1]).intValue());
+        return roleRepository.findWithPermissions(tenantId).stream()
+                .map(role -> toRoleResponse(role, people.getOrDefault(role.getId(), 0))).collect(Collectors.toList());
     }
 
     @Transactional

@@ -130,22 +130,34 @@ public class ReceiptService {
 
     @Transactional(readOnly = true)
     public ReceiptResponse get(TenantId tenantId, UUID id) {
-        Row r = row(tenantId, id, false);
-        List<AllocationResponse> allocations = jdbc.query("""
-                SELECT a.invoice_id, i.invoice_number, a.amount, a.allocated_at
+        return views(tenantId, List.of(row(tenantId, id, false))).get(0);
+    }
+
+    /** Receipts with what they settled and what was paid back, in the order given: two queries, however many receipts there are. */
+    private List<ReceiptResponse> views(TenantId tenantId, List<Row> rows) {
+        if (rows.isEmpty()) return List.of();
+        String ids = rows.stream().map(r -> r.id().toString()).collect(Collectors.joining(","));
+        Map<UUID, List<AllocationResponse>> allocations = new HashMap<>();
+        jdbc.query("""
+                SELECT a.invoice_id, i.invoice_number, a.amount, a.allocated_at, a.receipt_id
                   FROM receipt_allocations a JOIN invoices i ON i.id = a.invoice_id
-                 WHERE a.receipt_id = ? AND a.tenant_id = ? ORDER BY a.allocated_at""",
-                (rs, n) -> new AllocationResponse(rs.getObject(1, UUID.class), rs.getString(2), rs.getBigDecimal(3),
-                        rs.getTimestamp(4).toInstant()), id, tenantId.getValue());
-        List<RefundResponse> refunds = jdbc.query("""
+                 WHERE a.receipt_id = ANY(string_to_array(?, ',')::uuid[]) AND a.tenant_id = ? ORDER BY a.allocated_at""",
+                rs -> {
+                    allocations.computeIfAbsent(rs.getObject(5, UUID.class), k -> new ArrayList<>()).add(new AllocationResponse(
+                            rs.getObject(1, UUID.class), rs.getString(2), rs.getBigDecimal(3), rs.getTimestamp(4).toInstant()));
+                }, ids, tenantId.getValue());
+        Map<UUID, List<RefundResponse>> refunds = new HashMap<>();
+        jdbc.query("""
                 SELECT id, refund_number, amount, refunded_on, bank_account_id, reference, reason, created_at,
-                       status, created_by, decided_by, rejection_reason
-                  FROM customer_refunds WHERE receipt_id = ? AND tenant_id = ? ORDER BY created_at""",
-                (rs, n) -> new RefundResponse(rs.getObject(1, UUID.class), rs.getString(2), rs.getBigDecimal(3),
-                        rs.getDate(4).toLocalDate(), rs.getObject(5, UUID.class), rs.getString(6), rs.getString(7),
-                        rs.getTimestamp(8).toInstant(), rs.getString(9), rs.getObject(10, UUID.class),
-                        rs.getObject(11, UUID.class), rs.getString(12)), id, tenantId.getValue());
-        return r.toResponse(allocations, refunds);
+                       status, created_by, decided_by, rejection_reason, receipt_id
+                  FROM customer_refunds WHERE receipt_id = ANY(string_to_array(?, ',')::uuid[]) AND tenant_id = ? ORDER BY created_at""",
+                rs -> {
+                    refunds.computeIfAbsent(rs.getObject(13, UUID.class), k -> new ArrayList<>()).add(new RefundResponse(
+                            rs.getObject(1, UUID.class), rs.getString(2), rs.getBigDecimal(3), rs.getDate(4).toLocalDate(),
+                            rs.getObject(5, UUID.class), rs.getString(6), rs.getString(7), rs.getTimestamp(8).toInstant(), rs.getString(9),
+                            rs.getObject(10, UUID.class), rs.getObject(11, UUID.class), rs.getString(12)));
+                }, ids, tenantId.getValue());
+        return rows.stream().map(r -> r.toResponse(allocations.getOrDefault(r.id(), List.of()), refunds.getOrDefault(r.id(), List.of()))).toList();
     }
 
     /**
@@ -271,18 +283,14 @@ public class ReceiptService {
     /** Credit that came from this invoice's credit notes (finance patch F9): where a walk-in client's credit is found. */
     @Transactional(readOnly = true)
     public List<ReceiptResponse> creditFromInvoice(TenantId tenantId, UUID invoiceId) {
-        return jdbc.query("""
-                SELECT r.id FROM customer_receipts r JOIN credit_notes cn ON cn.id = r.source_id
-                 WHERE r.tenant_id = ? AND r.kind = 'CREDIT_NOTE' AND cn.invoice_id = ? ORDER BY r.created_at""",
-                (rs, n) -> rs.getObject(1, UUID.class), tenantId.getValue(), invoiceId)
-                .stream().map(id -> get(tenantId, id)).toList();
+        return views(tenantId, jdbc.query(ROW + " JOIN credit_notes cn ON cn.id = r.source_id WHERE r.tenant_id = ? AND r.kind = 'CREDIT_NOTE' AND cn.invoice_id = ? ORDER BY r.created_at",
+                ReceiptService::toRow, tenantId.getValue(), invoiceId));
     }
 
     @Transactional(readOnly = true)
     public List<ReceiptResponse> forCustomer(TenantId tenantId, UUID customerId) {
-        return jdbc.query("SELECT id FROM customer_receipts WHERE tenant_id = ? AND customer_id = ? ORDER BY received_on DESC, created_at DESC LIMIT 200",
-                (rs, n) -> rs.getObject(1, UUID.class), tenantId.getValue(), customerId)
-                .stream().map(id -> get(tenantId, id)).toList();
+        return views(tenantId, jdbc.query(ROW + " WHERE r.tenant_id = ? AND r.customer_id = ? ORDER BY r.received_on DESC, r.created_at DESC LIMIT 200",
+                ReceiptService::toRow, tenantId.getValue(), customerId));
     }
 
     /** What a customer owes, their open invoices (oldest first) and the credit they have to use. */
@@ -293,10 +301,8 @@ public class ReceiptService {
                         i.getCreditedAmount(), i.getBalanceDue(), i.getStatus().name()))
                 .filter(o -> o.balanceDue().signum() > 0)
                 .toList();
-        List<ReceiptResponse> credit = jdbc.query("""
-                SELECT id FROM customer_receipts WHERE tenant_id = ? AND customer_id = ? AND allocated < amount
-                 ORDER BY received_on, created_at""", (rs, n) -> rs.getObject(1, UUID.class), tenantId.getValue(), customerId)
-                .stream().map(id -> get(tenantId, id)).toList();
+        List<ReceiptResponse> credit = views(tenantId, jdbc.query(ROW + " WHERE r.tenant_id = ? AND r.customer_id = ? AND r.allocated < r.amount ORDER BY r.received_on, r.created_at",
+                ReceiptService::toRow, tenantId.getValue(), customerId));
         BigDecimal owed = open.stream().map(OpenInvoice::balanceDue).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal available = credit.stream().map(ReceiptResponse::available).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new CustomerAccount(customerId, ReceiptRules.money(owed), ReceiptRules.money(available), open, credit);
@@ -364,14 +370,18 @@ public class ReceiptService {
     }
 
     private Row row(TenantId tenantId, UUID id, boolean forUpdate) {
-        return jdbc.query("""
-                SELECT id, receipt_number, customer_id, kind, amount, allocated, received_on, method, reference, bank_account_id,
-                       notes, created_at FROM customer_receipts WHERE id = ? AND tenant_id = ?""" + (forUpdate ? " FOR UPDATE" : ""),
-                (rs, n) -> new Row(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class), rs.getString(4),
-                        rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getDate(7).toLocalDate(), rs.getString(8), rs.getString(9),
-                        rs.getObject(10, UUID.class), rs.getString(11), rs.getTimestamp(12).toInstant()),
-                id, tenantId.getValue()).stream().findFirst()
+        return jdbc.query(ROW + " WHERE r.id = ? AND r.tenant_id = ?" + (forUpdate ? " FOR UPDATE" : ""), ReceiptService::toRow, id, tenantId.getValue()).stream().findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Receipt", id.toString()));
+    }
+
+    private static final String ROW = """
+            SELECT r.id, r.receipt_number, r.customer_id, r.kind, r.amount, r.allocated, r.received_on, r.method, r.reference, r.bank_account_id,
+                   r.notes, r.created_at FROM customer_receipts r""";
+
+    private static Row toRow(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
+        return new Row(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class), rs.getString(4),
+                rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getDate(7).toLocalDate(), rs.getString(8), rs.getString(9),
+                rs.getObject(10, UUID.class), rs.getString(11), rs.getTimestamp(12).toInstant());
     }
 
     private static List<ReceiptRules.Allocation> toAllocations(List<AllocationInput> in) {

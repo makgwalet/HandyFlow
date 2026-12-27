@@ -96,6 +96,44 @@ public interface HrEmployeeRepository extends JpaRepository<HrEmployee, UUID> {
     @Query("SELECT e FROM HrEmployee e WHERE e.tenantId = :#{#tenantId.value} AND e.userId = :userId AND e.deletedAt IS NULL")
     Optional<HrEmployee> findByUserId(TenantId tenantId, UUID userId);
 
+    /** Whether somebody who has not left reports directly to the employee of this sign-in. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM hr_employees m JOIN hr_employees e ON e.tenant_id = m.tenant_id AND e.manager_id = m.id
+                            WHERE m.tenant_id = :#{#tenantId.value} AND m.user_id = :userId AND m.deleted_at IS NULL
+                              AND e.status <> 'TERMINATED' AND e.deleted_at IS NULL)""", nativeQuery = true)
+    boolean hasDirectReports(TenantId tenantId, UUID userId);
+
+    /** Who, of those who have not left, reports directly to the employee of this sign-in. */
+    @Query("SELECT e.id FROM HrEmployee e WHERE e.tenantId = :#{#tenantId.value} AND e.status <> 'TERMINATED' AND e.deletedAt IS NULL "
+            + "AND e.managerId = (SELECT m.id FROM HrEmployee m WHERE m.tenantId = :#{#tenantId.value} AND m.userId = :userId AND m.deletedAt IS NULL)")
+    List<UUID> directReportsOf(TenantId tenantId, UUID userId);
+
+    /** The employee of this sign-in and everyone who reports to them, however many levels down. UNION also ends a circle of managers. */
+    @Query(value = """
+            WITH RECURSIVE team(id) AS (
+                SELECT m.id FROM hr_employees m WHERE m.tenant_id = :#{#tenantId.value} AND m.user_id = :userId AND m.deleted_at IS NULL
+                UNION
+                SELECT e.id FROM hr_employees e JOIN team t ON e.manager_id = t.id
+                 WHERE e.tenant_id = :#{#tenantId.value} AND e.status <> 'TERMINATED' AND e.deleted_at IS NULL)
+            SELECT id FROM team""", nativeQuery = true)
+    List<UUID> teamOf(TenantId tenantId, UUID userId);
+
+    /** As {@link #findAllActive}, only these people and only those who have not left. */
+    @Query("""
+    SELECT e FROM HrEmployee e
+    WHERE e.tenantId = :#{#tenantId.value} AND e.deletedAt IS NULL AND e.status <> 'TERMINATED' AND e.id IN :ids
+    AND (:status IS NULL OR e.status = :status)
+    AND (CAST(:search AS string) IS NULL
+         OR LOWER(CONCAT(e.firstName, ' ', e.lastName)) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+         OR e.employeeNumber   LIKE CONCAT('%', CAST(:search AS string), '%'))
+    ORDER BY e.lastName, e.firstName
+    """)
+    Page<HrEmployee> findTeam(TenantId tenantId, java.util.Collection<UUID> ids, String status, String search, Pageable pageable);
+
+    /** Rows of [id, first name, last name] of those who have not left. */
+    @Query("SELECT e.id, e.firstName, e.lastName FROM HrEmployee e WHERE e.tenantId = :#{#tenantId.value} AND e.id IN :ids AND e.status <> 'TERMINATED' AND e.deletedAt IS NULL")
+    List<Object[]> findNames(TenantId tenantId, java.util.Collection<UUID> ids);
+
     /** Everyone not yet terminated, for building the reporting lines. */
     @Query("SELECT e FROM HrEmployee e WHERE e.tenantId = :#{#tenantId.value} AND e.status <> 'TERMINATED' AND e.deletedAt IS NULL")
     List<HrEmployee> findNotTerminated(TenantId tenantId);

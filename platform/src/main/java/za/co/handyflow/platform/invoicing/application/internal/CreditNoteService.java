@@ -291,12 +291,9 @@ public class CreditNoteService {
 
     @Transactional(readOnly = true)
     public Page<CreditNoteResponse> getCreditNotes(TenantId tenantId, Pageable pageable) {
-        // NOTE: resolves invoiceNumber per row rather than batch-loading —
-        // an accepted N+1 here given credit notes are a low-volume document
-        // type, not a hot list like invoices/claims. Worth batching if this
-        // list ever gets large.
-        return creditNoteRepo.findAllActive(tenantId, pageable)
-                .map(cn -> toResponseResolvingInvoiceNumber(tenantId, cn));
+        Page<CreditNote> notes = creditNoteRepo.findAllActive(tenantId, pageable);
+        Map<UUID, String> numbers = invoiceRepo.numbersOf(tenantId, notes.stream().map(CreditNote::getInvoiceId).collect(java.util.stream.Collectors.toSet()));
+        return notes.map(cn -> toResponse(cn, numbers.get(cn.getInvoiceId())));
     }
 
     @Transactional(readOnly = true)

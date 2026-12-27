@@ -50,8 +50,10 @@ class EmployeeViewServiceTest {
         outsider = person("Other", "Naidoo");
         boss.setUserId(bossLogin);
         member.setManagerId(boss.getId());
-        when(repo.findNotTerminated(any())).thenReturn(List.of(boss, member, outsider));
-        when(repo.findByUserId(any(), eq(bossLogin))).thenReturn(Optional.of(boss));
+        when(repo.hasDirectReports(any(), eq(bossLogin))).thenReturn(true);
+        when(repo.teamOf(any(), eq(bossLogin))).thenReturn(List.of(boss.getId(), member.getId()));
+        when(repo.findTeam(any(), eq(Set.of(boss.getId(), member.getId())), any(), any(), any())).thenAnswer(i -> new PageImpl<>(List.of(member, boss), i.getArgument(4), 2));
+        when(repo.findNames(any(), eq(Set.of(boss.getId())))).thenReturn(List.<Object[]>of(new Object[]{boss.getId(), "Boss", "Mokoena"}));
         when(repo.findActiveById(any(), eq(boss.getId()))).thenReturn(Optional.of(boss));
         when(repo.findActiveById(any(), eq(member.getId()))).thenReturn(Optional.of(member));
         when(repo.findActiveById(any(), eq(outsider.getId()))).thenReturn(Optional.of(outsider));
@@ -115,6 +117,20 @@ class EmployeeViewServiceTest {
     void managerCannotOpenSomeoneOutsideTheirTeam() {
         assertThatThrownBy(() -> service.get(tenant, outsider.getId(), Set.of("HR_TEAM_READ"), bossLogin))
                 .isInstanceOf(AccessDeniedException.class);
+    }
+
+    /** Audit tab 8: the names on a page and the team of one manager no longer load every employee of the company. */
+    @Test
+    void neitherAPageNorATeamLoadsTheWholeCompany() {
+        when(repo.findAllActive(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of(member, outsider), PageRequest.of(0, 2), 5_000));
+
+        var page = service.list(tenant, null, null, PageRequest.of(0, 2), Set.of("HR_READ"), UUID.randomUUID());
+        service.get(tenant, member.getId(), Set.of("HR_TEAM_READ"), bossLogin);
+
+        assertThat(page.getContent().get(0).managerName()).isEqualTo("Boss Mokoena");
+        assertThat(page.getContent().get(1).managerName()).isNull();
+        verify(repo, times(1)).findNames(any(), any());
+        verify(repo, never()).findNotTerminated(any());
     }
 
     @Test

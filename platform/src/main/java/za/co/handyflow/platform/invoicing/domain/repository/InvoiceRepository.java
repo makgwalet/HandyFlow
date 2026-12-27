@@ -12,7 +12,9 @@ import za.co.handyflow.platform.shared.TenantId;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,6 +36,17 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
         AND i.deletedAt IS NULL
         """)
     Optional<Invoice> findActiveByIdWithLineItems(TenantId tenantId, UUID id);
+
+    /** Only the numbers: rows of [id, invoice number]. Never with an empty collection; {@link #numbersOf} sees to that. */
+    @Query("SELECT i.id, i.invoiceNumber FROM Invoice i WHERE i.tenantId = :tenantId AND i.id IN :ids AND i.deletedAt IS NULL")
+    List<Object[]> findNumbers(TenantId tenantId, Collection<UUID> ids);
+
+    /** The numbers of these invoices together, for a list that shows nothing else of them. */
+    default Map<UUID, String> numbersOf(TenantId tenantId, Collection<UUID> ids) {
+        Map<UUID, String> m = new HashMap<>();
+        if (!ids.isEmpty()) for (Object[] r : findNumbers(tenantId, ids)) m.put((UUID) r[0], (String) r[1]);
+        return m;
+    }
 
     /** Finance patch F8: a customer's invoices that still owe something, oldest due first. */
     @Query("""

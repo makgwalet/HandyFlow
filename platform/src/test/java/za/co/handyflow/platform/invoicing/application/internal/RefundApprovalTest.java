@@ -72,7 +72,7 @@ class RefundApprovalTest {
         when(rs.getObject(10, UUID.class)).thenReturn(bank);
         when(rs.getTimestamp(12)).thenReturn(java.sql.Timestamp.valueOf(java.time.LocalDateTime.now()));
         doAnswer(inv -> List.of(inv.<RowMapper<Object>>getArgument(1).mapRow(rs, 0)))
-                .when(jdbc).query(contains("FROM customer_receipts WHERE id"), ArgumentMatchers.<RowMapper<Object>>any(), any(Object[].class));
+                .when(jdbc).query(contains("FROM customer_receipts r WHERE r.id"), ArgumentMatchers.<RowMapper<Object>>any(), any(Object[].class));
     }
 
     /** A refund of R300 waiting for approval, asked for by {@link #maker}. */
