@@ -21,6 +21,11 @@ export async function keepBase64(base64: string, name: string): Promise<string> 
   return kept;
 }
 
+/** The phone was blocked. */
+export async function removeAllFiles(): Promise<void> {
+  try { await FileSystem.deleteAsync(DIR, { idempotent: true }); } catch { /* there were none */ }
+}
+
 export async function removeFile(uri: string): Promise<void> {
   try { await FileSystem.deleteAsync(uri, { idempotent: true }); } catch { /* an orphan file is harmless */ }
 }

@@ -31,7 +31,7 @@ async function tryPosition(): Promise<{ latitude: number; longitude: number; acc
 export function LoadDetailScreen({ route, navigation }: Props) {
   const { loadId } = route.params;
   const { loads, isLoading } = useLoads();
-  const { pending, enqueue } = useOutbox();
+  const { pending, enqueue, waiting = [] } = useOutbox();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const { check } = useArrival(loadId);
@@ -41,7 +41,7 @@ export function LoadDetailScreen({ route, navigation }: Props) {
     return <Screen title="Load"><Text style={{ color: colors.muted }}>{isLoading ? "Loading…" : "This load is no longer on your list."}</Text></Screen>;
   }
 
-  const queued = queuedKinds(pending, load.id);
+  const queued = queuedKinds([...pending, ...waiting], load.id);
   const can = actionsFor(load, queued);
   const w = windowText(load.windowStart, load.windowEnd);
   const gate = offloadGate(check);

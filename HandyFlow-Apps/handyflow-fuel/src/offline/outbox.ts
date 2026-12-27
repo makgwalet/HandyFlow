@@ -3,7 +3,8 @@ import { ApiError } from "@/api/client";
 /** Every write the app can queue. Add a kind here, give it a priority below and a sender in the mode's package. */
 export type OutboxKind = "DISPATCH" | "COMPLETE" | "FAILED_ATTEMPT" | "EVIDENCE" | "DIP_READING" | "RECEIVE_FUEL"
   | "SHIFT_OPEN" | "SHIFT_CLOSE" | "STAY_BOOK" | "STAY_CHECK_IN" | "STAY_CHECK_OUT";
-export type OutboxStatus = "PENDING" | "FAILED";
+/** WAITING: the records had moved on, and a supervisor decides (field workers only). */
+export type OutboxStatus = "PENDING" | "FAILED" | "WAITING";
 
 /** One write waiting to reach the server. `id` is also the clientRequestId, so a retry can never double-create. */
 export interface OutboxItem {
@@ -24,6 +25,7 @@ export interface OutboxStore {
   /** One user's pending items, oldest first. */
   pending(ownerId: string): Promise<OutboxItem[]>;
   failed(ownerId: string): Promise<OutboxItem[]>;
+  waiting(ownerId: string): Promise<OutboxItem[]>;
   update(id: string, patch: Partial<Pick<OutboxItem, "status" | "attempts" | "lastError">>): Promise<void>;
   remove(id: string): Promise<void>;
 }
@@ -51,6 +53,9 @@ const PRIORITY: Record<OutboxKind, number> = { DISPATCH: 0, COMPLETE: 1, FAILED_
 export function sortForSending(items: OutboxItem[]): OutboxItem[] {
   return [...items].sort((a, b) => PRIORITY[a.kind] - PRIORITY[b.kind] || a.createdAt.localeCompare(b.createdAt));
 }
+
+/** In the order in which it was done, which is the order the server has to see it in. */
+export const sortByCreation = (items: OutboxItem[]): OutboxItem[] => [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
 /** Retryable: the server may accept the same request later. A 409 or 400 is the server saying the request itself is wrong, so it is parked. */
 export function isRetryable(e: ApiError): boolean {

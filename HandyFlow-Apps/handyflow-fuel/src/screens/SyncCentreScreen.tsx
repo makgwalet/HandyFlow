@@ -21,11 +21,11 @@ export const KIND_LABEL: Record<OutboxItem["kind"], string> = {
 };
 
 export function SyncCentreScreen() {
-  const { pending, failed, syncNow, retry, discard } = useOutbox();
+  const { pending, failed, waiting, syncNow, retry, discard } = useOutbox();
   return (
     <Screen title="Sync centre">
       <Button label={pending.length ? `Send ${pending.length} now` : "Check for waiting items"} onPress={() => void syncNow()} />
-      {pending.length === 0 && failed.length === 0 ? (
+      {pending.length === 0 && failed.length === 0 && waiting.length === 0 ? (
         <Card><Text style={{ color: colors.text, fontSize: 17 }}>Everything on this phone has been sent.</Text></Card>
       ) : null}
       {pending.map((i) => (
@@ -33,6 +33,13 @@ export function SyncCentreScreen() {
           <Text style={{ color: colors.text, fontSize: 17, fontWeight: "600" }}>{KIND_LABEL[i.kind]}</Text>
           <Text style={{ color: colors.muted }}>Saved {new Date(i.recordedAt).toLocaleString()}. Waiting to send{i.attempts ? `, tried ${i.attempts} time${i.attempts === 1 ? "" : "s"}` : ""}.</Text>
           {i.lastError ? <Text style={{ color: "#FCD34D" }}>{i.lastError}</Text> : null}
+        </Card>
+      ))}
+      {waiting.map((i) => (
+        <Card key={i.id}>
+          <Text style={{ color: colors.text, fontSize: 17, fontWeight: "600" }}>{KIND_LABEL[i.kind]}: with your supervisor</Text>
+          <Text style={{ color: "#FCD34D" }}>{i.lastError ?? "A supervisor has to decide about this."}</Text>
+          <Text style={{ color: colors.muted }}>Nothing for you to do. It disappears here when it is settled.</Text>
         </Card>
       ))}
       {failed.map((i) => (

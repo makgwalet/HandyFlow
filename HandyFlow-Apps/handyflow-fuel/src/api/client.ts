@@ -36,6 +36,10 @@ export type RefreshOutcome = "refreshed" | "expired" | "offline";
 let tokenProvider: TokenProvider = () => null;
 let onUnauthorized: () => void = () => undefined;
 let onPaymentRequired: () => void = () => undefined;
+let offset: number | null = null;
+/** Server time minus the time of this phone, to the second, from the last answer. */
+export const serverOffset = (): number | null => offset;
+
 let refresher: () => Promise<RefreshOutcome> = async () => "expired";
 
 export function configureApi(opts: {
@@ -61,6 +65,8 @@ interface RequestOptions {
   /** Skip the bearer header and the sign-out-on-401 behaviour (login). */
   anonymous?: boolean;
   signal?: AbortSignal;
+  /** Send as somebody else than the person who is signed in: saved work of the one before on a shared phone. */
+  token?: string;
   /** Set on the one automatic second try after a refresh. Callers never set it. */
   retried?: boolean;
 }
@@ -73,7 +79,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   const headers: Record<string, string> = { Accept: "application/json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (!opts.anonymous) {
-    const token = tokenProvider();
+    const token = opts.token ?? tokenProvider();
     if (token) headers.Authorization = `Bearer ${token}`;
   }
 
@@ -95,6 +101,9 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
     clearTimeout(timer);
   }
 
+  const said = Date.parse(response.headers?.get("date") ?? "");
+  if (!Number.isNaN(said)) offset = said - Date.now();
+
   let envelope: ApiEnvelope<T> | undefined;
   try {
     envelope = (await response.json()) as ApiEnvelope<T>;
@@ -102,16 +111,16 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
     envelope = undefined;
   }
 
-  if (response.status === 401 && !opts.anonymous && !opts.retried) {
+  if (response.status === 401 && !opts.anonymous && !opts.token && !opts.retried) {
     const outcome = await refresher();
     if (outcome === "refreshed") return api<T>(path, { ...opts, retried: true });
     if (outcome === "offline") throw new ApiError("Cannot reach the server. Check your signal and try again.", 0);
     onUnauthorized();
     throw new ApiError(envelope?.message ?? "Your sign-in has expired.", 401);
   }
-  if (response.status === 402) onPaymentRequired();
+  if (response.status === 402 && !opts.token) onPaymentRequired();
   if (!response.ok || envelope?.success === false) {
-    if (response.status === 401 && !opts.anonymous) onUnauthorized();
+    if (response.status === 401 && !opts.anonymous && !opts.token) onUnauthorized();
     throw new ApiError(envelope?.message ?? `Request failed (${response.status})`, response.status, envelope?.errorCode);
   }
   return envelope?.data as T;

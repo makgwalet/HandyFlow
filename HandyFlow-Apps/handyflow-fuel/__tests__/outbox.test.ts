@@ -12,6 +12,7 @@ function memoryStore(items: OutboxItem[]): OutboxStore & { all: OutboxItem[] } {
     async add(i) { all.push(i); },
     async pending(o) { return all.filter((i) => i.ownerId === o && i.status === "PENDING"); },
     async failed(o) { return all.filter((i) => i.ownerId === o && i.status === "FAILED"); },
+    async waiting(o) { return all.filter((i) => i.ownerId === o && i.status === "WAITING"); },
     async update(id, patch) { Object.assign(all.find((i) => i.id === id)!, patch); },
     async remove(id) { all.splice(all.findIndex((i) => i.id === id), 1); },
   };

@@ -7,7 +7,8 @@ import { Button } from "@/ui/Button";
 import { Field } from "@/ui/Field";
 import { colors, spacing } from "@/ui/theme";
 
-export function LoginScreen() {
+/** For people with an email sign-in: managers, and drivers who have not got a PIN yet. */
+export function LoginScreen({ onBack }: { onBack?: () => void }) {
   const { signIn, expired } = useAuth();
   const [tenantSlug, setTenantSlug] = useState("");
   const [email, setEmail] = useState("");
@@ -45,6 +46,7 @@ export function LoginScreen() {
         {askCode ? <Field label="Code from your authenticator app" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} /> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <Button label="Sign in" onPress={submit} loading={busy} disabled={!ready} />
+        {onBack ? <Button label="Use a staff number and PIN" tone="plain" onPress={onBack} /> : null}
       </View>
     </KeyboardAvoidingView>
   );

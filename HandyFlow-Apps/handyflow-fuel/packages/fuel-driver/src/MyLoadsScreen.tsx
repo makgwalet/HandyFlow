@@ -17,7 +17,7 @@ import { useLoads } from "./useLoads";
 export function MyLoadsScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { loads, isLoading, error, savedAt, refetch } = useLoads();
-  const { pending } = useOutbox();
+  const { pending, waiting = [] } = useOutbox();
   const { access } = useAccess();
   const contact = emergencyContactOf(access);
   const [refreshing, setRefreshing] = React.useState(false);
@@ -36,7 +36,7 @@ export function MyLoadsScreen() {
         {isLoading ? <Text style={{ color: colors.muted }}>Loading your loads…</Text> : null}
         {!isLoading && !error && loads.length === 0 ? <Card><Text style={{ color: colors.text, fontSize: 17 }}>No loads assigned to you right now.</Text></Card> : null}
         {loads.map((l) => {
-          const queued = queuedKinds(pending, l.id);
+          const queued = queuedKinds([...pending, ...waiting], l.id);
           return (
             <Pressable key={l.id} accessibilityRole="button" accessibilityLabel={`${l.fuelType} ${l.litresOrdered} litres, ${addressText(l.deliveryAddress)}`} onPress={() => nav.navigate("LoadDetail", { loadId: l.id })}>
               <Card>

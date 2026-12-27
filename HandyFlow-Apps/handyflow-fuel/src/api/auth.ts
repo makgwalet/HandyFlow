@@ -21,7 +21,11 @@ export const mobileSessionSchema = z.object({
 });
 
 /** What the phone keeps (in the keychain / keystore only). `expiresAt` is worked out on the phone from `expiresIn`. */
-export const fuelSessionSchema = mobileSessionSchema.extend({ expiresAt: z.string() });
+export const fuelSessionSchema = mobileSessionSchema.extend({
+  expiresAt: z.string(),
+  /** Only for a field worker, who signed in with a staff number and a PIN. */
+  worker: z.object({ staffNo: z.string(), mustChangePin: z.boolean(), sendOnly: z.boolean(), offlineHours: z.number() }).optional(),
+});
 export type FuelSession = z.infer<typeof fuelSessionSchema>;
 
 export interface LoginInput {

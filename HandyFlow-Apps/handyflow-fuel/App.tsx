@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -13,6 +13,8 @@ import { AdjustmentScreen, CloseShiftScreen, OpenShiftScreen, ShiftDetailScreen,
 import { AuthProvider, useAuth } from "@/auth/AuthContext";
 import { PushBridge, navigationRef } from "@/PushBridge";
 import { OutboxProvider } from "@/offline/OutboxProvider";
+import { SavedWork } from "@/offline/SavedWork";
+import { ChoosePinScreen, PinSignInScreen, RegisterScreen } from "@/screens/PinScreens";
 import { HomeScreen } from "@/screens/HomeScreen";
 import { LoginScreen } from "@/screens/LoginScreen";
 import { ModePlannedScreen } from "@/screens/ModePlannedScreen";
@@ -68,7 +70,8 @@ function SignedIn() {
 }
 
 function Root() {
-  const { status } = useAuth();
+  const { status, session, phone } = useAuth();
+  const [email, setEmail] = useState(false);
   if (status === "loading") {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: "center" }}>
@@ -76,7 +79,11 @@ function Root() {
       </View>
     );
   }
-  return status === "signedOut" ? <LoginScreen /> : <SignedIn />;
+  if (status === "signedOut") {
+    if (email) return <LoginScreen onBack={() => setEmail(false)} />;
+    return phone ? <PinSignInScreen onEmail={() => setEmail(true)} /> : <RegisterScreen onEmail={() => setEmail(true)} />;
+  }
+  return session?.worker?.mustChangePin ? <ChoosePinScreen /> : <SignedIn />;
 }
 
 export default function App() {
@@ -85,6 +92,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <StatusBar style="light" />
+          <SavedWork />
           <Root />
         </AuthProvider>
       </QueryClientProvider>

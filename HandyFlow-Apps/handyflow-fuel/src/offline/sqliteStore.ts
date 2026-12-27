@@ -32,7 +32,7 @@ export interface KeyValueStore {
   remove(key: string): Promise<void>;
 }
 
-export interface LocalDb { outbox: OutboxStore; kv: KeyValueStore }
+export interface LocalDb { outbox: OutboxStore; kv: KeyValueStore; /** The phone was blocked: nothing stays. */ wipe(): Promise<void> }
 
 /** The outbox and saved data kept in SQLite, so a queued delivery survives the app being closed or the phone restarting. */
 export async function openLocalDb(): Promise<LocalDb> {
@@ -67,6 +67,10 @@ export async function openLocalDb(): Promise<LocalDb> {
       const rows = await db.getAllAsync<Row>("SELECT * FROM outbox WHERE status = 'FAILED' AND owner_id = ? ORDER BY created_at ASC", [ownerId]);
       return rows.map(toItem);
     },
+    async waiting(ownerId) {
+      const rows = await db.getAllAsync<Row>("SELECT * FROM outbox WHERE status = 'WAITING' AND owner_id = ? ORDER BY created_at ASC", [ownerId]);
+      return rows.map(toItem);
+    },
     async update(id, patch) {
       const sets: string[] = [];
       const args: (string | number | null)[] = [];
@@ -94,5 +98,5 @@ export async function openLocalDb(): Promise<LocalDb> {
     },
   };
 
-  return { outbox, kv };
+  return { outbox, kv, wipe: () => db.execAsync("DELETE FROM outbox; DELETE FROM kv; VACUUM;") };
 }
