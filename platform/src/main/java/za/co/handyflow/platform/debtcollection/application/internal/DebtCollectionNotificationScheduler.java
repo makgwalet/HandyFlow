@@ -14,8 +14,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DebtCollectionNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private static final int ACTION_DUE_SOON_DAYS = 3;
     private static final int INSTALLMENT_DUE_SOON_DAYS = 3;
 
@@ -61,6 +67,10 @@ public class DebtCollectionNotificationScheduler {
 
     @Scheduled(cron = "0 30 7 * * *")
     public void checkDeadlines() {
+        SchedulerLease.run(lease, "debtcollection.DebtCollectionNotificationScheduler.checkDeadlines", Duration.ofMinutes(60), this::checkDeadlinesNow);
+    }
+
+    void checkDeadlinesNow() {
         try {
             checkNextActionDates();
         } catch (Exception e) {

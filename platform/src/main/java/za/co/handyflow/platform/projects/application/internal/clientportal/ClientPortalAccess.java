@@ -12,6 +12,7 @@ import za.co.handyflow.platform.projects.domain.repository.ProjectRepository;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.PortalUser;
 import za.co.handyflow.platform.shared.PortalUserRepository;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.util.*;
 
@@ -65,11 +66,11 @@ public class ClientPortalAccess {
     public ProjectPortalGrant requireGrant(UUID portalUserId, UUID grantId) {
         List<ProjectPortalGrant> mine = grants(portalUserId);
         if (grantId == null) {
-            if (mine.size() == 1) return mine.get(0);
+            if (mine.size() == 1) return TenantSession.enter(mine.get(0), ProjectPortalGrant::getTenantId);
             throw new HandyFlowException("Say which company this request is for", HttpStatus.BAD_REQUEST, "ACCOUNT_REQUIRED");
         }
-        return mine.stream().filter(g -> g.getId().equals(grantId)).findFirst()
-                .orElseThrow(() -> new HandyFlowException("Not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
+        return TenantSession.enter(mine.stream().filter(g -> g.getId().equals(grantId)).findFirst()
+                .orElseThrow(() -> new HandyFlowException("Not found", HttpStatus.NOT_FOUND, "NOT_FOUND")), ProjectPortalGrant::getTenantId);
     }
 
     /** Every project of the grant's client (by client id, and by client name), or only the chosen ones. Never cancelled projects. */

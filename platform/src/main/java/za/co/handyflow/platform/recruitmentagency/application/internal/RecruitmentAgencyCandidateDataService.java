@@ -149,8 +149,8 @@ public class RecruitmentAgencyCandidateDataService {
     }
 
     private RecCandidatePortalGrant requireGrant(UUID portalUserId, UUID grantId) {
-        return grantRepo.findActiveByIdForUser(grantId, portalUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("CandidatePortalAccess", grantId.toString()));
+        return TenantSession.enter(grantRepo.findActiveByIdForUser(grantId, portalUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("CandidatePortalAccess", grantId.toString())), RecCandidatePortalGrant::getTenantId);
     }
 
     private RecAgencyCandidate candidateOf(RecCandidatePortalGrant g) {

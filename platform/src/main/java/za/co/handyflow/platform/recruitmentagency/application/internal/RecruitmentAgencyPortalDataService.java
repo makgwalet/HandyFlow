@@ -11,6 +11,7 @@ import za.co.handyflow.platform.recruitmentagency.domain.model.*;
 import za.co.handyflow.platform.recruitmentagency.domain.repository.*;
 import za.co.handyflow.platform.recruitmentagency.dto.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.util.List;
 import java.util.Objects;
@@ -83,9 +84,9 @@ public class RecruitmentAgencyPortalDataService {
     }
 
     private RecPortalAccessGrant requireAccess(UUID portalUserId, UUID clientId) {
-        return grantRepo.findActiveGrant(portalUserId, clientId)
+        return TenantSession.enter(grantRepo.findActiveGrant(portalUserId, clientId)
                 .orElseThrow(() -> new HandyFlowException(
-                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS"));
+                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS")), RecPortalAccessGrant::getTenantId);
     }
 
     private RequisitionResponse toRequisitionResponse(RecAgencyRequisition r, String clientName) {

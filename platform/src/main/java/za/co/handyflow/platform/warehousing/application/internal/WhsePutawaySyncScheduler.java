@@ -4,9 +4,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.warehousing.domain.model.WhseProfile;
 import za.co.handyflow.platform.warehousing.domain.repository.WhseProfileRepository;
+
+import java.time.Duration;
 
 /**
  * Creates put-away tasks (and replenishment tasks for pick faces below their minimum) for stock that has landed on a dock or staging location, for every warehousing tenant,
@@ -18,6 +21,10 @@ import za.co.handyflow.platform.warehousing.domain.repository.WhseProfileReposit
 @RequiredArgsConstructor
 public class WhsePutawaySyncScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final WhseProfileRepository profileRepository;
     private final WhseTaskService taskService;
     private final WhseReplenService replenService;
@@ -25,6 +32,10 @@ public class WhsePutawaySyncScheduler {
     @Scheduled(fixedDelayString = "${handyflow.warehousing.putaway-sync-ms:300000}",
             initialDelayString = "${handyflow.warehousing.putaway-sync-initial-ms:60000}")
     public void syncAll() {
+        SchedulerLease.run(lease, "warehousing.WhsePutawaySyncScheduler.syncAll", Duration.ofMinutes(10), this::syncAllNow);
+    }
+
+    void syncAllNow() {
         for (WhseProfile profile : profileRepository.findAll()) {
             try {
                 int created = taskService.syncPutaway(TenantId.of(profile.getTenantId()));

@@ -235,8 +235,8 @@ public class MarketingPublicService {
     }
 
     private MktContactPreference byToken(String token) {
-        return preferenceRepo.findByUnsubscribeToken(token == null ? "" : token)
-                .orElseThrow(() -> new HandyFlowException("This link is invalid or has expired.", HttpStatus.NOT_FOUND, "PREF_TOKEN_INVALID"));
+        return TenantSession.enter(preferenceRepo.findByUnsubscribeToken(token == null ? "" : token)
+                .orElseThrow(() -> new HandyFlowException("This link is invalid or has expired.", HttpStatus.NOT_FOUND, "PREF_TOKEN_INVALID")), MktContactPreference::getTenantId);
     }
 
     private String tokenFor(TenantId tid, String email) {

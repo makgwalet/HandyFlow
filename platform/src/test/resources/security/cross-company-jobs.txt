@@ -1,0 +1,4 @@
+# Every use of TenantSession.system outside a scheduled job: the name, then why it must look across companies.
+# Scheduled jobs are not listed: SchedulerLease opens it for them under the name of their lease.
+hr-data-protection   A platform administrator encrypts what was saved before encryption was switched on, for every company.
+platform-staff-console   Signed-in platform staff work on every company from the admin app. Opened by AdminJwtFilter after the token was checked.

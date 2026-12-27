@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.ap.domain.ApPaymentRules;
 import za.co.handyflow.platform.ap.domain.model.ApBill;
 import za.co.handyflow.platform.ap.domain.repository.ApBillRepository;
@@ -14,8 +13,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -47,6 +48,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ApBillDueSoonScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.shared.BusinessCalendar calendar;
@@ -61,8 +66,11 @@ public class ApBillDueSoonScheduler {
     private int daysBefore;
 
     @Scheduled(cron = "0 0 7 * * *") // once daily, 07:00
-    @Transactional
     public void sendDueSoonReminders() {
+        SchedulerLease.runInTransaction(lease, "ap.ApBillDueSoonScheduler.sendDueSoonReminders", Duration.ofMinutes(60), this::sendDueSoonRemindersNow);
+    }
+
+    void sendDueSoonRemindersNow() {
         // Fetch across every company's possible "today", then keep each bill that is in its own company's window.
         java.time.Instant now = java.time.Instant.now();
         List<ApBill> due = billRepo.findDueSoonAcrossTenants(

@@ -13,8 +13,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +33,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class LegalComplianceChangeScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final RegulatoryImpactRepository impacts;
     private final NotificationService notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
@@ -40,6 +46,10 @@ public class LegalComplianceChangeScheduler {
 
     @Scheduled(cron = "0 50 6 * * *")
     public void checkImpactDeadlines() {
+        SchedulerLease.run(lease, "legalcompliance.LegalComplianceChangeScheduler.checkImpactDeadlines", Duration.ofMinutes(60), this::checkImpactDeadlinesNow);
+    }
+
+    void checkImpactDeadlinesNow() {
         try {
             sweep();
         } catch (Exception e) {

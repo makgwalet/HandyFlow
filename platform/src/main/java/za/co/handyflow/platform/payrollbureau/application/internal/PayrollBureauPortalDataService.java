@@ -17,6 +17,7 @@ import za.co.handyflow.platform.payrollbureau.domain.model.PayPortalAccessGrant;
 import za.co.handyflow.platform.payrollbureau.domain.repository.*;
 import za.co.handyflow.platform.payrollbureau.dto.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -149,9 +150,9 @@ public class PayrollBureauPortalDataService {
     }
 
     private PayPortalAccessGrant requireAccess(UUID portalUserId, UUID clientId) {
-        return grantRepo.findActiveGrant(portalUserId, clientId)
+        return TenantSession.enter(grantRepo.findActiveGrant(portalUserId, clientId)
                 .orElseThrow(() -> new HandyFlowException(
-                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS"));
+                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS")), PayPortalAccessGrant::getTenantId);
     }
 
     private PayFeeNoteResponse toFeeNoteResponse(PayFeeNote f) {

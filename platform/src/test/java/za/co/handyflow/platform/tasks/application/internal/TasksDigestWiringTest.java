@@ -39,9 +39,9 @@ class TasksDigestWiringTest {
 
     @Test void perTaskAlertsStepAsideOnlyForDigestCompanies() throws IOException {
         String s = scheduler();
-        String soon = method(s, "public void checkDueSoon");
+        String soon = method(s, "void checkDueSoonNow");
         assertTrue(soon.contains("digestTenants.contains(task.getTenantId().getValue())"));
-        String over = method(s, "public void checkOverdue");
+        String over = method(s, "void checkOverdueNow");
         int skip = over.indexOf("digestTenants.contains(task.getTenantId().getValue())");
         assertTrue(skip > 0 && skip < over.indexOf("markOverdueAlertSent"), "skipped before the task is marked, so switching the digest off restores the alert");
     }

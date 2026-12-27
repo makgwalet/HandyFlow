@@ -4,13 +4,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.notifications.application.NotificationRequest;
 import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.hr.application.HrFacade;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.training.domain.model.CertificateDigestRules;
 import za.co.handyflow.platform.training.domain.model.CertificateExpiryRules;
@@ -19,6 +19,7 @@ import za.co.handyflow.platform.training.domain.model.TrainingSession;
 import za.co.handyflow.platform.training.domain.repository.TrainingCertificateRepository;
 import za.co.handyflow.platform.training.domain.repository.TrainingSessionRepository;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -51,6 +52,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TrainingNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private static final int SESSION_LOOKAHEAD_DAYS = 3;
 
     private final TrainingSessionRepository sessionRepository;
@@ -64,8 +69,11 @@ public class TrainingNotificationScheduler {
     private boolean enabled = true;
 
     @Scheduled(cron = "0 15 8 * * *", zone = "Africa/Johannesburg")
-    @Transactional
     public void sweep() {
+        SchedulerLease.runInTransaction(lease, "training.TrainingNotificationScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         if (!enabled) return;
         sweepUpcomingSessions();
         sweepExpiringCertificates();

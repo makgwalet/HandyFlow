@@ -11,6 +11,7 @@ import za.co.handyflow.platform.accountant.domain.model.*;
 import za.co.handyflow.platform.accountant.domain.repository.*;
 import za.co.handyflow.platform.accountant.dto.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -71,9 +72,9 @@ public class AccountantPortalDataService {
      * shared check rather than reimplemented per-method.
      */
     private AccPortalAccessGrant requireAccess(UUID portalUserId, UUID clientId) {
-        AccPortalAccessGrant grant = grantRepo.findActiveGrant(portalUserId, clientId)
+        AccPortalAccessGrant grant = TenantSession.enter(grantRepo.findActiveGrant(portalUserId, clientId)
                 .orElseThrow(() -> new HandyFlowException(
-                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_PORTAL_ACCESS"));
+                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_PORTAL_ACCESS")), AccPortalAccessGrant::getTenantId);
         // The grant names a tenant and a client. Both must agree: the client has to belong to that tenant, or
         // nothing is served (patch 1027). Every endpoint below starts here, so none can read or write a client of
         // another practice even if a grant row were ever wrong.

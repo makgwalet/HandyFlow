@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.projects.domain.repository.ProjectRepository;
 import za.co.handyflow.platform.projects.domain.repository.ProjectRiskRepository;
 import za.co.handyflow.platform.projects.domain.repository.ProjectTaskRepository;
@@ -42,9 +41,8 @@ public class PmScheduledChecks {
     // ── Overdue milestones — runs at 07:00 SAST every day ────────────────────
 
     @Scheduled(cron = "0 0 7 * * *", zone = "Africa/Johannesburg")
-    @Transactional(readOnly = true)
     public void checkOverdueMilestones() {
-        lease.runExclusively("pm-overdue-milestones", Duration.ofMinutes(10), this::overdueMilestones);
+        SchedulerLease.runInTransaction(lease, "pm-overdue-milestones", Duration.ofMinutes(10), this::overdueMilestones);
     }
 
     void overdueMilestones() {
@@ -70,9 +68,8 @@ public class PmScheduledChecks {
     // ── Red risk escalations — runs at 08:00 SAST every day ─────────────────
 
     @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
-    @Transactional
     public void checkRiskEscalations() {
-        lease.runExclusively("pm-risk-escalations", Duration.ofMinutes(10), this::riskEscalations);
+        SchedulerLease.runInTransaction(lease, "pm-risk-escalations", Duration.ofMinutes(10), this::riskEscalations);
     }
 
     void riskEscalations() {
@@ -98,9 +95,8 @@ public class PmScheduledChecks {
     // ── Safety reminders — Mondays at 07:30 SAST ─────────────────────────────
 
     @Scheduled(cron = "0 30 7 * * MON", zone = "Africa/Johannesburg")
-    @Transactional(readOnly = true)
     public void checkSafetyItems() {
-        lease.runExclusively("pm-safety-reminders", Duration.ofMinutes(10), () -> safetyReminders(LocalDate.now(SAST)));
+        SchedulerLease.runInTransaction(lease, "pm-safety-reminders", Duration.ofMinutes(10), () -> safetyReminders(LocalDate.now(SAST)));
     }
 
     /** Inductions that run out within 7 days or ran out in the last 60, and permits still issued after they ended: one email per project. */
@@ -129,9 +125,8 @@ public class PmScheduledChecks {
     // ── Client portal links running out — Mondays at 07:45 SAST ──────────────
 
     @Scheduled(cron = "0 45 7 * * MON", zone = "Africa/Johannesburg")
-    @Transactional(readOnly = true)
     public void checkPortalLinks() {
-        lease.runExclusively("pm-portal-link-reminders", Duration.ofMinutes(10), () -> portalLinkReminders(LocalDate.now(SAST)));
+        SchedulerLease.runInTransaction(lease, "pm-portal-link-reminders", Duration.ofMinutes(10), () -> portalLinkReminders(LocalDate.now(SAST)));
     }
 
     /** Links that run out within 14 days or ran out in the last 14: one email per company listing them. */

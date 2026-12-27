@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.crm.application.internal;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import za.co.handyflow.platform.crm.domain.model.CrmWebhookDelivery;
 import za.co.handyflow.platform.crm.domain.model.Webhook;
 import za.co.handyflow.platform.crm.domain.model.WebhookEvent;
 import za.co.handyflow.platform.crm.domain.repository.WebhookRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
 /**
@@ -31,6 +33,11 @@ import za.co.handyflow.platform.shared.TenantId;
 @Slf4j
 @Component
 public class WebhookDispatcher {
+
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final WebhookRepository webhooks;
@@ -71,6 +78,10 @@ public class WebhookDispatcher {
 
     @Scheduled(fixedDelayString = "${handyflow.crm.webhook-sync-ms:15000}", initialDelayString = "${handyflow.crm.webhook-initial-ms:45000}")
     public void deliverDue() {
+        SchedulerLease.run(lease, "crm-webhook-deliveries", Duration.ofMinutes(10), this::deliverDueNow);
+    }
+
+    void deliverDueNow() {
         try {
             int n = runOnce();
             if (n > 0) log.debug("[CRM] Webhook worker handled {} message(s)", n);

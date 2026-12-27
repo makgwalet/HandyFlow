@@ -12,7 +12,9 @@ import za.co.handyflow.platform.clinic.application.internal.StaleVisitRules.Outc
 import za.co.handyflow.platform.clinic.domain.model.ClinicAppointment;
 import za.co.handyflow.platform.clinic.domain.repository.ClinicAppointmentRepository;
 import za.co.handyflow.platform.clinic.domain.repository.ClinicConsultationRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
@@ -30,6 +32,10 @@ import java.util.UUID;
 @ConditionalOnProperty(name = "handyflow.clinic.stale-visit-sweep.enabled", havingValue = "true", matchIfMissing = true)
 public class ClinicStaleVisitSweep {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     static final int MAX_PER_RUN = 2000;
 
     private final ClinicAppointmentRepository appointmentRepo;
@@ -44,7 +50,11 @@ public class ClinicStaleVisitSweep {
     }
 
     @Scheduled(cron = "0 20 0 * * *", zone = "Africa/Johannesburg")
-    public void nightly() { run(Instant.now()); }
+    public void nightly() {
+        SchedulerLease.run(lease, "clinic.ClinicStaleVisitSweep.nightly", Duration.ofMinutes(60), this::nightlyNow);
+    }
+
+    void nightlyNow() { run(Instant.now()); }
 
     @EventListener(ApplicationReadyEvent.class)
     public void onStart() {

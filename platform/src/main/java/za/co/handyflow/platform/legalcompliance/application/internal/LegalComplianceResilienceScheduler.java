@@ -15,8 +15,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -34,6 +36,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class LegalComplianceResilienceScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final BcProcessRepository processes;
     private final EsgMetricRepository metrics;
     private final ContinuityService continuity;
@@ -43,6 +49,10 @@ public class LegalComplianceResilienceScheduler {
 
     @Scheduled(cron = "0 30 7 * * MON", zone = "Africa/Johannesburg")
     public void sweep() {
+        SchedulerLease.run(lease, "legalcompliance.LegalComplianceResilienceScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         try { continuityAttention(); } catch (Exception e) { log.error("[Legal/Compliance] Continuity sweep failed: {}", e.getMessage(), e); }
         try { esgAttention(); } catch (Exception e) { log.error("[Legal/Compliance] ESG sweep failed: {}", e.getMessage(), e); }
     }

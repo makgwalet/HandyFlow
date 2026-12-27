@@ -18,6 +18,7 @@ import za.co.handyflow.platform.property.domain.repository.UnitRepository;
 import za.co.handyflow.platform.property.dto.PropPortalInspectionResponse;
 import za.co.handyflow.platform.property.dto.PropPortalLeaseSummaryResponse;
 import za.co.handyflow.platform.property.dto.PropPortalPaymentResponse;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.util.List;
 import java.util.Objects;
@@ -81,9 +82,9 @@ public class PropPortalDataService {
     }
 
     private Lease requireAccess(UUID portalUserId, UUID leaseId) {
-        grantRepo.findActiveGrant(portalUserId, leaseId)
+        TenantSession.enter(grantRepo.findActiveGrant(portalUserId, leaseId)
                 .orElseThrow(() -> new HandyFlowException(
-                        "You don't have access to this lease", HttpStatus.FORBIDDEN, "NO_ACCESS"));
+                        "You don't have access to this lease", HttpStatus.FORBIDDEN, "NO_ACCESS")), za.co.handyflow.platform.property.domain.model.PropPortalAccessGrant::getTenantId);
         return leaseRepository.findLiveById(leaseId)
                 .orElseThrow(() -> new HandyFlowException("Lease not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
     }

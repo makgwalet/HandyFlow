@@ -16,6 +16,7 @@ import za.co.handyflow.platform.internalaudit.domain.model.AuditFinding;
 import za.co.handyflow.platform.internalaudit.domain.repository.AuditFindingRepository;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.util.List;
 import java.util.UUID;
@@ -98,6 +99,7 @@ public class AuditorPortalDataService {
                 .filter(g -> portalUserId.equals(g.getPortalUserId()) && usable(g))
                 .findFirst();
         found.ifPresent(g -> { if (g.markSeen(java.time.Instant.now())) grantRepo.save(g); });
+        found.ifPresent(g -> TenantSession.enter(tenantId));
         return found
                 .orElseThrow(() -> new HandyFlowException(
                         "You don't have access to this business's records (it may have expired)", HttpStatus.FORBIDDEN, "NO_ACCESS"));

@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,10 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class NotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final JdbcTemplate        jdbc;
     private final EmailService         emailService;
 
@@ -67,6 +72,10 @@ public class NotificationScheduler {
 
     @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
     public void sendQuoteExpiryReminders() {
+        SchedulerLease.run(lease, "shared.NotificationScheduler.sendQuoteExpiryReminders", Duration.ofMinutes(60), this::sendQuoteExpiryRemindersNow);
+    }
+
+    void sendQuoteExpiryRemindersNow() {
         if (!notificationsEnabled) return;
 
         // Quotes created 23 days ago that are still DRAFT or SENT
@@ -112,6 +121,10 @@ public class NotificationScheduler {
 
     @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
     public void sendPilotCountdownReminders() {
+        SchedulerLease.run(lease, "shared.NotificationScheduler.sendPilotCountdownReminders", Duration.ofMinutes(60), this::sendPilotCountdownRemindersNow);
+    }
+
+    void sendPilotCountdownRemindersNow() {
         if (!notificationsEnabled) return;
 
         // Send at 45 days remaining, 14 days remaining, 7 days remaining, 3 days remaining

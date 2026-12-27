@@ -13,9 +13,11 @@ import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationSeverity;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.TenderDateAlertRules;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,12 +35,20 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TenderDateAlertScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final TenderRepository tenderRepository;
     private final NotificationService notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
 
     @Scheduled(cron = "0 15 7 * * *")
     public void checkTenderDates() {
+        SchedulerLease.run(lease, "compliancetender.TenderDateAlertScheduler.checkTenderDates", Duration.ofMinutes(60), this::checkTenderDatesNow);
+    }
+
+    void checkTenderDatesNow() {
         LocalDate today = LocalDate.now();
         List<Tender> candidates = tenderRepository.findPreparingWithDatesAcrossTenants(today.minusDays(1), today.plusDays(7));
         Map<UUID, List<Tender>> byTenant = candidates.stream().collect(Collectors.groupingBy(t -> t.getTenantId().getValue()));

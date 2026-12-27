@@ -9,8 +9,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
+
+import za.co.handyflow.platform.shared.SchedulerLease;
 
 /**
  * Phase 8 — Real-time admin notifications via Server-Sent Events.
@@ -37,6 +40,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Service
 @RequiredArgsConstructor
 public class AdminNotificationService {
+
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
 
     private final JdbcTemplate jdbc;
 
@@ -100,6 +107,7 @@ public class AdminNotificationService {
     // ── Keepalive ping every 30 seconds ───────────────────────────────────────
     // Without periodic pings, proxies and load balancers close idle SSE connections.
 
+    @za.co.handyflow.platform.shared.EveryServer("each server holds the open streams of the browsers connected to it")
     @Scheduled(fixedDelay = 30_000)
     public void ping() {
         List<SseEmitter> dead = new ArrayList<>();
@@ -284,8 +292,11 @@ public class AdminNotificationService {
     // Runs daily at 08:00 SAST to emit pilot expiry notifications.
 
     @Scheduled(cron = "0 0 6 * * *") // 06:00 UTC = 08:00 SAST
-    @Transactional
     public void checkPilotExpiries() {
+        SchedulerLease.runInTransaction(lease, "admin.AdminNotificationService.checkPilotExpiries", Duration.ofMinutes(60), this::checkPilotExpiriesNow);
+    }
+
+    void checkPilotExpiriesNow() {
         List<Map<String, Object>> expiring = jdbc.queryForList("""
             SELECT DISTINCT ON (t.id)
                 t.id, t.name, t.slug,

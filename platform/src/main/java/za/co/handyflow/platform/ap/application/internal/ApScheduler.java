@@ -5,6 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+
+import za.co.handyflow.platform.shared.SchedulerLease;
+
 /**
  * Owns AP's own scheduled maintenance jobs. Previously this trigger lived
  * in billing.BillingScheduler, which called ApFacade.markOverdueBills()
@@ -24,11 +28,19 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ApScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final ApService apService;
 
     // ── Daily at 03:00 SAST — mark overdue bills ──────────────────────────────
     @Scheduled(cron = "0 0 3 * * *", zone = "Africa/Johannesburg")
     void markOverdueBills() {
+        SchedulerLease.run(lease, "ap.ApScheduler.markOverdueBills", Duration.ofMinutes(60), this::markOverdueBillsNow);
+    }
+
+    void markOverdueBillsNow() {
         log.info("ApScheduler: checking for overdue bills");
         apService.markOverdueBills();
     }

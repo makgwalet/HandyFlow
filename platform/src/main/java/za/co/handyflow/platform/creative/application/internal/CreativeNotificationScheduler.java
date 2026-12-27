@@ -10,7 +10,9 @@ import za.co.handyflow.platform.creative.domain.model.CreJob;
 import za.co.handyflow.platform.creative.domain.model.CreProof;
 import za.co.handyflow.platform.creative.domain.repository.CreJobRepository;
 import za.co.handyflow.platform.creative.domain.repository.CreProofRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -32,6 +34,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CreativeNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final CreProofRepository proofRepo;
     private final CreJobRepository jobRepo;
     private final CreativeService creativeService;
@@ -47,6 +53,10 @@ public class CreativeNotificationScheduler {
      */
     @Scheduled(cron = "0 0 9 * * *", zone = "Africa/Johannesburg")
     public void checkUnapprovedProofs() {
+        SchedulerLease.run(lease, "creative.CreativeNotificationScheduler.checkUnapprovedProofs", Duration.ofMinutes(60), this::checkUnapprovedProofsNow);
+    }
+
+    void checkUnapprovedProofsNow() {
         Instant cutoff = Instant.now().minus(unapprovedReminderHours, ChronoUnit.HOURS);
         List<CreProof> pending = proofRepo.findPendingNeedingReminder(cutoff);
         for (CreProof p : pending) {
@@ -62,6 +72,10 @@ public class CreativeNotificationScheduler {
      */
     @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
     public void checkOverdueJobs() {
+        SchedulerLease.run(lease, "creative.CreativeNotificationScheduler.checkOverdueJobs", Duration.ofMinutes(60), this::checkOverdueJobsNow);
+    }
+
+    void checkOverdueJobsNow() {
         List<CreJob> overdue = jobRepo.findOverdueNeedingAlert(LocalDate.now());
         for (CreJob j : overdue) {
             creativeService.sendOverdueAlert(j.getId());

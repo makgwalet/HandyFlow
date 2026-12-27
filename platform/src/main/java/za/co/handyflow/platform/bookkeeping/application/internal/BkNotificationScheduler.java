@@ -16,8 +16,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -43,6 +45,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class BkNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private static final int UNRECONCILED_WARNING_DAYS = 14;
     private static final int AGREEMENT_EXPIRY_WARNING_DAYS = 30;
 
@@ -55,6 +61,10 @@ public class BkNotificationScheduler {
 
     @Scheduled(cron = "0 15 9 * * *")
     public void runDailySweep() {
+        SchedulerLease.run(lease, "bookkeeping.BkNotificationScheduler.runDailySweep", Duration.ofMinutes(60), this::runDailySweepNow);
+    }
+
+    void runDailySweepNow() {
         log.info("[Bookkeeping] Daily sweep starting");
         int unreconciledAlerts = alertUnreconciledTransactions();
         int expiringAgreementAlerts = alertExpiringAgreements();

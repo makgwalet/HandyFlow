@@ -5,8 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.earthmoving.domain.repository.EarthSettingsRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
@@ -19,11 +21,20 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class EarthMonthlyBillingScheduler {
+
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final EarthSettingsRepository settings;
     private final EarthMonthlyBillingService billing;
 
     @Scheduled(cron = "0 30 6 2 * *", zone = "Africa/Johannesburg")
-    public void monthly() { sweep(LocalDate.now(EarthHireService.ZONE)); }
+    public void monthly() {
+        SchedulerLease.run(lease, "earthmoving.EarthMonthlyBillingScheduler.monthly", Duration.ofMinutes(60), this::monthlyNow);
+    }
+
+    void monthlyNow() { sweep(LocalDate.now(EarthHireService.ZONE)); }
 
     /** Returns how many companies were billed. */
     public int sweep(LocalDate today) {

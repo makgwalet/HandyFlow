@@ -12,9 +12,11 @@ import za.co.handyflow.platform.bookingagency.domain.model.NudgeRules;
 import za.co.handyflow.platform.bookingagency.domain.model.ReminderRules;
 import za.co.handyflow.platform.bookingagency.domain.repository.BookAgencyBookingRepository;
 import za.co.handyflow.platform.bookingagency.domain.repository.BookAgencyInvoiceRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -33,6 +35,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class BookingAgencyReminderJob {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final BookAgencyBookingRepository bookingRepo;
     private final BookAgencyInvoiceRepository invoiceRepo;
     private final BookingAgencyReminderService reminders;
@@ -44,6 +50,10 @@ public class BookingAgencyReminderJob {
 
     @Scheduled(cron = "0 5 * * * *", zone = "Africa/Johannesburg")
     public void bookingSweep() {
+        SchedulerLease.run(lease, "bookingagency.BookingAgencyReminderJob.bookingSweep", Duration.ofMinutes(10), this::bookingSweepNow);
+    }
+
+    void bookingSweepNow() {
         if (!enabled) return;
         int n = sendBookingReminders(Instant.now());
         if (n > 0) log.info("Booking agency: {} booking reminder(s) sent", n);
@@ -51,6 +61,10 @@ public class BookingAgencyReminderJob {
 
     @Scheduled(cron = "0 15 9 * * *", zone = "Africa/Johannesburg")
     public void approvalSweep() {
+        SchedulerLease.run(lease, "bookingagency.BookingAgencyReminderJob.approvalSweep", Duration.ofMinutes(60), this::approvalSweepNow);
+    }
+
+    void approvalSweepNow() {
         if (!enabled) return;
         int n = sendApprovalNudges(Instant.now());
         if (n > 0) log.info("Booking agency: {} approval nudge(s) sent", n);
@@ -58,6 +72,10 @@ public class BookingAgencyReminderJob {
 
     @Scheduled(cron = "0 20 * * * *", zone = "Africa/Johannesburg")
     public void messageSweep() {
+        SchedulerLease.run(lease, "bookingagency.BookingAgencyReminderJob.messageSweep", Duration.ofMinutes(10), this::messageSweepNow);
+    }
+
+    void messageSweepNow() {
         if (!enabled) return;
         int n = sendMessageNudges(Instant.now());
         if (n > 0) log.info("Booking agency: {} unread-message nudge(s) sent", n);
@@ -65,6 +83,10 @@ public class BookingAgencyReminderJob {
 
     @Scheduled(cron = "0 30 8 * * MON-FRI", zone = "Africa/Johannesburg")
     public void invoiceSweep() {
+        SchedulerLease.run(lease, "bookingagency.BookingAgencyReminderJob.invoiceSweep", Duration.ofMinutes(60), this::invoiceSweepNow);
+    }
+
+    void invoiceSweepNow() {
         if (!enabled) return;
         Instant now = Instant.now();
         int n = sendInvoiceReminders(LocalDate.now(ReminderRules.SA), now);

@@ -11,8 +11,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -29,12 +31,20 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class LegalComplianceProviderScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final ProviderClientRepository clients;
     private final NotificationService notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
 
     @Scheduled(cron = "0 26 7 * * *")
     public void sweep() {
+        SchedulerLease.run(lease, "legalcompliance.LegalComplianceProviderScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         try { reviewsDue(); } catch (Exception e) { log.error("[Legal/Compliance] Provider review sweep failed: {}", e.getMessage(), e); }
     }
 

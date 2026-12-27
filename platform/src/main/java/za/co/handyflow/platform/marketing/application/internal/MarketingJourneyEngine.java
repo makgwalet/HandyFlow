@@ -18,6 +18,7 @@ import za.co.handyflow.platform.marketing.domain.repository.MktCampaignRepositor
 import za.co.handyflow.platform.marketing.domain.repository.MktContactPreferenceRepository;
 import za.co.handyflow.platform.marketing.domain.repository.MktSendQueueRepository;
 import za.co.handyflow.platform.marketing.dto.JourneyDtos.StepDto;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.sql.Timestamp;
@@ -40,6 +41,10 @@ import java.util.*;
 @RequiredArgsConstructor
 public class MarketingJourneyEngine {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final NamedParameterJdbcTemplate     named;
     private final TransactionTemplate            tx;
     private final ObjectMapper                   om;
@@ -61,6 +66,10 @@ public class MarketingJourneyEngine {
 
     @Scheduled(cron = "0 */5 * * * *", zone = "Africa/Johannesburg")
     public void enrollTick() {
+        SchedulerLease.run(lease, "marketing.MarketingJourneyEngine.enrollTick", Duration.ofMinutes(10), this::enrollTickNow);
+    }
+
+    void enrollTickNow() {
         List<Map<String, Object>> journeys = named.queryForList(
                 "SELECT id, tenant_id, trigger_type, segment_id, reentry_days, activated_at FROM mkt_journeys "
                         + "WHERE status = 'ACTIVE' AND deleted_at IS NULL", Map.of());
@@ -119,6 +128,10 @@ public class MarketingJourneyEngine {
 
     @Scheduled(cron = "30 */2 * * * *", zone = "Africa/Johannesburg")
     public void processTick() {
+        SchedulerLease.run(lease, "marketing.MarketingJourneyEngine.processTick", Duration.ofMinutes(10), this::processTickNow);
+    }
+
+    void processTickNow() {
         // Anyone who opted out or was suppressed leaves every journey straight away.
         int swept = named.update("UPDATE mkt_journey_enrollments e SET status = 'EXITED', exit_reason = 'Opted out or suppressed', "
                 + "completed_at = now(), locked_at = NULL WHERE e.status = 'ACTIVE' AND EXISTS (SELECT 1 FROM mkt_contact_preferences p "

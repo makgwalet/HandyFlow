@@ -12,8 +12,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.util.*;
 
 /**
@@ -26,6 +28,10 @@ import java.util.*;
 @RequiredArgsConstructor
 public class LegalComplianceMonitoringScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final WatchSourceRepository sources;
     private final MonitoringService monitoring;
     private final NotificationService notificationService;
@@ -33,6 +39,10 @@ public class LegalComplianceMonitoringScheduler {
 
     @Scheduled(cron = "0 40 6 * * *", zone = "Africa/Johannesburg")
     public void sweep() {
+        SchedulerLease.run(lease, "legalcompliance.LegalComplianceMonitoringScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         try { run(); } catch (Exception e) { log.error("[Legal/Compliance] Monitoring sweep failed: {}", e.getMessage(), e); }
     }
 

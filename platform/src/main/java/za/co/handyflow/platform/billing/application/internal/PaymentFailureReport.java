@@ -6,7 +6,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.billing.domain.model.PaymentFailureRules;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
+import java.time.Duration;
 import java.time.Instant;
 
 /**
@@ -18,10 +20,18 @@ import java.time.Instant;
 @RequiredArgsConstructor
 class PaymentFailureReport {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final JdbcTemplate jdbc;
 
     @Scheduled(cron = "0 50 2 * * *", zone = "Africa/Johannesburg")
     void report() {
+        SchedulerLease.run(lease, "billing.PaymentFailureReport.report", Duration.ofMinutes(60), this::reportNow);
+    }
+
+    void reportNow() {
         Instant now = Instant.now();
         jdbc.query("SELECT tenant_id, status, past_due_since FROM subscriptions WHERE past_due_since IS NOT NULL AND status IN ('PAST_DUE', 'SUSPENDED')",
                 rs -> {

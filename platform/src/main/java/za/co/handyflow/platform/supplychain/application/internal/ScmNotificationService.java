@@ -221,20 +221,16 @@ public class ScmNotificationService {
     private za.co.handyflow.platform.shared.SchedulerLease schedulerLease;
 
     private void leased(String name, Runnable task) {
-        if (schedulerLease == null) task.run();
-        else schedulerLease.runExclusively(name, java.time.Duration.ofMinutes(30), task);
+        za.co.handyflow.platform.shared.SchedulerLease.runInTransaction(schedulerLease, name, java.time.Duration.ofMinutes(30), task);
     }
 
     @Scheduled(cron = "0 0 7 * * *", zone = "Africa/Johannesburg")
-    @Transactional(readOnly = true)
     public void checkOverdueInvoicesLeased() { leased("sc-overdue-invoices", this::checkOverdueInvoices); }
 
     @Scheduled(cron = "0 0 6 * * MON", zone = "Africa/Johannesburg")
-    @Transactional(readOnly = true)
     public void checkLowStockLeased() { leased("sc-low-stock", this::checkLowStock); }
 
     @Scheduled(cron = "0 30 6 * * MON", zone = "Africa/Johannesburg")
-    @Transactional(readOnly = true)
     public void checkBbbeeExpiryLeased() { leased("sc-bbbee", this::checkBbbeeExpiry); }
 
     @Transactional(readOnly = true)

@@ -13,6 +13,7 @@ import za.co.handyflow.platform.legalpractice.dto.LpInvoiceResponse;
 import za.co.handyflow.platform.legalpractice.dto.LpMatterResponse;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.util.List;
 import java.util.UUID;
@@ -63,9 +64,9 @@ public class LpPortalDataService {
     }
 
     private TenantId requireAccess(UUID portalUserId, UUID clientId) {
-        LpPortalAccessGrant grant = grantRepo.findActiveGrant(portalUserId, clientId)
+        LpPortalAccessGrant grant = TenantSession.enter(grantRepo.findActiveGrant(portalUserId, clientId)
                 .orElseThrow(() -> new HandyFlowException(
-                        "You don't have access to this client record", HttpStatus.FORBIDDEN, "NO_ACCESS"));
+                        "You don't have access to this client record", HttpStatus.FORBIDDEN, "NO_ACCESS")), LpPortalAccessGrant::getTenantId);
         return grant.getTenantId();
     }
 }

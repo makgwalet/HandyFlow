@@ -15,8 +15,10 @@ import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationSeverity;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
@@ -52,6 +54,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ComplianceExpiryScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private static final int WARN_DAYS_BEFORE = 30;
 
     private final ComplianceRegistrationRepository registrationRepository;
@@ -61,6 +67,10 @@ public class ComplianceExpiryScheduler {
 
     @Scheduled(cron = "0 0 7 * * *")
     public void checkComplianceExpiry() {
+        SchedulerLease.run(lease, "compliancetender.ComplianceExpiryScheduler.checkComplianceExpiry", Duration.ofMinutes(60), this::checkComplianceExpiryNow);
+    }
+
+    void checkComplianceExpiryNow() {
         LocalDate today    = LocalDate.now();
         LocalDate warnDate = today.plusDays(WARN_DAYS_BEFORE);
 

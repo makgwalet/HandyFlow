@@ -13,6 +13,7 @@ import za.co.handyflow.platform.desk.dto.DeskCsatDtos.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.util.List;
 import java.util.UUID;
@@ -26,8 +27,8 @@ public class DeskCsatService {
     private final DeskTicketRepository ticketRepo;
 
     private DeskTicket byToken(String token) {
-        return ticketRepo.findByPublicToken(token)
-                .orElseThrow(() -> new HandyFlowException("Ticket not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
+        return TenantSession.enter(ticketRepo.findByPublicToken(token)
+                .orElseThrow(() -> new HandyFlowException("Ticket not found", HttpStatus.NOT_FOUND, "NOT_FOUND")), DeskTicket::getTenantId);
     }
 
     private TicketRating ratingOf(UUID ticketId) {

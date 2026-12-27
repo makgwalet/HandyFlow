@@ -9,6 +9,7 @@ import za.co.handyflow.platform.recruitmentagency.domain.repository.*;
 import za.co.handyflow.platform.recruitmentagency.dto.PortalTimesheetDtos.PortalTimesheet;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.PortalUserRepository;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.util.*;
 
@@ -65,8 +66,8 @@ public class RecruitmentAgencyPortalTimesheetService {
     }
 
     private RecPortalAccessGrant requireAccess(UUID portalUserId, UUID clientId) {
-        return grants.findActiveGrant(portalUserId, clientId)
-                .orElseThrow(() -> new HandyFlowException("You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS"));
+        return TenantSession.enter(grants.findActiveGrant(portalUserId, clientId)
+                .orElseThrow(() -> new HandyFlowException("You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS")), RecPortalAccessGrant::getTenantId);
     }
 
     /** The week, only if its assignment belongs to this client in the grant's tenant; anything else looks like it does not exist. */

@@ -15,8 +15,10 @@ import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.UserRecipientResolver;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -32,6 +34,11 @@ import java.util.*;
 @Component
 @RequiredArgsConstructor
 public class AuditReminderScheduler {
+
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final AuditActionPlanRepository actions;
     private final AuditFindingRepository findings;
     private final EngagementAssignmentRepository assignments;
@@ -44,6 +51,10 @@ public class AuditReminderScheduler {
 
     @Scheduled(cron = "0 30 7 * * *", zone = "Africa/Johannesburg")
     public void daily() {
+        SchedulerLease.run(lease, "internalaudit.AuditReminderScheduler.daily", Duration.ofMinutes(60), this::dailyNow);
+    }
+
+    void dailyNow() {
         sweep(LocalDate.now(ZoneId.of("Africa/Johannesburg")));
     }
 

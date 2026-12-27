@@ -7,6 +7,9 @@ import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.debtcollection.domain.model.AllocationScope;
 import za.co.handyflow.platform.debtcollection.domain.model.AllocationSettings;
 import za.co.handyflow.platform.debtcollection.domain.repository.AllocationSettingsRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
+
+import java.time.Duration;
 
 /**
  * Every 15 minutes (at :05, :20, :35, :50 — clear of the 07:xx daily sweeps) for tenants that switched automatic
@@ -20,11 +23,19 @@ import za.co.handyflow.platform.debtcollection.domain.repository.AllocationSetti
 @RequiredArgsConstructor
 public class AllocationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final AllocationSettingsRepository settingsRepository;
     private final AllocationService allocationService;
 
     @Scheduled(cron = "0 5/15 * * * *")
     public void run() {
+        SchedulerLease.run(lease, "debtcollection.AllocationScheduler.run", Duration.ofMinutes(10), this::runNow);
+    }
+
+    void runNow() {
         for (AllocationSettings s : settingsRepository.findAllEnabled()) {
             try {
                 var scope = s.isReallocateUnavailable() ? AllocationScope.UNAVAILABLE : AllocationScope.UNASSIGNED;

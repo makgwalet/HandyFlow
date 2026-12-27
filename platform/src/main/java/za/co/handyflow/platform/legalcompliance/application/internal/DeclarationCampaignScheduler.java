@@ -6,7 +6,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.legalcompliance.domain.model.DeclarationCampaign;
 import za.co.handyflow.platform.legalcompliance.domain.repository.DeclarationCampaignRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
@@ -16,11 +18,19 @@ import java.time.ZoneId;
 @RequiredArgsConstructor
 public class DeclarationCampaignScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final DeclarationCampaignRepository campaigns;
     private final DeclarationCampaignService service;
 
     @Scheduled(cron = "0 38 7 * * *", zone = "Africa/Johannesburg")
     public void sweep() {
+        SchedulerLease.run(lease, "legalcompliance.DeclarationCampaignScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         try { run(LocalDate.now(ZoneId.of("Africa/Johannesburg"))); }
         catch (Exception e) { log.error("[Legal/Compliance] Declaration reminder sweep failed: {}", e.getMessage(), e); }
     }

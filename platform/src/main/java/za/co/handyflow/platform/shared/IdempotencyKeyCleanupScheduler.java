@@ -29,12 +29,20 @@ import java.time.Instant;
 @RequiredArgsConstructor
 public class IdempotencyKeyCleanupScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final JdbcTemplate jdbc;
 
     private static final Duration RETENTION = Duration.ofHours(48);
 
     @Scheduled(cron = "0 15 3 * * *", zone = "Africa/Johannesburg") // daily at 03:15 SAST
     public void cleanupOldRecords() {
+        SchedulerLease.run(lease, "shared.IdempotencyKeyCleanupScheduler.cleanupOldRecords", Duration.ofMinutes(60), this::cleanupOldRecordsNow);
+    }
+
+    void cleanupOldRecordsNow() {
         Instant cutoff = Instant.now().minus(RETENTION);
         int deleted = jdbc.update(
                 "DELETE FROM idempotency_keys WHERE created_at < ?",

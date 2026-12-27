@@ -7,7 +7,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.events.domain.repository.EventPaymentRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +28,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ReservationExpiryScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private static final int BATCH = 100;
 
     private final EventPaymentRepository paymentRepo;
@@ -36,6 +42,10 @@ public class ReservationExpiryScheduler {
 
     @Scheduled(fixedDelayString = "${app.events.payments.expiry-sweep-ms:60000}")
     public void releaseExpiredReservations() {
+        SchedulerLease.run(lease, "events.ReservationExpiryScheduler.releaseExpiredReservations", Duration.ofMinutes(10), this::releaseExpiredReservationsNow);
+    }
+
+    void releaseExpiredReservationsNow() {
         if (!enabled) return;
 
         List<UUID> due = paymentRepo.findExpiredPendingIds(Instant.now(), PageRequest.of(0, BATCH));

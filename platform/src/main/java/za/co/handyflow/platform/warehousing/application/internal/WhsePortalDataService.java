@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.TenantSession;
 import za.co.handyflow.platform.warehousing.domain.model.WhseBillingInvoice;
 import za.co.handyflow.platform.warehousing.domain.model.WhseClient;
 import za.co.handyflow.platform.warehousing.domain.model.WhseInboundShipment;
@@ -93,9 +94,9 @@ public class WhsePortalDataService {
     }
 
     private WhsePortalAccessGrant requireAccess(UUID portalUserId, UUID clientId) {
-        return grantRepo.findActiveGrant(portalUserId, clientId)
+        return TenantSession.enter(grantRepo.findActiveGrant(portalUserId, clientId)
                 .orElseThrow(() -> new HandyFlowException(
-                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS"));
+                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS")), WhsePortalAccessGrant::getTenantId);
     }
 
     /**

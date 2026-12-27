@@ -13,6 +13,7 @@ import za.co.handyflow.platform.hr.domain.repository.HrLeaveRequestRepository;
 import za.co.handyflow.platform.hr.dto.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -122,8 +123,8 @@ public class HrEmployeePortalDataService {
     }
 
     private HrEmployeePortalAccessGrant requireAccess(UUID portalUserId, UUID employeeId) {
-        return grantRepo.findActiveGrant(portalUserId, employeeId)
+        return TenantSession.enter(grantRepo.findActiveGrant(portalUserId, employeeId)
                 .orElseThrow(() -> new HandyFlowException(
-                        "You don't have access to this employee record", HttpStatus.FORBIDDEN, "NO_ACCESS"));
+                        "You don't have access to this employee record", HttpStatus.FORBIDDEN, "NO_ACCESS")), HrEmployeePortalAccessGrant::getTenantId);
     }
 }

@@ -5,8 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.debtcollection.domain.repository.ExposureSnapshotRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 
 /**
@@ -19,11 +21,19 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 public class ExposureSnapshotScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final ExposureSnapshotRepository repository;
     private final ExposureSnapshotService service;
 
     @Scheduled(cron = "0 50 7 * * *")
     public void run() {
+        SchedulerLease.run(lease, "debtcollection.ExposureSnapshotScheduler.run", Duration.ofMinutes(60), this::runNow);
+    }
+
+    void runNow() {
         LocalDate today = LocalDate.now();
         for (TenantId tenantId : repository.findTenantsWithActiveCases()) {
             try {

@@ -12,6 +12,7 @@ import za.co.handyflow.platform.bookingagency.domain.repository.*;
 import za.co.handyflow.platform.bookingagency.dto.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -97,9 +98,9 @@ public class BookingAgencyPortalDataService {
     }
 
     private BookPortalAccessGrant requireAccess(UUID portalUserId, UUID clientId) {
-        BookPortalAccessGrant grant = grantRepo.findActiveGrant(portalUserId, clientId)
+        BookPortalAccessGrant grant = TenantSession.enter(grantRepo.findActiveGrant(portalUserId, clientId)
                 .orElseThrow(() -> new HandyFlowException(
-                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS"));
+                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS")), BookPortalAccessGrant::getTenantId);
         if (!featureGuard.hasModuleFor(TenantId.of(grant.getTenantId()), "bookingagency")) {
             throw new HandyFlowException("This portal is not available right now", HttpStatus.FORBIDDEN, "MODULE_NOT_AVAILABLE");
         }

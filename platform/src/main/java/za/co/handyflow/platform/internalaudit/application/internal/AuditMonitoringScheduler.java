@@ -5,8 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.internalaudit.domain.repository.AuditUniverseEntryRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
@@ -16,11 +18,20 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class AuditMonitoringScheduler {
+
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final AuditUniverseEntryRepository universe;
     private final AuditMonitoringService monitoring;
 
     @Scheduled(cron = "0 30 2 * * *", zone = "Africa/Johannesburg")
-    public void nightly() { sweep(LocalDate.now(ZoneId.of("Africa/Johannesburg"))); }
+    public void nightly() {
+        SchedulerLease.run(lease, "internalaudit.AuditMonitoringScheduler.nightly", Duration.ofMinutes(60), this::nightlyNow);
+    }
+
+    void nightlyNow() { sweep(LocalDate.now(ZoneId.of("Africa/Johannesburg"))); }
 
     /** Returns how many new alerts were filed. */
     public int sweep(LocalDate today) {

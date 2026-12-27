@@ -15,6 +15,7 @@ import za.co.handyflow.platform.collectionsagency.domain.repository.CollAgencyPo
 import za.co.handyflow.platform.collectionsagency.domain.repository.CollAgencyTrustTransactionRepository;
 import za.co.handyflow.platform.collectionsagency.dto.PortalClientSummaryResponse;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.util.List;
 import java.util.Objects;
@@ -87,9 +88,9 @@ public class CollAgencyPortalDataService {
     }
 
     private CollAgencyPortalAccessGrant requireAccess(UUID portalUserId, UUID clientId) {
-        return grantRepo.findActiveGrant(portalUserId, clientId)
+        return TenantSession.enter(grantRepo.findActiveGrant(portalUserId, clientId)
                 .orElseThrow(() -> new HandyFlowException(
-                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS"));
+                        "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS")), CollAgencyPortalAccessGrant::getTenantId);
     }
 
     /**

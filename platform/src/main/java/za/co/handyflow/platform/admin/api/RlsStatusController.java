@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.RlsStatus;
 
-/** Read-only: where row-level security stands. Switching strict on or off is done deliberately in the database, not from a screen. */
+/** Read-only: where row-level security stands. A module is moved on in the database (hf_rls_set_mode), not from a screen. */
 @RestController
 @RequestMapping("/api/v1/admin/row-level-security")
 @RequiredArgsConstructor
@@ -27,7 +27,7 @@ public class RlsStatusController {
     private boolean sessionTenantEnabled;
 
     @GetMapping
-    @Operation(summary = "Row-level security status: is each connection told its company, is strict on, which tables are covered, and which code took a connection with no company")
+    @Operation(summary = "Row-level security status: does each connection tell its company, does the database user obey it, the mode of each module, which tables are covered, and what would be refused")
     public ResponseEntity<ApiResponse<RlsStatus>> status() {
         return ResponseEntity.ok(ApiResponse.success(RlsStatus.read(jdbc, sessionTenantEnabled)));
     }

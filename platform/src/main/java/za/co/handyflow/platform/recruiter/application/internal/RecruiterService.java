@@ -1160,9 +1160,9 @@ public class RecruiterService {
     }
 
     private RecApplicant findByToken(String token) {
-        return applicantRepo.findByPortalToken(token)
+        return TenantSession.enter(applicantRepo.findByPortalToken(token)
                 .orElseThrow(() -> new HandyFlowException(
-                        "Invalid tracking link", HttpStatus.NOT_FOUND, "NOT_FOUND"));
+                        "Invalid tracking link", HttpStatus.NOT_FOUND, "NOT_FOUND")), RecApplicant::getTenantId);
     }
 
     private void notifyStaffNewApplication(TenantId tenantId, RecApplicant applicant,

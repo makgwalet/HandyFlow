@@ -17,8 +17,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -39,6 +41,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class LegalComplianceGovernanceScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final PolicyRepository policies;
     private final IncidentRepository incidents;
     private final AttestationCampaignRepository campaigns;
@@ -48,6 +54,10 @@ public class LegalComplianceGovernanceScheduler {
 
     @Scheduled(cron = "0 6 7 * * *")
     public void sweep() {
+        SchedulerLease.run(lease, "legalcompliance.LegalComplianceGovernanceScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         try { policyReviews(); } catch (Exception e) { log.error("[Legal/Compliance] Policy review sweep failed: {}", e.getMessage(), e); }
         try { unassessedIncidents(); } catch (Exception e) { log.error("[Legal/Compliance] Incident sweep failed: {}", e.getMessage(), e); }
         try { attestationReminders(); } catch (Exception e) { log.error("[Legal/Compliance] Attestation reminder sweep failed: {}", e.getMessage(), e); }

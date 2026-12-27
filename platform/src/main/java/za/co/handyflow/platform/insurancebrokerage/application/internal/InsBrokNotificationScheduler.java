@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokPolicy;
 import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokClient;
 import za.co.handyflow.platform.insurancebrokerage.domain.repository.InsBrokClientRepository;
@@ -16,8 +15,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -61,6 +62,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class InsBrokNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
     private static final int EXPIRY_WARNING_DAYS = 30;
 
@@ -71,8 +76,11 @@ public class InsBrokNotificationScheduler {
     private final JdbcTemplate jdbc;
 
     @Scheduled(cron = "0 30 10 * * *", zone = "Africa/Johannesburg") // 10:30 SAST daily — see class Javadoc re: placeholder status
-    @Transactional
     public void sweep() {
+        SchedulerLease.runInTransaction(lease, "insurancebrokerage.InsBrokNotificationScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         log.info("[InsuranceBrokerage] Policy notification sweep starting");
         sendExpiringReminders();
         markPastExpiryAsExpired();

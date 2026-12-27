@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.legalpractice.domain.model.LpMatterKeyDate;
 import za.co.handyflow.platform.legalpractice.domain.repository.LpMatterKeyDateRepository;
 import za.co.handyflow.platform.notifications.application.NotificationRequest;
@@ -12,8 +11,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -51,13 +52,20 @@ import java.util.List;
 @RequiredArgsConstructor
 public class LpNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final LpMatterKeyDateRepository keyDateRepo;
     private final NotificationService notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
 
     @Scheduled(cron = "0 0 10 * * *", zone = "Africa/Johannesburg")
-    @Transactional
     public void sweepDueKeyDates() {
+        SchedulerLease.runInTransaction(lease, "legalpractice.LpNotificationScheduler.sweepDueKeyDates", Duration.ofMinutes(60), this::sweepDueKeyDatesNow);
+    }
+
+    void sweepDueKeyDatesNow() {
         List<LpMatterKeyDate> due = keyDateRepo.findDueUnacknowledgedAcrossTenants(LocalDate.now());
         int sent = 0;
 

@@ -229,10 +229,9 @@ public class PatrolRoundService {
      * Same cron as NoShowAlertScheduler (co-located in the same 5-minute window).
      */
     @Scheduled(cron = "0 */5 * * * *", zone = "Africa/Johannesburg")
-    @Transactional
     public void detectMissedRounds() {
         SecurityJobRunner.exclusively(jobs, "security-patrol-missed-rounds", java.time.Duration.ofMinutes(4),
-                this::detectMissedRoundsNow);
+                () -> SecurityJobRunner.tx(jobs, false, this::detectMissedRoundsNow));   // the transaction begins once the lease is held
     }
 
     private void detectMissedRoundsNow() {

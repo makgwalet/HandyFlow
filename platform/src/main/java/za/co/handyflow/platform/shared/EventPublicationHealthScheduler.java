@@ -55,6 +55,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class EventPublicationHealthScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final JdbcTemplate jdbc;
     private final EmailService emailService;
 
@@ -65,6 +69,10 @@ public class EventPublicationHealthScheduler {
 
     @Scheduled(fixedDelay = 30 * 60 * 1000) // every 30 minutes
     public void checkForStuckEventPublications() {
+        SchedulerLease.run(lease, "shared.EventPublicationHealthScheduler.checkForStuckEventPublications", Duration.ofMinutes(10), this::checkForStuckEventPublicationsNow);
+    }
+
+    void checkForStuckEventPublicationsNow() {
         Instant cutoff = Instant.now().minus(STUCK_THRESHOLD);
 
         List<StuckPublication> stuck;

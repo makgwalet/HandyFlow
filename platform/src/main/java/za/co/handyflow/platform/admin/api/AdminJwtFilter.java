@@ -67,6 +67,7 @@ public class AdminJwtFilter extends OncePerRequestFilter {
                 "email",    session.email()    != null ? session.email()    : "",
                 "fullName", session.fullName() != null ? session.fullName() : ""));
         SecurityContextHolder.getContext().setAuthentication(auth);
+        za.co.handyflow.platform.shared.TenantSession.systemForThisRequest("platform-staff-console");
         chain.doFilter(request, response);
     }
 

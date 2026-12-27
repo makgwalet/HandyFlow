@@ -9,7 +9,9 @@ import za.co.handyflow.platform.payrollbureau.domain.repository.PayClientReposit
 import za.co.handyflow.platform.payrollbureau.domain.repository.PayDeadlineRepository;
 import za.co.handyflow.platform.payrollbureau.domain.repository.PayInputPeriodRepository;
 import za.co.handyflow.platform.payrollbureau.domain.rules.NotificationRules;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
@@ -22,6 +24,10 @@ import java.time.temporal.ChronoUnit;
 @RequiredArgsConstructor
 public class PayrollBureauNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final PayDeadlineRepository deadlineRepo;
     private final PayInputPeriodRepository inputRepo;
     private final PayClientRepository clientRepo;
@@ -29,6 +35,10 @@ public class PayrollBureauNotificationScheduler {
 
     @Scheduled(cron = "0 30 7 * * *", zone = "Africa/Johannesburg")
     public void remind() {
+        SchedulerLease.run(lease, "payrollbureau.PayrollBureauNotificationScheduler.remind", Duration.ofMinutes(60), this::remindNow);
+    }
+
+    void remindNow() {
         LocalDate today = LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg"));
         int sent = 0;
         for (var d : deadlineRepo.findAllUnfiledDueBetween(today, today.plusDays(NotificationRules.DEADLINE_DAYS[0]))) {

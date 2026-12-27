@@ -8,11 +8,13 @@ import za.co.handyflow.platform.notifications.application.NotificationRequest;
 import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.tasks.domain.model.Task;
 import za.co.handyflow.platform.tasks.domain.repository.TaskRepository;
 import za.co.handyflow.platform.tasks.domain.rules.TasksDigestRules;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +38,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TasksNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     /** Exact-day-match lead times: same idempotency style as Fleet's compliance alerts. */
     private static final int[] DUE_SOON_ALERT_DAYS = {3, 1};
 
@@ -56,6 +62,10 @@ public class TasksNotificationScheduler {
 
     @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
     public void checkDueSoon() {
+        SchedulerLease.run(lease, "tasks.TasksNotificationScheduler.checkDueSoon", Duration.ofMinutes(60), this::checkDueSoonNow);
+    }
+
+    void checkDueSoonNow() {
         int sent = 0;
         int failed = 0;
         Set<UUID> digestTenants = tasksService.digestTenantIds();
@@ -98,6 +108,10 @@ public class TasksNotificationScheduler {
 
     @Scheduled(cron = "0 30 8 * * *", zone = "Africa/Johannesburg")
     public void checkOverdue() {
+        SchedulerLease.run(lease, "tasks.TasksNotificationScheduler.checkOverdue", Duration.ofMinutes(60), this::checkOverdueNow);
+    }
+
+    void checkOverdueNow() {
         LocalDate today = Task.today();
         List<Task> overdue = taskRepo.findOverdueNeedingAlertAcrossTenants(today);
         int sent = 0;
@@ -143,6 +157,10 @@ public class TasksNotificationScheduler {
 
     @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
     public void sendDailyDigests() {
+        SchedulerLease.run(lease, "tasks.TasksNotificationScheduler.sendDailyDigests", Duration.ofMinutes(60), this::sendDailyDigestsNow);
+    }
+
+    void sendDailyDigestsNow() {
         LocalDate today = Task.today();
         int sent = 0;
         int failed = 0;

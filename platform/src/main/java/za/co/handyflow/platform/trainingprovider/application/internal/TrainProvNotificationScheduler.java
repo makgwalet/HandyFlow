@@ -4,16 +4,17 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.notifications.application.NotificationRequest;
 import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.trainingprovider.domain.model.*;
 import za.co.handyflow.platform.trainingprovider.domain.repository.*;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -48,6 +49,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TrainProvNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private static final int ACCREDITATION_LOOKAHEAD_DAYS = 60;
     private static final int SESSION_LOOKAHEAD_DAYS = 3;
     private static final int CERTIFICATE_EXPIRY_LOOKAHEAD_DAYS = 30;
@@ -60,8 +65,11 @@ public class TrainProvNotificationScheduler {
     private final TenantAdminRecipients tenantAdminRecipients;
 
     @Scheduled(cron = "0 30 8 * * *")
-    @Transactional
     public void sweep() {
+        SchedulerLease.runInTransaction(lease, "trainingprovider.TrainProvNotificationScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         sweepAccreditationExpiry();
         sweepUpcomingSessions();
         sweepExpiringCertificates();

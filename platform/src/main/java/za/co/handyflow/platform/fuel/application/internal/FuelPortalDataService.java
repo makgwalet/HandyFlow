@@ -25,6 +25,7 @@ import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.PortalUserRepository;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -127,7 +128,7 @@ public class FuelPortalDataService {
     }
 
     FuelPortalAccessGrant requireGrant(UUID portalUserId, UUID accountId) {
-        FuelPortalAccessGrant g = grants.findActiveGrant(portalUserId, accountId).orElseThrow(FuelPortalDataService::notFound);
+        FuelPortalAccessGrant g = TenantSession.enter(grants.findActiveGrant(portalUserId, accountId).orElseThrow(FuelPortalDataService::notFound), FuelPortalAccessGrant::getTenantId);
         // The portal request has no tenant context, so the module check uses the grant's tenant. Same answer as "not yours".
         if (!featureGuard.hasModuleFor(TenantId.of(g.getTenantId()), "fuel")) throw notFound();
         return g;

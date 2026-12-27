@@ -10,6 +10,7 @@ import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.PortalJwtService;
 import za.co.handyflow.platform.shared.PortalUser;
 import za.co.handyflow.platform.shared.PortalUserRepository;
+import za.co.handyflow.platform.shared.TenantSession;
 import za.co.handyflow.platform.supplychain.domain.model.ScSupplierPortalGrant;
 import za.co.handyflow.platform.supplychain.domain.repository.ScSupplierPortalGrantRepository;
 import za.co.handyflow.platform.supplychain.dto.SupplierPortalDtos.AuthResponse;
@@ -71,6 +72,6 @@ public class SupplierPortalAuthService {
         if (grant == null) throw new HandyFlowException("This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE");
         if (!grant.isInviteValid())
             throw new HandyFlowException("This invite link has expired or has already been used", HttpStatus.BAD_REQUEST, "INVITE_EXPIRED");
-        return grant;
+        return TenantSession.enter(grant, ScSupplierPortalGrant::getTenantId);
     }
 }

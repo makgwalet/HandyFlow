@@ -7,8 +7,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.paymentevents.config.PaymentEventProperties;
 import za.co.handyflow.platform.paymentevents.domain.rules.PaymentEventRules;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 
 /**
@@ -23,11 +25,19 @@ import java.time.Instant;
 @RequiredArgsConstructor
 public class PaymentEventRetentionService {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final JdbcTemplate jdbc;
     private final PaymentEventProperties properties;
 
     @Scheduled(cron = "0 30 3 * * *", zone = "Africa/Johannesburg")
     public void sweep() {
+        SchedulerLease.run(lease, "paymentevents.PaymentEventRetentionService.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         if (!properties.isRetentionEnabled()) return;
         try { clearOld(Instant.now()); }
         catch (RuntimeException ex) { log.warn("[PaymentEvents] Clearing old bodies failed type={}", ex.getClass().getSimpleName()); }

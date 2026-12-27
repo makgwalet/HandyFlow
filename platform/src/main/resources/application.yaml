@@ -18,8 +18,10 @@ spring:
 
   datasource:
     url: jdbc:postgresql://localhost:5433/handyflow
-    username: handyflow
-    password: handyflow123
+    # The application's own database user. It must not be a superuser and must not own the tables, or row-level security does nothing for it.
+    # Create it with ops/db/application-role.sql. Until then it is the same user as the migrations, as before, and the server says so in its log.
+    username: ${DB_USER:handyflow}
+    password: ${DB_PASSWORD:handyflow123}
     hikari:
       # WHY: HikariCP is Spring Boot's default connection pool.
       # These settings prevent connection exhaustion under load.
@@ -47,6 +49,12 @@ spring:
 
   flyway:
     enabled: true
+    # The owner of the tables changes them; the application does not. Without DB_OWNER both are the same user.
+    url: ${spring.datasource.url}
+    user: ${DB_OWNER:${spring.datasource.username}}
+    password: ${DB_OWNER_PASSWORD:${spring.datasource.password}}
+    # A migration works on every company's rows (V1534).
+    init-sqls: "SET app.rls_bypass = 'on'"
     locations: classpath:db/migration
     baseline-on-migrate: true
     out-of-order: true
@@ -231,6 +239,10 @@ contracting:
 # The dev OTP endpoint has its own switch (below) and is OFF unless DEV_OTP_ENDPOINT=true.
 
 handyflow:
+  # Row-level security (docs/platform/ROW_LEVEL_SECURITY.md). true: every connection tells the database its company. What the database does with
+  # that is set for each module in hf_rls_modules, and starts with only noting what it would refuse.
+  rls:
+    session-tenant: ${RLS_SESSION_TENANT:true}
   # Free trial length in days, for a new company and for a module it adds later (owner decision D-03: 30). Running trials keep the date they have.
   billing:
     trial-days: ${BILLING_TRIAL_DAYS:30}

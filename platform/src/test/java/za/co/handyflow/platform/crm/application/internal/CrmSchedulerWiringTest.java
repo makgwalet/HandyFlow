@@ -23,6 +23,7 @@ class CrmSchedulerWiringTest {
             for (Path f : files.filter(p -> p.toString().endsWith(".java")).toList()) {
                 Matcher m = Pattern.compile("@Scheduled\\(([^)]*)\\)").matcher(read(f));
                 while (m.find()) {
+                    if (!m.group(1).contains("cron")) continue;   // every so many seconds, whatever the time of day
                     seen++;
                     assertThat(m.group(1)).as(f.getFileName() + " " + m.group(1)).contains("zone = \"Africa/Johannesburg\"");
                 }
@@ -42,14 +43,14 @@ class CrmSchedulerWiringTest {
                 if (n == 0) continue;
                 scheduled += n;
                 assertThat(s).as(f.getFileName() + " needs the lease field").contains("private za.co.handyflow.platform.shared.SchedulerLease lease;");
-                Matcher m = Pattern.compile("lease\\.runExclusively\\(\"(crm-[a-z-]+)\"").matcher(s);
+                Matcher m = Pattern.compile("(?:lease\\.runExclusively\\(|SchedulerLease\\.run\\(lease, )\"(crm-[a-z-]+)\"").matcher(s);
                 int locks = 0;
                 while (m.find()) { locks++; assertThat(names.add(m.group(1))).as("lock name " + m.group(1) + " is used twice").isTrue(); }
                 assertThat(locks).as(f.getFileName() + " locks").isEqualTo(n);
             }
         }
-        assertThat(scheduled).isEqualTo(7);
-        assertThat(names.size()).isEqualTo(7);
+        assertThat(scheduled).isEqualTo(8);
+        assertThat(names.size()).isEqualTo(8);
     }
 
     @Test

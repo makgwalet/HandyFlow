@@ -19,6 +19,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import za.co.handyflow.platform.shared.SchedulerLease;
+
 /**
  * Delivers the outbox. Every few seconds it claims due deliveries (a short lease, so two servers never send the same one), calls each receiver with a
  * signed POST (5 second limit, redirects not followed, private addresses refused again at send time) and records the answer: DELIVERED, or RETRY with
@@ -28,6 +30,10 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class WhseWebhookDispatcher {
+
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
 
     static final Duration TIMEOUT = Duration.ofSeconds(5);
     static final Duration LEASE = Duration.ofMinutes(2);
@@ -44,6 +50,10 @@ public class WhseWebhookDispatcher {
 
     @Scheduled(fixedDelayString = "${handyflow.warehousing.webhook-sync-ms:15000}", initialDelayString = "${handyflow.warehousing.webhook-initial-ms:45000}")
     public void deliverDue() {
+        SchedulerLease.run(lease, "warehousing.WhseWebhookDispatcher.deliverDue", Duration.ofMinutes(10), this::deliverDueNow);
+    }
+
+    void deliverDueNow() {
         try {
             int n = runOnce();
             if (n > 0) log.debug("[Warehousing] Webhook worker handled {} delivery(ies)", n);

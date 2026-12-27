@@ -13,8 +13,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -33,6 +35,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class LegalComplianceAssuranceScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final ControlRepository controls;
     private final FindingRepository findings;
     private final NotificationService notificationService;
@@ -40,6 +46,10 @@ public class LegalComplianceAssuranceScheduler {
 
     @Scheduled(cron = "0 58 6 * * *")
     public void sweep() {
+        SchedulerLease.run(lease, "legalcompliance.LegalComplianceAssuranceScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         try { controlsDue(); } catch (Exception e) { log.error("[Legal/Compliance] Control test sweep failed: {}", e.getMessage(), e); }
         try { findingsOverdue(); } catch (Exception e) { log.error("[Legal/Compliance] Finding sweep failed: {}", e.getMessage(), e); }
     }

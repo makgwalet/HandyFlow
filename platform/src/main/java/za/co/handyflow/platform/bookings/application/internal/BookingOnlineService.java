@@ -24,6 +24,7 @@ import za.co.handyflow.platform.shared.RateLimiter;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -243,7 +244,7 @@ public class BookingOnlineService {
 
     private Booking byToken(String token) {
         if (!OnlineBookingRules.looksLikeToken(token)) throw notFound();
-        return bookingRepo.findByManageToken(token).orElseThrow(BookingOnlineService::notFound);
+        return TenantSession.enter(bookingRepo.findByManageToken(token).orElseThrow(BookingOnlineService::notFound), Booking::getTenantId);
     }
 
     private static ResourceNotFoundException notFound() {

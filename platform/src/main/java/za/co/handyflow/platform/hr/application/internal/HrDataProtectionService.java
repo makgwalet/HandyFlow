@@ -31,7 +31,7 @@ public class HrDataProtectionService {
     private final PlatformTransactionManager transactions;
 
     public DataProtectionDtos.Status status() {
-        return TenantSession.system(() -> new DataProtectionDtos.Status(columnStatus(),
+        return TenantSession.system("hr-data-protection", () -> new DataProtectionDtos.Status(columnStatus(),
                 count("SELECT COUNT(*) FROM hr_employees WHERE id_number IS NOT NULL AND id_number_hash IS NULL AND deleted_at IS NULL")));
     }
 
@@ -39,7 +39,7 @@ public class HrDataProtectionService {
     public DataProtectionDtos.Result encryptExisting(int batch, int maxRounds) {
         int size = Math.max(1, Math.min(batch, 1000));
         int rounds = Math.max(1, Math.min(maxRounds, 100));
-        return TenantSession.system(() -> {
+        return TenantSession.system("hr-data-protection", () -> {
             List<DataProtectionDtos.ColumnStatus> before = columnStatus();
             long encrypted = 0, cleared = 0, hashed = 0, changes = 0;
             TransactionTemplate tx = new TransactionTemplate(transactions);

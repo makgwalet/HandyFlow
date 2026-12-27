@@ -20,8 +20,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.LinkedHashSet;
@@ -44,6 +46,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class LegalComplianceEthicsScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final CoiDeclarationRepository declarations;
     private final GiftEntryRepository gifts;
     private final CommitteeRepository committees;
@@ -54,6 +60,10 @@ public class LegalComplianceEthicsScheduler {
 
     @Scheduled(cron = "0 22 7 * * *")
     public void sweep() {
+        SchedulerLease.run(lease, "legalcompliance.LegalComplianceEthicsScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         try { declarationsDue(); } catch (Exception e) { log.error("[Legal/Compliance] Declaration sweep failed: {}", e.getMessage(), e); }
         try { giftsPending(); } catch (Exception e) { log.error("[Legal/Compliance] Gift sweep failed: {}", e.getMessage(), e); }
         try { committeesDue(); } catch (Exception e) { log.error("[Legal/Compliance] Committee sweep failed: {}", e.getMessage(), e); }

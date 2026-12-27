@@ -4,9 +4,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.warehousing.domain.model.WhseProfile;
 import za.co.handyflow.platform.warehousing.domain.repository.WhseProfileRepository;
 
+import java.time.Duration;
 import java.time.LocalDate;
 
 /** Daily accrual for every warehousing tenant. One tenant failing does not stop the others. */
@@ -14,6 +16,10 @@ import java.time.LocalDate;
 @Component
 @RequiredArgsConstructor
 public class WhseStorageAccrualScheduler {
+
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
 
     private final WhseProfileRepository profileRepository;
     private final WhseStorageAccrualService accrualService;
@@ -32,6 +38,10 @@ public class WhseStorageAccrualScheduler {
     /** Just after midnight, so the day being accrued is complete and includes late movements. */
     @Scheduled(cron = "0 15 0 * * *", zone = "${handyflow.warehousing.billing-zone:Africa/Johannesburg}")
     public void accrueRecentDays() {
+        SchedulerLease.run(lease, "warehousing.WhseStorageAccrualScheduler.accrueRecentDays", Duration.ofMinutes(60), this::accrueRecentDaysNow);
+    }
+
+    void accrueRecentDaysNow() {
         LocalDate yesterday = LocalDate.now(accrualService.zone()).minusDays(1);
         for (WhseProfile profile : profileRepository.findAll()) {
             for (LocalDate day : daysToCheck(yesterday)) {

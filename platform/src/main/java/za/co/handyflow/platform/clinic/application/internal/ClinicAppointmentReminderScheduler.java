@@ -7,7 +7,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.clinic.domain.model.ClinicAppointment;
 import za.co.handyflow.platform.clinic.domain.repository.ClinicAppointmentRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -26,6 +28,10 @@ import java.util.List;
 @ConditionalOnProperty(name = "handyflow.clinic.reminders.enabled", havingValue = "true")
 public class ClinicAppointmentReminderScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     /** Upper bound per run so a backlog cannot hold the thread for long; the next run carries on. */
     static final int MAX_PER_RUN = 500;
 
@@ -34,6 +40,10 @@ public class ClinicAppointmentReminderScheduler {
 
     @Scheduled(cron = "0 5 * * * *", zone = "Africa/Johannesburg")
     public void sweep() {
+        SchedulerLease.run(lease, "clinic.ClinicAppointmentReminderScheduler.sweep", Duration.ofMinutes(10), this::sweepNow);
+    }
+
+    void sweepNow() {
         run(Instant.now());
     }
 

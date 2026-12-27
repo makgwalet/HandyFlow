@@ -10,6 +10,7 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.warehousing.domain.model.WhseBillingInvoice;
 import za.co.handyflow.platform.warehousing.domain.model.WhseInboundShipment;
@@ -18,6 +19,7 @@ import za.co.handyflow.platform.warehousing.domain.repository.WhseBillingInvoice
 import za.co.handyflow.platform.warehousing.domain.repository.WhseInboundShipmentRepository;
 import za.co.handyflow.platform.warehousing.domain.repository.WhseOutboundOrderRepository;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +54,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class WhseNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final WhseInboundShipmentRepository inboundShipmentRepository;
     private final WhseOutboundOrderRepository outboundOrderRepository;
     private final WhseBillingInvoiceRepository billingInvoiceRepository;
@@ -60,6 +66,10 @@ public class WhseNotificationScheduler {
 
     @Scheduled(cron = "0 0 8 * * *")
     public void checkDeadlines() {
+        SchedulerLease.run(lease, "warehousing.WhseNotificationScheduler.checkDeadlines", Duration.ofMinutes(60), this::checkDeadlinesNow);
+    }
+
+    void checkDeadlinesNow() {
         try {
             checkOverdueInboundShipments();
         } catch (Exception e) {

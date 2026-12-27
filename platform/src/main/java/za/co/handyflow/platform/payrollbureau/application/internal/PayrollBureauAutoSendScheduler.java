@@ -4,12 +4,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.payrollbureau.domain.model.PayRun;
 import za.co.handyflow.platform.payrollbureau.domain.repository.PayRunRepository;
 import za.co.handyflow.platform.payrollbureau.domain.rules.DeliveryRules;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -48,6 +49,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PayrollBureauAutoSendScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final PayRunRepository payRunRepo;
     private final PayrollBureauService bureauService;
 
@@ -55,8 +60,11 @@ public class PayrollBureauAutoSendScheduler {
     // clients are awake, but early enough in the day to still be useful
     // if anyone needs to notice and react to a delivery problem.
     @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
-    @Transactional
     public void autoSendDuePayslips() {
+        SchedulerLease.runInTransaction(lease, "payrollbureau.PayrollBureauAutoSendScheduler.autoSendDuePayslips", Duration.ofMinutes(60), this::autoSendDuePayslipsNow);
+    }
+
+    void autoSendDuePayslipsNow() {
         LocalDate today = LocalDate.now();
         List<PayRun> due = payRunRepo.findDueForAutoSend(today);
 

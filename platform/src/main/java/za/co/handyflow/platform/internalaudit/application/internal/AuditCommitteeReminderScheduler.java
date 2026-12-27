@@ -5,8 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -18,6 +20,11 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class AuditCommitteeReminderScheduler {
+
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private record Due(UUID id, UUID tenantId, String title, LocalDate date, int reports) {}
 
     private final JdbcTemplate jdbc;
@@ -25,6 +32,10 @@ public class AuditCommitteeReminderScheduler {
 
     @Scheduled(cron = "0 40 7 * * *", zone = "Africa/Johannesburg")
     public void daily() {
+        SchedulerLease.run(lease, "internalaudit.AuditCommitteeReminderScheduler.daily", Duration.ofMinutes(60), this::dailyNow);
+    }
+
+    void dailyNow() {
         try { sweep(LocalDate.now(ZoneId.of("Africa/Johannesburg"))); } catch (Exception e) { log.error("[InternalAudit] Committee reminder sweep failed: {}", e.getMessage(), e); }
     }
 

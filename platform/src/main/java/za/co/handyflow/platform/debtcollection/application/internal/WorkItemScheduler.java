@@ -11,7 +11,9 @@ import za.co.handyflow.platform.debtcollection.domain.model.WorkItemType;
 import za.co.handyflow.platform.debtcollection.domain.repository.DebtCollectionCaseRepository;
 import za.co.handyflow.platform.debtcollection.domain.repository.PaymentPlanRepository;
 import za.co.handyflow.platform.debtcollection.domain.repository.WorkItemRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
+import java.time.Duration;
 import java.time.LocalDate;
 
 /**
@@ -35,6 +37,10 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 public class WorkItemScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private final WorkItemService workItemService;
     private final WorkItemRepository workItemRepository;
     private final DebtCollectionCaseRepository caseRepository;
@@ -42,6 +48,10 @@ public class WorkItemScheduler {
 
     @Scheduled(cron = "0 45 7 * * *")
     public void sweep() {
+        SchedulerLease.run(lease, "debtcollection.WorkItemScheduler.sweep", Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    void sweepNow() {
         LocalDate today = LocalDate.now();
         step("wake", () -> wakeExpired(today));
         step("generate", () -> generate(today));

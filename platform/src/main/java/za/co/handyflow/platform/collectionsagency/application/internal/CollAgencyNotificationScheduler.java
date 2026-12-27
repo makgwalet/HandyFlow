@@ -18,8 +18,10 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +60,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CollAgencyNotificationScheduler {
 
+    /** Optional so a class built by hand in a test still works; in the application it is always there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SchedulerLease lease;
+
     private static final int REGISTRATION_DUE_SOON_DAYS = 30; // Council for Debt Collectors renewal — a bigger lead time than a 3-day payment reminder, since re-registration is an administrative process, not a same-day fix
     private static final int INSTALLMENT_DUE_SOON_DAYS = 3;
 
@@ -70,6 +76,10 @@ public class CollAgencyNotificationScheduler {
 
     @Scheduled(cron = "0 45 7 * * *")
     public void checkDeadlines() {
+        SchedulerLease.run(lease, "collectionsagency.CollAgencyNotificationScheduler.checkDeadlines", Duration.ofMinutes(60), this::checkDeadlinesNow);
+    }
+
+    void checkDeadlinesNow() {
         try {
             checkFirmRegistration();
         } catch (Exception e) {

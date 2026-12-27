@@ -11,6 +11,7 @@ import za.co.handyflow.platform.invoicing.dto.LineItemResponse;
 import za.co.handyflow.platform.invoicing.dto.PublicQuoteView;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.util.UUID;
 
@@ -117,8 +118,8 @@ public class QuotePublicAccessService {
     public record PdfFile(String filename, byte[] bytes) {}
 
     private Quote findByToken(UUID token) {
-        return quoteRepository.findByPublicAccessToken(token)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", "link"));
+        return TenantSession.enter(quoteRepository.findByPublicAccessToken(token)
+                .orElseThrow(() -> new ResourceNotFoundException("Quote", "link")), Quote::getTenantId);
     }
 
     private PublicQuoteView toView(Quote q) {

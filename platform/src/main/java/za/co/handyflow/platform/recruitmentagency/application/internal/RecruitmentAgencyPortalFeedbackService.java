@@ -12,6 +12,7 @@ import za.co.handyflow.platform.recruitmentagency.dto.FeedbackDtos.PortalFeedbac
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.PortalUserRepository;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.util.List;
 import java.util.UUID;
@@ -79,8 +80,8 @@ public class RecruitmentAgencyPortalFeedbackService {
     }
 
     private RecPortalAccessGrant requireAccess(UUID portalUserId, UUID clientId) {
-        return grants.findActiveGrant(portalUserId, clientId)
-                .orElseThrow(() -> new HandyFlowException("You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS"));
+        return TenantSession.enter(grants.findActiveGrant(portalUserId, clientId)
+                .orElseThrow(() -> new HandyFlowException("You don't have access to this client", HttpStatus.FORBIDDEN, "NO_ACCESS")), RecPortalAccessGrant::getTenantId);
     }
 
     private static PortalFeedback toPortal(RecAgencyClientFeedback f) {
