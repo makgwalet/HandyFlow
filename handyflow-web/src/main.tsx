@@ -6,8 +6,9 @@ import './styles/fuel.css'
 import './styles/accountant.css'
 import App from './App.tsx'
 import { startSession } from './api/session'
+import { supportTabStarts } from './store/supportView'
 
-startSession()
+if (!supportTabStarts()) startSession()
 
 // Lets the app open with no signal (see public/sw.js). Production only, so development never serves a stale copy.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

@@ -78,6 +78,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             new Limit("auth:sessions-mfa", "/api/v1/auth/sessions/mfa", 20, 10 * 60 * 1_000L),
             new Limit("auth:sessions-mfa-setup", "/api/v1/auth/sessions/mfa/setup", 10, 10 * 60 * 1_000L),
             new Limit("auth:sessions-mfa-confirm", "/api/v1/auth/sessions/mfa/confirm", 20, 10 * 60 * 1_000L),
+            // The one-time code of a support session. Staff open a few in an hour.
+            new Limit("auth:support-view", "/api/v1/auth/support-view", 20, 10 * 60 * 1_000L),
             new Limit("identity:verification-email", "/api/v1/identity/me/verification-email", 5, 60 * 60 * 1_000L),
 
             // Admin portal sign-in: on top of the per-account lockout (AdminLockoutService), so one address cannot work through many accounts.

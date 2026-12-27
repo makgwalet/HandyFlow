@@ -196,6 +196,9 @@
   border-bottom: 1px solid var(--hf-warning-border); font-size: 12.5px;
 }
 
+.hf-support-banner.support { position: sticky; top: 0; z-index: 30; flex-wrap: wrap; font-size: 13.5px; } .hf-support-banner.support > span:first-of-type { flex: 1 1 320px; }
+.hf-support-banner .clock { font-weight: 700; font-variant-numeric: tabular-nums; }
+
 /* ── Drawer (customizer) ──────────────────────────────────────────────── */
 .hf-backdrop { position: fixed; inset: 0; z-index: 44; background: rgba(15, 23, 42, 0.45); }
 .hf-drawer {

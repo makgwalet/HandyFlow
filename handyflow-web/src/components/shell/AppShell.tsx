@@ -20,6 +20,8 @@ import { CustomizerDrawer } from './CustomizerDrawer'
 import { ModuleRouteGuard, ReadOnlyBanner } from './ModuleRouteGuard'
 import { Part } from '../ui/ErrorBoundary'
 import { AccountNotices } from '../account/AccountNotices'
+import { useSupportView } from '../../store/supportView'
+import { SupportBanner } from './SupportBanner'
 import './shell.css'
 
 const LEGACY_PINNED_KEY = 'handyflow-pinned-modules'
@@ -29,6 +31,7 @@ export function AppShell() {
   const location = useLocation()
   const { prefs, isLoaded, isSupportSession, user: uiUser, updateMine } = useTheme()
   const { modules } = useSubscribedModules()
+  const support = useSupportView(s => s.view)
   // The off-canvas nav remembers the path it was opened on, so navigating
   // anywhere closes it without an effect.
   const [mobileNavPath, setMobileNavPath] = useState<string | null>(null)
@@ -40,6 +43,7 @@ export function AppShell() {
     queryKey: ['notifications-unread-count'],
     queryFn: async () => (await apiClient.get('/api/v1/notifications/unread-count')).data,
     refetchInterval: 60_000,
+    enabled: !support,
   })
   const unreadCount = unreadData?.unreadCount ?? 0
 
@@ -98,14 +102,15 @@ export function AppShell() {
             <Bell size={18} aria-hidden="true" />
             {unreadCount > 0 && <span className="hf-badge-count" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>}
           </button>
-          <ProfileMenu />
+          {!support && <ProfileMenu />}
         </header>
 
-        {isSupportSession && (
+        {isSupportSession && !support && (
           <div className="hf-support-banner" role="status">
             <Eye size={14} aria-hidden="true" /> Read-only support session. Changes are not saved.
           </div>
         )}
+        {support && <SupportBanner view={support} />}
 
         <ReadOnlyBanner />
 

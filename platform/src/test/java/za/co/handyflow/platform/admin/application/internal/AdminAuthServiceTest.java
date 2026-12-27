@@ -8,7 +8,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import za.co.handyflow.platform.admin.domain.model.AdminAuditLog;
 import za.co.handyflow.platform.admin.domain.model.AdminUser;
 import za.co.handyflow.platform.admin.domain.repository.AdminAuditLogRepository;
-import za.co.handyflow.platform.admin.domain.repository.AdminImpersonationSessionRepository;
 import za.co.handyflow.platform.admin.domain.repository.AdminUserRepository;
 import za.co.handyflow.platform.admin.dto.AdminLoginRequest;
 import za.co.handyflow.platform.admin.dto.AdminLoginResponse;
@@ -35,7 +34,7 @@ class AdminAuthServiceTest {
     final AdminAuditLogRepository audit = mock(AdminAuditLogRepository.class);
     final AdminLockoutService lockout = mock(AdminLockoutService.class);
     final AdminTokenService tokens = new AdminTokenService(AdminTokenServiceTest.ADMIN_SECRET, AdminTokenServiceTest.COMPANY_SECRET);
-    final AdminAuthService service = new AdminAuthService(users, audit, mock(AdminImpersonationSessionRepository.class), encoder,
+    final AdminAuthService service = new AdminAuthService(users, audit, encoder,
             mock(JdbcTemplate.class), tokens, lockout);
 
     AdminUser admin;

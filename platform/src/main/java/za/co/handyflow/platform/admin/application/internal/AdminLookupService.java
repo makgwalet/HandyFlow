@@ -33,6 +33,7 @@ public class AdminLookupService {
 
     private final JdbcTemplate           jdbc;
     private final AdminAuditLogRepository auditRepo;
+    private final PriceProposals prices;
 
     // ── Public Holidays ───────────────────────────────────────────────────────
 
@@ -319,15 +320,18 @@ public class AdminLookupService {
         }
 
         // 3. Insert into module_catalogue
+        boolean priced = monthlyPrice != null && monthlyPrice.signum() > 0;
         jdbc.update("""
             INSERT INTO module_catalogue
                 (key, name, description, monthly_price, icon, category, sort_order, is_active)
-            VALUES (?, ?, ?, ?, ?, ?, ?, true)
+            VALUES (?, ?, ?, 0, ?, ?, ?, ?)
             """,
-                key, name, description, monthlyPrice,
+                key, name, description,
                 icon != null ? icon : "Package",
                 category != null ? category : "OTHER",
-                sortOrder != null ? sortOrder : 999);
+                sortOrder != null ? sortOrder : 999, !priced);
+        // A price needs a second person (V1537): the module is offered once someone else has approved it.
+        if (priced) prices.proposeFirst(adminId, adminEmail, key, monthlyPrice);
 
         EntitlementChanges.everyone();
 

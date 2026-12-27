@@ -281,3 +281,8 @@ za/co/handyflow/platform/workers/api/WorkerAdminController.java
 
 # Settings of the company and of every application: SettingsService asks FeatureGuard for each application by itself and leaves out those the company does not have.
 za/co/handyflow/platform/settings/api/SettingsController.java
+za/co/handyflow/platform/admin/api/SupportSessionController.java
+za/co/handyflow/platform/admin/api/SupportViewController.java
+za/co/handyflow/platform/privacy/api/ExportDownloadController.java
+za/co/handyflow/platform/privacy/api/PrivacyAdminController.java
+za/co/handyflow/platform/privacy/api/DataRightsController.java

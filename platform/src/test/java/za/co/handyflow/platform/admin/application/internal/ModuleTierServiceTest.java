@@ -37,6 +37,14 @@ class ModuleTierServiceTest {
     }
 
     @Test
+    void nobodyApprovesAPriceOfTheirOwn() {
+        UUID me = UUID.randomUUID(), price = UUID.randomUUID();
+        when(jdbc.queryForList(contains("SELECT created_by"), eq(UUID.class), eq(price))).thenReturn(List.of(me));
+        assertEquals("SECOND_PERSON", assertThrows(HandyFlowException.class, () -> service.approvePrice(price, me)).getErrorCode());
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
     void anApprovedPriceCannotBeWithdrawn() {
         when(jdbc.update(contains("DELETE FROM module_tier_prices"), any(Object[].class))).thenReturn(0);
         assertThrows(HandyFlowException.class, () -> service.withdrawPrice(UUID.randomUUID()));

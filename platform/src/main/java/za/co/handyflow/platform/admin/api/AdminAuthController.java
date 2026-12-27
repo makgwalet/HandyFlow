@@ -78,23 +78,12 @@ public class AdminAuthController {
                 adminAuthService.changeRequiredPassword(getAdminId(), req.newPassword(), getIp(http))));
     }
 
-    // Second lock: AdminJwtFilter already requires a finished admin sign-in for this path; this adds the role.
+    /** Replaced: it asked for no ticket and no modules, and the company never heard of it. */
     @PostMapping("/impersonate")
     @PreAuthorize("hasAuthority('ADMIN_TENANT_IMPERSONATE')")
-    @Operation(summary = "Generate a read-only 15-minute impersonation token for a tenant — logged in audit trail")
-    public ResponseEntity<ApiResponse<String>> impersonate(
-            @Valid @RequestBody ImpersonateRequest req,
-            HttpServletRequest http) {
-        UUID tenantId  = adminService.resolveTenantBySlug(req.tenantSlug());
-        UUID adminId   = getAdminId();
-        String adminEmail = getAdminEmail();
-
-        String token = adminAuthService.impersonateTenant(
-                adminId, adminEmail, tenantId,
-                req.tenantSlug(), req.reason(), getIp(http));
-
-        return ResponseEntity.ok(ApiResponse.success(
-                "Impersonation token generated — expires in 15 minutes. Read-only.", token));
+    @Operation(summary = "Closed. Open a support session instead: POST /api/v1/admin/support-sessions")
+    public ResponseEntity<ApiResponse<String>> impersonate() {
+        throw new za.co.handyflow.platform.shared.HandyFlowException("Open a support session instead, with a ticket and the parts of HandyFlow it is about.", org.springframework.http.HttpStatus.GONE, "USE_SUPPORT_SESSION");
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

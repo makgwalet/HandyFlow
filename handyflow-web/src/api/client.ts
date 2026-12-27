@@ -4,6 +4,7 @@ import axios from 'axios'
 import { useAuthStore } from '../store/auth.store'
 import { accessToken, renewSession } from './session'
 import { toast, useToastStore } from '../store/toast.store'
+import { endSupportView, isSupportTab } from '../store/supportView'
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
 
@@ -102,6 +103,11 @@ apiClient.interceptors.response.use(
     // Two 402s are not a lockout: in read-only mode a change is refused but the page stays usable, and after that
     // exports still work. Say so and stay where we are.
     const code = error.response?.data?.errorCode
+    // HandyFlow staff in a customer's company: a refusal is final, and nothing is renewed.
+    if (isSupportTab()) {
+      if (status === 401) endSupportView(error.response?.data?.message ?? 'This support session has ended.')
+      return Promise.reject(error)
+    }
     if (status === 402 && (code === 'SUBSCRIPTION_READ_ONLY' || code === 'SUBSCRIPTION_RESTRICTED')) {
       const message = error.response?.data?.message ?? 'Your subscription is not paid.'
       if (!useToastStore.getState().toasts.some(t => t.message === message)) toast.info(message)

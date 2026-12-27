@@ -7,6 +7,7 @@
 // theft and answers by ending every session. So one tab renews at a time, and tells the others.
 import axios from 'axios'
 import { useAuthStore } from '../store/auth.store'
+import { isSupportTab } from '../store/supportView'
 import type { User } from '../types/auth.types'
 
 const LOCK = 'hf-session'
@@ -23,6 +24,7 @@ let fromAnotherTab = false
 
 /** A new access token. Everyone in this tab who asks while one is on its way gets that one. */
 export function renewSession(): Promise<string> {
+  if (isSupportTab()) return Promise.reject(new Error('A support session is not renewed'))   // the cookie belongs to somebody else's sign-in
   renewing ??= oneTabAtATime(renew).finally(() => { renewing = null })
   return renewing
 }

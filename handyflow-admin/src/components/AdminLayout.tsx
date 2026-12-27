@@ -7,14 +7,15 @@ import {
   FileText, BarChart2, LogOut, Shield, ChevronDown,
   Package, ScrollText, Menu, X,
   Database,
-  UserPlus, Warehouse, Landmark, Scale, ShieldCheck,
+  UserPlus, Warehouse, Landmark, Scale, ShieldCheck, Eye, Siren, Archive, Users,
 } from 'lucide-react'
 import { AdminNotificationBell } from './AdminNotificationBell'
 
 // needs: the staff authority the page's own data asks for on the server.
-const NAV = [
+const NAV: { path: string; label: string; icon: typeof Eye; needs: string | string[] }[] = [
   { path: '/dashboard',  label: 'Dashboard',    icon: LayoutDashboard, needs: 'ADMIN_TENANT_READ' },
   { path: '/tenants',    label: 'Tenants',       icon: Building2, needs: 'ADMIN_TENANT_READ' },
+  { path: '/support-sessions', label: 'Support sessions', icon: Eye, needs: ['ADMIN_TENANT_IMPERSONATE', 'ADMIN_EMERGENCY_APPROVE', 'ADMIN_AUDIT_READ'] },
   { path: '/billing',    label: 'Billing',       icon: CreditCard, needs: 'ADMIN_BILLING_READ' },
   { path: '/incidents',  label: 'Incidents',     icon: AlertTriangle, needs: 'ADMIN_INBOX_USE' },
   { path: '/invoices',   label: 'Invoices',      icon: FileText, needs: 'ADMIN_BILLING_READ' },
@@ -25,6 +26,9 @@ const NAV = [
   { path: '/onboarding', label: 'Onboarding', icon: UserPlus, needs: 'ADMIN_TENANT_MANAGE' },
   { path: '/warehousing', label: 'Warehousing', icon: Warehouse, needs: 'ADMIN_TENANT_READ' },
   { path: '/tax-years', label: 'Payroll tax years', icon: Landmark, needs: 'ADMIN_CATALOGUE_READ' },
+  { path: '/breaches', label: 'Breach register', icon: Siren, needs: ['ADMIN_BREACH_MANAGE', 'ADMIN_AUDIT_READ'] },
+  { path: '/retention', label: 'Retention', icon: Archive, needs: ['ADMIN_RETENTION_MANAGE', 'ADMIN_AUDIT_READ'] },
+  { path: '/staff', label: 'Staff', icon: Users, needs: 'ADMIN_STAFF_READ' },
   { path: '/legal', label: 'Terms and privacy', icon: Scale, needs: 'ADMIN_LEGAL_PUBLISH' },
   { path: '/hr-data-protection', label: 'HR data protection', icon: ShieldCheck, needs: 'ADMIN_SYSTEM_READ' },
 ]
@@ -75,7 +79,7 @@ export function AdminLayout() {
 
         {/* Nav */}
         <nav style={{ flex: 1, overflowY: 'auto', padding: '12px 8px' }}>
-          {NAV.filter(item => authStore.can(item.needs)).map(item => {
+          {NAV.filter(item => [item.needs].flat().some(n => authStore.can(n))).map(item => {
             const active = location.pathname.startsWith(item.path)
             const Icon   = item.icon
             return (

@@ -402,23 +402,6 @@ public class AdminService {
             """);
     }
 
-    // ── Module pricing management ─────────────────────────────────────────────
-
-    @Transactional
-    public void updateModulePrice(UUID adminId, String adminEmail, String moduleKey,
-                                  BigDecimal newPrice, String ipAddress) {
-        BigDecimal oldPrice = queryDecimal(
-                "SELECT monthly_price FROM module_catalogue WHERE key = ?", moduleKey);
-        jdbc.update("UPDATE module_catalogue SET monthly_price = ? WHERE key = ?",
-                newPrice, moduleKey);
-        EntitlementChanges.everyone();   // a module at R0 does not earn the free core
-        audit(adminId, adminEmail, "UPDATE_MODULE_PRICE", "MODULE",
-                moduleKey, moduleKey,
-                "{\"oldPrice\":" + oldPrice + ",\"newPrice\":" + newPrice + "}",
-                ipAddress);
-        log.info("Admin {} updated price for {} from R{} to R{}", adminEmail, moduleKey, oldPrice, newPrice);
-    }
-
     // ── Audit log ─────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)

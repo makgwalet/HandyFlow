@@ -88,11 +88,10 @@ class ClinicAiRulesTest {
     @Test
     void settingsServiceAndController() throws Exception {
         String s = strip(read("application/internal/ClinicAiSettingsService.java"));
-        assertThat(s.contains("return !v.isEmpty() && v.get(0);")).isTrue(); // no row means off
-        assertThat(s.contains("WHERE tenant_id = ?")).isTrue();
+        assertThat(s.contains("return ai.on(TenantId.of(tenant), ClinicAiInterpretationService.FEATURE);")).isTrue(); // one switch, and no row means off (AiControls)
         String set = method(s, "public Settings setLabAi(", "public void auditInterpreted(");
         assertThat(set.contains("actor == null")).isTrue();
-        assertThat(set.contains("ON CONFLICT (tenant_id) DO UPDATE SET lab_ai_enabled = EXCLUDED.lab_ai_enabled")).isTrue();
+        assertThat(set.contains("ai.turn(TenantId.of(tenant), ClinicAiInterpretationService.FEATURE, enabled, actor, name)")).isTrue();
         assertThat(set.contains("\"CLINIC_LAB_AI_ENABLED\" : \"CLINIC_LAB_AI_DISABLED\"")).isTrue();
         assertThat(s.contains("\"CLINIC_LAB_AI_INTERPRETED\"")).isTrue();
         assertThat(s.contains("'CLINIC_AI'")).isTrue();

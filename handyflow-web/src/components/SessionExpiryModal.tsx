@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '../store/auth.store'
 import { renewSession } from '../api/session'
+import { useSupportView } from '../store/supportView'
 import { decodeJwtExpiry } from '../utils/jwt'
 
 // How long before actual expiry the warning appears. 2 minutes on a
@@ -36,6 +37,7 @@ export function SessionExpiryModal() {
   const token = useAuthStore((s) => s.token)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const logout = useAuthStore((s) => s.logout)
+  const support = useSupportView((s) => !!s.view)
 
   const [showWarning, setShowWarning] = useState(false)
   const [secondsRemaining, setSecondsRemaining] = useState(0)
@@ -51,7 +53,8 @@ export function SessionExpiryModal() {
   }, [])
 
   useEffect(() => {
-    if (!isAuthenticated || !token) {
+    // A support session has a clock of its own (SupportBanner) and cannot be extended.
+    if (!isAuthenticated || !token || support) {
       setShowWarning(false)
       return
     }

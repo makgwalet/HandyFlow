@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { PriceProposals } from './PriceProposals'
 import { adminApi } from '../../api/client'
 import {
   Package, Edit3, TrendingUp, X, CheckCircle,
@@ -65,7 +66,7 @@ function PriceModal({ module: mod, onClose, onSaved }: {
       <div style={{ background: '#13161E', border: '1px solid #2D3748', borderRadius: 16, padding: 28, width: 420, boxShadow: '0 25px 80px rgba(0,0,0,0.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#F7FAFC' }}>Update price</h3>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#F7FAFC' }}>Propose a new price</h3>
             <div style={{ fontSize: 12, color: '#4A5568', marginTop: 3 }}>{mod.name}</div>
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#718096', display: 'flex' }}><X size={18} /></button>
@@ -83,7 +84,7 @@ function PriceModal({ module: mod, onClose, onSaved }: {
             </div>
           )}
           <div style={{ marginTop: 10, padding: '10px 12px', background: '#1A202C', border: '1px solid #2D3748', borderRadius: 8, fontSize: 12, color: '#718096', lineHeight: 1.6 }}>
-            Price change applies to <strong style={{ color: '#F7FAFC' }}>new activations only</strong>.
+            Someone else must approve it first; until then nothing changes. It applies to <strong style={{ color: '#F7FAFC' }}>new activations only</strong>.
             Existing subscribers retain their current price until you explicitly migrate them.
           </div>
         </div>
@@ -97,7 +98,7 @@ function PriceModal({ module: mod, onClose, onSaved }: {
           <button onClick={() => update.mutate()}
             disabled={!price || isNaN(newPrice) || newPrice < 0 || update.isPending}
             style={{ ...btnP, opacity: !price ? 0.5 : 1 }}>
-            {update.isPending ? 'Saving...' : 'Update price'}
+            {update.isPending ? 'Saving...' : 'Propose the price'}
           </button>
         </div>
       </div>
@@ -188,6 +189,8 @@ export function AdminModulesPage() {
         ))}
       </div>
 
+      <PriceProposals />
+
       {isLoading ? (
         <div style={{ textAlign: 'center', padding: 80, color: '#4A5568' }}>
           <RefreshCw size={28} style={{ marginBottom: 10, animation: 'spin 1s linear infinite' }} />
@@ -262,8 +265,8 @@ export function AdminModulesPage() {
       {editingModule && (
         <PriceModal module={editingModule} onClose={() => setEditingModule(null)}
           onSaved={() => {
-            qc.invalidateQueries({ queryKey: ['admin-module-catalogue'] })
-            showToast(`Price updated for ${editingModule.name}`)
+            qc.invalidateQueries({ queryKey: ['price-proposals'] })
+            showToast(`The new price of ${editingModule.name} waits for someone else to approve it`)
           }} />
       )}
 

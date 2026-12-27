@@ -31,18 +31,10 @@ public class AdminAuthService {
 
     private final AdminUserRepository              adminUserRepo;
     private final AdminAuditLogRepository          auditRepo;
-    private final AdminImpersonationSessionRepository impersonationRepo;
     private final PasswordEncoder                  passwordEncoder;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final AdminTokenService                tokens;
     private final AdminLockoutService              lockout;
-
-    /** Company token secret, for the read-only impersonation token only. Admin tokens: AdminTokenService. */
-    @Value("${app.security.jwt.secret}")
-    private String jwtSecret;
-
-    // Impersonation token expiry — 15 minutes, read-only
-    private static final long IMPERSONATION_TOKEN_EXPIRY_MS = 15 * 60 * 1000L;
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -202,67 +194,5 @@ public class AdminAuthService {
     private static HandyFlowException totpAlreadyEnabled() {
         return new HandyFlowException("Two-factor authentication is already on. Another platform owner must reset it first.",
                 HttpStatus.CONFLICT, "TOTP_ALREADY_ENABLED");
-    }
-
-    // ── Impersonation ─────────────────────────────────────────────────────────
-
-    @Transactional
-    public String impersonateTenant(UUID adminUserId, String adminEmail,
-                                     UUID tenantId, String tenantSlug,
-                                     String reason, String ipAddress) {
-        // Log the impersonation session
-        AdminImpersonationSession session = AdminImpersonationSession.create(
-                adminUserId, tenantId, adminEmail, tenantSlug, reason, ipAddress);
-        impersonationRepo.save(session);
-
-        auditRepo.save(AdminAuditLog.create(adminUserId, adminEmail,
-                "IMPERSONATE_TENANT", "TENANT", tenantId.toString(),
-                tenantSlug,
-                json(Map.of("reason", reason == null ? "" : reason, "sessionId", session.getId().toString())),
-                ipAddress));
-
-        // Generate read-only impersonation JWT — includes tenantId but flagged as IMPERSONATION
-        return generateImpersonationToken(tenantId, tenantSlug, adminEmail, session.getId());
-    }
-
-    // ── Token generation ──────────────────────────────────────────────────────
-
-    /** Signed with the company secret, unlike admin tokens: it is used on company routes and JwtAuthFilter reads it. */
-    private String generateImpersonationToken(UUID tenantId, String tenantSlug,
-                                               String adminEmail, UUID sessionId) {
-        Key key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-        return Jwts.builder()
-                .subject("IMPERSONATION")
-                .claim("tenantId", tenantId.toString())
-                .claim("tenantSlug", tenantSlug)
-                .claim("adminEmail", adminEmail)
-                .claim("sessionId", sessionId.toString())
-                .claim("role", "IMPERSONATION")
-                .claim("readOnly", true)
-                // FIX: previously carried no "permissions" claim at all, which
-                // (a) crashed JwtService.extractPermissions with an NPE, and
-                // (b) even once that was fixed to return an empty set, meant
-                // every @PreAuthorize("hasAuthority(...)") check denied the
-                // request — a superadmin using "view as tenant" could
-                // authenticate but see nothing. Grant exactly the
-                // permissions explicitly marked read-only (see migration
-                // V287) — this is the whole reason that flag exists.
-                .claim("permissions", readOnlyPermissionNames())
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + IMPERSONATION_TOKEN_EXPIRY_MS))
-                .signWith(key)
-                .compact();
-    }
-
-    /**
-     * Raw JdbcTemplate, not a PermissionRepository import — this module's
-     * package-info.java allowedDependencies is {@code {"shared"}} only,
-     * same as every other cross-module data access in this class
-     * (AdminService/AdminTenantDiagnosticService use the same pattern):
-     * admin reaches into other modules' data via SQL against the shared
-     * database, not by depending on their internal Java types.
-     */
-    private java.util.List<String> readOnlyPermissionNames() {
-        return jdbc.queryForList("SELECT name FROM permissions WHERE is_read_only = true", String.class);
     }
 }

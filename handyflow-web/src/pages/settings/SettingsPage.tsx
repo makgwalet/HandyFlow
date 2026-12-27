@@ -43,7 +43,7 @@ const SCREENS: Record<string, React.ComponentType> = {
 const TEAM = { key: "team", title: "People and access" }, RECORDS = { key: "records", title: "Records and retention" }
 
 export function SettingsPage() {
-  const [params, setParams] = useSearchParams(), canSeeRecords = usePermission("RECORDS_READ")
+  const [params, setParams] = useSearchParams(), canSeeRecords = usePermission("RECORDS_READ"), manages = usePermission("PRIVACY_MANAGE"), audits = usePermission("AUDIT_READ"), canSeePrivacy = manages || audits
   const q = useDefinitions(), definitions = q.data
   const [words, setWords] = useState("")
   const asked = params.get("tab") ?? "", wanted = params.get("scope") ?? COMPANY
@@ -89,7 +89,7 @@ export function SettingsPage() {
         <nav aria-label="Settings">
           <ul>{list.map(item)}</ul>
           {applications.length > 0 && <><h2>Application settings</h2><ul>{applications.map(item)}</ul></>}
-          {company && definitions && <ul className="more"><li><Link to="/billing">Billing<ArrowRight size={14} aria-hidden="true" /></Link></li><li><Link to="/billing/marketplace">Browse more applications<ArrowRight size={14} aria-hidden="true" /></Link></li></ul>}
+          {company && definitions && <ul className="more">{canSeePrivacy && <li><Link to="/settings/privacy">Privacy and data<ArrowRight size={14} aria-hidden="true" /></Link></li>}<li><Link to="/billing">Billing<ArrowRight size={14} aria-hidden="true" /></Link></li><li><Link to="/billing/marketplace">Browse more applications<ArrowRight size={14} aria-hidden="true" /></Link></li></ul>}
         </nav>
         <div className="centre">
           {!company && <p className="hf-say info">{name} can have its own value for these. Everything else is the same for the whole company.</p>}

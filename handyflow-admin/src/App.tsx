@@ -20,6 +20,10 @@ import { AdminOnboardingPage } from './pages/onboarding/AdminOnboardingPage'
 import { AdminWarehousingPage } from './pages/warehousing/AdminWarehousingPage'
 import { AdminTaxYearsPage } from './pages/taxyears/AdminTaxYearsPage'
 import { AdminDataProtectionPage } from './pages/dataprotection/AdminDataProtectionPage'
+import { AdminSupportPage } from './pages/support/AdminSupportPage'
+import { AdminBreachesPage } from './pages/privacy/AdminBreachesPage'
+import { AdminRetentionPage } from './pages/privacy/AdminRetentionPage'
+import { AdminStaffPage } from './pages/staff/AdminStaffPage'
 import { AdminLegalPage } from './pages/legal/AdminLegalPage'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
@@ -63,6 +67,10 @@ export default function App() {
             <Route path="/onboarding" element={<AdminOnboardingPage />} />
             <Route path="/warehousing" element={<AdminWarehousingPage />} />
             <Route path="/tax-years" element={<AdminTaxYearsPage />} />
+            <Route path="/support-sessions" element={<AdminSupportPage />} />
+            <Route path="/breaches" element={<AdminBreachesPage />} />
+            <Route path="/retention" element={<AdminRetentionPage />} />
+            <Route path="/staff" element={<AdminStaffPage />} />
             <Route path="/legal" element={<AdminLegalPage />} />
             <Route path="/hr-data-protection" element={<AdminDataProtectionPage />} />
           </Route>

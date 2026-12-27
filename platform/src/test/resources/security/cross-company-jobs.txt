@@ -2,3 +2,5 @@
 # Scheduled jobs are not listed: SchedulerLease opens it for them under the name of their lease.
 hr-data-protection   A platform administrator encrypts what was saved before encryption was switched on, for every company.
 platform-staff-console   Signed-in platform staff work on every company from the admin app. Opened by AdminJwtFilter after the token was checked.
+support-view-code   Staff have no sign-in of the company. The one-time code, or the session named in the token, says which company it is.
+company-export-link   The browser downloads without a sign-in. The code in the link says which export of which company it is.

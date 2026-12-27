@@ -170,7 +170,7 @@ public class ClinicLabService {
      * never leaves the backend), and persist the result via the same
      * setInterpretation() path a manual entry would use.
      * <p>
-     * Refuses unless the practice has switched AI help on (clinic_ai_settings, off by default). The prompt never
+     * Refuses unless the practice has switched AI help on (ai_feature_settings, off by default). The prompt never
      * holds the patient's name or the file name (ClinicAiRules.labPrompt). Fails with a clear message if the
      * provider is not configured or the call fails.
      */
@@ -187,7 +187,7 @@ public class ClinicLabService {
 
         String prompt = ClinicAiRules.labPrompt(result.getSource(), result.getCollectedAt(), resultsText);
 
-        String interpretation = aiInterpretationService.interpret(prompt);
+        String interpretation = aiInterpretationService.interpret(tenantId, resultId, prompt);
         if (interpretation == null || interpretation.isBlank()) {
             // FIX: this used to fall through and return the unchanged
             // (still-null) result with a 200 and a hardcoded "Interpretation

@@ -179,6 +179,7 @@ export function AdminNewModulePage() {
                       onChange={e => setMonthlyPrice(e.target.value)}
                       placeholder="349.00" style={{ ...inp, paddingLeft: 28 }} />
                   </div>
+                  <p style={{ margin: '6px 0 0', fontSize: 12, color: '#A0AEC0' }}>Someone else must approve this price. The module is not offered until then.</p>
                 </div>
 
                 {/* Category + Icon */}

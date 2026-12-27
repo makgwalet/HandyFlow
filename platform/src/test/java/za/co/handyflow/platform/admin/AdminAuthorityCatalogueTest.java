@@ -19,7 +19,7 @@ import static za.co.handyflow.platform.admin.domain.model.AdminAuthority.*;
 /** HandyFlow staff authorities: what each role holds, and that they stay out of reach of a company's own roles. */
 class AdminAuthorityCatalogueTest {
 
-    private static final Set<AdminAuthority> MONEY = Set.of(ADMIN_PRICING_MANAGE, ADMIN_PLAN_MANAGE, ADMIN_INVOICE_MANAGE, ADMIN_DISCOUNT_MANAGE);
+    private static final Set<AdminAuthority> MONEY = Set.of(ADMIN_PRICING_MANAGE, ADMIN_PRICING_APPROVE, ADMIN_PLAN_MANAGE, ADMIN_INVOICE_MANAGE, ADMIN_DISCOUNT_MANAGE);
 
     @Test void theOwnerHoldsEverythingExceptTheSignInSteps() {
         assertThat(AdminRole.authoritiesOf("SUPERADMIN")).hasSize(AdminAuthority.values().length - 2)
@@ -33,6 +33,24 @@ class AdminAuthorityCatalogueTest {
     @Test void financeCannotChangePricesOrLookInsideACompany() {
         assertThat(AdminRole.authoritiesOf("FINANCE")).contains(ADMIN_INVOICE_MANAGE, ADMIN_DISCOUNT_MANAGE)
                 .doesNotContain(ADMIN_PRICING_MANAGE, ADMIN_PLAN_MANAGE, ADMIN_TENANT_IMPERSONATE, ADMIN_STAFF_MANAGE);
+    }
+
+    @Test void commercialProposesPricesButDoesNotApproveThem() {
+        assertThat(AdminRole.authoritiesOf("COMMERCIAL")).contains(ADMIN_PRICING_MANAGE, ADMIN_PLAN_MANAGE)
+                .doesNotContain(ADMIN_PRICING_APPROVE, ADMIN_TENANT_IMPERSONATE, ADMIN_INVOICE_MANAGE, ADMIN_STAFF_MANAGE, ADMIN_EMERGENCY_APPROVE);
+    }
+
+    @Test void securityReadsTheLogsAndKeepsTheBreachesButNotTheBilling() {
+        assertThat(AdminRole.authoritiesOf("SECURITY")).contains(ADMIN_AUDIT_READ, ADMIN_BREACH_MANAGE).doesNotContainAnyElementsOf(MONEY).doesNotContain(ADMIN_BILLING_READ);
+    }
+
+    @Test void onlyTheOwnerApprovesPrices() {
+        for (AdminRole r : AdminRole.values()) if (r != AdminRole.SUPERADMIN) assertThat(AdminRole.authoritiesOf(r.name())).as(r.name()).doesNotContain(ADMIN_PRICING_APPROVE);
+    }
+
+    @Test void whoAsksForAnEmergencyIsNotTheRoleThatAgrees() {
+        assertThat(AdminRole.authoritiesOf("SUPPORT")).doesNotContain(ADMIN_EMERGENCY_APPROVE);
+        assertThat(AdminRole.authoritiesOf("SECURITY")).contains(ADMIN_EMERGENCY_APPROVE).doesNotContain(ADMIN_TENANT_IMPERSONATE);
     }
 
     @Test void readOnlyChangesNothing() {

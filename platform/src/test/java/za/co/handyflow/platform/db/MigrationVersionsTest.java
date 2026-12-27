@@ -20,6 +20,9 @@ class MigrationVersionsTest {
     static final Path DIR = Path.of("src/main/resources/db/migration");
     static final Pattern NAME = Pattern.compile("^V(\\d+(?:_\\d+)*)__([A-Za-z0-9_]+)\\.sql$");
 
+    /** Flyway runs this one after every migrate; it has no version. */
+    static final Set<String> CALLBACKS = Set.of("afterMigrate.sql");
+
     static List<Path> files() throws IOException {
         if (!Files.isDirectory(DIR)) return List.of();
         try (Stream<Path> s = Files.list(DIR)) { return s.filter(p -> p.toString().endsWith(".sql")).sorted().toList(); }
@@ -27,7 +30,7 @@ class MigrationVersionsTest {
 
     @Test void everyMigrationHasAReadableFlywayName() throws IOException {
         List<String> bad = new ArrayList<>();
-        for (Path p : files()) if (!NAME.matcher(p.getFileName().toString()).matches()) bad.add(p.getFileName().toString());
+        for (Path p : files()) if (!NAME.matcher(p.getFileName().toString()).matches() && !CALLBACKS.contains(p.getFileName().toString())) bad.add(p.getFileName().toString());
         assertTrue(bad.isEmpty(), "Names Flyway cannot read: " + bad);
     }
 

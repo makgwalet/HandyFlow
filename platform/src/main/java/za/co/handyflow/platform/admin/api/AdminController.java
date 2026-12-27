@@ -30,6 +30,10 @@ public class AdminController {
     private final AdminReportingService adminReportingService;
     private final AdminTenantDiagnosticService adminTenantDiagnosticService;
     private final AdminAuthService adminAuthService;
+    private final za.co.handyflow.platform.admin.application.internal.PriceProposals prices;
+    private final za.co.handyflow.platform.admin.application.internal.AdminStaff staff;
+
+    public record NewStaff(String email, String fullName, String role, String firstPassword) {}
 
     // ── Dashboard ─────────────────────────────────────────────────────────────
 
@@ -207,14 +211,31 @@ public class AdminController {
 
     @PutMapping("/billing/modules/pricing")
     @PreAuthorize("hasAuthority('ADMIN_PRICING_MANAGE')")
-    @Operation(summary = "Update monthly price for a module — applies to new activations only")
-    public ResponseEntity<ApiResponse<Void>> updateModulePrice(
-            @Valid @RequestBody UpdateModulePriceRequest req,
-            HttpServletRequest http) {
-        adminService.updateModulePrice(getAdminId(), getAdminEmail(),
-                req.moduleKey(), req.newPrice(), getIp(http));
-        return ResponseEntity.ok(ApiResponse.success(
-                "Price updated for " + req.moduleKey() + " to R" + req.newPrice(), null));
+    @Operation(summary = "Propose a new monthly price for a module. Nothing changes until someone else approves it")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> proposeModulePrice(@Valid @RequestBody UpdateModulePriceRequest req) {
+        UUID id = prices.propose(getAdminId(), getAdminEmail(), req.moduleKey(), req.newPrice(), null);
+        return ResponseEntity.ok(ApiResponse.success("The new price waits for someone else to approve it.", Map.of("proposalId", id, "state", "WAITING")));
+    }
+
+    @GetMapping("/billing/modules/pricing/proposals")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
+    @Operation(summary = "Proposed module prices: waiting ones first")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> priceProposals() { return ResponseEntity.ok(ApiResponse.success(prices.latest())); }
+
+    @PostMapping("/billing/modules/pricing/proposals/{id}/approve")
+    @PreAuthorize("hasAuthority('ADMIN_PRICING_APPROVE')")
+    @Operation(summary = "Approve a module price that someone else proposed. For new activations only")
+    public ResponseEntity<ApiResponse<Void>> approveModulePrice(@PathVariable UUID id) {
+        prices.approve(getAdminId(), getAdminEmail(), id);
+        return ResponseEntity.ok(ApiResponse.success("The price is approved.", null));
+    }
+
+    @PostMapping("/billing/modules/pricing/proposals/{id}/refuse")
+    @PreAuthorize("hasAnyAuthority('ADMIN_PRICING_APPROVE', 'ADMIN_PRICING_MANAGE')")
+    @Operation(summary = "Refuse a proposed price, or withdraw your own")
+    public ResponseEntity<ApiResponse<Void>> refuseModulePrice(@PathVariable UUID id) {
+        prices.refuse(getAdminId(), getAdminEmail(), id);
+        return ResponseEntity.ok(ApiResponse.success("Done", null));
     }
 
     // Incidents moved to PlatformInboxController (/api/v1/admin/inbox): the old endpoints bypassed Desk's visibility rules.
@@ -224,6 +245,21 @@ public class AdminController {
     @Operation(summary = "List all admin users — used by incident assignment dropdown")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getAdminStaff() {
         return ResponseEntity.ok(ApiResponse.success(adminService.getAdminStaff()));
+    }
+
+    @PostMapping("/admin-staff")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF_MANAGE')")
+    @Operation(summary = "Add a HandyFlow staff member. They set up two-factor and choose their own password at the first sign-in")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> addStaff(@RequestBody NewStaff req) {
+        return ResponseEntity.ok(ApiResponse.success(Map.of("id", staff.add(getAdminId(), getAdminEmail(), req.email(), req.fullName(), req.role(), req.firstPassword()))));
+    }
+
+    @PostMapping("/admin-staff/{adminUserId}/switch-off")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF_MANAGE')")
+    @Operation(summary = "Switch off a staff member. Their support sessions end at once")
+    public ResponseEntity<ApiResponse<Void>> switchOffStaff(@PathVariable UUID adminUserId) {
+        staff.switchOff(getAdminId(), getAdminEmail(), adminUserId);
+        return ResponseEntity.ok(ApiResponse.success("Switched off", null));
     }
 
     @PostMapping("/admin-staff/{adminUserId}/totp/reset")

@@ -11,11 +11,14 @@ import { lazyPage } from './lib/lazyPage'
 import { ErrorBoundary, Part } from './components/ui/ErrorBoundary'
 import { AskHost } from './components/ui/ConfirmDialog'
 import { Toaster } from './components/ui/Toaster'
+import { isSupportTab, SUPPORT_PATH } from './store/supportView'
 import { prepareForOffline } from './lib/offlineParts'
 import { SessionExpiryModal } from "./components/SessionExpiryModal"
 
 const LoginPage = lazyPage(() => import('./pages/auth/LoginPage'), 'LoginPage')
 const RegisterPage = lazyPage(() => import('./pages/auth/RegisterPage'), 'RegisterPage')
+const SupportViewPage = lazyPage(() => import('./pages/support-view/SupportViewPage'), 'SupportViewPage')
+const PrivacyPage = lazyPage(() => import('./pages/privacy/PrivacyPage'), 'PrivacyPage')
 const LegalPage = lazyPage(() => import('./pages/legal/LegalPage'), 'LegalPage')
 const DashboardPage = lazyPage(() => import('./pages/dashboard/DashboardPage'), 'DashboardPage')
 const CrmPage = lazyPage(() => import('./pages/customers/CrmPage'), 'CrmPage')
@@ -247,7 +250,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   // Who is signed in, not the token: right after a page load the token is still on its way, and every request waits for it (api/session.ts).
   const user = useAuthStore(s => s.user)
   useEffect(() => { if (user) prepareForOffline(user.permissions) }, [user])
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) return <Navigate to={isSupportTab() ? SUPPORT_PATH : '/login'} replace />
   return <>{children}</>
 }
 
@@ -376,6 +379,7 @@ export default function App() {
 {/* Public routes */}
           <Route path="/login"    element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/support-view" element={<SupportViewPage />} />
           <Route path="/terms"    element={<LegalPage type="TERMS" />} />
           <Route path="/privacy"  element={<LegalPage type="PRIVACY" />} />
           {/* Someone who was invited has no account yet, so this cannot be behind the sign-in */}
@@ -568,6 +572,7 @@ export default function App() {
             <Route path="/insurance/:section?" element={<InsurancePage />} />
             <Route path="/insurance-brokerage/:section?" element={<InsuranceBrokeragePage />} />
             <Route path="/settings"    element={<SettingsPage />} />
+            <Route path="/settings/privacy" element={<PrivacyPage />} />
             <Route path="/settings/people-import" element={<PeopleImportPage />} />
             <Route path="/hr/employees/new" element={<EmployeeRegistrationPage />} />
             <Route path="/hr/:section?" element={<HrPage />} />

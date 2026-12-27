@@ -44,3 +44,5 @@ za/co/handyflow/platform/identity/api/SessionController.java
 
 # Phones of field workers: registering needs the one-time code of a supervisor, signing in and renewing need the key of the phone.
 za/co/handyflow/platform/workers/api/WorkerDoorController.java
+za/co/handyflow/platform/admin/api/SupportViewController.java
+za/co/handyflow/platform/privacy/api/ExportDownloadController.java

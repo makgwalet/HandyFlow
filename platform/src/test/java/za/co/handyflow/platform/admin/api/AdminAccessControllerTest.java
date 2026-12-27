@@ -46,13 +46,15 @@ class AdminAccessControllerTest {
     @MockitoBean AdminReportingService reporting;
     @MockitoBean AdminTenantDiagnosticService diagnostics;
     @MockitoBean ModuleTierService tiers;
+    @MockitoBean PriceProposals prices;
+    @MockitoBean AdminStaff staff;
 
     @BeforeEach void sessions() {
         when(rateLimiter.tryConsume(anyString(), anyInt(), anyLong())).thenReturn(true);
         when(tokens.read(anyString())).thenReturn(Optional.empty());
         session("partial", State.PARTIAL, null);
         session("change", State.PASSWORD_CHANGE, null);
-        for (String role : new String[]{"SUPERADMIN", "SUPPORT", "FINANCE", "READ_ONLY"}) session(role, State.AUTHENTICATED, role);
+        for (String role : new String[]{"SUPERADMIN", "SUPPORT", "FINANCE", "COMMERCIAL", "SECURITY", "READ_ONLY"}) session(role, State.AUTHENTICATED, role);
     }
 
     private void session(String token, State state, String role) {
@@ -106,8 +108,25 @@ class AdminAccessControllerTest {
             mvc.perform(as(role, post("/api/v1/admin/pricing/modules/fleet/prices")).content("{}")).andExpect(status().isForbidden());
             mvc.perform(as(role, post("/api/v1/admin/pricing/prices/" + ID + "/approve"))).andExpect(status().isForbidden());
         }
-        verifyNoInteractions(adminService, tiers);
-        mvc.perform(as("SUPERADMIN", put(PRICE)).content(PRICE_BODY)).andExpect(status().isOk());
+        verifyNoInteractions(adminService, tiers, prices);
+        mvc.perform(as("SUPERADMIN", put(PRICE)).content(PRICE_BODY)).andExpect(status().is2xxSuccessful());
+        verify(prices).propose(eq(ID), any(), eq("fleet"), any(), any());
+        verify(prices, never()).approve(any(), any(), any());
+    }
+
+    @Test @DisplayName("COMMERCIAL proposes a price and cannot approve one")
+    void commercialProposes() throws Exception {
+        mvc.perform(as("COMMERCIAL", put(PRICE)).content(PRICE_BODY)).andExpect(status().is2xxSuccessful());
+        mvc.perform(as("COMMERCIAL", post(PRICE + "/proposals/" + ID + "/approve"))).andExpect(status().isForbidden());
+        mvc.perform(as("COMMERCIAL", post("/api/v1/admin/pricing/prices/" + ID + "/approve"))).andExpect(status().isForbidden());
+        verify(prices, never()).approve(any(), any(), any());
+        mvc.perform(as("SUPERADMIN", post(PRICE + "/proposals/" + ID + "/approve"))).andExpect(status().isOk());
+        verify(prices).approve(eq(ID), any(), eq(ID));
+    }
+
+    @Test @DisplayName("The old way into a company is closed for everybody")
+    void theOldWayInIsClosed() throws Exception {
+        mvc.perform(as("SUPERADMIN", post(AUTH + "/impersonate")).content("{\"tenantId\":\"" + ID + "\",\"reason\":\"x\"}")).andExpect(status().isGone()).andExpect(jsonPath("$.errorCode").value("USE_SUPPORT_SESSION"));
     }
 
     @Test @DisplayName("SUPPORT can still read companies, but only the owner resets two-factor")

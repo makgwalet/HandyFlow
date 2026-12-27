@@ -6,24 +6,25 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.shared.AiGateway;
+import za.co.handyflow.platform.shared.TenantId;
 
-import java.util.List;
 import java.util.UUID;
 
-/** The practice's own switch for AI help with lab results. Off unless a practice administrator turns it on. */
+/** The practice's own switch for AI help with lab results: the same switch as on the company's privacy page (ai_feature_settings, V1537). Off unless a practice administrator turns it on. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ClinicAiSettingsService {
 
     private final JdbcTemplate jdbc;
+    private final AiGateway ai;
 
     public record Settings(boolean labAiEnabled) {}
 
     @Transactional(readOnly = true)
     public boolean labAiEnabled(UUID tenant) {
-        List<Boolean> v = jdbc.query("SELECT lab_ai_enabled FROM clinic_ai_settings WHERE tenant_id = ?", (rs, i) -> rs.getBoolean(1), tenant);
-        return !v.isEmpty() && v.get(0);
+        return ai.on(TenantId.of(tenant), ClinicAiInterpretationService.FEATURE);
     }
 
     @Transactional(readOnly = true)
@@ -32,10 +33,9 @@ public class ClinicAiSettingsService {
     @Transactional
     public Settings setLabAi(UUID tenant, boolean enabled, UUID actor) {
         if (actor == null) throw new AccessDeniedException("Your user could not be identified, so this change cannot be recorded.");
-        jdbc.update("""
-                INSERT INTO clinic_ai_settings (tenant_id, lab_ai_enabled, updated_by, updated_at) VALUES (?, ?, ?, now())
-                ON CONFLICT (tenant_id) DO UPDATE SET lab_ai_enabled = EXCLUDED.lab_ai_enabled, updated_by = EXCLUDED.updated_by, updated_at = now()""",
-                tenant, enabled, actor);
+        String name = null;
+        try { name = za.co.handyflow.platform.shared.TenantContext.getCurrentUserName(); } catch (RuntimeException ignored) { /* no named user */ }
+        ai.turn(TenantId.of(tenant), ClinicAiInterpretationService.FEATURE, enabled, actor, name);
         audit(tenant, actor, enabled ? "CLINIC_LAB_AI_ENABLED" : "CLINIC_LAB_AI_DISABLED", tenant, "{\"labAiEnabled\":" + enabled + "}");
         log.info("[Clinic] lab AI {} tenant={} by={}", enabled ? "enabled" : "disabled", tenant, actor);
         return new Settings(enabled);

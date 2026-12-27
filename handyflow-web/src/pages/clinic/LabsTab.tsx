@@ -295,7 +295,7 @@ export function LabsTabEnhanced({ patient }: LabsTabProps) {
                       </div>
                       {lab.interpretation ? (
                         <div style={{padding:"12px 14px",background:"var(--hf-success-soft)",border:"1px solid var(--hf-success-border)",borderRadius:8,fontSize:13,color:"var(--hf-text)",lineHeight:1.6}}>
-                          <span style={{fontWeight:700,color:TEAL_TEXT}}>Claude: </span>{lab.interpretation}
+                          <div style={{fontWeight:700,color:TEAL_TEXT,marginBottom:4}}>Draft made by AI, for a practitioner to check. Not a diagnosis.</div>{lab.interpretation}
                         </div>
                       ) : interpretError[lab.id] ? (
                         <div style={{padding:"10px 14px",background:"var(--hf-danger-soft)",border:"1px solid var(--hf-danger-border)",borderRadius:8,fontSize:12,color:RED,display:"flex",alignItems:"center",gap:6}}>

@@ -76,6 +76,9 @@ public class ModuleTierService implements TierBillingFacade {
     @Transactional
     public void approvePrice(UUID priceId, UUID adminId) {
         if (adminId == null) throw bad("The approving administrator could not be identified", "APPROVER_UNKNOWN");
+        // No exception for a platform with one owner. The database refuses it too (ck_tier_price_two_people).
+        if (jdbc.queryForList("SELECT created_by FROM module_tier_prices WHERE id = ? AND approved = FALSE", UUID.class, priceId).contains(adminId))
+            throw new HandyFlowException("Someone else must approve a price that you proposed.", HttpStatus.FORBIDDEN, "SECOND_PERSON");
         int n = jdbc.update("""
             UPDATE module_tier_prices SET approved = TRUE, approved_by = ?, approved_at = now()
             WHERE id = ? AND approved = FALSE

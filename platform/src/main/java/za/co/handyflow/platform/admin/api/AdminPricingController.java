@@ -58,8 +58,8 @@ public class AdminPricingController {
     }
 
     @PostMapping("/prices/{id}/approve")
-    @PreAuthorize("hasAuthority('ADMIN_PRICING_MANAGE')")
-    @Operation(summary = "Approve a proposed price so it can be billed")
+    @PreAuthorize("hasAuthority('ADMIN_PRICING_APPROVE')")
+    @Operation(summary = "Approve a price that someone else proposed, so it can be billed")
     public ResponseEntity<ApiResponse<Void>> approve(@PathVariable UUID id, Authentication auth) {
         tiers.approvePrice(id, adminId(auth));
         return ResponseEntity.ok(ApiResponse.success("OK", null));

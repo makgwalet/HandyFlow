@@ -39,6 +39,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.beans.factory.ObjectProvider<WorkerGate> workerGate;
 
+    /** Optional so the filter still builds in tests that do not wire it. Without it a support session opens nothing. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<SupportGate> supportGate;
+
     /** On a request whose token was refused because the person's access changed: the answer is then 401 ACCESS_CHANGED, and the browser renews the token. */
     public static final String ACCESS_CHANGED = "handyflow.access-changed";
 
@@ -89,6 +93,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         log.warn("A guard session token was presented on a company route and was ignored");
                     } else if (jwtService.isTokenValid(jwt) && WorkerApps.isApp(jwtService.extractAudience(jwt))) {
                         worker(jwt, request);
+                    } else if (jwtService.isTokenValid(jwt) && jwtService.isImpersonation(jwt)) {
+                        support(jwt, request);
                     } else if (jwtService.isTokenValid(jwt) && !opens(jwt, request)) {
                         request.setAttribute(WRONG_AUDIENCE, true);
                     } else if (jwtService.isTokenValid(jwt) && (staleForTenant(jwt) || staleForMember(jwt))) {
@@ -97,11 +103,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         String userId   = jwtService.extractUserId(jwt);
                         String tenantId = jwtService.extractTenantId(jwt);
                         Set<String> permissions = jwtService.extractPermissions(jwt);
-                        boolean impersonation = jwtService.isImpersonation(jwt);
 
                         TenantContext.setTenantId(tenantId);
                         TenantContext.setUserId(userId);
-                        TenantContext.setImpersonation(impersonation);
+                        TenantContext.setImpersonation(false);
                         // BUG-004 fix: populate USER_NAME so getCurrentUserName()
                         // returns a real display name, not the UUID fallback.
                         String displayName = jwtService.extractName(jwt);
@@ -125,11 +130,31 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     // Said here and not by the rules further down, because some addresses need no sign-in at all.
                     if (request.getAttribute(WRONG_AUDIENCE) != null) refuse(response, 403, "WRONG_AUDIENCE", "This sign-in is for another app.");
                     else if (request.getAttribute(PHONE_BLOCKED) != null) refuse(response, 401, "SESSION_ENDED", "This phone was signed out. Sign in again.");
-                    else filterChain.doFilter(request, response);
+                    else if (request.getAttribute(SUPPORT) instanceof SupportGate.Answer a) {
+                        if (a.open()) SupportView.show(request, response, filterChain, a.hidden());
+                        else refuse(response, a.code().equals("SUPPORT_SESSION_ENDED") ? 401 : 403, a.code(), a.message());
+                    } else filterChain.doFilter(request, response);
                 });
     }
 
-    private static final String WRONG_AUDIENCE = "handyflow.wrong-audience", PHONE_BLOCKED = "handyflow.phone-blocked";
+    private static final String WRONG_AUDIENCE = "handyflow.wrong-audience", PHONE_BLOCKED = "handyflow.phone-blocked", SUPPORT = "handyflow.support-view";
+
+    /** HandyFlow staff in a customer's company. The session in the database decides about this request; the token alone opens nothing. */
+    private void support(String jwt, HttpServletRequest request) {
+        java.util.UUID tenant = java.util.UUID.fromString(jwtService.extractTenantId(jwt));
+        SupportGate gate = supportGate == null ? null : supportGate.getIfAvailable();
+        String session = jwtService.extractAllClaims(jwt).get("sessionId", String.class);
+        SupportGate.Answer a = gate == null || session == null ? SupportGate.Answer.closed("SUPPORT_SESSION_ENDED", "This support session has ended.")
+                : gate.ask(java.util.UUID.fromString(session), tenant, request.getMethod(), request.getRequestURI());
+        request.setAttribute(SUPPORT, a);
+        if (!a.open()) return;
+        TenantContext.setTenantId(tenant.toString());
+        TenantContext.setUserId(jwtService.extractUserId(jwt));
+        TenantContext.setImpersonation(true);
+        TenantContext.setUserName("HandyFlow support");
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(jwtService.extractUserId(jwt), null,
+                jwtService.extractPermissions(jwt).stream().map(SimpleGrantedAuthority::new).collect(Collectors.toSet())));
+    }
 
     private boolean opens(String jwt, HttpServletRequest request) {
         String audience = jwtService.extractAudience(jwt);
