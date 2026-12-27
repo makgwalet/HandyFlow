@@ -82,9 +82,9 @@ describe("wording", () => {
 describe("where the screen is placed", () => {
   it("is in Settings, only for people who hold the manage right", async () => {
     const { readFileSync } = await import("node:fs")
-    const page = readFileSync("src/pages/settings/SettingsPage.tsx", "utf8")
-    expect(page).toContain('const canSeeApiKeys = usePermission("PLATFORM_API_KEYS_MANAGE")')
-    expect(page).toMatch(/\{canSeeApiKeys && \(\s*<Card title="API keys for other systems">\s*<ApiKeysSection \/>/)
+    expect(readFileSync("src/pages/settings/SettingsPage.tsx", "utf8")).toContain('API_KEYS: lazyPage(() => import("./ApiKeysSection"), "default")')
+    // The server leaves the card out for everybody else.
+    expect(readFileSync("../platform/src/main/java/za/co/handyflow/platform/identity/application/internal/CompanySettings.java", "utf8")).toMatch(/"API_KEYS", Set\.of\("PLATFORM_API_KEYS_MANAGE"\)/)
   })
 })
 

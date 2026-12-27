@@ -43,9 +43,26 @@ public class ScopeFilter {
         if (other) kinds = jdbc.queryForList("SELECT DISTINCT a.scope FROM role_assignments a WHERE" + LIVE, String.class, tenant.getValue(), person);
         // Nobody with a role: a guard or customer who signs in another way, or somebody without any right. Their rights decide, not a place.
         if (kinds.isEmpty() || kinds.contains("ALL")) return null;
-        String start = "SELECT s.org_unit_id FROM role_assignments a JOIN assignment_scopes s ON s.assignment_id = a.id WHERE a.scope = 'UNITS' AND" + LIVE + (other ? "" : GIVES);
-        Object[] args = other ? new Object[]{tenant.getValue(), person, tenant.getValue()} : new Object[]{tenant.getValue(), person, module, tenant.getValue()};
-        return new HashSet<>(jdbc.queryForList("WITH RECURSIVE covered (id) AS (" + start + " UNION SELECT o.id FROM org_units o JOIN covered c ON o.parent_id = c.id WHERE o.tenant_id = ?) SELECT id FROM covered", UUID.class, args));
+        return covered(LIVE + (other ? "" : GIVES), other ? new Object[]{tenant.getValue(), person} : new Object[]{tenant.getValue(), person, module}, tenant);
+    }
+
+    /** The same for one right: where the roles that give it apply. Null: the whole company. Empty: nowhere. */
+    public Set<UUID> unitsFor(TenantId tenant, UUID person, String permission) {
+        if (person == null) return null;
+        String gives = " AND EXISTS (SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = a.role_id AND p.name = ?)";
+        Object[] args = {tenant.getValue(), person, permission};
+        List<String> kinds = jdbc.queryForList("SELECT DISTINCT a.scope FROM role_assignments a WHERE" + LIVE + gives, String.class, args);
+        if (kinds.contains("ALL")) return null;
+        // As above: somebody without any role, such as a support session, is limited by their rights and not by a place.
+        if (kinds.isEmpty()) return jdbc.queryForList("SELECT 1 FROM role_assignments a WHERE" + LIVE + " LIMIT 1", Integer.class, tenant.getValue(), person).isEmpty() ? null : Set.of();
+        return covered(LIVE + gives, args, tenant);
+    }
+
+    private Set<UUID> covered(String which, Object[] args, TenantId tenant) {
+        Object[] all = java.util.Arrays.copyOf(args, args.length + 1);
+        all[args.length] = tenant.getValue();
+        return new HashSet<>(jdbc.queryForList("WITH RECURSIVE covered (id) AS (SELECT s.org_unit_id FROM role_assignments a JOIN assignment_scopes s ON s.assignment_id = a.id WHERE a.scope = 'UNITS' AND"
+                + which + " UNION SELECT o.id FROM org_units o JOIN covered c ON o.parent_id = c.id WHERE o.tenant_id = ?) SELECT id FROM covered", UUID.class, all));
     }
 
     /** The records of the module behind those units. Null: no limit. Empty: none. */

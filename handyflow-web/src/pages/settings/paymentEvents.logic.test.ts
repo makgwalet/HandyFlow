@@ -78,9 +78,9 @@ describe("closing an event", () => {
 describe("where the screen is placed and how secrets are dropped", () => {
   it("is in Settings, only for people who hold the manage right", async () => {
     const { readFileSync } = await import("node:fs")
-    const page = readFileSync("src/pages/settings/SettingsPage.tsx", "utf8")
-    expect(page).toContain('const canSeePaymentEvents = usePermission("PAYMENT_EVENTS_MANAGE")')
-    expect(page).toMatch(/\{canSeePaymentEvents && \(\s*<Card title="Payment notifications">\s*<PaymentEventsSection \/>/)
+    expect(readFileSync("src/pages/settings/SettingsPage.tsx", "utf8")).toContain('PAYMENT_EVENTS: lazyPage(() => import("./PaymentEventsSection"), "default")')
+    // The server leaves the card out for everybody else.
+    expect(readFileSync("../platform/src/main/java/za/co/handyflow/platform/identity/application/internal/CompanySettings.java", "utf8")).toMatch(/"PAYMENT_EVENTS", Set\.of\("PAYMENT_EVENTS_MANAGE"\)/)
   })
   it("forgets the token and secret when their window is closed", async () => {
     const { readFileSync } = await import("node:fs")

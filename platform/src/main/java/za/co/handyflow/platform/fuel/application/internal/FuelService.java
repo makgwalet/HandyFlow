@@ -21,6 +21,7 @@ import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
+import za.co.handyflow.platform.shared.SettingOverrides;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -59,6 +60,10 @@ public class FuelService {
     /** Audit E2: the company's dip tolerance and SMS limit. Optional so unit tests can build the service without it (then every shortfall alerts, as before). */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.fuel.domain.repository.FuelSettingsRepository dipSettings;
+
+    /** What a depot has set for itself. Optional for the same reason. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SettingOverrides settingOverrides;
 
     /** Audit E1: runs the approval submit after the dispatch commits. Optional so unit tests can build the service without it. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -271,9 +276,10 @@ public class FuelService {
         Instant rangeFrom = from != null ? from : rangeTo.minus(90, java.time.temporal.ChronoUnit.DAYS);
 
         List<DipReading> readings = dipRepository.findByTankAndReadAtBetween(tenantId, tankId, rangeFrom, rangeTo);
-        // A shortage is marked only beyond the company's dip tolerance, the same rule the live alert uses; with none set, every shortfall is marked as before.
+        DipLimits limits = dipLimits(tenantId, tank);
+        // A shortage is marked only beyond the dip tolerance, the same rule the live alert uses; with none set, every shortfall is marked as before.
         return reconciliationPdfGenerator.generate(tenantId, tank, readings, rangeFrom, rangeTo,
-                d -> dipAction(tenantId, d) != FuelDipVariancePolicy.Action.WITHIN_TOLERANCE);
+                d -> dipAction(limits, d) != FuelDipVariancePolicy.Action.WITHIN_TOLERANCE);
     }
 
     /**
@@ -679,7 +685,7 @@ public class FuelService {
         dipRepository.save(dip);
 
         if (dip.hasNegativeVariance()) {
-            FuelDipVariancePolicy.Action action = dipAction(tenantId, dip);
+            FuelDipVariancePolicy.Action action = dipAction(dipLimits(tenantId, tank), dip);
             if (action == FuelDipVariancePolicy.Action.WITHIN_TOLERANCE) {
                 log.info("Dip on tank={} is {}L below the book, inside the company's tolerance; recorded, no alert", tank.getName(), dip.getVarianceLitres().abs());
             } else {
@@ -706,12 +712,22 @@ public class FuelService {
      * manager" role in this platform, so tenant admins are the right generic
      * catch-all for a site-security-relevant event like this.
      */
-    /** Applies the company's dip tolerance and SMS limit. With none set (or no settings available) every shortfall alerts and goes by SMS, as before. */
-    private FuelDipVariancePolicy.Action dipAction(TenantId tenantId, DipReading dip) {
+    /** Any value null means that limit is not set. */
+    private record DipLimits(BigDecimal litres, BigDecimal pct, BigDecimal smsLitres, BigDecimal smsPct) {}
+
+    /** The dip tolerance and SMS limit for a tank: what its depot has of its own, and the company's for the rest. */
+    private DipLimits dipLimits(TenantId tenantId, FuelTank tank) {
         var cfg = dipSettings == null ? null : dipSettings.findByTenant(tenantId).orElse(null);
-        if (cfg == null) return FuelDipVariancePolicy.Action.ALERT_WITH_SMS;
-        return FuelDipVariancePolicy.classify(dip.getVarianceLitres().abs(), dip.getCalculatedLitres(),
-                cfg.getDipToleranceLitres(), cfg.getDipTolerancePct(), cfg.getDipSmsLitres(), cfg.getDipSmsPct());
+        DipLimits company = cfg == null ? new DipLimits(null, null, null, null) : new DipLimits(cfg.getDipToleranceLitres(), cfg.getDipTolerancePct(), cfg.getDipSmsLitres(), cfg.getDipSmsPct());
+        if (settingOverrides == null || tank.getDepotId() == null) return company;
+        var own = settingOverrides.of(tenantId, za.co.handyflow.platform.shared.ScopeFilter.Source.FUEL_DEPOT, tank.getDepotId(), FuelSettingsList.TOLERANCE_LITRES, FuelSettingsList.TOLERANCE_PCT, FuelSettingsList.SMS_LITRES, FuelSettingsList.SMS_PCT);
+        return new DipLimits(SettingOverrides.pick(own, FuelSettingsList.TOLERANCE_LITRES, company.litres()), SettingOverrides.pick(own, FuelSettingsList.TOLERANCE_PCT, company.pct()),
+                SettingOverrides.pick(own, FuelSettingsList.SMS_LITRES, company.smsLitres()), SettingOverrides.pick(own, FuelSettingsList.SMS_PCT, company.smsPct()));
+    }
+
+    /** With no limit set every shortfall alerts and goes by SMS. */
+    private static FuelDipVariancePolicy.Action dipAction(DipLimits l, DipReading dip) {
+        return FuelDipVariancePolicy.classify(dip.getVarianceLitres().abs(), dip.getCalculatedLitres(), l.litres(), l.pct(), l.smsLitres(), l.smsPct());
     }
 
     private void notifyNegativeVariance(TenantId tenantId, FuelTank tank, DipReading dip, boolean sms) {

@@ -27,9 +27,9 @@ public class InvoicingSettingsController {
 
     @GetMapping("/documents")
     @PreAuthorize("hasAnyAuthority('SETTINGS_MANAGE', 'INVOICE_READ')")
-    @Operation(summary = "The notes a new invoice and a new quote start with")
-    public ResponseEntity<ApiResponse<DocumentDefaultsService.View>> documents() {
-        return ResponseEntity.ok(ApiResponse.success(defaults.get(TenantContext.getTenantIdAsObject())));
+    @Operation(summary = "The notes a new invoice and a new quote start with, for a branch or the company")
+    public ResponseEntity<ApiResponse<DocumentDefaultsService.View>> documents(@RequestParam(required = false) java.util.UUID branchId) {
+        return ResponseEntity.ok(ApiResponse.success(defaults.get(TenantContext.getTenantIdAsObject(), branchId)));
     }
 
     @PutMapping("/documents")

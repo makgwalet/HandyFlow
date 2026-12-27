@@ -11,24 +11,6 @@ export function readApproval(raw: unknown): ApprovalView | null {
   return { status: r.status, total: Number(r.total), requestedBy: r.requestedBy ?? null, requestedAt: r.requestedAt ?? null, decidedBy: r.decidedBy ?? null, decidedAt: r.decidedAt ?? null, reason: r.reason ?? null }
 }
 
-export function readLimit(raw: unknown): number | null {
-  const v = (raw as { threshold?: unknown } | null)?.threshold
-  return v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v)
-}
-
-/** The message when the limit cannot be saved, or "" (an empty box means no approval). */
-export function limitError(text: string): string {
-  const t = text.trim()
-  if (!t) return ""
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return "Enter an amount in rand with at most two decimals, or leave it empty for no approval."
-  const n = Number(t)
-  if (n <= 0) return "The amount must be more than 0, or left empty for no approval."
-  if (n > 999999999.99) return "That amount is too large."
-  return ""
-}
-
-export const limitPayload = (text: string): { threshold: number | null } => ({ threshold: text.trim() ? Number(text.trim()) : null })
-
 /** What to show on a draft invoice, or null when approval is not in play. */
 export function approvalBanner(a: ApprovalView | null, currentTotal: number): { tone: "info" | "warn" | "bad"; text: string } | null {
   if (!a) return null

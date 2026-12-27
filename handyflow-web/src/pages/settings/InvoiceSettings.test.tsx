@@ -7,7 +7,6 @@ const get = vi.fn()
 const put = vi.fn()
 vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a), post: vi.fn(), delete: vi.fn(), patch: vi.fn() } }))
 
-import DocumentDefaultsSection from "./DocumentDefaultsSection"
 import NumberingSection from "./NumberingSection"
 
 afterEach(cleanup)
@@ -15,36 +14,6 @@ const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new
 const row = (o: Record<string, unknown> = {}) => ({ documentType: "INVOICE", label: "Invoices", tenantCode: "FPS", typeCode: "INV", prefixOverride: null, padding: 5, includeYear: false, lastUsed: 41, next: 42, preview: "FPS-INV-00042", ...o })
 
 beforeEach(() => vi.clearAllMocks())
-
-describe("default notes", () => {
-  beforeEach(() => {
-    get.mockResolvedValue({ data: { data: { invoiceNotes: "Pay by EFT.", quoteNotes: null } } })
-    put.mockImplementation((_u: string, b: Record<string, unknown>) => Promise.resolve({ data: { data: b } }))
-  })
-  it("shows what is saved and saves changes", async () => {
-    wrap(<DocumentDefaultsSection />)
-    const inv = await screen.findByLabelText("Default invoice notes") as HTMLTextAreaElement
-    expect(inv.value).toBe("Pay by EFT.")
-    fireEvent.change(inv, { target: { value: "  Thank you.  " } })
-    fireEvent.change(screen.getByLabelText("Default quote notes"), { target: { value: "Valid 30 days." } })
-    fireEvent.click(screen.getByRole("button", { name: "Save default notes" }))
-    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/invoicing/settings/documents", { invoiceNotes: "Thank you.", quoteNotes: "Valid 30 days." }))
-    expect(await screen.findByText(/Default notes saved/)).toBeTruthy()
-  })
-  it("will not save notes that are too long", async () => {
-    wrap(<DocumentDefaultsSection />)
-    fireEvent.change(await screen.findByLabelText("Default invoice notes"), { target: { value: "x".repeat(2001) } })
-    expect(screen.getByText(/can be at most 2000/)).toBeTruthy()
-    expect((screen.getByRole("button", { name: "Save default notes" }) as HTMLButtonElement).disabled).toBe(true)
-  })
-  it("shows the server's reason when saving fails", async () => {
-    put.mockRejectedValue({ response: { data: { message: "No." } } })
-    wrap(<DocumentDefaultsSection />)
-    await screen.findByLabelText("Default invoice notes")
-    fireEvent.click(screen.getByRole("button", { name: "Save default notes" }))
-    expect((await screen.findByRole("alert")).textContent).toBe("No.")
-  })
-})
 
 describe("numbering", () => {
   beforeEach(() => {

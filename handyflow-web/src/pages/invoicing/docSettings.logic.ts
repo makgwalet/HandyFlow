@@ -1,25 +1,15 @@
 // src/pages/invoicing/docSettings.logic.ts
 //
-// Settings for new invoices, quotes and credit notes: their default notes and how their numbers are written.
-export interface DocDefaults { invoiceNotes: string | null; quoteNotes: string | null }
+// Settings for new invoices, quotes and credit notes: how their numbers are written.
 export interface NumberingRow {
   documentType: string; label: string; tenantCode: string | null; typeCode: string; prefixOverride: string | null
   padding: number; includeYear: boolean; lastUsed: number; next: number; preview: string
 }
 
-export const NOTES_MAX = 2000
 export const MAX_NUMBER = 999_999_999
 
 export const isNumberingRows = (x: unknown): x is NumberingRow[] =>
   Array.isArray(x) && x.every(r => !!r && typeof r.documentType === "string" && typeof r.padding === "number" && typeof r.next === "number")
-
-/** The notes as the server will keep them: plain line endings, trimmed. */
-export const cleanNotes = (s: string) => s.replace(/\r\n?/g, "\n").trim()
-
-export function notesProblem(label: string, s: string): string | null {
-  const n = cleanNotes(s).length
-  return n > NOTES_MAX ? `${label} can be at most ${NOTES_MAX} characters (it is ${n}).` : null
-}
 
 export const cleanTypeCode = (s: string) => s.trim().toUpperCase()
 export const typeCodeProblem = (s: string): string | null => (/^[A-Z0-9]{1,6}$/.test(cleanTypeCode(s)) ? null : "The code must be 1 to 6 letters or digits, for example INV.")

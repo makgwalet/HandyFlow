@@ -9,7 +9,6 @@ const perms = new Set<string>()
 vi.mock('../../hooks/usePermission', () => ({ usePermission: (p: string) => perms.has(p) }))
 
 import InvoiceDetailPage from './InvoiceDetailPage'
-import ApprovalSection from '../settings/ApprovalSection'
 
 afterEach(() => cleanup())
 beforeEach(() => { vi.clearAllMocks(); perms.clear() })
@@ -66,30 +65,5 @@ describe('a large draft invoice', () => {
   it('explains a refusal', async () => {
     openDraft({ status: 'REJECTED', total: 25000, reason: 'Price is wrong' })
     expect(await screen.findByText(/Not approved: Price is wrong/)).toBeTruthy()
-  })
-})
-
-describe('ApprovalSection', () => {
-  const wrap = () => render(<QueryClientProvider client={client()}><ApprovalSection /></QueryClientProvider>)
-  it('saves a limit and clears it', async () => {
-    api.get.mockResolvedValue(one({ threshold: null })); api.put.mockResolvedValue(one({ threshold: 10000 }))
-    wrap()
-    const box = await screen.findByLabelText('Approval limit')
-    fireEvent.change(box, { target: { value: '10000' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save approval limit' }))
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/v1/invoicing/settings/approval', { threshold: 10000 }))
-    expect(await screen.findByText(/Larger invoices now wait for approval/)).toBeTruthy()
-    api.put.mockResolvedValue(one({ threshold: null }))
-    fireEvent.change(screen.getByLabelText('Approval limit'), { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save approval limit' }))
-    await waitFor(() => expect(api.put).toHaveBeenLastCalledWith('/api/v1/invoicing/settings/approval', { threshold: null }))
-  })
-  it('does not send nonsense', async () => {
-    api.get.mockResolvedValue(one({ threshold: 5000 }))
-    wrap()
-    fireEvent.change(await screen.findByLabelText('Approval limit'), { target: { value: 'abc' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save approval limit' }))
-    expect(screen.getByRole('alert').textContent).toMatch(/at most two decimals/)
-    expect(api.put).not.toHaveBeenCalled()
   })
 })

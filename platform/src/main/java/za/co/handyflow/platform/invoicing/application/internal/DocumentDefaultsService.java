@@ -6,6 +6,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.ScopeFilter;
+import za.co.handyflow.platform.shared.SettingOverrides;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.util.List;
@@ -25,6 +27,18 @@ public class DocumentDefaultsService {
         List<View> rows = jdbc.query("SELECT invoice_notes, quote_notes FROM inv_document_defaults WHERE tenant_id = ?",
                 (rs, i) -> new View(rs.getString(1), rs.getString(2)), tenantId.getValue());
         return rows.isEmpty() ? new View(null, null) : rows.get(0);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SettingOverrides overrides;
+
+    /** What a new document of a branch starts with: the branch's own notes where it has them, and otherwise the company's. */
+    @Transactional(readOnly = true)
+    public View get(TenantId tenantId, UUID branchId) {
+        View company = get(tenantId);
+        if (branchId == null || overrides == null) return company;
+        var own = overrides.of(tenantId, ScopeFilter.Source.INVOICE_BRANCH, branchId, InvoicingSettings.INVOICE_NOTES, InvoicingSettings.QUOTE_NOTES);
+        return new View(SettingOverrides.pick(own, InvoicingSettings.INVOICE_NOTES, company.invoiceNotes()), SettingOverrides.pick(own, InvoicingSettings.QUOTE_NOTES, company.quoteNotes()));
     }
 
     @Transactional

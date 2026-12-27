@@ -203,6 +203,18 @@ public class Tenant extends AggregateRoot<Tenant> {
         //this.updatedAt = Instant.now();
     }
 
+    // From Settings, where empty means empty: unlike updateProfile above, null clears a field.
+    public void changeDetails(String name, String vatNumber, String phone) { this.name = name; this.vatNumber = vatNumber; this.phone = phone; }
+
+    /** Parts that Settings does not know are kept. */
+    public void changeAddress(Map<String, String> parts) {
+        Map<String, String> all = new java.util.LinkedHashMap<>(this.address == null ? Map.of() : this.address);
+        parts.forEach((k, v) -> { if (v == null) all.remove(k); else all.put(k, v); });
+        this.address = all;
+    }
+
+    public void changeBank(String name, String account, String branch, String terms) { this.bankName = name; this.bankAccount = account; this.bankBranch = branch; this.paymentTerms = terms; }
+
     public void updateLogo(String logoUrl) {
         this.logoUrl = logoUrl;
         //this.updatedAt = Instant.now();

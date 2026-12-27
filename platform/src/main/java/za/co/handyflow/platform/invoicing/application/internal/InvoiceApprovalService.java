@@ -14,6 +14,8 @@ import za.co.handyflow.platform.invoicing.dto.InvoiceResponse;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
+import za.co.handyflow.platform.shared.ScopeFilter;
+import za.co.handyflow.platform.shared.SettingOverrides;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
@@ -46,6 +48,17 @@ public class InvoiceApprovalService {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
+    /** The limit for one invoice: that of its branch when the branch has its own, which may be none at all, and otherwise the company's. */
+    private BigDecimal thresholdFor(TenantId tenantId, UUID invoiceId) {
+        UUID branch = overrides == null ? null : jdbc.query("SELECT branch_id FROM invoices WHERE tenant_id = ? AND id = ?", (rs, i) -> java.util.Optional.ofNullable(rs.getObject(1, UUID.class)), tenantId.getValue(), invoiceId)
+                .stream().findFirst().flatMap(b -> b).orElse(null);
+        BigDecimal company = threshold(tenantId);
+        return branch == null ? company : SettingOverrides.pick(overrides.of(tenantId, ScopeFilter.Source.INVOICE_BRANCH, branch, InvoicingSettings.LIMIT), InvoicingSettings.LIMIT, company);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SettingOverrides overrides;
+
     @Transactional
     public BigDecimal setThreshold(TenantId tenantId, BigDecimal threshold, UUID by) {
         String problem = InvoiceApprovalRules.thresholdProblem(threshold);
@@ -62,7 +75,7 @@ public class InvoiceApprovalService {
     @Transactional
     public Outcome issue(TenantId tenantId, UUID invoiceId, UUID by) {
         Invoice invoice = load(tenantId, invoiceId);
-        BigDecimal limit = invoice.getStatus() == InvoiceStatus.DRAFT ? threshold(tenantId) : null;   // only a draft is held back
+        BigDecimal limit = invoice.getStatus() == InvoiceStatus.DRAFT ? thresholdFor(tenantId, invoiceId) : null;   // only a draft is held back
         View v = view(tenantId, invoiceId);
         var action = InvoiceApprovalRules.onIssue(limit, invoice.getTotal(), v == null ? null : v.status(), v == null ? null : v.total());
         switch (action) {

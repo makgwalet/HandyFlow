@@ -1,159 +1,150 @@
-// src/pages/settings/SettingsPage.tsx — the company's own details, the settings of invoicing and sign-in, the team, and how long records are kept.
-import { useRef, useState } from "react"
-import { useSearchParams } from "react-router-dom"
+// src/pages/settings/SettingsPage.tsx — all settings of the company and its applications: search, a section list, cards, one bar to save, and history.
+// Which sections there are comes from the server (registry.api.ts). People and records have pages of their own and stand in the same list.
+import { useMemo, useRef, useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Archive, Building2, Upload, Users } from "lucide-react"
+import { ArrowRight, Upload } from "lucide-react"
 import { apiClient } from "../../api/client"
+import { ask } from "../../components/ui/ask"
+import { EmptyState } from "../../components/ui/EmptyState"
 import { ErrorBoundary, Part } from "../../components/ui/ErrorBoundary"
 import { ErrorState } from "../../components/ui/ErrorState"
-import { SelectField, TextAreaField, TextField } from "../../components/ui/fields"
-import { Fields, Form, FormActions } from "../../components/ui/Form"
+import { SelectField, TextField } from "../../components/ui/fields"
 import { Skeleton } from "../../components/ui/Skeleton"
-import { useForm } from "../../components/ui/useForm"
 import { usePermission } from "../../hooks/usePermission"
 import { lazyPage } from "../../lib/lazyPage"
 import { errorMessage, toast } from "../../store/toast.store"
-import VatSettingsSection from "./VatSettingsSection"
-import ReminderSettingsSection from "./ReminderSettingsSection"
-import SignInPauseSection from "./SignInPauseSection"
-import ApprovalSection from "./ApprovalSection"
-import OpeningDebtorsSection from "./OpeningDebtorsSection"
-import BranchesSection from "./BranchesSection"
-import EntitiesSection from "./EntitiesSection"
-import CustomFieldsSection from "./CustomFieldsSection"
-import AccountingExportSection from "./AccountingExportSection"
-import SmsRemindersSection from "./SmsRemindersSection"
-import DocumentDefaultsSection from "./DocumentDefaultsSection"
-import NumberingSection from "./NumberingSection"
-import ApiKeysSection from "./ApiKeysSection"
-import PaymentEventsSection from "./PaymentEventsSection"
+import { COMPANY, useDefinitions, type Card, type Section } from "./registry.api"
+import { fieldId, places, search } from "./registry.logic"
+import { ReviewBar } from "./ReviewBar"
+import { SettingCard } from "./SettingCard"
+import { useSettingChanges, type SettingChanges } from "./useSettingChanges"
 import "./settings.css"
 
 const TeamTab = lazyPage(() => import("./TeamTab"), "default")
 const RecordsRetentionTab = lazyPage(() => import("./RecordsRetentionTab"), "default")
 
-interface TenantProfile {
-  id: string; companyName: string; slug: string; vatNumber: string | null; phone: string | null; email: string
-  address: Record<string, string> | null; logoUrl: string | null
-  bankName: string | null; bankAccount: string | null; bankBranch: string | null; paymentTerms: string | null
-  billingEmail: string | null; billingContactName: string | null; billingPhone: string | null
+/** Lists and tools with their own endpoints. The server says who sees which, by these names. */
+const SCREENS: Record<string, React.ComponentType> = {
+  LOGO: Logo,
+  VAT: lazyPage(() => import("./VatSettingsSection"), "default"),
+  NUMBERING: lazyPage(() => import("./NumberingSection"), "default"),
+  BRANCHES: lazyPage(() => import("./BranchesSection"), "default"),
+  CUSTOM_FIELDS: lazyPage(() => import("./CustomFieldsSection"), "default"),
+  SMS_LOG: lazyPage(() => import("./SmsLogSection"), "default"),
+  ACCOUNTING_EXPORT: lazyPage(() => import("./AccountingExportSection"), "default"),
+  OPENING_DEBTORS: lazyPage(() => import("./OpeningDebtorsSection"), "default"),
+  ENTITIES: lazyPage(() => import("./EntitiesSection"), "default"),
+  API_KEYS: lazyPage(() => import("./ApiKeysSection"), "default"),
+  PAYMENT_EVENTS: lazyPage(() => import("./PaymentEventsSection"), "default"),
 }
-type Tab = "company" | "team" | "records"
 
-const PROFILE_KEY = ["tenant-profile"] as const
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const PROVINCES = ["Gauteng", "Western Cape", "KwaZulu-Natal", "Eastern Cape", "Limpopo", "Mpumalanga", "North West", "Free State", "Northern Cape"]
-const BANKS = ["First National Bank", "Standard Bank", "ABSA", "Nedbank", "Capitec Bank", "African Bank", "Investec", "Bidvest Bank", "TymeBank"]
-/** The same limits as the server's, said before the round trip. */
-const tooLong = (v: string, most: number) => v.length > most && `Use at most ${most} characters.`
+/** The places in the list for what is not in the registry. */
+const TEAM = { key: "team", title: "People and access" }, RECORDS = { key: "records", title: "Records and retention" }
 
 export function SettingsPage() {
-  const [params, setParams] = useSearchParams()
-  // In the address, so that a link can open a tab.
-  const asked = params.get("tab"), tab: Tab = asked === "team" || asked === "records" ? asked : "company"
-  const canSeeRecords = usePermission("RECORDS_READ")
-  const tabs: [Tab, string, typeof Users][] = [["company", "Company", Building2], ["team", "Team & Roles", Users], ...(canSeeRecords ? [["records", "Records & retention", Archive] as [Tab, string, typeof Users]] : [])]
+  const [params, setParams] = useSearchParams(), canSeeRecords = usePermission("RECORDS_READ")
+  const q = useDefinitions(), definitions = q.data
+  const [words, setWords] = useState("")
+  const asked = params.get("tab") ?? "", wanted = params.get("scope") ?? COMPANY
+  const all = useMemo(() => definitions ? places(definitions) : [], [definitions])
+  const scope = all.some(p => p.value === wanted) ? wanted : COMPANY, company = scope === COMPANY
+  const settings = useMemo(() => definitions?.sections.flatMap(s => s.cards.flatMap(c => c.settings)) ?? [], [definitions])
+  const changes = useSettingChanges(scope, settings)
+
+  // At a branch only what a branch can have.
+  const sections = useMemo(() => (definitions?.sections ?? []).map(s => company ? s : { ...s, cards: s.cards.map(c => ({ ...c, settings: c.settings.filter(x => x.perBranch) })).filter(c => c.settings.length > 0) }).filter(s => s.cards.length > 0), [definitions, company])
+  const central = sections.filter(s => !s.module), applications = sections.filter(s => s.module)
+  const after = central.findIndex(s => s.key === "structure"), split = after < 0 ? Math.min(central.length, 1) : after + 1
+  const list: { key: string; title: string }[] = [...central.slice(0, split), ...(company ? [TEAM] : []), ...central.slice(split), ...(company && canSeeRecords ? [RECORDS] : [])]
+  // Tab "company" is what old links say.
+  const elsewhere = asked === TEAM.key || asked === RECORDS.key && canSeeRecords
+  const known = [...list, ...applications], section = known.find(s => s.key === asked) ?? known[0]
+  const found = words.trim() ? search(sections, words) : null
+
+  // In the address, so that a link can open a section, and a place.
+  const go = (tab: string, place = scope) => { const next: Record<string, string> = {}; if (tab !== "business") next.tab = tab; if (place !== COMPANY) next.scope = place; setParams(next, { replace: true }) }
+  const open = (key: string) => { setWords(""); go(key) }
+  const choosePlace = async (place: string) => {
+    if (changes.list.length > 0 && !await ask({ title: "Leave these changes?", text: "What you changed for this place is not saved, and is not for another place.", yes: "Discard the changes", no: "Stay here", danger: true })) return
+    changes.discard(); setWords(""); go(section?.key ?? "", place)
+  }
+  const show = (key: string) => {
+    const home = sections.find(s => s.cards.some(c => c.settings.some(x => x.key === key)))
+    if (home) open(home.key)
+    // After the section is on the page.
+    setTimeout(() => { const el = document.getElementById(fieldId(key)); el?.scrollIntoView?.({ block: "center" }); el?.focus() }, 50)
+  }
+  const name = all.find(p => p.value === scope)?.label.trim() ?? ""
+  const item = (s: { key: string; title: string }) => <li key={s.key}><button type="button" aria-current={!found && section?.key === s.key ? "page" : undefined} onClick={() => open(s.key)}>{s.title}</button></li>
+
   return (
     <div className="hf-settings">
       <h1>Settings</h1>
-      <nav className="hf-tabs" aria-label="Settings">{tabs.map(([id, label, Icon]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setParams(id === "company" ? {} : { tab: id }, { replace: true })}><Icon size={15} aria-hidden="true" />{label}</button>)}</nav>
-      <Part name={tabs.find(t => t[0] === tab)?.[1] ?? "This page"} shape="form" resetKey={tab}>
-        {tab === "team" ? <TeamTab /> : tab === "records" && canSeeRecords ? <RecordsRetentionTab /> : <Company />}
-      </Part>
+      <div className="top">
+        <TextField label="Search all settings" type="search" placeholder="For example reminders, VAT, dip tolerance" value={words} onChange={setWords} />
+        {all.length > 1 && <SelectField label="Settings of" value={scope} options={all} onChange={v => void choosePlace(v)} />}
+      </div>
+      <div className="columns">
+        <nav aria-label="Settings">
+          <ul>{list.map(item)}</ul>
+          {applications.length > 0 && <><h2>Application settings</h2><ul>{applications.map(item)}</ul></>}
+          {company && definitions && <ul className="more"><li><Link to="/billing">Billing<ArrowRight size={14} aria-hidden="true" /></Link></li><li><Link to="/billing/marketplace">Browse more applications<ArrowRight size={14} aria-hidden="true" /></Link></li></ul>}
+        </nav>
+        <div className="centre">
+          {!company && <p className="hf-say info">{name} can have its own value for these. Everything else is the same for the whole company.</p>}
+          {found ? <Found sections={found} scope={scope} changes={changes} onOpen={open} />
+            : !definitions && !elsewhere ? q.isError ? <ErrorState title="The settings could not be loaded" error={q.error} retrying={q.isFetching} onRetry={() => void q.refetch()} /> : <Skeleton shape="form" count={6} label="Loading settings" />
+              : section?.key === TEAM.key ? <Part name={TEAM.title} shape="form" resetKey="team"><TeamTab /></Part>
+                : section?.key === RECORDS.key && canSeeRecords ? <Part name={RECORDS.title} shape="form" resetKey="records"><RecordsRetentionTab /></Part>
+                  : <SectionCards section={sections.find(s => s.key === section?.key)} scope={scope} changes={changes} />}
+        </div>
+      </div>
+      <ReviewBar changes={changes} where={company ? "" : name} onWrong={show} />
     </div>
   )
 }
 
-function Company() {
-  const profile = useQuery<TenantProfile>({ queryKey: PROFILE_KEY, staleTime: 0, queryFn: async () => (await apiClient.get("/api/v1/identity/tenants/me")).data })
-  const canManageSettings = usePermission("SETTINGS_MANAGE")
-  const canSeeEntities = usePermission("ENTITY_READ")
-  const canSeeApiKeys = usePermission("PLATFORM_API_KEYS_MANAGE")
-  const canSeePaymentEvents = usePermission("PAYMENT_EVENTS_MANAGE")
-  if (!profile.data) return profile.isError
-    ? <ErrorState title="Your company details could not be loaded" error={profile.error} retrying={profile.isFetching} onRetry={() => void profile.refetch()} />
-    : <Skeleton shape="form" count={6} label="Loading settings" />
+function SectionCards({ section, scope, changes }: { section?: Section; scope: string; changes: SettingChanges }) {
+  const v = changes.values
+  if (!section) return <EmptyState title="No settings for you here" text="Your role does not cover any settings. Ask an administrator of your company." />
+  if (v.isError) return <ErrorState title="The values could not be loaded" error={v.error} retrying={v.isFetching} onRetry={() => void v.refetch()} />
+  if (!v.data) return <Skeleton shape="form" count={6} label="Loading settings" />
   return (
     <div className="cards">
-          <Card title="Company details"><Logo url={profile.data.logoUrl} /><ProfileForm profile={profile.data} /></Card>
-          <Card title="Who gets HandyFlow's invoices"><BillingContactForm profile={profile.data} /></Card>
+      {section.readOnly && <p className="hf-say warn">You can look at these but not change them until the subscription is paid.</p>}
+      {section.cards.map(c => c.screen ? <Screen key={c.key} card={c} /> : <SettingCard key={c.key} card={c} scope={scope} changes={changes} />)}
+    </div>
+  )
+}
 
-          <Card title="VAT">
-            <VatSettingsSection />
-          </Card>
-
-          <Card title="Overdue reminders">
-            <ReminderSettingsSection />
-          </Card>
-
-          {canManageSettings && <Card title="Sign-in protection">
-            <SignInPauseSection />
-          </Card>}
-
-          <Card title="Default notes on new invoices and quotes">
-            <DocumentDefaultsSection />
-          </Card>
-
-          <Card title="Approval of large invoices">
-            <ApprovalSection />
-          </Card>
-
-          <Card title="Custom fields on quotes and invoices">
-            <CustomFieldsSection />
-          </Card>
-
-          <Card title="Branches and number series">
-            <BranchesSection />
-          </Card>
-
-          {canSeeApiKeys && (
-            <Card title="API keys for other systems">
-              <ApiKeysSection />
-            </Card>
-          )}
-
-          {canSeePaymentEvents && (
-            <Card title="Payment notifications">
-              <PaymentEventsSection />
-            </Card>
-          )}
-
-          {canSeeEntities && (
-            <Card title="Legal entities and business units">
-              <EntitiesSection />
-            </Card>
-          )}
-
-          <Card title="SMS payment reminders">
-            <SmsRemindersSection />
-          </Card>
-
-          <Card title="Export to Xero or Sage">
-            <AccountingExportSection />
-          </Card>
-
-          <Card title="Opening debtors">
-            <OpeningDebtorsSection />
-          </Card>
-
-          <Card title="Invoice, quote and credit note numbers">
-            <NumberingSection />
-          </Card>
+function Found({ sections, scope, changes, onOpen }: { sections: Section[]; scope: string; changes: SettingChanges; onOpen: (key: string) => void }) {
+  const n = sections.reduce((sum, s) => sum + s.cards.reduce((m, c) => m + (c.screen ? 1 : c.settings.length), 0), 0)
+  return (
+    <div className="cards">
+      <p role="status" className="help">{n === 0 ? "Nothing found. Try another word, or one word less." : `${n} found`}</p>
+      {sections.map(s => <div key={s.key} className="cards"><h2 className="where"><button type="button" onClick={() => onOpen(s.key)}>{s.title}</button></h2>
+        {s.cards.map(c => c.screen ? <section key={c.key}><h2>{c.title}</h2><button type="button" className="hf-btn secondary" onClick={() => onOpen(s.key)}>Open {c.title}</button></section>
+          : <SettingCard key={c.key} card={c} scope={scope} changes={changes} />)}</div>)}
     </div>
   )
 }
 
 /** One card fails alone: the others go on working. */
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section><h2>{title}</h2><ErrorBoundary name={title}>{children}</ErrorBoundary></section>
+function Screen({ card }: { card: Card }) {
+  const Is = SCREENS[card.screen ?? ""]
+  if (!Is) return null   // made by a newer server than this page
+  return <section aria-label={card.title}><h2>{card.title}</h2>{card.help && <p className="help">{card.help}</p>}<ErrorBoundary name={card.title}><Is /></ErrorBoundary></section>
 }
 
-function Logo({ url }: { url: string | null }) {
+function Logo() {
   const qc = useQueryClient(), file = useRef<HTMLInputElement>(null)
+  const profile = useQuery<{ logoUrl: string | null }>({ queryKey: ["tenant-profile"], staleTime: 0, queryFn: async () => (await apiClient.get("/api/v1/identity/tenants/me")).data })
+  const url = profile.data?.logoUrl ?? null
   const [problem, setProblem] = useState<string | null>(null)
   const save = useMutation({
     mutationFn: (body: { logoBase64: string; mimeType: string }) => apiClient.post("/api/v1/identity/tenants/me/logo", body),
-    onSuccess: (_, body) => { void qc.invalidateQueries({ queryKey: PROFILE_KEY }); toast.success(body.logoBase64 ? "Logo saved." : "Logo removed.") },
+    onSuccess: (_, body) => { void qc.invalidateQueries({ queryKey: ["tenant-profile"] }); toast.success(body.logoBase64 ? "Logo saved." : "Logo removed.") },
     onError: e => setProblem(errorMessage(e, "The logo was not saved.")),
   })
   const choose = (f: File | undefined) => {
@@ -173,77 +164,9 @@ function Logo({ url }: { url: string | null }) {
           <button type="button" className="hf-btn secondary" disabled={save.isPending} onClick={() => file.current?.click()}><Upload size={15} aria-hidden="true" />{save.isPending ? "Saving…" : url ? "Change logo" : "Add logo"}</button>
           {url && <button type="button" className="hf-btn secondary" disabled={save.isPending} onClick={() => save.mutate({ logoBase64: "", mimeType: "image/png" })}>Remove logo</button>}
         </div>
-        <p>PNG, JPG or SVG, at most 200 KB. It is printed on your quotes and invoices.</p>
+        <p>PNG, JPG or SVG, at most 200 KB.</p>
         {problem && <p role="alert" className="hf-say bad">{problem}</p>}
       </div>
     </div>
-  )
-}
-
-function ProfileForm({ profile: p }: { profile: TenantProfile }) {
-  const qc = useQueryClient()
-  const form = useForm({
-    initial: {
-      name: p.companyName ?? "", phone: p.phone ?? "", vatNumber: p.vatNumber ?? "",
-      street: p.address?.street ?? "", suburb: p.address?.suburb ?? "", city: p.address?.city ?? "", province: p.address?.province ?? "", postalCode: p.address?.postalCode ?? "",
-      bankName: p.bankName ?? "", bankAccount: p.bankAccount ?? "", bankBranch: p.bankBranch ?? "", paymentTerms: p.paymentTerms ?? "",
-    },
-    check: v => ({
-      name: !v.name.trim() ? "Enter the name of your company." : tooLong(v.name.trim(), 255), vatNumber: tooLong(v.vatNumber, 30), phone: tooLong(v.phone, 30),
-      bankAccount: tooLong(v.bankAccount, 50), bankBranch: tooLong(v.bankBranch, 20), paymentTerms: tooLong(v.paymentTerms, 1000),
-    }),
-    save: async v => {
-      await apiClient.put("/api/v1/identity/tenants/me", {
-        name: v.name.trim(), phone: v.phone || null, vatNumber: v.vatNumber || null,
-        address: { street: v.street, suburb: v.suburb, city: v.city, province: v.province, postalCode: v.postalCode },
-        bankName: v.bankName || null, bankAccount: v.bankAccount || null, bankBranch: v.bankBranch || null, paymentTerms: v.paymentTerms || null,
-      })
-      void qc.invalidateQueries({ queryKey: PROFILE_KEY })
-    },
-  })
-  return (
-    <Form form={form} label="Company details">
-      <Fields title="Company" hint={<>Email {p.email}, company code {p.slug}. Contact support to change these.</>}>
-        <TextField label="Company name" required full autoComplete="organization" {...form.field("name")} />
-        <TextField label="VAT number" hint="Leave it empty if you are not registered." {...form.field("vatNumber")} />
-        <TextField label="Phone number" type="tel" autoComplete="tel" {...form.field("phone")} />
-      </Fields>
-      <Fields title="Address">
-        <TextField label="Street" full autoComplete="address-line1" {...form.field("street")} />
-        <TextField label="Suburb" {...form.field("suburb")} />
-        <TextField label="City" {...form.field("city")} />
-        <SelectField label="Province" none="Choose a province" options={PROVINCES} {...form.field("province")} />
-        <TextField label="Postal code" inputMode="numeric" autoComplete="postal-code" {...form.field("postalCode")} />
-      </Fields>
-      <Fields title="Bank account and terms" hint="Printed on every invoice and payment request that you send.">
-        <SelectField label="Bank" none="Choose a bank" options={BANKS} {...form.field("bankName")} />
-        <TextField label="Account number" inputMode="numeric" {...form.field("bankAccount")} />
-        <TextField label="Branch code" inputMode="numeric" {...form.field("bankBranch")} />
-        <TextAreaField label="Payment terms" full placeholder="Payment due within 30 days of invoice date. EFT payments only." {...form.field("paymentTerms")} />
-      </Fields>
-      <FormActions form={form} save="Save company details" saved="Saved" />
-    </Form>
-  )
-}
-
-function BillingContactForm({ profile: p }: { profile: TenantProfile }) {
-  const qc = useQueryClient()
-  const form = useForm({
-    initial: { billingContactName: p.billingContactName ?? "", billingEmail: p.billingEmail ?? "", billingPhone: p.billingPhone ?? "" },
-    check: v => ({ billingEmail: !!v.billingEmail && !EMAIL.test(v.billingEmail.trim()) && "Enter an email address, for example accounts@company.co.za.", billingContactName: tooLong(v.billingContactName, 150), billingPhone: tooLong(v.billingPhone, 30) }),
-    save: async v => {
-      await apiClient.put("/api/v1/identity/tenants/me/billing-contact", { billingEmail: v.billingEmail.trim() || null, billingContactName: v.billingContactName.trim() || null, billingPhone: v.billingPhone.trim() || null })
-      void qc.invalidateQueries({ queryKey: PROFILE_KEY })
-    },
-  })
-  return (
-    <Form form={form} label="Billing contact">
-      <Fields hint="Invoices, receipts and notices about your subscription go here. Leave it empty to use the company's email address.">
-        <TextField label="Name" full {...form.field("billingContactName")} />
-        <TextField label="Email" type="email" {...form.field("billingEmail")} />
-        <TextField label="Phone number" type="tel" {...form.field("billingPhone")} />
-      </Fields>
-      <FormActions form={form} save="Save billing contact" saved="Saved" />
-    </Form>
   )
 }

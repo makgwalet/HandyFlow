@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, cleanup } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { readItems, readView, statusNote } from './smsReminders.logic'
-import SmsRemindersSection from '../settings/SmsRemindersSection'
+import SmsLogSection from '../settings/SmsLogSection'
 import { apiClient } from '../../api/client'
 
 vi.mock('../../api/client')
@@ -22,22 +22,19 @@ describe('sms logic', () => {
   })
 })
 
-describe('SmsRemindersSection', () => {
-  beforeEach(() => { vi.mocked(apiClient.get).mockReset(); vi.mocked(apiClient.put).mockReset() })
+describe('the latest texts', () => {
+  beforeEach(() => { vi.mocked(apiClient.get).mockReset() })
   afterEach(cleanup)
-  const wrap = () => render(<QueryClientProvider client={new QueryClient()}><SmsRemindersSection /></QueryClientProvider>)
-  it('switches reminders on', async () => {
-    vi.mocked(apiClient.get).mockImplementation(async (u: string) => ({ data: { data: u.endsWith('/recent') ? [] : { enabled: false, providerLive: true } } }))
-    vi.mocked(apiClient.put).mockResolvedValue({ data: { data: { enabled: true, providerLive: true } } })
+  const wrap = () => render(<QueryClientProvider client={new QueryClient()}><SmsLogSection /></QueryClientProvider>)
+  it('says whether texts reach anybody, and lists them', async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (u: string) => ({ data: { data: u.endsWith('/recent') ? [{ id: 'a', to: '+27821234567', body: 'Please pay', status: 'FAILED', attempts: 3, lastError: 'no credit' }] : { enabled: true, providerLive: false } } }))
     wrap()
-    fireEvent.click(await screen.findByLabelText('Send SMS reminders'))
-    await vi.waitFor(() => expect(apiClient.put).toHaveBeenCalledWith('/api/v1/invoicing/sms-reminders', { enabled: true }))
+    expect(await screen.findByText(/No SMS provider is connected/)).toBeTruthy()
+    expect(await screen.findByText('Failed (no credit)')).toBeTruthy()
   })
   it('shows a failure', async () => {
-    vi.mocked(apiClient.get).mockResolvedValue({ data: { data: { enabled: false, providerLive: true } } })
-    vi.mocked(apiClient.put).mockRejectedValue({ response: { data: { message: 'Not allowed' } } })
+    vi.mocked(apiClient.get).mockRejectedValue(new Error('x'))
     wrap()
-    fireEvent.click(await screen.findByLabelText('Send SMS reminders'))
-    expect((await screen.findByRole('alert')).textContent).toContain('Not allowed')
+    expect(await screen.findByText('The texts could not be loaded')).toBeTruthy()
   })
 })

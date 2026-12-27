@@ -55,6 +55,7 @@ migration everybody has `ALL`. `UNITS` without a line is nothing, never everythi
 | Invoicing | Invoicing branches | `BranchService`, and for every address about one invoice or quote `BranchAccessWebConfig` |
 | Security | Security branches; a site without a branch is outside | `SiteScopeService` |
 | Fuel | depots | `FuelScopeService` |
+| Settings | all units | `SettingsService`: a role for a branch changes that branch only (`docs/settings/SETTINGS_REGISTRY.md`) |
 
 **In every other application a limited role still covers the whole company.** The screen says so where a role is limited. To join: ask `ScopeFilter` for the module's records, filter
 lists and totals, answer 404 for the rest, and add a line to this table. Lists and reports in Fuel that are not about one tank or depot are not filtered, as before.

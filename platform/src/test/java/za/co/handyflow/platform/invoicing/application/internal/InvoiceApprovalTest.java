@@ -74,7 +74,7 @@ class InvoiceApprovalTest {
         String s = read("java/za/co/handyflow/platform/invoicing/application/internal/InvoiceApprovalService.java");
         int mark = s.indexOf("SET status = 'APPROVED'"), issue = s.indexOf("invoiceService.issueInvoice(tenantId, invoiceId);", mark);
         assertTrue(mark > 0 && issue > mark, "the approval is saved and the invoice issued in the same transaction");
-        assertTrue(s.contains("invoice.getStatus() == InvoiceStatus.DRAFT ? threshold(tenantId) : null"), "only a draft is held back");
+        assertTrue(s.contains("invoice.getStatus() == InvoiceStatus.DRAFT ? thresholdFor(tenantId, invoiceId) : null"), "only a draft is held back, by the limit of its branch");
         assertTrue(s.contains("INVOICE_CHANGED"));
     }
 

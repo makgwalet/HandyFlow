@@ -1,4 +1,5 @@
 // The screens that use the shared components (Home, Settings, Team, HR), the session of this browser, and a part that fails on its own.
+import { readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
@@ -13,6 +14,8 @@ const names = ['Thandi', 'Sipho', 'Anele', 'Pieter', 'Fatima', 'Lerato', 'Johan'
 const person = (i: number) => ({ id: `e${i}`, employeeNumber: `EMP-${String(i + 1).padStart(4, '0')}`, firstName: names[i % 10], lastName: `Nkosi ${i}`, fullName: `${names[i % 10]} Nkosi ${i}`, email: `p${i}@zeta.co.za`, employmentType: i % 4 ? 'PERMANENT' : 'CASUAL', jobTitle: 'Driver',
   department: ['OPERATIONS', 'FINANCE', 'SALES', null][i % 4], startDate: '2024-03-01', status: i % 9 === 8 ? 'ON_LEAVE' : 'ACTIVE', canSeeSensitive: true, canSeeCompensation: true, grossSalary: 18000 + i, payFrequency: 'MONTHLY' })
 const people = Array.from({ length: 60 }, (_, i) => person(i))
+/** What the server's own definitions look like: made from the contributors of Company, Invoicing, Fuel and HR. */
+const SETTINGS = JSON.parse(readFileSync(new URL('./settings.fixture.json', import.meta.url), 'utf8'))
 const ANSWERS: Record<string, Answer> = {
   'billing/modules/mine': [{ moduleKey: 'hr', accessible: true }, { moduleKey: 'fuel', accessible: true }],
   'billing/modules': [{ moduleKey: 'hr', moduleName: 'HR', category: 'PEOPLE', accessible: true, enabled: true }], 'billing/subscription': { status: 'ACTIVE', planDisplayName: 'Growth' }, 'billing/overview': { next: null },
@@ -31,6 +34,7 @@ const ANSWERS: Record<string, Answer> = {
   'org-units': [{ id: 'd', parentId: null, entityId: null, type: 'BRANCH', name: 'Durban', code: 'DBN', active: true, sources: ['INVOICE_BRANCH', 'SECURITY_BRANCH'], people: 1 }, { id: 'h', parentId: 'd', entityId: null, type: 'SITE', name: 'Harbour depot', code: null, active: true, sources: ['FUEL_DEPOT'], people: 1 }],
   'identity/me/companies': [{ membershipId: 'u1', tenantId: 't', company: 'Zeta Fuels', current: true }, { membershipId: 'x1', tenantId: 'o', company: 'Omega Farming', current: false }],
   'people/u2/access': [{ id: 'a1', roleId: 'r1', role: 'DISPATCHER', systemKey: null, moduleKey: 'fuel', state: 'LIVE', givenByName: 'Thandi M', givenAt: '2026-12-01T00:00:00Z', reason: 'covers for Anele', from: '2026-12-01T00:00:00Z', until: '2027-01-31T22:00:00Z', approvalLimit: 5000, takenAt: null, takenByName: null, takenReason: null, units: [{ id: 'h', name: 'Harbour depot' }] }],
+  'settings/definitions': SETTINGS.definitions, 'settings/values': (u: URL) => u.searchParams.get('scope') ? SETTINGS.durban : SETTINGS.company, 'settings/history/fuel.dips.tolerance_litres': SETTINGS.history,
   'invoicing/sms-reminders': { enabled: false, providerLive: true },
   'hr/leave-requests': [{ id: 'l1', status: 'PENDING', employeeName: 'Sipho Nkosi', leaveType: 'ANNUAL', startDate: '2027-01-04', endDate: '2027-01-08', daysRequested: 5 }],
   'hr/pay-runs': [{ id: 'r', payRunNumber: 'PR-2026-11', status: 'APPROVED', payDate: '2026-11-25', totalGross: 540000, totalPaye: 81000, totalUif: 5400, totalNet: 441000, employeeCount: 53 }],
@@ -119,6 +123,33 @@ for (const theme of ['light', 'dark'] as const) test(`field workers fit and pass
   await expect(page.getByLabel('Employee')).toBeVisible(); await check('worker-add')
 })
 
+for (const theme of ['light', 'dark'] as const) test(`the settings centre fits and passes the accessibility checks (${theme})`, async ({ page }, info) => {
+  const check = async (shot: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}-${theme}-${shot}.png`, fullPage: true })
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations.map(v => `${v.id}: ${v.nodes[0].html}`)).toEqual([])
+  }
+  await world(page, { 'identity/ui-preferences': look(theme) }); await page.goto('/settings')
+  await expect(page.getByLabel('Company name', { exact: true })).toHaveValue('Zeta Fuels'); await check('settings-company')
+  await page.getByRole('button', { name: 'HR and payroll' }).click()
+  await expect(page.getByText('Saved now: •••• 1234')).toBeVisible(); await check('settings-hr')
+  await page.getByLabel('Search all settings').fill('tolerance')
+  await expect(page.getByLabel('Tolerance (litres)', { exact: true })).toBeVisible(); await check('settings-search')
+  await page.getByRole('button', { name: 'Fuel', exact: true }).last().click()
+  await page.getByLabel('Tolerance (litres)', { exact: true }).fill('200'); await page.getByLabel('Storage', { exact: true }).check()
+  await expect(page.getByText('2 changes')).toBeVisible()
+  // A small button that is half behind the bar counts as too small, although it can be scrolled free. So the bar lies at the end of the page here, and the page at its top.
+  const still = await page.addStyleTag({ content: '.hf-review-bar { position: static !important }' }); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await check('settings-fuel')
+  await still.evaluate(e => (e as HTMLElement).remove())
+  await page.getByRole('button', { name: 'Review', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('150 litres'); await check('settings-review')
+  await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Discard', exact: true }).click()
+  await page.getByLabel('Settings of').selectOption({ label: 'Durban' })
+  await expect(page.getByText('Set here')).toBeVisible(); await check('settings-branch')
+  await page.getByRole('button', { name: 'History of Tolerance', exact: true }).click()
+  await expect(page.getByText('Thandi Nkosi, 20 Dec')).toBeVisible(); await check('settings-history')
+})
+
 test('a reload keeps the session, and no token is ever in storage', async ({ page }) => {
   const w = await world(page); await page.goto('/settings')
   await expect(page.getByRole('heading', { name: 'Company details' })).toBeVisible()
@@ -150,7 +181,7 @@ test('a session that the server ended leads to the sign-in page, which says why'
 
 test('without the server the page stays, with a reference and Try again', async ({ page }) => {
   let bad = true
-  await world(page, { 'identity/tenants/me': () => bad ? 'FAIL' : ANSWERS['identity/tenants/me'] })
+  await world(page, { 'settings/definitions': () => bad ? 'FAIL' : SETTINGS.definitions })
   await page.goto('/settings')
   const failed = page.getByRole('alert').filter({ hasText: 'could not be loaded' })
   await expect(failed).toContainText('K7QM-4RTP', { timeout: 20_000 })
@@ -164,7 +195,7 @@ test('a page that breaks leaves the menu and the other pages working', async ({ 
   await page.goto('/settings?tab=team')
   await expect(page.getByRole('alert').filter({ hasText: 'ran into a problem' })).toBeVisible()
   await expect(page.locator('.hf-sidebar')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Company', exact: true }).click()
+  await page.getByRole('button', { name: 'Business profile', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Company details' })).toBeVisible()
 })
 

@@ -34,13 +34,15 @@ export interface DialogProps {
   /** Buttons, the main one last. A form in the dialog brings its own. */
   actions?: ReactNode
   wide?: boolean
+  /** At the right side, over the full height, for something to look at beside the page. */
+  side?: boolean
   /** Something is being sent: it cannot be closed now. */
   busy?: boolean
   role?: 'dialog' | 'alertdialog'
 }
 
 /** Open while it is on the page: `{open && <Dialog …>}`. The focus goes back to where it was. */
-export function Dialog({ title, onClose, children, actions, wide = false, busy = false, role = 'dialog' }: DialogProps) {
+export function Dialog({ title, onClose, children, actions, wide = false, side = false, busy = false, role = 'dialog' }: DialogProps) {
   const id = useId(), box = useRef<HTMLDivElement>(null)
   const unsaved = useRef(false)
   const [asking, setAsking] = useState(false)
@@ -67,8 +69,8 @@ export function Dialog({ title, onClose, children, actions, wide = false, busy =
   }
 
   return createPortal(
-    <div className="hf-dialog-back">
-      <div ref={box} role={role} aria-modal="true" aria-labelledby={`${id}t`} tabIndex={-1} className={`hf-dialog${wide ? ' wide' : ''}`} onKeyDown={onKeyDown}>
+    <div className={`hf-dialog-back${side ? ' side' : ''}`}>
+      <div ref={box} role={role} aria-modal="true" aria-labelledby={`${id}t`} tabIndex={-1} className={`hf-dialog${wide ? ' wide' : ''}${side ? ' side' : ''}`} onKeyDown={onKeyDown}>
         <header><h2 id={`${id}t`}>{title}</h2><button type="button" className="hf-icon" aria-label="Close" disabled={busy} onClick={close}><X size={18} aria-hidden="true" /></button></header>
         <Unsaved.Provider value={setUnsaved}><div className="hf-dialog-body">{children}</div></Unsaved.Provider>
         {asking ? (

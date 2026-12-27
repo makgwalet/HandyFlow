@@ -1,11 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { cleanNotes, isNumberingRows, notesProblem, numberingChanged, numberingProblem, previewNumber, typeCodeProblem, type NumberingRow } from './docSettings.logic'
+import { isNumberingRows, numberingChanged, numberingProblem, previewNumber, typeCodeProblem, type NumberingRow } from './docSettings.logic'
 
 const row: NumberingRow = { documentType: 'INVOICE', label: 'Invoices', tenantCode: 'FPS', typeCode: 'INV', prefixOverride: null, padding: 5, includeYear: false, lastUsed: 41, next: 42, preview: 'FPS-INV-00042' }
 
 describe('document settings logic', () => {
-  it('cleans notes', () => { expect(cleanNotes('  a\r\nb\r ')).toBe('a\nb') })
-  it('limits notes', () => { expect(notesProblem('Notes', 'x'.repeat(2000))).toBeNull(); expect(notesProblem('Notes', 'x'.repeat(2001))).toMatch(/at most 2000/) })
   it('checks the code', () => { expect(typeCodeProblem('inv')).toBeNull(); expect(typeCodeProblem('IN-V')).not.toBeNull(); expect(typeCodeProblem('')).not.toBeNull(); expect(typeCodeProblem('TOOLONG')).not.toBeNull() })
   it('writes numbers the way the server does', () => {
     expect(previewNumber(row, 'inv', 5, false, 42, 2026)).toBe('FPS-INV-00042')

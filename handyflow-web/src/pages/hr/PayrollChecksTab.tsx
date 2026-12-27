@@ -23,6 +23,7 @@ import RecurringEarningsPanel from "./RecurringEarningsPanel"
 import CostingPanel from "./CostingPanel"
 import JournalCentresPanel from "./JournalCentresPanel"
 import UifDeclarationSettingsPanel from "./UifDeclarationSettingsPanel"
+import { AlsoInSettings } from "../settings/ModuleSettings"
 import PayslipDeliverySettingsPanel from "./PayslipDeliverySettingsPanel"
 import {
   impactSummary, rand, signedRand, taxYearName, VERDICT_STYLE, VERDICT_TEXT,
@@ -420,6 +421,7 @@ export default function PayrollChecksTab() {
   const { user } = useAuth()
   return (
     <div>
+      <AlsoInSettings module="hr" />
       <PayrollControlsPanel />
       <LeavePayRulesPanel permissions={user?.permissions ?? []} />
       <TravelElectionPanel permissions={user?.permissions ?? []} />

@@ -278,3 +278,6 @@ za/co/handyflow/platform/identity/api/SessionController.java
 za/co/handyflow/platform/workers/api/WorkerDoorController.java
 za/co/handyflow/platform/workers/api/WorkerSelfController.java
 za/co/handyflow/platform/workers/api/WorkerAdminController.java
+
+# Settings of the company and of every application: SettingsService asks FeatureGuard for each application by itself and leaves out those the company does not have.
+za/co/handyflow/platform/settings/api/SettingsController.java

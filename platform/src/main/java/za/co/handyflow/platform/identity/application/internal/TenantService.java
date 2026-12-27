@@ -39,6 +39,15 @@ public class TenantService {
         return toDetails(tenant);
     }
 
+    /** For {@link CompanySettings}, which has checked the values. */
+    @Transactional
+    void changeSettings(TenantId tenantId, java.util.function.Consumer<Tenant> change) {
+        Tenant tenant = tenantRepository.findById(tenantId.getValue()).orElseThrow(() -> new ResourceNotFoundException("Tenant", tenantId.getValue().toString()));
+        change.accept(tenant);
+        tenantRepository.save(tenant);
+        log.info("Settings changed for tenant={}", tenantId);
+    }
+
     @Transactional
     public TenantDetails uploadLogo(TenantId tenantId, UploadLogoRequest req) {
         Tenant tenant = tenantRepository.findById(tenantId.getValue())

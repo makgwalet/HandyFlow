@@ -93,19 +93,21 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
   const setWalkinEmail = (v: string) => patch({ walkinEmail: v })
   const setWalkinPhone = (v: string) => patch({ walkinPhone: v })
   const setTitle = (v: string) => patch({ title: v })
-  const notesTouched = useRef(false)
+  const notesTouched = useRef(false), notesGiven = useRef('')
   const setNotes = (v: string) => { notesTouched.current = true; patch({ notes: v }) }
 
-  // A NEW document starts with the company's default notes (Settings). The person can change or clear them; once they have touched the
+  // A NEW document starts with the default notes of its branch, or the company's (Settings). The person can change or clear them; once they have touched the
   // notes, or the document is an existing one, the default is never put back.
   const { data: defaults } = useQuery<{ invoiceNotes: string | null; quoteNotes: string | null } | null>({
-    queryKey: ['document-defaults'], enabled: !editing, staleTime: 30_000, retry: false,
-    queryFn: async () => { const r = await apiClient.get('/api/v1/invoicing/settings/documents'); const b = r?.data?.data ?? r?.data; return b && typeof b === 'object' && !Array.isArray(b) ? b : null },
+    queryKey: ['document-defaults', form.branchId ?? ''], enabled: !editing, staleTime: 30_000, retry: false,
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/invoicing/settings/documents${form.branchId ? `?branchId=${form.branchId}` : ''}`); const b = r?.data?.data ?? r?.data; return b && typeof b === 'object' && !Array.isArray(b) ? b : null },
   })
   useEffect(() => {
     if (editing || !defaults || notesTouched.current) return
-    const d = kind === 'quote' ? defaults.quoteNotes : defaults.invoiceNotes
-    if (d) setForm(f => (f.notes.trim() === '' ? { ...f, notes: d } : f))
+    const d = (kind === 'quote' ? defaults.quoteNotes : defaults.invoiceNotes) ?? '', before = notesGiven.current
+    notesGiven.current = d
+    // Another branch was chosen: its notes take the place of the ones that were filled in, never of anything else.
+    setForm(f => (f.notes.trim() === '' || f.notes === before) && f.notes !== d ? { ...f, notes: d } : f)
   }, [defaults, editing, kind])
 
   const [itemSearch, setItemSearch]   = useState('')
