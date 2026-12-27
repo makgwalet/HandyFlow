@@ -104,7 +104,7 @@ public class Checklist {
             case BUSINESS_DETAILS -> yes("SELECT COALESCE(address ->> 'street', '') <> '' AND COALESCE(phone, '') <> '' FROM tenants WHERE id = ?", tenantId);
             case LOGO -> yes("SELECT COALESCE(logo_url, '') <> '' FROM tenants WHERE id = ?", tenantId);
             case BANK_ACCOUNT -> yes("SELECT COALESCE(bank_account, '') <> '' FROM tenants WHERE id = ?", tenantId);
-            case INVITE_TEAM -> yes("SELECT (SELECT count(*) FROM users WHERE tenant_id = ?) > 1 OR EXISTS (SELECT 1 FROM user_invitations WHERE tenant_id = ? AND status <> 'CANCELLED')", tenantId, tenantId);
+            case INVITE_TEAM -> yes("SELECT (SELECT count(*) FROM users WHERE tenant_id = ? AND member_type <> 'WORKER') > 1 OR EXISTS (SELECT 1 FROM user_invitations WHERE tenant_id = ? AND status <> 'CANCELLED')", tenantId, tenantId);
             case IMPORT_PEOPLE -> yes("SELECT EXISTS (SELECT 1 FROM people_import_jobs WHERE tenant_id = ? AND status = 'DONE')", tenantId);
             case ROLES -> yes("SELECT EXISTS (SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE u.tenant_id = ? AND COALESCE(r.system_key, '') <> 'OWNER' AND r.name <> 'EMPLOYEE')"
                     + " OR EXISTS (SELECT 1 FROM user_invitations i JOIN roles r ON r.id = i.role_id WHERE i.tenant_id = ? AND i.status <> 'CANCELLED' AND COALESCE(r.system_key, '') <> 'OWNER' AND r.name <> 'EMPLOYEE')", tenantId, tenantId);

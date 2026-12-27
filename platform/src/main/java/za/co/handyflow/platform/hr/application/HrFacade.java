@@ -93,6 +93,9 @@ public class HrFacade {
         }
     }
 
+    /** Links the sign-in of a field worker to their record, exactly as HR's own endpoint does. Refused when the record or the sign-in has another link. */
+    public void linkSignIn(TenantId tenantId, UUID employeeId, UUID userId, UUID actor) { hrService.linkUser(tenantId, employeeId, userId, actor); }
+
     /** The employee record linked to a signed-in user, or empty when the login is not linked to one. */
     public Optional<EmployeeSummary> findEmployeeByUserId(TenantId tenantId, UUID userId) {
         return hrService.findEmployeeByUserId(tenantId, userId).map(EmployeeSummary::from);

@@ -98,16 +98,21 @@ class BillingStateReader {
             included = limit.get(0);
         }
         // Active people only. An invitation holds a seat in the usage meter but is not charged until it is accepted.
-        Integer used = jdbc.queryForObject("SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE'", Integer.class, tenant);
+        Integer used = jdbc.queryForObject("SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND member_type <> 'WORKER'", Integer.class, tenant);
         return new Units(used == null ? 0 : used, included, p.perUnit());
     }
 
-    /** From billing_meter_readings. Without a reading nobody is charged: field workers have no sign-in of their own to count yet. */
+    /** People without a web sign-in who used an app on at least one day of the month; somebody with a seat is not charged twice. A reading by HandyFlow staff goes first, for apps that do not count yet (Guard). */
+    private static final String WORKERS_SQL = """
+            SELECT COALESCE((SELECT quantity FROM billing_meter_readings WHERE tenant_id = ? AND meter = 'ACTIVE_WORKERS' AND period = ?),
+                   (SELECT NULLIF(count(DISTINCT d.membership_id), 0)::int FROM worker_activity_days d JOIN users u ON u.id = d.membership_id AND u.member_type = 'WORKER' WHERE d.tenant_id = ? AND d.day >= ? AND d.day <= ?))""";
+
+    /** Null when nobody was counted, so nothing is charged. */
     private Units workers(UUID tenant, String tier, YearMonth month, LocalDate on) {
         if (tier == null) return null;
         TierBillingFacade.UnitPrice p = tiers.unitPrice(tenant, WORKER, tier, on);
         if (p == null) return null;
-        List<Integer> n = jdbc.queryForList("SELECT quantity FROM billing_meter_readings WHERE tenant_id = ? AND meter = 'ACTIVE_WORKERS' AND period = ?", Integer.class, tenant, month.toString());
-        return n.isEmpty() ? null : new Units(n.get(0), p.included() == null ? 0 : p.included(), p.perUnit());
+        List<Integer> n = jdbc.queryForList(WORKERS_SQL, Integer.class, tenant, month.toString(), tenant, java.sql.Date.valueOf(month.atDay(1)), java.sql.Date.valueOf(month.atEndOfMonth()));
+        return n.isEmpty() || n.get(0) == null ? null : new Units(n.get(0), p.included() == null ? 0 : p.included(), p.perUnit());
     }
 }

@@ -79,7 +79,7 @@ public class NotificationScheduler {
                 t.slug AS tenant_slug
             FROM quotes q
             JOIN tenants t ON t.id = q.tenant_id
-            JOIN users u ON u.tenant_id = t.id AND u.status = 'ACTIVE'
+            JOIN users u ON u.tenant_id = t.id AND u.status = 'ACTIVE' AND u.member_type <> 'WORKER'
             JOIN customers c ON c.id = q.customer_id
             WHERE q.deleted_at IS NULL
               AND q.status IN ('DRAFT', 'SENT')

@@ -68,6 +68,10 @@ public class User extends AggregateRoot<User> {
     @Column(name = "ends_at", insertable = false, updatable = false)
     private Instant endsAt;
 
+    /** STAFF, WORKER (an app and a PIN, never the web) or EXTERNAL. Written by identity.access only. */
+    @Column(name = "member_type", insertable = false, updatable = false)
+    private String memberType = "STAFF";
+
     /** The assignments that count now: user_roles is a view of role_assignments (V1529). Adding and removing here opens and closes an assignment. */
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(

@@ -95,7 +95,7 @@ public class PermissionConsistencyTest {
     // correctly-enforced authorities that were never meant to have a row
     // in this table — excluded explicitly rather than silently, so the
     // exclusion itself stays visible and reviewable.
-    private static final Set<String> KNOWN_NON_DATABASE_AUTHORITIES = Set.of("PORTAL_USER");
+    private static final Set<String> KNOWN_NON_DATABASE_AUTHORITIES = Set.of("PORTAL_USER", "WORKER_APP", "WORKER_SEND");
 
     private static final String BASE_PACKAGE = "za.co.handyflow.platform";
 

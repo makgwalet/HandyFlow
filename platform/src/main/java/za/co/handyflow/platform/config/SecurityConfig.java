@@ -267,6 +267,8 @@ public class SecurityConfig {
                         // checklist and accepting a document need a signed-in person. Signing up is limited to 5 an hour in RateLimitFilter.
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/onboarding/options", "/api/v1/legal/documents").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/onboarding/registrations").permitAll()
+                        // A phone of a field worker registers with the one-time code of a supervisor; limited to 5 tries in 15 minutes in RateLimitFilter.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/devices/activate").permitAll()
                         // Everything else requires authentication
                         .anyRequest().authenticated()
                 )

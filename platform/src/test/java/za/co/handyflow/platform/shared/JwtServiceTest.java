@@ -131,4 +131,24 @@ class JwtServiceTest {
         assertThat(jwtService.extractRightsAt(token)).isEqualTo(1_800_000_000_123_456L);
         assertThat(jwtService.extractPermissions(token)).containsExactly("FUEL_READ");
     }
+
+    @Test
+    @DisplayName("A token of the web says so, one from before says nothing, and one of an app carries the app, the phone and no address")
+    void audience() {
+        String web = jwtService.generateToken(UUID.randomUUID(), UUID.randomUUID(), "a@example.com", "A", "B", Set.of("INVOICE_READ"));
+        assertThat(jwtService.extractAudience(web)).isEqualTo("web");
+        assertThat(jwtService.extractAudience(tokenWithoutPermissionsClaim())).isNull();
+
+        var who = new za.co.handyflow.platform.shared.WorkerToken("fuel-driver", UUID.randomUUID(), UUID.randomUUID(), true);
+        UUID person = UUID.randomUUID(), tenant = UUID.randomUUID();
+        String app = jwtService.generateWorkerToken(person, tenant, "Sipho", "Dlamini", Set.of("FUEL_DRIVER"), 3, 7L, who);
+        assertThat(jwtService.isTokenValid(app)).isTrue();
+        assertThat(jwtService.extractAudience(app)).isEqualTo("app:fuel-driver");
+        assertThat(jwtService.extractWorker(app)).isEqualTo(who);
+        assertThat(jwtService.extractUserId(app)).isEqualTo(person.toString());
+        assertThat(jwtService.extractTenantId(app)).isEqualTo(tenant.toString());
+        assertThat(jwtService.extractPermissions(app)).containsExactly("FUEL_DRIVER");
+        assertThat(jwtService.extractAccessVersion(app)).isEqualTo(3);
+        assertThat(jwtService.isImpersonation(app)).isFalse();
+    }
 }

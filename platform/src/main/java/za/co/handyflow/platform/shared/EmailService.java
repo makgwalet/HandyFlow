@@ -37,6 +37,7 @@ public class EmailService {
      */
     @Async("notificationExecutor")
     public void send(String to, String subject, String htmlBody) {
+        if (nowhere(to)) return;
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -76,6 +77,7 @@ public class EmailService {
     @Async("notificationExecutor")
     public void sendWithAttachment(String to, String subject, String htmlBody,
                                    String attachmentName, byte[] pdfBytes) {
+        if (nowhere(to)) return;
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -101,6 +103,7 @@ public class EmailService {
      */
     @Async("notificationExecutor")
     public void sendWithAttachments(String to, String subject, String htmlBody, java.util.List<Attachment> attachments) {
+        if (nowhere(to)) return;
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -123,6 +126,7 @@ public class EmailService {
      * outbox); everyone else keeps using {@link #send} and {@link #sendWithAttachment}, which log a failure and carry on.
      */
     public void sendNow(String to, String subject, String htmlBody, String attachmentName, byte[] pdfBytes) throws Exception {
+        if (nowhere(to)) return;
         MimeMessage message = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
         helper.setFrom(fromAddress, fromName);
@@ -165,6 +169,7 @@ public class EmailService {
     /** Sends a finished customer email in the background; a failure is logged (the caller has already saved its own work). */
     @Async("notificationExecutor")
     public void sendMessage(Outgoing o) {
+        if (nowhere(o.to())) return;
         try {
             mailSender.send(build(o));
             log.info("Email sent to={} subject={}", o.to(), o.subject());
@@ -175,7 +180,11 @@ public class EmailService {
 
     /** Sends a finished customer email now and throws if it fails, for the person who pressed "Email". */
     public void sendMessageNow(Outgoing o) throws Exception {
+        if (nowhere(o.to())) return;
         mailSender.send(build(o));
         log.info("Email sent to={} subject={}", o.to(), o.subject());
     }
+
+    /** Field workers have a made-up address ending in .invalid (V1532). Trying to send there only hurts the reputation of the sender. */
+    static boolean nowhere(String to) { return to != null && to.trim().toLowerCase(java.util.Locale.ROOT).endsWith(".invalid"); }
 }

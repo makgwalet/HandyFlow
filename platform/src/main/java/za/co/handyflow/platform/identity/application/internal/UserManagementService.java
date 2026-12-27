@@ -263,7 +263,7 @@ public class UserManagementService {
         int maxUsers = subscriptionQueryFacade.getMaxUsers(tenantId);
         if (maxUsers >= 0) { // -1 = unlimited, matching the same sentinel convention used elsewhere in this schema
             Integer activeUserCount = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE'",
+                    "SELECT COUNT(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND member_type <> 'WORKER'",
                     Integer.class, tenantId.getValue());
             long pendingInviteCount = invitationRepository.findByTenantIdOrderByCreatedAtDesc(tenantId).stream()
                     .filter(UserInvitation::isLive)   // expired invitations no longer hold a seat (audit F8)

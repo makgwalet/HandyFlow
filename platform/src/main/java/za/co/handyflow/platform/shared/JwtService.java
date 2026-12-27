@@ -65,6 +65,7 @@ public class JwtService {
         int tcv = tokenVersions != null ? tokenVersions.current(tenantId) : 0;
         return Jwts.builder()
                 .subject(userId.toString())
+                .audience().add(WorkerApps.WEB).and()
                 .claims(Map.of(
                         "acv", accessVersion,
                         "rat", rightsAt,
@@ -81,6 +82,40 @@ public class JwtService {
                 .signWith(signingKey)
                 .compact();
 
+    }
+
+    /** How long a token of an app counts; the phone renews it with the key of the device. */
+    public static final java.time.Duration WORKER_TOKEN = java.time.Duration.ofMinutes(15);
+
+    /** For an app of field workers: aud is the app, and the permissions are at most those of the app. See {@code WorkerApps}. */
+    public String generateWorkerToken(UUID userId, UUID tenantId, String firstName, String lastName, Set<String> permissions, int accessVersion, long rightsAt,
+                                      WorkerToken worker) {
+        Map<String, Object> claims = new java.util.HashMap<>();
+        claims.put("acv", accessVersion);
+        claims.put("rat", rightsAt);
+        claims.put("tcv", tokenVersions != null ? tokenVersions.current(tenantId) : 0);
+        claims.put("tenantId", tenantId.toString());
+        claims.put("firstName", firstName != null ? firstName : "");
+        claims.put("lastName", lastName != null ? lastName : "");
+        claims.put("role", TokenKinds.WORKER);
+        claims.put("did", worker.deviceId().toString());
+        claims.put("wsn", worker.sessionId().toString());
+        claims.put("snd", worker.sendOnly());
+        claims.put("pz", PermissionCodec.encode(permissions));
+        return Jwts.builder().subject(userId.toString()).audience().add(WorkerApps.AUDIENCE + worker.app()).and().claims(claims)
+                .issuedAt(new Date()).expiration(new Date(System.currentTimeMillis() + WORKER_TOKEN.toMillis())).signWith(signingKey).compact();
+    }
+
+    /** aud, or null for a token from before it was written. More than one is none that we make, so it opens nothing. */
+    public String extractAudience(String token) {
+        Set<String> aud = extractClaim(token, Claims::getAudience);
+        return aud == null || aud.isEmpty() ? null : aud.size() == 1 ? aud.iterator().next() : "?";
+    }
+
+    /** Only for a token of an app. */
+    public WorkerToken extractWorker(String token) {
+        return extractClaim(token, c -> new WorkerToken(c.getAudience().iterator().next().substring(WorkerApps.AUDIENCE.length()),
+                UUID.fromString(c.get("did", String.class)), UUID.fromString(c.get("wsn", String.class)), Boolean.TRUE.equals(c.get("snd", Boolean.class))));
     }
 
     public String extractUserId(String token) {

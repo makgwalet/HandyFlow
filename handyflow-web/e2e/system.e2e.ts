@@ -7,7 +7,7 @@ test.use({ serviceWorkers: 'block' })   // it would answer in place of the made-
 type Answer = unknown | ((url: URL) => unknown)
 
 const me = { userId: 'u1', tenantId: 't', email: 'thandi@zeta.co.za', firstName: 'Thandi', lastName: 'Mokoena',
-  permissions: ['USER_READ', 'USER_INVITE', 'USER_UPDATE', 'USER_DEACTIVATE', 'ROLE_READ', 'ROLE_CREATE', 'ROLE_UPDATE', 'SETTINGS_MANAGE', 'HR_READ', 'HR_WRITE', 'HR_MANAGE', 'EMPLOYEE_READ', 'EMPLOYEE_CREATE', 'EMPLOYEE_UPDATE', 'CUSTOMER_READ', 'INVOICE_READ', 'INVOICE_CREATE', 'QUOTE_READ'] }
+  permissions: ['USER_READ', 'USER_INVITE', 'USER_UPDATE', 'USER_DEACTIVATE', 'ROLE_READ', 'ROLE_CREATE', 'ROLE_UPDATE', 'SETTINGS_MANAGE', 'WORKER_MANAGE', 'DEVICE_MANAGE', 'HR_READ', 'HR_WRITE', 'HR_MANAGE', 'EMPLOYEE_READ', 'EMPLOYEE_CREATE', 'EMPLOYEE_UPDATE', 'CUSTOMER_READ', 'INVOICE_READ', 'INVOICE_CREATE', 'QUOTE_READ'] }
 const look = (theme: 'light' | 'dark') => ({ effective: { theme: theme.toUpperCase(), sidebar: 'FULL', container: 'FULL', brandColor: 'NAVY', brandLocked: false, pinnedModules: [] }, tenant: { brandColor: 'NAVY', brandLocked: false, defaultTheme: theme.toUpperCase(), defaultSidebar: 'FULL', defaultContainer: 'FULL' }, user: null, canEditTenant: false })
 const names = ['Thandi', 'Sipho', 'Anele', 'Pieter', 'Fatima', 'Lerato', 'Johan', 'Nomsa', 'Kabelo', 'Zanele']
 const person = (i: number) => ({ id: `e${i}`, employeeNumber: `EMP-${String(i + 1).padStart(4, '0')}`, firstName: names[i % 10], lastName: `Nkosi ${i}`, fullName: `${names[i % 10]} Nkosi ${i}`, email: `p${i}@zeta.co.za`, employmentType: i % 4 ? 'PERMANENT' : 'CASUAL', jobTitle: 'Driver',
@@ -23,6 +23,11 @@ const ANSWERS: Record<string, Answer> = {
   'identity/roles': [{ id: 'r1', name: 'ADMIN', description: null, permissions: ['USER_READ'], userCount: 1 }, { id: 'r2', name: 'MANAGER', description: 'Runs a branch', permissions: ['USER_READ'], userCount: 2 }],
   'identity/permissions': [{ id: 'p1', name: 'USER_READ', description: 'See people', group: 'Team' }], 'identity/invitations': [{ id: 'i1', email: 'new@zeta.co.za', firstName: 'New', lastName: 'Person', jobTitle: null, roleName: 'EMPLOYEE', status: 'PENDING', expiresAt: '2027-01-01T00:00:00Z', createdAt: '2026-12-20T00:00:00Z' }],
   'hr/employees': (u: URL) => { const status = u.searchParams.get('status'), q = (u.searchParams.get('search') ?? '').toLowerCase(), size = Number(u.searchParams.get('size') ?? 25), page = Number(u.searchParams.get('page') ?? 0); const all = people.filter(p => (!status || p.status === status) && p.fullName.toLowerCase().includes(q)); return { content: all.slice(page * size, (page + 1) * size), totalElements: all.length } },
+  'workers': [{ id: 'w1', employeeId: 'e1', name: 'Sipho Dlamini', staffNo: 'D-1', phone: '27821234567', status: 'ACTIVE', endsAt: null, webToo: false, apps: ['fuel-driver'], pinToChoose: false, pinLockedUntil: null, phones: 1, lastDay: '2026-12-24' }, { id: 'w2', employeeId: 'e2', name: 'Anele Mthembu', staffNo: 'D-2', phone: null, status: 'ENDED', endsAt: '2026-12-01T00:00:00Z', webToo: false, apps: ['fuel-driver'], pinToChoose: true, pinLockedUntil: null, phones: 0, lastDay: null }],
+  'workers/options': { apps: [{ key: 'fuel-driver', name: 'Fuel driver', moduleKey: 'fuel' }], employees: [{ employeeId: 'e3', name: 'Pieter Botha', employeeNumber: 'EMP-3', jobTitle: 'Driver', phone: null }] },
+  'workers/settings': { offlineHours: 72, most: 72 },
+  'workers/reviews': [{ id: 'x1', app: 'fuel-driver', type: 'LOAD_COMPLETE', person: 'Sipho Dlamini', phone: 'Sipho Dlamini', capturedAt: '2026-12-20T08:00:00Z', receivedAt: '2026-12-24T06:00:00Z', state: 'CONFLICT', code: 'OFFLINE_TOO_LONG', message: 'It was done more than 72 hours ago. A supervisor has to look at it.', review: null, payload: { loadId: 'l1', body: { litresDelivered: 1000, receiverName: 'Anele', signedOnBehalf: false } } }],
+  'devices': [{ id: 'p1', app: 'fuel-driver', name: 'Durban depot 1', model: 'Samsung A15', shared: true, person: null, activatedAt: '2026-12-01T00:00:00Z', lastSeenAt: '2026-12-24T06:00:00Z', revokedAt: null, revokeReason: null }],
   'org-units': [{ id: 'd', parentId: null, entityId: null, type: 'BRANCH', name: 'Durban', code: 'DBN', active: true, sources: ['INVOICE_BRANCH', 'SECURITY_BRANCH'], people: 1 }, { id: 'h', parentId: 'd', entityId: null, type: 'SITE', name: 'Harbour depot', code: null, active: true, sources: ['FUEL_DEPOT'], people: 1 }],
   'identity/me/companies': [{ membershipId: 'u1', tenantId: 't', company: 'Zeta Fuels', current: true }, { membershipId: 'x1', tenantId: 'o', company: 'Omega Farming', current: false }],
   'people/u2/access': [{ id: 'a1', roleId: 'r1', role: 'DISPATCHER', systemKey: null, moduleKey: 'fuel', state: 'LIVE', givenByName: 'Thandi M', givenAt: '2026-12-01T00:00:00Z', reason: 'covers for Anele', from: '2026-12-01T00:00:00Z', until: '2027-01-31T22:00:00Z', approvalLimit: 5000, takenAt: null, takenByName: null, takenReason: null, units: [{ id: 'h', name: 'Harbour depot' }] }],
@@ -96,6 +101,22 @@ for (const theme of ['light', 'dark'] as const) test(`branches and sites, and th
   await expect(page.getByText('only in Harbour depot')).toBeVisible(); await check('access')
   await page.getByRole('button', { name: /^Change the end date/ }).click()
   await expect(page.getByLabel('Harbour depot')).toBeChecked(); await check('role-places')
+})
+
+for (const theme of ['light', 'dark'] as const) test(`field workers fit and pass the accessibility checks (${theme})`, async ({ page }, info) => {
+  const check = async (shot: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}-${theme}-${shot}.png`, fullPage: true })
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations.map(v => `${v.id}: ${v.nodes[0].html}`)).toEqual([])
+  }
+  await world(page, { 'identity/ui-preferences': look(theme) }); await page.goto('/settings?tab=team')
+  await page.getByRole('button', { name: 'Field workers' }).click()
+  await expect(page.getByText('Durban depot 1')).toBeVisible(); await check('workers')
+  await page.getByRole('button', { name: 'Decide about Load complete by Sipho Dlamini' }).click()
+  await expect(page.getByText('Litres delivered')).toBeVisible(); await check('worker-decide')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Add a field worker' }).click()
+  await expect(page.getByLabel('Employee')).toBeVisible(); await check('worker-add')
 })
 
 test('a reload keeps the session, and no token is ever in storage', async ({ page }) => {

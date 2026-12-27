@@ -41,3 +41,6 @@ za/co/handyflow/platform/payments/api/PaymentEventsPublicController.java
 
 # Signing in: there is no signed-in user yet. The password, and then the code, prove who it is; rate limited, with a pause per person after five wrong ones.
 za/co/handyflow/platform/identity/api/SessionController.java
+
+# Phones of field workers: registering needs the one-time code of a supervisor, signing in and renewing need the key of the phone.
+za/co/handyflow/platform/workers/api/WorkerDoorController.java

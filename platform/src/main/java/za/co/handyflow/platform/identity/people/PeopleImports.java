@@ -138,7 +138,7 @@ public class PeopleImports {
     private Integer seatsLeft(UUID tenantId) {
         int most = subscriptions.getMaxUsers(TenantId.of(tenantId));
         if (most < 0) return null;
-        Integer taken = jdbc.queryForObject("SELECT ((SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE') + (SELECT count(*) FROM user_invitations WHERE tenant_id = ? AND status = 'PENDING' AND expires_at > ?))::int",
+        Integer taken = jdbc.queryForObject("SELECT ((SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND member_type <> 'WORKER') + (SELECT count(*) FROM user_invitations WHERE tenant_id = ? AND status = 'PENDING' AND expires_at > ?))::int",
                 Integer.class, tenantId, tenantId, Timestamp.from(Instant.now()));
         return Math.max(0, most - (taken == null ? 0 : taken));
     }

@@ -80,7 +80,9 @@ Deactivate is still there for somebody who is only away: their roles wait.
 sign in, do they work here, is it on the plan, which role gives it, for which records, and is there another rule. It reads the same tables as the token. It needs `ROLE_READ`;
 everybody can ask about themselves. On screen: Settings, Team, Access.
 
+Field workers, their phones and the PIN sign-in: `FIELD_WORKERS.md`.
+
 ## Not built yet
 
-Scopes in the other applications, roles for a person's own records only, delegation, warnings when one person gets both sides of a payment, access reviews, devices, a list of field workers and external people, and an accepted handover of ownership.
+Scopes in the other applications, roles for a person's own records only, delegation, warnings when one person gets both sides of a payment, access reviews, a list of external people, and an accepted handover of ownership.
 E6 also proposed splitting `EXPENSES_ADMIN` into payout and policy; it still covers both and belongs to the Owner.

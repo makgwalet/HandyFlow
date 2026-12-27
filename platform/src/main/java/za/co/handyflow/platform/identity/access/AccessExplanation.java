@@ -92,7 +92,7 @@ public class AccessExplanation {
         boolean plan = onPlan(tenant, names, f.module()), passes = tokens.forToken(tenant.getValue(), Set.of(permission)).contains(permission);
 
         List<Check> checks = new ArrayList<>();
-        checks.add(new Check(Question.ACCOUNT, true, m.email() + (m.confirmed() ? ", confirmed" : ", not confirmed yet") + (m.linked() ? ", one sign-in for all their companies" : "")));
+        checks.add(new Check(Question.ACCOUNT, true, m.email().endsWith(WorkerMembershipsImpl.NO_ADDRESS) ? "Staff number and PIN, on a registered phone" : m.email() + (m.confirmed() ? ", confirmed" : ", not confirmed yet") + (m.linked() ? ", one sign-in for all their companies" : "")));
         checks.add(new Check(Question.MEMBERSHIP, open(m), open(m) ? m.endsAt() == null ? "Active" : "Active until " + when(m.endsAt()) : m.endedReason() != null ? "Ended: " + m.endedReason() : "Not active"));
         checks.add(new Check(Question.APPLICATION, passes, name(names, f.module()) + (plan ? " is on the plan" : passes ? " is not on the plan. It still opens, because the plan is not enforced for it" : " is not on the plan")));
         checks.add(new Check(Question.ASSIGNMENT, !live.isEmpty(), live.isEmpty() ? nobodyGives(matching, facts) : String.join("; ", live.stream().map(AccessExplanation::line).toList())));

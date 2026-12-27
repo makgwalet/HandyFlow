@@ -160,6 +160,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // NAT address) but stops one address cycling through many phone numbers / employee codes.
             new Limit("guard:login", "/api/v1/auth/guard/login", 30, 10 * 60 * 1_000L),
 
+            // Phones of field workers. The PIN has its own lock per person; many phones of one depot share an address.
+            new Limit("worker:activate", "/api/v1/devices/activate", 5, 15 * 60 * 1_000L),
+            new Limit("worker:sign-in", "/api/v1/auth/worker-sessions", 60, 10 * 60 * 1_000L),
+            new Limit("worker:renew", "/api/v1/auth/worker-sessions/renew", 600, 10 * 60 * 1_000L),
+
             new Limit("guard:activate-device", "/api/v1/auth/guard/activate-device", 5, 15 * 60 * 1_000L),
 
             // Accepting an invitation. After a people import a whole office does this from one address, so it was 5 and is now 200. The link is a long random

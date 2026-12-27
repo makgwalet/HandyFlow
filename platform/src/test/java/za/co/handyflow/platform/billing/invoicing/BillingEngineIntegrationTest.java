@@ -208,6 +208,16 @@ class BillingEngineIntegrationTest {
         jdbc.update("UPDATE tenant_module_subscriptions SET price_snapshot = 100 WHERE tenant_id = ?", id);
         engine.monthly(id, MAR, ann);   // no reading for February: no workers
         assertEquals(d("229.00"), invoices.get(invoice("2027-03")).get("subtotal"));
+
+        // Field workers who used an app count once however many days and apps, hold no seat, and somebody with a seat is not counted again.
+        for (int i = 0; i < 7; i++) {
+            UUID w = UUID.randomUUID();
+            jdbc.update("INSERT INTO users (id, tenant_id, email, password_hash, first_name, last_name, status, member_type) VALUES (?, ?, ?, '!', 'a', 'b', 'ACTIVE', 'WORKER')", w, id, "worker-" + w + "@worker.invalid");
+            for (String day : List.of("2027-03-01", "2027-03-31", "2027-04-01")) jdbc.update("INSERT INTO worker_activity_days (tenant_id, membership_id, app, day) VALUES (?, ?, 'fuel-driver', ?::date), (?, ?, 'other', ?::date)", id, w, day, id, w, day);
+        }
+        jdbc.update("INSERT INTO worker_activity_days (tenant_id, membership_id, app, day) SELECT ?, id, 'fuel-driver', DATE '2027-03-05' FROM users WHERE tenant_id = ? AND member_type = 'STAFF'", id, id);
+        engine.monthly(id, MAR.plusMonths(1), ann);
+        assertEquals(d("287.00"), invoices.get(invoice("2027-04")).get("subtotal"));   // 100 + 129 for seats + 2 of 7 workers at 29
     }
 
     // ── Two months, day by day ───────────────────────────────────────────────────

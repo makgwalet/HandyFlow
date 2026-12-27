@@ -52,7 +52,7 @@ public class UsageService {
         Long quoted = single("SELECT count(*) FROM usage_events WHERE tenant_id = ? AND metric = ? AND period = ?",
                 Long.class, tenantId.getValue(), QUOTES, period);
         long qts = quoted == null ? 0 : quoted;
-        Long active = single("SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE'", Long.class, tenantId.getValue());
+        Long active = single("SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND member_type <> 'WORKER'", Long.class, tenantId.getValue());
         Long invited = single("SELECT count(*) FROM user_invitations WHERE tenant_id = ? AND status = 'PENDING' AND expires_at > now()",
                 Long.class, tenantId.getValue());
         long inv = issued == null ? 0 : issued, act = active == null ? 0 : active, pend = invited == null ? 0 : invited;
@@ -84,8 +84,9 @@ public class UsageService {
         boolean current = month.equals(java.time.YearMonth.from(today));
         java.util.function.Function<String, Long> events = metric -> single("SELECT count(*) FROM usage_events WHERE tenant_id = ? AND metric = ? AND period = ?", Long.class, t, metric, period);
         // People are counted now; nobody recorded how many there were in an earlier month.
-        Long seats = !current ? null : single("SELECT (SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE') + (SELECT count(*) FROM user_invitations WHERE tenant_id = ? AND status = 'PENDING' AND expires_at > now())", Long.class, t, t);
-        Long workers = single("SELECT quantity FROM billing_meter_readings WHERE tenant_id = ? AND meter = 'ACTIVE_WORKERS' AND period = ?", Long.class, t, period);
+        Long seats = !current ? null : single("SELECT (SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND member_type <> 'WORKER') + (SELECT count(*) FROM user_invitations WHERE tenant_id = ? AND status = 'PENDING' AND expires_at > now())", Long.class, t, t);
+        Long workers = single("SELECT COALESCE((SELECT quantity FROM billing_meter_readings WHERE tenant_id = ? AND meter = 'ACTIVE_WORKERS' AND period = ?), (SELECT NULLIF(count(DISTINCT d.membership_id), 0) FROM worker_activity_days d JOIN users u ON u.id = d.membership_id AND u.member_type = 'WORKER' WHERE d.tenant_id = ? AND d.day >= ? AND d.day <= ?))",
+                Long.class, t, period, t, java.sql.Date.valueOf(month.atDay(1)), java.sql.Date.valueOf(month.atEndOfMonth()));
         return new Meters(period, current, plan.usageTier(), List.of(
                 line("SEATS", "People", "people", seats, limit(plan, SEATS), null, false),
                 line("ACTIVE_WORKERS", "Active field workers", "workers", workers, null, null, true),

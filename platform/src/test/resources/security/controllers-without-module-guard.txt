@@ -273,3 +273,8 @@ za/co/handyflow/platform/identity/api/MyAccountController.java
 za/co/handyflow/platform/identity/api/CompanySetupController.java
 za/co/handyflow/platform/identity/api/PeopleImportController.java
 za/co/handyflow/platform/identity/api/SessionController.java
+
+# Field workers: adding people and blocking a phone must work whatever the plan says. Sending (WorkerSyncController) does ask for the module.
+za/co/handyflow/platform/workers/api/WorkerDoorController.java
+za/co/handyflow/platform/workers/api/WorkerSelfController.java
+za/co/handyflow/platform/workers/api/WorkerAdminController.java

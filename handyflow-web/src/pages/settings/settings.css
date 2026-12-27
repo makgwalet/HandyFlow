@@ -17,3 +17,8 @@
 .hf-why { margin: 14px 0 20px; }
 .hf-places { display: grid; gap: 10px; } .hf-places .hint { margin: 0; font-size: 13px; color: var(--hf-text-muted); } .hf-places .problem { font-size: 13px; color: var(--hf-danger-text-strong); }
 .hf-places .list { display: grid; gap: 8px; max-height: 260px; overflow: auto; padding: 10px 12px; border: 1px solid var(--hf-border); border-radius: var(--hf-radius); }
+
+/* Field workers */
+.hf-workers section, .hf-workers section > form { margin-top: 26px; } .hf-workers h3 { margin: 0 0 6px; font-size: 16px; font-weight: 700; } .hf-workers .hint { margin: 0 0 8px; font-size: 14px; color: var(--hf-text-muted); }
+.hf-secret { display: grid; gap: 14px; margin: 14px 0 0; } .hf-secret dt { font-size: 13px; color: var(--hf-text-muted); } .hf-secret dd { margin: 2px 0 0; } .hf-secret code { font-size: 24px; font-weight: 700; letter-spacing: 2px; } .hf-secret .sub { display: block; font-size: 13px; color: var(--hf-text-muted); }
+.hf-facts { display: grid; gap: 6px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--hf-border); border-radius: var(--hf-radius); } .hf-facts > div { display: flex; flex-wrap: wrap; gap: 4px 12px; } .hf-facts dt { flex: 0 0 180px; color: var(--hf-text-muted); } .hf-facts dd { margin: 0; overflow-wrap: anywhere; }

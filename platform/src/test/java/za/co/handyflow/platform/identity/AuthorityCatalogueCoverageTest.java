@@ -25,7 +25,8 @@ class AuthorityCatalogueCoverageTest {
 
     /** Authorities issued by a filter at runtime, not stored in the catalogue. */
     private static final Set<String> SYNTHETIC = Set.of(
-            "PORTAL_USER"   // PortalJwtFilter: every external portal session
+            "PORTAL_USER",   // PortalJwtFilter: every external portal session
+            "WORKER_APP", "WORKER_SEND"   // JwtAuthFilter: a token of an app of field workers (shared.WorkerApps)
     );
 
     /** HandyFlow staff authorities: their own catalogue with its own metadata, kept out of the company permissions table on purpose. */

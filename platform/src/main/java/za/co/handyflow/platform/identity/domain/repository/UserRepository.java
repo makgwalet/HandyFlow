@@ -32,7 +32,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     // ── User management queries ───────────────────────────────────────────────
 
-    /** List all users in a tenant, sorted alphabetically. */
+    /** People with a sign-in of the web, sorted alphabetically. Field workers have a list of their own (workers module). */
+    @Query("SELECT u FROM User u WHERE u.tenantId = :tenantId AND u.memberType <> 'WORKER' ORDER BY u.lastName, u.firstName")
     List<User> findByTenantIdOrderByLastNameAscFirstNameAsc(TenantId tenantId);
 
     /** Get a specific user, scoped to the tenant — prevents cross-tenant access. */

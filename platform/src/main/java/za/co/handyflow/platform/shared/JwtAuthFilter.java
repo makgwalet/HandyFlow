@@ -32,6 +32,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private MembershipVersions memberships;
 
+    /** Optional so the filter still builds in tests that do not wire it. Without them a token of an app opens nothing. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WorkerApps workerApps;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<WorkerGate> workerGate;
+
     /** On a request whose token was refused because the person's access changed: the answer is then 401 ACCESS_CHANGED, and the browser renews the token. */
     public static final String ACCESS_CHANGED = "handyflow.access-changed";
 
@@ -80,6 +87,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
                     if (jwtService.isTokenValid(jwt) && !jwtService.mayActAsTenantUser(jwt)) {
                         log.warn("A guard session token was presented on a company route and was ignored");
+                    } else if (jwtService.isTokenValid(jwt) && WorkerApps.isApp(jwtService.extractAudience(jwt))) {
+                        worker(jwt, request);
+                    } else if (jwtService.isTokenValid(jwt) && !opens(jwt, request)) {
+                        request.setAttribute(WRONG_AUDIENCE, true);
                     } else if (jwtService.isTokenValid(jwt) && (staleForTenant(jwt) || staleForMember(jwt))) {
                         request.setAttribute(ACCESS_CHANGED, true);
                     } else if (jwtService.isTokenValid(jwt)) {
@@ -110,7 +121,49 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 },
                 e -> log.error("JWT authentication failed, continuing without authentication: {}", e.getMessage()),
                 () -> { TenantContext.clear(); SecurityContextHolder.clearContext(); },
-                () -> filterChain.doFilter(request, response));
+                () -> {
+                    // Said here and not by the rules further down, because some addresses need no sign-in at all.
+                    if (request.getAttribute(WRONG_AUDIENCE) != null) refuse(response, 403, "WRONG_AUDIENCE", "This sign-in is for another app.");
+                    else if (request.getAttribute(PHONE_BLOCKED) != null) refuse(response, 401, "SESSION_ENDED", "This phone was signed out. Sign in again.");
+                    else filterChain.doFilter(request, response);
+                });
+    }
+
+    private static final String WRONG_AUDIENCE = "handyflow.wrong-audience", PHONE_BLOCKED = "handyflow.phone-blocked";
+
+    private boolean opens(String jwt, HttpServletRequest request) {
+        String audience = jwtService.extractAudience(jwt);
+        return workerApps == null ? audience == null || WorkerApps.WEB.equals(audience) : workerApps.opens(audience, false, request.getMethod(), request.getRequestURI());
+    }
+
+    /** A token of an app of field workers. It never becomes more than the app: other addresses are refused, also the public ones. */
+    private void worker(String jwt, HttpServletRequest request) {
+        if (request.getRequestURI().startsWith("/api/v1/auth/")) return;   // signing in and renewing do not look at the old token
+        var token = jwtService.extractWorker(jwt);
+        if (workerApps == null || !workerApps.opens(jwtService.extractAudience(jwt), token.sendOnly(), request.getMethod(), request.getRequestURI())) {
+            log.warn("A token of the app {} was presented on {} {} and was refused", token.app(), request.getMethod(), request.getRequestURI());
+            request.setAttribute(WRONG_AUDIENCE, true);
+            return;
+        }
+        var gate = workerGate == null ? null : workerGate.getIfAvailable();
+        if (gate == null || !gate.open(token)) { request.setAttribute(PHONE_BLOCKED, true); return; }
+        // Sending what was saved is still possible after the person has left; the sync itself looks at their dates.
+        if (staleForTenant(jwt) || !token.sendOnly() && staleForMember(jwt)) { request.setAttribute(ACCESS_CHANGED, true); return; }
+        String userId = jwtService.extractUserId(jwt);
+        TenantContext.setTenantId(jwtService.extractTenantId(jwt));
+        TenantContext.setUserId(userId);
+        TenantContext.setUserName(jwtService.extractName(jwt));
+        request.setAttribute(WorkerToken.ATTRIBUTE, token);
+        var authorities = new java.util.HashSet<SimpleGrantedAuthority>();
+        authorities.add(new SimpleGrantedAuthority(token.sendOnly() ? WorkerApps.SEND_AUTHORITY : WorkerApps.APP_AUTHORITY));
+        if (!token.sendOnly()) jwtService.extractPermissions(jwt).forEach(p -> authorities.add(new SimpleGrantedAuthority(p)));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(userId, null, authorities));
+    }
+
+    private static void refuse(HttpServletResponse response, int status, String code, String message) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        response.getWriter().write("{\"success\":false,\"errorCode\":\"" + code + "\",\"message\":\"" + message + "\"}");
     }
 }
 

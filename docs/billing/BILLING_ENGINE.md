@@ -24,7 +24,7 @@ It replaces `AdminInvoiceService`. The staff portal addresses did not change.
 - **Agreed prices** stay as agreed (`tenant_module_subscriptions.price_snapshot`). Catalogue prices have no agreed copy: a change reaches everyone on the next invoice.
 - **Discount:** per module, the highest of a code, a partner agreement and the volume ladder. Never two. The ladder (`admin_volume_discounts`) is read each time and counts modules that are paid for. The tier, seats and workers are never discounted.
 - **Seats:** active people above the included number (`usage_limits`, SEATS). An invitation does not count.
-- **Workers:** last month's reading, `PUT /api/v1/admin/tenants/{slug}/active-workers`. Field workers have no sign-in to count yet, so without a reading nothing is charged.
+- **Workers:** last month's reading, `PUT /api/v1/admin/tenants/{slug}/active-workers`. Without one, the people without a web sign-in who used an app on at least one day of the month (`worker_activity_days`, see `docs/iam/FIELD_WORKERS.md`). Nobody counted, nothing charged.
 - **Days:** the day of the change counts. 12 of 31 days left means 12/31 of the price.
 - **Not charged:** the free core, access kept from an old plan (LEGACY), a company in its trial, suspended or cancelled, and a module that staff switched on by hand, until the next month.
 
