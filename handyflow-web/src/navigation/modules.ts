@@ -2,7 +2,7 @@
 //
 // Where each module lives in the web: its route, and nothing else. The name, icon, colour and description come from the
 // server (moduleCatalogue.ts); the sidebar, the switcher, the dashboard, sign-up and Billing all read them there.
-import { CreditCard, FileText, Settings, ShieldAlert } from 'lucide-react'
+import { ChartColumn, CreditCard, FileText, Settings, ShieldAlert } from 'lucide-react'
 import type { ElementType } from 'react'
 import { useTenantModules } from '../hooks/useModule'
 import { FREE_CORE } from './moduleRules'
@@ -94,6 +94,8 @@ export const MODULE_ROUTES: Record<string, ModuleRoute> = {
 /** Always reachable regardless of subscription. */
 export const WORKSPACE_NAV: Omit<ModuleNavItem, 'key'>[] = [
   { icon: FileText,   label: 'Quotes',   route: '/quotes'   },
+  // The lists behind the figures, as files. Everybody has the page; what is on it follows from their rights.
+  { icon: ChartColumn, label: 'Reports',  route: '/reports', aliases: ['/measures'] },
   { icon: CreditCard, label: 'Billing',  route: '/billing', permission: 'BILLING_READ' },
   { icon: Settings,   label: 'Settings', route: '/settings' },
   // A cross-module "needs attention" board, open to any signed-in user (the API only requires

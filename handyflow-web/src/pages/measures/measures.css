@@ -1,0 +1,16 @@
+/* Figures, the records behind them, and reports. Only --hf-* tokens. */
+.hf-measure { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); max-width: 1100px; margin: 0 auto; color: var(--hf-text); font-size: 14px; }
+.hf-measure h2 { margin: 0; font-size: 17px; font-weight: 700; } .hf-measure > section { min-width: 0; display: grid; gap: 12px; } .hf-measure .help { margin: 0; font-size: 13.5px; color: var(--hf-text-muted); }
+.hf-measure section > .hf-btn { justify-self: start; }
+.hf-measure .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; } .hf-measure .buttons, .hf-arrange .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.hf-measure .top { display: flex; flex-wrap: wrap; gap: 12px; } .hf-pickers { display: flex; flex-wrap: wrap; gap: 12px; } .hf-pickers > * { flex: 1 1 170px; max-width: 260px; min-width: 0; }
+.hf-measure .figure { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; } .hf-measure .figure > :only-child { grid-column: 1 / -1; }
+.hf-measure dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px; font-size: 13.5px; line-height: 1.5; } .hf-measure dt { color: var(--hf-text-muted); } .hf-measure dd { margin: 0; }
+.hf-measure ul { list-style: none; margin: 0; padding: 0; } .hf-measure ul.rows > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 0; border-top: 1px solid var(--hf-border-subtle); }
+.hf-measure ul.rows > li > div { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; line-height: 1.5; } .hf-measure .sub { display: block; font-size: 13px; color: var(--hf-text-muted); } .hf-measure .people .sub { display: inline; } .hf-measure .sub.warn { color: var(--hf-warning-text-deep); }
+.hf-measure li.opened { background: var(--hf-surface-muted); box-shadow: 0 0 0 8px var(--hf-surface-muted); border-radius: var(--hf-radius-lg); }
+.hf-measure .questions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px 24px; }
+.hf-arrange { display: grid; gap: 16px; } .hf-arrange ol { margin: 0; padding: 0; list-style: none; } .hf-arrange ol li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--hf-border-subtle); } .hf-arrange ol li > span { flex: 1; min-width: 0; }
+.hf-arrange .note { margin: 0; font-size: 13px; color: var(--hf-text-muted); } .hf-arrange fieldset { margin: 0; padding: 0; border: 0; min-width: 0; } .hf-arrange legend { padding: 0; font-weight: 600; } .hf-arrange .people { display: grid; gap: 4px; max-height: 220px; overflow: auto; }
+.hf-measure .hf-facts a, .hf-measure .questions a { color: var(--hf-primary-text); }
+@media (max-width: 760px) { .hf-measure .figure { grid-template-columns: minmax(0, 1fr); } .hf-measure dl { grid-template-columns: minmax(0, 1fr); gap: 2px; } .hf-measure dd { margin-bottom: 8px; } }

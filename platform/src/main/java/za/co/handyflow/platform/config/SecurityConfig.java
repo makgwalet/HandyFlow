@@ -271,6 +271,7 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/devices/activate").permitAll()
                         // The ZIP with all data of a company: the code in the link is made for a signed-in owner and works for five minutes.
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/public/company-exports/*").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/public/measure-reports/*").permitAll()
                         // Everything else requires authentication
                         .anyRequest().authenticated()
                 )

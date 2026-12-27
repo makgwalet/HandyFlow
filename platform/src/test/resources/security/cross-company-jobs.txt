@@ -4,3 +4,4 @@ hr-data-protection   A platform administrator encrypts what was saved before enc
 platform-staff-console   Signed-in platform staff work on every company from the admin app. Opened by AdminJwtFilter after the token was checked.
 support-view-code   Staff have no sign-in of the company. The one-time code, or the session named in the token, says which company it is.
 company-export-link   The browser downloads without a sign-in. The code in the link says which export of which company it is.
+measure-report-link   The browser downloads without a sign-in. The code in the link says which report of which company it is; the rights of the person are asked for again.

@@ -20,6 +20,8 @@ const RegisterPage = lazyPage(() => import('./pages/auth/RegisterPage'), 'Regist
 const SupportViewPage = lazyPage(() => import('./pages/support-view/SupportViewPage'), 'SupportViewPage')
 const PrivacyPage = lazyPage(() => import('./pages/privacy/PrivacyPage'), 'PrivacyPage')
 const LegalPage = lazyPage(() => import('./pages/legal/LegalPage'), 'LegalPage')
+const MeasurePage = lazyPage(() => import('./pages/measures/MeasurePage'), 'MeasurePage')
+const ReportsPage = lazyPage(() => import('./pages/measures/ReportsPage'), 'ReportsPage')
 const DashboardPage = lazyPage(() => import('./pages/dashboard/DashboardPage'), 'DashboardPage')
 const CrmPage = lazyPage(() => import('./pages/customers/CrmPage'), 'CrmPage')
 const CustomerRecordPage = lazyPage(() => import('./pages/customers/CustomerRecordPage'), 'default')
@@ -527,6 +529,8 @@ export default function App() {
           {/* All module pages — inside AppShell (sidebar + top bar) */}
           <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/measures/:key" element={<MeasurePage />} />
+            <Route path="/reports" element={<ReportsPage />} />
             <Route path="/customers/customers/:id/:tab?" element={<CustomerRecordPage />} />
             <Route path="/customers/:section?" element={<CrmPage />} />
             <Route path="/quotes"      element={<QuotesListPage />} />

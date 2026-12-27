@@ -40,7 +40,8 @@ const KNOWN_ROUTES = new Set<string>([
 // Routes whose deeper path or query string is real and must survive:
 //   quotes, projects : /quotes/:id, /projects/<id> (the Projects page redirects an id to its detail)
 //   tasks            : /tasks?board=&task= opens that task
-const PRESERVES_DEEP_PATH = new Set(['quotes', 'projects', 'tasks'])
+//   reports          : /reports?report= shows which one is ready
+const PRESERVES_DEEP_PATH = new Set(['quotes', 'projects', 'tasks', 'reports'])
 
 // Agriculture opens a farm, and from it an animal, group or tab, from the query: /agriculture/farms?farm=<id>[&animal=|&group=|&tab=],
 // and the crop cycles of a farm: /agriculture/crop-cycles?farm=<id>. Only those two pages and those four names survive.

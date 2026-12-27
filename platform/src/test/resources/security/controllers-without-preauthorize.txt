@@ -46,3 +46,4 @@ za/co/handyflow/platform/identity/api/SessionController.java
 za/co/handyflow/platform/workers/api/WorkerDoorController.java
 za/co/handyflow/platform/admin/api/SupportViewController.java
 za/co/handyflow/platform/privacy/api/ExportDownloadController.java
+za/co/handyflow/platform/measures/api/ReportDownloadController.java

@@ -146,11 +146,7 @@ final class ExportWriter {
     }
 
     /** A cell that begins like a formula gets an apostrophe, or a spreadsheet would run it. The JSON file has it as it is. */
-    static String cell(String v) {
-        if (v == null) return "";
-        String s = !v.isEmpty() && "=+@\t\r".indexOf(v.charAt(0)) >= 0 || v.startsWith("-") && !v.matches("-[\\d.,]+") ? "'" + v : v;
-        return s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r") ? '"' + s.replace("\"", "\"\"") + '"' : s;
-    }
+    static String cell(String v) { return za.co.handyflow.platform.shared.CsvCell.of(v); }
 
     private static void line(OutputStream out, List<String> cells) throws IOException { out.write((String.join(",", cells.stream().map(ExportWriter::cell).toList()) + "\r\n").getBytes(StandardCharsets.UTF_8)); }
 

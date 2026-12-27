@@ -563,7 +563,10 @@ public enum NotificationType {
     // Projects client portal (patch 0573)
     PM_CLIENT_REQUEST(INFO, Set.of(IN_APP, EMAIL)),
     PM_CLIENT_CO_DECISION(WARNING, Set.of(IN_APP, EMAIL)),
-    PM_CLIENT_UPLOAD(INFO, Set.of(IN_APP, EMAIL));
+    PM_CLIENT_UPLOAD(INFO, Set.of(IN_APP, EMAIL)),
+    // Reports from the measures module: made in the background, or on a schedule
+    MEASURE_REPORT_READY(INFO, Set.of(IN_APP, EMAIL)),
+    MEASURE_REPORT_FAILED(WARNING, Set.of(IN_APP));
 
     private final NotificationSeverity defaultSeverity;
     private final Set<NotificationChannel> defaultChannels;
