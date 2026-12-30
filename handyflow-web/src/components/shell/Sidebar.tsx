@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import { ArrowLeft, Building2, LayoutGrid, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import type { ModuleNavItem } from '../../navigation/modules'
-import { WORKSPACE_NAV, isNavItemActive } from '../../navigation/modules'
+import { isNavItemActive, workspaceFor } from '../../navigation/modules'
 import { sectionsForPath, visibleGroups, type ModuleSections } from '../../navigation/moduleSections'
 import { useSectionBadges } from '../../navigation/sectionBadges'
 import { useAuthStore } from '../../store/auth.store'
@@ -78,8 +78,7 @@ export function Sidebar({ modules, pinnedKeys, pathname, mini, mobileOpen, onNav
   const pinnedSet = new Set(pinned.map(m => m.key))
   const others = modules.filter(m => !pinnedSet.has(m.key)).sort((a, b) => a.label.localeCompare(b.label))
   const userPermissions = useAuthStore(s => s.user?.permissions)
-  const workspace = WORKSPACE_NAV
-    .filter(w => !w.permission || (userPermissions ?? []).includes(w.permission))
+  const workspace = workspaceFor(userPermissions)
     .map(w => ({ ...w, key: w.route }))
 
   return (

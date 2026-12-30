@@ -116,6 +116,10 @@
 .hf-main { margin-left: var(--hf-sidebar-w); transition: margin-left 160ms ease; min-width: 0; }
 [data-sidebar='mini'] .hf-main { margin-left: var(--hf-sidebar-mini-w); }
 
+.hf-shell.no-sidebar .hf-main { margin-left: 0; }
+.hf-topbar-brand { display: flex; align-items: center; gap: 10px; margin-right: 12px; color: var(--hf-text); text-decoration: none; font-weight: 700; font-size: 15px; border-radius: var(--hf-radius-sm); }
+.hf-topbar-brand:focus-visible { outline: none; box-shadow: var(--hf-focus-ring); }
+
 .hf-topbar {
   position: sticky; top: 0; z-index: 40;
   height: var(--hf-topbar-h);

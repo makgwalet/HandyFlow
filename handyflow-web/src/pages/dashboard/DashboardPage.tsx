@@ -1,4 +1,4 @@
-// src/pages/dashboard/DashboardPage.tsx — home: what still has to be set up, at most six figures with the records behind them, my tasks, and the applications.
+// src/pages/dashboard/DashboardPage.tsx — home: what still has to be set up, the applications and workspace pages (there is no menu beside this page), at most six figures with the records behind them, and my tasks.
 // Which figures, and in which order, comes from the server: my own choice, else the page of my role, else the usual ones for what I may see.
 import { createElement, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -11,7 +11,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { usePermission } from '../../hooks/usePermission'
-import { useSubscribedModules } from '../../navigation/modules'
+import { useSubscribedModules, workspaceFor } from '../../navigation/modules'
 import { useAuthStore } from '../../store/auth.store'
 import type { Subscription } from '../../types/billing.types'
 import { ArrangeHome } from '../measures/ArrangeHome'
@@ -86,9 +86,6 @@ export function DashboardPage() {
 
       <SetupChecklist />
 
-      <KeyFigures />
-      <MyTasks />
-
       <section aria-labelledby="home-apps">
         <div className="head"><h2 id="home-apps">Your applications</h2><Link to="/billing/marketplace" className="hf-btn secondary">Add an application</Link></div>
         {apps.length === 0
@@ -100,6 +97,13 @@ export function DashboardPage() {
             </Link></li>
           ))}</ul>}
       </section>
+
+      <nav aria-label="Workspace" className="workspace">
+        {workspaceFor(user?.permissions).map(w => <Link key={w.route} to={w.route}>{createElement(w.icon, { size: 17, 'aria-hidden': true })}{w.label}</Link>)}
+      </nav>
+
+      <KeyFigures />
+      <MyTasks />
     </div>
   )
 }

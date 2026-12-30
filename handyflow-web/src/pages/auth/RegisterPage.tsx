@@ -82,8 +82,9 @@ export function RegisterPage() {
           {o && <>
             <SelectField label="What kind of business is it?" none="Choose one" options={o.businessTypes.map(b => ({ value: b.code, label: b.label }))} value={businessType} onChange={setBusinessType} required
               problem={tried && !businessType ? 'Choose the kind that fits best.' : null} />
-            <fieldset aria-describedby={tried && !sizeBand ? 'size-bad' : undefined}>
-              <legend>How many people work here?</legend>
+            <fieldset aria-describedby={tried && !sizeBand ? 'size-hint size-bad' : 'size-hint'}>
+              <legend>How many people work in the business?</legend>
+              <span className="hint" id="size-hint">Count everybody: office staff, drivers, operators and field workers, also those who will never sign in. We use it for your setup steps. It does not change the price.</span>
               <div className="hf-choices">
                 {o.sizeBands.map(b => <label key={b} className="hf-choice"><input type="radio" name="size" value={b} checked={sizeBand === b} onChange={() => setSizeBand(b)} required /><span>{sizeLabel(b)}</span></label>)}
               </div>

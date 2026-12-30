@@ -1,11 +1,20 @@
 /* Pages before signing in, and the parts of the account pages that share their look. Only --hf-* tokens. */
 .hf-auth, .hf-form, .hf-notices, .hf-setup, .hf-legal { --hf-focus-ring: 0 0 0 2px var(--hf-surface), 0 0 0 4px var(--hf-primary-text); }
-.hf-auth { min-height: 100vh; box-sizing: border-box; display: grid; justify-items: center; align-content: start; padding: 32px 16px; background: var(--hf-canvas); color: var(--hf-text); font-family: 'Inter', system-ui, sans-serif; font-size: 15px; }
-.hf-auth-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; color: var(--hf-text); text-decoration: none; margin-bottom: 20px; border-radius: var(--hf-radius-sm); }
-.hf-auth-brand span { width: 36px; height: 36px; border-radius: var(--hf-radius); background: var(--hf-primary); color: var(--hf-text-on-solid); display: grid; place-items: center; }
-.hf-auth-card { width: 100%; max-width: 480px; box-sizing: border-box; background: var(--hf-surface); border: 1px solid var(--hf-border); border-radius: var(--hf-radius-lg); padding: 28px; box-shadow: var(--hf-shadow-md); }
-.hf-auth-card.wide { max-width: 860px; }
-.hf-auth h1 { font-size: 23px; font-weight: 700; line-height: 1.25; margin: 0 0 6px; }
+/* The brand colours behind everything, so it follows the chosen brand. White text stands only on the dark side. */
+.hf-auth { min-height: 100vh; box-sizing: border-box; display: grid; grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 480px); grid-template-areas: 'brand card' 'about card'; column-gap: clamp(40px, 7vw, 120px); padding: 40px clamp(24px, 6vw, 112px); color: var(--hf-text); font-family: 'Inter', system-ui, sans-serif; font-size: 15px;
+  background: radial-gradient(900px 600px at 100% 0%, color-mix(in srgb, var(--hf-accent-solid-strong) 85%, transparent), transparent 70%), radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.09) 1px, transparent 0) 0 0 / 26px 26px, linear-gradient(135deg, var(--hf-primary-deep) 0%, color-mix(in srgb, var(--hf-primary-deep) 45%, var(--hf-primary)) 55%, var(--hf-primary) 100%); }
+.hf-auth.wide { grid-template-columns: minmax(0, 1fr) minmax(0, 780px); column-gap: clamp(32px, 4vw, 72px); }
+.hf-auth > header { grid-area: brand; }
+.hf-auth-brand { display: inline-flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 800; color: #fff; text-decoration: none; border-radius: var(--hf-radius-sm); }
+.hf-auth-brand span { width: 42px; height: 42px; border-radius: var(--hf-radius); background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28); box-sizing: border-box; display: grid; place-items: center; }
+.hf-auth-card { grid-area: card; align-self: center; width: 100%; min-width: 0; box-sizing: border-box; background: var(--hf-surface); border-radius: 20px; padding: 36px; box-shadow: 0 24px 64px rgba(4, 12, 28, 0.38); }
+.hf-auth aside { grid-area: about; align-self: center; max-width: 520px; color: #fff; padding: 32px 0; }
+.hf-auth aside .say { margin: 0 0 32px; font-size: clamp(28px, 3vw, 42px); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+.hf-auth aside ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; }
+.hf-auth aside li { display: flex; gap: 14px; line-height: 1.5; color: rgba(255, 255, 255, 0.86); } .hf-auth aside li strong { display: block; color: #fff; font-size: 16px; }
+.hf-auth aside li > span { flex: none; width: 42px; height: 42px; border-radius: var(--hf-radius); background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; }
+.hf-auth h1 { font-size: 26px; letter-spacing: -0.01em; font-weight: 700; line-height: 1.25; margin: 0 0 6px; }
+.hf-auth-brand:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
 .hf-auth h1:focus, .hf-form h2:focus, .hf-form h3:focus { outline: none; }
 
 .hf-form { display: grid; gap: 16px; }
@@ -20,7 +29,7 @@
 .hf-form input:not([type='checkbox']):not([type='radio']), .hf-form select { width: 100%; min-height: 44px; box-sizing: border-box; padding: 8px 12px; font: inherit; color: var(--hf-text); background: var(--hf-surface); border: 1px solid var(--hf-border-strong); border-radius: var(--hf-radius-sm); }
 .hf-form input[aria-invalid='true'], .hf-form select[aria-invalid='true'] { border-color: var(--hf-danger); }
 .hf-form .code-box { font-size: 20px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
-.hf-form :focus-visible:not(h1):not(h2):not(h3), .hf-auth a:focus-visible, .hf-notices :focus-visible, .hf-setup :focus-visible:not(h2) { outline: none; box-shadow: var(--hf-focus-ring); border-radius: var(--hf-radius-sm); }
+.hf-form :focus-visible:not(h1):not(h2):not(h3), .hf-auth-card a:focus-visible, .hf-notices :focus-visible, .hf-setup :focus-visible:not(h2) { outline: none; box-shadow: var(--hf-focus-ring); border-radius: var(--hf-radius-sm); }
 .hf-form .hf-btn, .hf-notices .hf-btn, .hf-setup .hf-btn { min-height: 44px; }
 .hf-form .hf-btn.full { width: 100%; }
 .hf-form-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
@@ -44,9 +53,10 @@
 
 [data-theme='dark'] .hf-auth, [data-theme='dark'] .hf-form { color-scheme: dark; }
 
-.hf-steps { display: flex; gap: 8px; list-style: none; margin: 0 0 18px; padding: 0; font-size: 13px; color: var(--hf-text-muted); }
-.hf-steps li { flex: 1; border-top: 3px solid var(--hf-border-strong); padding-top: 6px; }
-.hf-steps li.on { border-color: var(--hf-primary-text); color: var(--hf-text); font-weight: 700; }
+.hf-steps { display: flex; gap: 8px; list-style: none; margin: 0 0 24px; padding: 0; font-size: 13px; color: var(--hf-text-muted); counter-reset: step; }
+.hf-steps li { flex: 1; counter-increment: step; display: flex; align-items: center; gap: 8px; padding-top: 12px; border-top: 4px solid var(--hf-border-strong); }
+.hf-steps li::before { content: counter(step); flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--hf-surface-sunken); font-weight: 700; font-size: 12px; }
+.hf-steps li.on { border-color: var(--hf-primary-text); color: var(--hf-text); font-weight: 700; } .hf-steps li.on::before { background: var(--hf-primary); color: var(--hf-text-on-solid); }
 
 .hf-form .hf-say a:not(.hf-btn), .hf-notices .hf-say a:not(.hf-btn) { color: inherit; font-weight: 700; }
 
@@ -78,9 +88,15 @@
 .hf-legal h2 { font-size: 19px; font-weight: 700; margin: 26px 0 6px; }
 .hf-legal a { color: var(--hf-primary-text); text-decoration: underline; }
 
+/* Narrow: the name and the form. The text about HandyFlow would only push the form down. */
+@media (max-width: 960px) {
+  .hf-auth, .hf-auth.wide { grid-template: auto 1fr / minmax(0, 480px); grid-template-areas: 'brand' 'card'; justify-content: center; row-gap: 24px; }
+  .hf-auth.wide { grid-template-columns: minmax(0, 780px); }
+  .hf-auth > header { text-align: center; } .hf-auth aside { display: none; } .hf-auth-card { align-self: start; }
+}
 @media (max-width: 620px) {
-  .hf-auth { padding: 20px 12px; }
-  .hf-auth-card { padding: 20px 16px; }
+  .hf-auth { padding: 20px 12px 28px; }
+  .hf-auth-card { padding: 24px 18px; border-radius: 16px; }
   .hf-setup li { grid-template-columns: 24px 1fr; }
   .hf-setup .do { grid-column: 2; justify-content: flex-start; }
 }

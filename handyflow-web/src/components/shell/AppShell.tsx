@@ -6,9 +6,9 @@
 //   of legacy localStorage pins), module switcher, Quotes/Billing/Settings,
 //   notification bell + drawer, profile menu, sign out.
 import { useCallback, useEffect, useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Bell, Eye, Menu, SlidersHorizontal } from 'lucide-react'
+import { Bell, Building2, Eye, Menu, SlidersHorizontal } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { useTheme } from '../../theme/ThemeContext'
 import { useSubscribedModules } from '../../navigation/modules'
@@ -70,22 +70,28 @@ export function AppShell() {
   }, [prefs.pinnedModules, updateMine])
 
   const mini = prefs.sidebar === 'MINI'
+  // The home page shows every application and workspace page itself, so a menu beside it would say the same twice.
+  const home = location.pathname === '/dashboard'
   const closeMobileNav = useCallback(() => setMobileNavPath(null), [])
   const closeCustomizer = useCallback(() => setCustomizerOpen(false), [])
 
   return (
-    <div className="hf-shell">
-      <Sidebar modules={modules} pinnedKeys={prefs.pinnedModules} pathname={location.pathname} mini={mini}
+    <div className={home ? 'hf-shell no-sidebar' : 'hf-shell'}>
+      {!home && <Sidebar modules={modules} pinnedKeys={prefs.pinnedModules} pathname={location.pathname} mini={mini}
         mobileOpen={mobileNavOpen} onNavigate={closeMobileNav}
-        onToggleMini={() => updateMine({ sidebar: mini ? 'FULL' : 'MINI' })} />
-      {mobileNavOpen && <div className="hf-backdrop" onClick={closeMobileNav} aria-hidden="true" />}
+        onToggleMini={() => updateMine({ sidebar: mini ? 'FULL' : 'MINI' })} />}
+      {mobileNavOpen && !home && <div className="hf-backdrop" onClick={closeMobileNav} aria-hidden="true" />}
 
       <div className="hf-main">
         <header className="hf-topbar">
-          <button type="button" className="hf-icon-btn hf-mobile-only" aria-label="Open navigation"
+          {home ? (
+            <Link to="/dashboard" className="hf-topbar-brand" aria-label="HandyFlow home" aria-current="page">
+              <span className="hf-sidebar-logo"><Building2 size={16} strokeWidth={2.4} aria-hidden="true" /></span><span className="name">HandyFlow</span>
+            </Link>
+          ) : <button type="button" className="hf-icon-btn hf-mobile-only" aria-label="Open navigation"
             aria-expanded={mobileNavOpen} onClick={() => setMobileNavPath(location.pathname)}>
             <Menu size={18} aria-hidden="true" />
-          </button>
+          </button>}
 
           <ModuleSwitcher modules={modules} pinnedKeys={prefs.pinnedModules}
             onTogglePin={togglePin} currentPath={location.pathname} />

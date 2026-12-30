@@ -105,6 +105,9 @@ export const WORKSPACE_NAV: Omit<ModuleNavItem, 'key'>[] = [
   { icon: ShieldAlert, label: 'Sole-approver report', route: '/self-approvals', permission: 'AUDIT_ADMIN' },
 ]
 
+/** Those that this person may open. */
+export const workspaceFor = (permissions: string[] | undefined) => WORKSPACE_NAV.filter(w => !w.permission || (permissions ?? []).includes(w.permission))
+
 /**
  * Core modules every tenant has, even if the billing API omits them: the free
  * core from moduleRules (decision M1 adds Invoicing, audit F9).

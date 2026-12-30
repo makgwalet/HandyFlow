@@ -51,3 +51,10 @@ it('lists my open tasks, the oldest due date first', async () => {
   const mine = await screen.findByRole('region', { name: 'My tasks' })
   expect([...mine.querySelectorAll('li a')].map(a => a.textContent)).toEqual(['Sooner', 'Later']); expect(mine.textContent).toContain('Late, was due')
 })
+
+it('has the workspace pages that the menu has on other pages, by right', async () => {
+  useAuthStore.setState({ user: { userId: 'me', tenantId: 't', firstName: 'Sipho', permissions: ['BILLING_READ'] } as never })
+  show(home())
+  const links = (await screen.findByRole('navigation', { name: 'Workspace' })).querySelectorAll('a')
+  expect([...links].map(a => a.getAttribute('href'))).toEqual(['/quotes', '/reports', '/billing', '/settings', '/control-exceptions'])
+})
