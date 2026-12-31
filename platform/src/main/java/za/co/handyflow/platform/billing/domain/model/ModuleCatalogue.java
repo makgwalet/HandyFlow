@@ -37,10 +37,18 @@ public class ModuleCatalogue {
     @Column(name = "at_signup") boolean atSignup;
     /** Lowest HandyFlow tier that may add it, or null. */
     @Column(name = "min_platform_tier") String minPlatformTier;
+    /** Why it is free on purpose, or null (V1545). */
+    @Column(name = "free_reason") String freeReason;
     @Column(name = "sort_order") int sortOrder;
     @Column(name = "created_at") Instant createdAt;
 
     public boolean isSold() { return "SOLD".equals(kind); }
+
+    /** May be added now. A company that has it keeps it either way. */
+    public boolean isOnSale() { return active && offered; }
+
+    /** Free because that was decided, not because the price is missing. */
+    public boolean isFreeOnPurpose() { return isSold() && freeReason != null && (monthlyPrice == null || monthlyPrice.signum() <= 0); }
 
     /** The menu name, or the full name when none was given. */
     public String menuName() { return shortName == null || shortName.isBlank() ? name : shortName; }

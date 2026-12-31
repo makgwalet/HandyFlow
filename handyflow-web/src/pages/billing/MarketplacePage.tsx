@@ -2,8 +2,8 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { categoryLabel } from '../../navigation/moduleCatalogue'
-import { useCatalogue, useMarketplace, type ModuleState, type SoldModule, type Standing } from './billing.api'
-import { STATES, matches, plural, stateNote, type Filters } from './billing.format'
+import { useCatalogue, useMarketplace, withOwn, type ModuleState, type SoldModule, type Standing } from './billing.api'
+import { STATES, isHeld, matches, plural, stateNote, type Filters } from './billing.format'
 import { ButtonLink, Loaded, ModuleIcon, Price, StateChip } from './parts'
 
 /** The one thing to do next, by state. */
@@ -12,7 +12,7 @@ function Action({ m, s }: { m: SoldModule; s: Standing }) {
   switch (s.state) {
     case 'AVAILABLE': return <ButtonLink to={to} label={`Look and add: ${m.shortName}`}>Look and add</ButtonLink>
     case 'HIGHER_TIER': return <ButtonLink to="/billing/plan" label={`See plans: ${m.shortName}`}>See plans</ButtonLink>
-    case 'CANCELLED': return <ButtonLink to={to} label={`Take back: ${m.shortName}`}>Take back</ButtonLink>
+    case 'CANCELLED': return s.offered === false ? <ButtonLink to={to} label={`Look at ${m.shortName}`}>Look</ButtonLink> : <ButtonLink to={to} label={`Take back: ${m.shortName}`}>Take back</ButtonLink>
     case 'INCLUDED': return <ButtonLink to={to} label={`About ${m.shortName}`}>About</ButtonLink>
     default: return <ButtonLink to={to} label={`Change or remove: ${m.shortName}`}>Change or remove</ButtonLink>
   }
@@ -29,9 +29,11 @@ export function MarketplacePage() {
     <Loaded query={catalogue} what="the marketplace">{c => (
       <Loaded query={marketplace} what="your applications">{mine => {
         const standing = (key: string) => mine.modules.find(s => s.key === key)
-        const module = (key: string) => c.modules.find(m => m.key === key)
-        const shown = c.modules.filter(m => standing(m.key) && matches(m, standing(m.key), f))
-        const categories = [...new Set(c.modules.map(m => m.category).filter((x): x is string => !!x))].sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b)))
+        // One that is not offered any more is listed for as long as the company can use it.
+        const modules = withOwn(c.modules, mine).filter(m => { const s = standing(m.key); return !!s && (s.offered !== false || isHeld(s) || s.open) }).sort((a, b) => a.sortOrder - b.sortOrder)
+        const module = (key: string) => modules.find(m => m.key === key)
+        const shown = modules.filter(m => matches(m, standing(m.key), f))
+        const categories = [...new Set(modules.map(m => m.category).filter((x): x is string => !!x))].sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b)))
         const suggested = filtered ? [] : mine.suggestions.filter(s => module(s.key))
         return (
           <>
@@ -70,7 +72,7 @@ export function MarketplacePage() {
                     <li key={m.key} className="hf-bill-card">
                       <div className="hf-bill-name"><ModuleIcon module={m} /><h2 style={{ margin: 0 }}><Link to={`/billing/marketplace/${m.key}`}>{m.shortName}</Link></h2></div>
                       <p>{m.summary}</p>
-                      <div>{m.kind === 'SOLD' ? <Price money={m.price} from={m.priceFrom} /> : <span className="hf-bill-price">Free</span>}</div>
+                      <div>{m.kind === 'SOLD' ? s.offered === false && !m.price ? <span className="hf-bill-muted">Not charged</span> : <Price money={m.price} from={m.priceFrom} free={m.free} /> : <span className="hf-bill-price">Free</span>}</div>
                       {note && <p className="hf-bill-muted">{note}</p>}
                       <div className="hf-bill-card-foot"><StateChip state={s.state} /><Action m={m} s={s} /></div>
                     </li>

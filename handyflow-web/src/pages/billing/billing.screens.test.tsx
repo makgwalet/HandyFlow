@@ -208,6 +208,34 @@ describe('marketplace', () => {
     expect((await card('Accountant')).textContent).toContain('Price not set yet')
     expect(text()).toMatch(/You use Fuel\. Fleet adds trips, services and running costs for each vehicle\./)
   })
+  describe('a module that is not offered (V1545)', () => {
+    const texts = (key: string, shortName: string) => ({ ...sample.catalogue.modules[2], key, name: shortName, shortName, price: null, worksWith: [], sortOrder: 99 })
+    const row = (key: string, state: string, more = {}) => ({ ...sample.marketplace.modules[4], key, state, price: null, renewsOn: null, trialEndsAt: null, offered: false, ...more })
+    const mine = (...modules: unknown[]) => { answers['/billing/marketplace'] = { ...sample.marketplace, modules: [...sample.marketplace.modules, ...modules], notOffered: [texts('auditpractice', 'Audit Firm'), texts('bookingagency', 'Booking Agency')] } }
+
+    it('stays with whoever has it: name, Remove and no Add', async () => {
+      mine(row('auditpractice', 'SUBSCRIBED')); show('/billing/marketplace/auditpractice')
+      expect(await screen.findByRole('link', { name: 'Remove Audit Firm' })).toBeTruthy()
+      expect(text()).toContain('It is not offered to new customers. You keep it.'); expect(text()).not.toContain('Price not set yet')
+      cleanup(); show('/billing/applications'); await waitFor(() => expect(text()).toContain('Audit Firm'))
+      cleanup(); show('/billing/marketplace'); await waitFor(() => expect(text()).toContain('11 modules'))
+    })
+    it('a trial says when it stops, and does not promise that it can be added again', async () => {
+      mine(row('bookingagency', 'ON_TRIAL', { trialEndsAt: '2027-02-20T08:00:00Z' })); show('/billing/marketplace/bookingagency')
+      await waitFor(() => expect(text()).toContain('Free until 20 February 2027')); expect(text()).toContain('write to support@handyflow.co.za')
+      cleanup(); show('/billing/applications'); await waitFor(() => expect(text()).toContain('Booking Agency')); expect(text()).toContain('Stops then')
+    })
+    it('once it has ended it is not in the marketplace and cannot be taken back', async () => {
+      mine(row('bookingagency', 'CANCELLED', { open: false, endsAt: '2027-01-31T08:00:00Z' })); show('/billing/marketplace')
+      await waitFor(() => expect(text()).toContain('10 modules')); expect(text()).not.toContain('Booking Agency')
+      cleanup(); show('/billing/marketplace/bookingagency'); await waitFor(() => expect(text()).toContain('It cannot be added at the moment.')); expect(screen.queryByRole('link', { name: /^Add / })).toBeNull()
+    })
+    it('free on purpose is called Free', async () => {
+      answers['/billing/catalogue'] = { ...sample.catalogue, modules: sample.catalogue.modules.map(m => m.key === 'accountant' ? { ...m, free: true } : m) }; show('/billing/marketplace?q=accountant')
+      const card = (await screen.findByRole('heading', { name: 'Accountant', level: 2 })).closest('li')!
+      expect(card.textContent).toContain('Free'); expect(card.textContent).not.toContain('not set')
+    })
+  })
   it('filters from the address, counts, and clears', async () => {
     show('/billing/marketplace?for=CLIENTS&q=book')
     await waitFor(() => expect(text()).toContain('1 module'))

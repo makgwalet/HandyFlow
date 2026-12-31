@@ -34,7 +34,8 @@ export function ModuleIcon({ module }: { module: Pick<SoldModule, 'icon' | 'colo
 export const StateChip = ({ state }: { state: ModuleState }) => <Chip tone={STATES[state][1]}>{STATES[state][0]}</Chip>
 
 /** Both amounts, the one with VAT at least as large. */
-export function Price({ money, from = false, per = 'month' }: { money: Money | null; from?: boolean; per?: string }) {
+export function Price({ money, from = false, per = 'month', free = false }: { money: Money | null; from?: boolean; per?: string; free?: boolean }) {
+  if (free) return <span className="hf-bill-price">Free</span>
   if (!money) return <span className="hf-bill-muted">Price not set yet</span>
   return (
     <span>

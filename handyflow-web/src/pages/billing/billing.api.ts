@@ -11,7 +11,7 @@ export interface ModuleLink { key: string; name: string; reason: string | null }
 export interface SoldModule {
   key: string; name: string; shortName: string; summary: string | null; description: string | null; icon: string | null; colour: string | null
   category: string | null; audience: 'BUSINESS' | 'CLIENTS'; kind: 'SOLD' | 'CORE' | 'SERVICE'; sortOrder: number
-  price: Money | null; priceFrom: boolean; needsTier: string | null; tiers: Tier[]; needs: ModuleLink[]; worksWith: ModuleLink[]
+  price: Money | null; priceFrom: boolean; free?: boolean; needsTier: string | null; tiers: Tier[]; needs: ModuleLink[]; worksWith: ModuleLink[]
 }
 export interface Plan { code: string; name: string; monthly: Money | null; annual: Money | null; limits: Record<string, number>; seat: Money | null; worker: Money | null }
 export interface Catalogue { currency: string; vatPercent: string; trialDays: number; modules: SoldModule[]; plans: Plan[] }
@@ -19,9 +19,10 @@ export interface Catalogue { currency: string; vatPercent: string; trialDays: nu
 export type ModuleState = 'SUBSCRIBED' | 'ON_TRIAL' | 'AVAILABLE' | 'HIGHER_TIER' | 'SETUP' | 'CANCELLED' | 'INCLUDED'
 export interface Standing {
   key: string; state: ModuleState; charged: boolean; tier: string | null; tierName: string | null; price: Money | null; yearly: boolean; discount: string | null; renewsOn: string | null
-  since: string | null; trialEndsAt: string | null; endsAt: string | null; open: boolean; changeId: string | null; trialUsed: boolean; people: number
+  since: string | null; trialEndsAt: string | null; endsAt: string | null; open: boolean; changeId: string | null; trialUsed: boolean; people: number; offered?: boolean
 }
-export interface Marketplace { modules: Standing[]; suggestions: { key: string; because: string; reason: string }[] }
+/** notOffered: modules this company has or had that nobody can add at the moment. They are not in the public price list. */
+export interface Marketplace { modules: Standing[]; suggestions: { key: string; because: string; reason: string }[]; notOffered?: SoldModule[] }
 
 export interface Line { description: string; gross: string; discount: string; discountSource: string | null; net: string }
 export interface ScheduledChange { id: string; kind: string; moduleKey: string; tier: string | null; effectiveOn: string }
@@ -69,6 +70,9 @@ export const useRemovalImpact = (key: string) => useQuery<RemovalImpact>({ query
 export const useDocuments = (page: number, size: number) => useQuery<Page<BillingDocument>>({ queryKey: ['billing-documents', page, size], queryFn: () => read(`/documents?page=${page}&size=${size}`), placeholderData: p => p })
 export const useHistory = (page: number, size: number) => useQuery<Page<HistoryEvent>>({ queryKey: ['billing-history', page, size], queryFn: () => read(`/history?page=${page}&size=${size}`), placeholderData: p => p })
 export const useDetails = () => useQuery<Details>({ queryKey: ['billing-details'], queryFn: () => read('/details') })
+/** The price list with the modules that only this company still has or had. */
+export const withOwn = (list: SoldModule[] | undefined, mine: Marketplace | undefined): SoldModule[] => [...(list ?? []), ...(mine?.notOffered ?? [])]
+
 /** When the trial would end if the module were added today; null when it is paid from the first day. */
 export const useTrialEnd = (key: string | undefined, enabled: boolean) =>
   useQuery<{ trialEndsAt: string | null }>({ queryKey: ['activation-preview', key], queryFn: () => read(`/modules/${encodeURIComponent(key!)}/activation-preview`), enabled: enabled && !!key, staleTime: 0, gcTime: 0 })

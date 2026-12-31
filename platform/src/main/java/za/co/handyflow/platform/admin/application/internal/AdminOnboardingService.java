@@ -281,6 +281,12 @@ public class AdminOnboardingService {
         List<String> failed = new ArrayList<>();
 
         for (String key : moduleKeys) {
+            // A new company gets only what is offered. For an exception staff use the module switch on the company's own page.
+            if (!jdbc.queryForList("SELECT 1 FROM module_catalogue c WHERE c.key = ? AND NOT (c.active AND c.is_active) AND NOT EXISTS (SELECT 1 FROM tenant_modules m JOIN tenants t ON t.id = m.tenant_id WHERE t.slug = ? AND m.module_key = c.key AND m.status IN ('ACTIVE', 'TRIAL'))",
+                    Integer.class, key, tenantSlug).isEmpty()) {
+                failed.add(key + ": not offered at the moment");
+                continue;
+            }
             try {
                 int updated = jdbc.update("""
                     UPDATE tenant_modules

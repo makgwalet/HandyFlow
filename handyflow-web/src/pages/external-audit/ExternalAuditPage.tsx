@@ -1,5 +1,5 @@
-// External Audit: for the business being audited. It invites its auditors, links its audit firm, answers evidence
-// requests and queries, and builds the audit pack. The audit firm's own workspace is Auditor Practice.
+// Audit Readiness: for the business being audited. It invites its auditors, links its audit firm, answers evidence
+// requests and queries, and builds the audit pack. The audit firm's own workspace is Audit Firm.
 import { useParams } from "react-router-dom"
 import { AuditorAccessSection } from "../settings/AuditorAccessSection"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"

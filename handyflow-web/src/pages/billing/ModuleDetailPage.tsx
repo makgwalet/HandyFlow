@@ -5,7 +5,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { usePermission } from '../../hooks/usePermission'
 import { categoryLabel } from '../../navigation/moduleCatalogue'
 import { MODULE_ROUTES } from '../../navigation/modules'
-import { useCatalogue, useMarketplace, useTrialEnd, useUndo, type ModuleLink, type SoldModule, type Standing } from './billing.api'
+import { useCatalogue, useMarketplace, useTrialEnd, useUndo, withOwn, type ModuleLink, type SoldModule, type Standing } from './billing.api'
 import { dateText, isHeld, plural, rand, stateNote } from './billing.format'
 import { ButtonLink, Failure, Loaded, ModuleIcon, NoRight, Notice, Price, StateChip } from './parts'
 
@@ -15,7 +15,7 @@ export function ModuleDetailPage() {
   return (
     <Loaded query={catalogue} what="this module">{c => (
       <Loaded query={marketplace} what="your applications">{mine => {
-        const m = c.modules.find(x => x.key === moduleKey), s = mine.modules.find(x => x.key === moduleKey)
+        const m = withOwn(c.modules, mine).find(x => x.key === moduleKey), s = mine.modules.find(x => x.key === moduleKey)
         if (!m || !s) return <EmptyState title="We do not have this module" text="It may have been renamed or is no longer sold. If you used it, your records are kept." action={<ButtonLink to="/billing/marketplace">Back to the marketplace</ButtonLink>} />
         return <Detail key={m.key} m={m} s={s} trialDays={c.trialDays} mine={mine.modules} />
       }}</Loaded>
@@ -40,7 +40,7 @@ function Links({ title, links, mine }: { title: string; links: ModuleLink[]; min
 
 function Detail({ m, s, trialDays, mine }: { m: SoldModule; s: Standing; trialDays: number; mine: Standing[] }) {
   const canManage = usePermission('BILLING_MANAGE'), held = isHeld(s), undo = useUndo()
-  const canAdd = canManage && (s.state === 'AVAILABLE' || (s.state === 'CANCELLED' && !s.changeId))
+  const canAdd = canManage && s.offered !== false && (s.state === 'AVAILABLE' || (s.state === 'CANCELLED' && !s.changeId))
   const trial = useTrialEnd(m.key, canAdd)
   const priced = m.tiers.filter(t => t.monthly)
   const [tier, setTier] = useState('')   // nothing is chosen beforehand
@@ -58,10 +58,11 @@ function Detail({ m, s, trialDays, mine }: { m: SoldModule; s: Standing; trialDa
         <p style={{ marginBottom: 14, maxWidth: 720, lineHeight: 1.6 }}>{m.description ?? m.summary}</p>
         <div className="hf-bill-row" style={{ alignItems: 'flex-end' }}>
           <div>
-            {m.kind === 'SOLD' ? <Price money={held && s.price ? s.price : m.price} from={!held && m.priceFrom} per={held && s.yearly ? 'year' : 'month'} /> : <span className="hf-bill-price">{m.kind === 'CORE' ? 'Free with any paid module' : 'Included for every company'}</span>}
+            {m.kind === 'SOLD' && s.offered === false && !s.price && !m.price ? <span className="hf-bill-muted">Not charged</span> : m.kind === 'SOLD' ? <Price money={held && s.price ? s.price : m.price} from={!held && m.priceFrom} per={held && s.yearly ? 'year' : 'month'} free={m.free} /> : <span className="hf-bill-price">{m.kind === 'CORE' ? 'Free with any paid module' : 'Included for every company'}</span>}
             {canAdd && trial.data && <p className="hf-bill-muted">{trial.data.trialEndsAt ? `Free until ${dateText(trial.data.trialEndsAt)}. One trial for each module.` : 'You have used the free trial, so it is charged from the day you add it.'}</p>}
             {s.state === 'AVAILABLE' && !canAdd && <p className="hf-bill-muted">The first {plural(trialDays, 'day')} are free.</p>}
             {note && <p className="hf-bill-muted">{note}</p>}
+            {s.offered === false && <p className="hf-bill-muted">{!held ? 'It cannot be added at the moment.' : s.trialEndsAt ? 'It cannot be added again at the moment. To keep using it after the trial, write to support@handyflow.co.za.' : 'It is not offered to new customers. You keep it. If you remove it, you cannot add it again at the moment.'}</p>}
           </div>
           <div className="hf-bill-actions">
             {canAdd && <ButtonLink to={change('ADD_MODULE')} kind="primary">Add {m.shortName}</ButtonLink>}

@@ -1,5 +1,5 @@
-// Auditor Practice: the audit firm's own workspace (clients, engagements, methodology, quality, firm profile).
-// The business being audited uses External Audit instead.
+// Audit Firm: the audit firm's own workspace (clients, engagements, methodology, quality, firm profile).
+// The business being audited uses Audit Readiness instead.
 import { Navigate, useParams } from "react-router-dom"
 import ClientsTab from "../auditpractice/ClientsTab"
 import FirmTab from "../auditpractice/FirmTab"
@@ -28,7 +28,7 @@ export default function AuditorPracticePage() {
 }
 
 const FIRM_SECTIONS = ["engagements", "clients", "methodology", "quality", "inspection", "firm"]
-/** "engagements" is also a section of External Audit (the business's own audit engagements), so there it stays where it is. */
+/** "engagements" is also a section of Audit Readiness (the business's own audit engagements), so there it stays where it is. */
 const MOVED_FROM_EXTERNAL_AUDIT = FIRM_SECTIONS.filter(s => s !== "engagements")
 
 /** The firm workspace lived at /audit-practice, then under /external-audit; old links and bookmarks go to the same section here. */
@@ -37,7 +37,7 @@ export function AuditPracticeRedirect() {
   return <Navigate replace to={`/auditor-practice/${section ?? "engagements"}`} />
 }
 
-/** /external-audit/<firm section> was the firm workspace; send those links to Auditor Practice. Other sections stay in External Audit. */
+/** /external-audit/<firm section> was the firm workspace; send those links to Audit Firm. Other sections stay in Audit Readiness. */
 export function ExternalAuditFirmSectionRedirect({ section, children }: { section?: string; children: React.ReactNode }) {
   if (section && MOVED_FROM_EXTERNAL_AUDIT.includes(section)) return <Navigate replace to={`/auditor-practice/${section}`} />
   return <>{children}</>

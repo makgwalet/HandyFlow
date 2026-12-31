@@ -84,8 +84,8 @@ function PriceModal({ module: mod, onClose, onSaved }: {
             </div>
           )}
           <div style={{ marginTop: 10, padding: '10px 12px', background: '#1A202C', border: '1px solid #2D3748', borderRadius: 8, fontSize: 12, color: '#718096', lineHeight: 1.6 }}>
-            Someone else must approve it first; until then nothing changes. It applies to <strong style={{ color: '#F7FAFC' }}>new activations only</strong>.
-            Existing subscribers retain their current price until you explicitly migrate them.
+            Someone else must approve it first; until then nothing changes. After that it applies to <strong style={{ color: '#F7FAFC' }}>every company without an agreed price</strong>,
+            existing ones too, from their next invoice. Give them written notice first.
           </div>
         </div>
         {error && (
@@ -116,6 +116,12 @@ export function AdminModulesPage() {
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok }); setTimeout(() => setToast(null), 4000)
   }
+
+  const offer = useMutation({
+    mutationFn: (m: { key: string; name: string; offered: boolean }) => adminApi.post(`/modules/${m.key}/${m.offered ? 'deactivate' : 'activate'}`),
+    onSuccess: (_r, m) => { qc.invalidateQueries({ queryKey: ['admin-module-catalogue'] }); showToast(m.offered ? `${m.name} is hidden. Companies that have it keep it.` : `${m.name} can be added again`) },
+    onError: (e: { response?: { data?: { message?: string } } }) => showToast(e.response?.data?.message || 'That did not work. Nothing was changed.', false),
+  })
 
   const { data: mrr = [], isLoading, refetch } = useQuery<any[]>({
     queryKey: ['admin-module-catalogue'],
@@ -230,6 +236,8 @@ export function AdminModulesPage() {
                           <td style={{ padding: '12px 16px' }}>
                             <div style={{ fontWeight: 700, color: '#F7FAFC' }}>{m.name}</div>
                             <div style={{ fontSize: 11, color: '#4A5568', fontFamily: 'monospace' }}>{m.key}</div>
+                            {m.kind === 'SOLD' && !m.offered && <div style={{ fontSize: 11, color: '#F6AD55', marginTop: 2 }}>Hidden{monthlyPrice > 0 ? '' : ', no price'}</div>}
+                            {m.free_reason && <div style={{ fontSize: 11, color: '#68D391', marginTop: 2 }}>Free on purpose: {m.free_reason}</div>}
                           </td>
                           <td style={{ padding: '12px 16px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -250,6 +258,12 @@ export function AdminModulesPage() {
                               style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', background: '#1A202C', border: '1px solid #2D3748', borderRadius: 6, cursor: 'pointer', color: '#718096', fontSize: 11 }}>
                               <Edit3 size={11} /> Price
                             </button>
+                            {m.kind === 'SOLD' && (
+                              <button onClick={() => offer.mutate(m)} disabled={offer.isPending} aria-label={`${m.offered ? 'Hide' : 'Offer'} ${m.name}`}
+                                style={{ marginTop: 6, padding: '5px 10px', background: '#1A202C', border: '1px solid #2D3748', borderRadius: 6, cursor: 'pointer', color: '#718096', fontSize: 11 }}>
+                                {m.offered ? 'Hide' : 'Offer'}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       )

@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -44,6 +45,7 @@ class ModuleTrialTest {
         ModuleCatalogue fleet = mock(ModuleCatalogue.class);
         when(fleet.getName()).thenReturn("Fleet");
         when(fleet.isSold()).thenReturn(true);
+        when(fleet.isOnSale()).thenReturn(true);
         when(fleet.getMonthlyPrice()).thenReturn(new BigDecimal("299"));
         when(catalogue.findByKey("fleet")).thenReturn(Optional.of(fleet));
         when(discounts.resolveAndRecordDiscount(any(), any(), any(), any(), any())).thenReturn(new DiscountFacade.DiscountOutcome(null, null));
@@ -168,7 +170,21 @@ class ModuleTrialTest {
 
         new ModuleTrialExpiryService(jdbc, ending, recipients, email).endExpiredTrials();
 
-        verify(email, times(1)).send(eq("owner@zeta.co.za"), eq("Your free trial of Fleet has ended"), argThat((String h) -> h.contains("Zeta") && !h.contains("nvoicing")));
+        verify(email, times(1)).send(eq("owner@zeta.co.za"), eq("Your free trial of Fleet has ended"), argThat((String h) -> h.contains("Zeta") && !h.contains("nvoicing") && !h.contains("cannot be added")));
+    }
+
+    @Test @DisplayName("A module that is not offered cannot be started, and whoever has it keeps it")
+    void notOfferedMeansNotAdded() {
+        ModuleCatalogue hidden = mock(ModuleCatalogue.class);
+        when(hidden.isSold()).thenReturn(true);
+        when(hidden.menuName()).thenReturn("Accountant");
+        when(catalogue.findByKey("fleet")).thenReturn(Optional.of(hidden));
+        companyTrialEnds(null); has(null);
+        assertThatThrownBy(() -> service.activateModule(tenant, "fleet", null, null)).hasMessage("Accountant cannot be added at the moment");
+        verify(modules, never()).save(any());
+        has(TenantModule.createTrial(id, "fleet", in(9)));
+        assertThat(service.activateModule(tenant, "fleet", null, null).status()).isEqualTo("TRIAL");
+        assertThat(za.co.handyflow.platform.shared.EmailTemplates.moduleTrialEnded("Zeta", List.of("Accountant"), List.of("Accountant"))).contains("Accountant cannot be added in Billing");
     }
 
     @Test @DisplayName("The job runs under a lease")

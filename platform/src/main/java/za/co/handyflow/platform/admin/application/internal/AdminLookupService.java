@@ -266,7 +266,7 @@ public class AdminLookupService {
     public List<Map<String, Object>> getModuleCatalogue() {
         return jdbc.queryForList("""
             SELECT key, name, description, monthly_price, icon, category,
-                   sort_order, is_active, admin_notes
+                   sort_order, is_active, free_reason, admin_notes
             FROM module_catalogue
             ORDER BY sort_order, name
             """);
@@ -285,6 +285,9 @@ public class AdminLookupService {
     @Transactional
     public void setModuleActive(String moduleKey, boolean active,
                                  UUID adminId, String adminEmail) {
+        // The database refuses it too (ck_module_price_or_reason).
+        if (active && !jdbc.queryForList("SELECT 1 FROM module_catalogue WHERE key = ? AND kind = 'SOLD' AND active AND monthly_price <= 0 AND free_reason IS NULL", Integer.class, moduleKey).isEmpty())
+            throw new HandyFlowException("This module has no price yet. Propose one and have it approved, then offer it.", org.springframework.http.HttpStatus.CONFLICT, "PRICE_REQUIRED");
         jdbc.update("""
             UPDATE module_catalogue SET is_active = ? WHERE key = ?
             """, active, moduleKey);
@@ -324,13 +327,13 @@ public class AdminLookupService {
         jdbc.update("""
             INSERT INTO module_catalogue
                 (key, name, description, monthly_price, icon, category, sort_order, is_active)
-            VALUES (?, ?, ?, 0, ?, ?, ?, ?)
+            VALUES (?, ?, ?, 0, ?, ?, ?, FALSE)
             """,
                 key, name, description,
                 icon != null ? icon : "Package",
                 category != null ? category : "OTHER",
-                sortOrder != null ? sortOrder : 999, !priced);
-        // A price needs a second person (V1537): the module is offered once someone else has approved it.
+                sortOrder != null ? sortOrder : 999);
+        // A price needs a second person (V1537): the module is offered once someone else has approved it. Without a price it is not offered at all (V1545).
         if (priced) prices.proposeFirst(adminId, adminEmail, key, monthlyPrice);
 
         EntitlementChanges.everyone();

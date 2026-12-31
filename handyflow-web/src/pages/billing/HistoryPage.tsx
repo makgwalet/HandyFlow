@@ -2,7 +2,7 @@
 import { DataGrid, type Column } from '../../components/ui/DataGrid'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { useGrid } from '../../components/ui/grid'
-import { useCatalogue, useHistory, type HistoryEvent } from './billing.api'
+import { useCatalogue, useHistory, useMarketplace, withOwn, type HistoryEvent } from './billing.api'
 import { dateText, eventText, rand } from './billing.format'
 import { ButtonLink } from './parts'
 
@@ -15,8 +15,8 @@ function Effect({ e }: { e: HistoryEvent }) {
 }
 
 export function HistoryPage() {
-  const grid = useGrid(), history = useHistory(grid.page, grid.size), catalogue = useCatalogue()
-  const name = (key: string) => catalogue.data?.modules.find(m => m.key === key)?.shortName ?? key
+  const grid = useGrid(), history = useHistory(grid.page, grid.size), catalogue = useCatalogue(), marketplace = useMarketplace()
+  const name = (key: string) => withOwn(catalogue.data?.modules, marketplace.data).find(m => m.key === key)?.shortName ?? key
   const columns: Column<HistoryEvent>[] = [
     { key: 'what', title: 'What', cell: e => <>{eventText(e, name)}{e.after?.effectiveOn && e.kind !== 'CHANGE_UNDONE' && <span className="sub">From {dateText(e.after.effectiveOn)}</span>}{e.reason && e.actor === 'CUSTOMER' && <span className="sub">“{e.reason}”</span>}</> },
     { key: 'when', title: 'When', cell: e => `${dateText(e.at)}, ${time(e.at)}` },

@@ -134,9 +134,10 @@ function OptionsMissing({ query }: { query: { data?: unknown; isError: boolean; 
 
 /** The ones that fit the kind of business first; the rest behind a button, with a box to search. Checkboxes, so that a keyboard and a screen reader can use them. */
 function Modules({ all, suggested, kind, most, chosen, choose }: { all: CatalogueModule[]; suggested: string[]; kind: string | undefined; most: number; chosen: string[]; choose: (keys: string[]) => void }) {
-  const [everything, setEverything] = useState(false)
+  const [more, setMore] = useState(false)
   const [words, setWords] = useState('')
   const { fits, others } = sortForBusiness(soldModules(all), suggested)
+  const everything = more || fits.length === 0   // nothing to suggest: show the list at once
   const found = others.filter(m => `${m.name} ${m.shortName} ${m.summary ?? ''}`.toLowerCase().includes(words.trim().toLowerCase()))
   const full = chosen.length >= most
   const card = (m: CatalogueModule) => {
@@ -144,20 +145,20 @@ function Modules({ all, suggested, kind, most, chosen, choose }: { all: Catalogu
     return (
       <label key={m.key} className="hf-choice">
         <input type="checkbox" checked={on} disabled={!on && full} onChange={() => choose(on ? chosen.filter(k => k !== m.key) : [...chosen, m.key])} />
-        <span><ModuleIcon module={m} /><span><strong>{m.shortName}</strong>{m.summary && <small>{m.summary}</small>}<small className="price">{priceLabel(m.monthlyPrice)}</small></span></span>
+        <span><ModuleIcon module={m} /><span><strong>{m.shortName}</strong>{m.summary && <small>{m.summary}</small>}<small className="price">{priceLabel(m.monthlyPrice, m.free)}</small></span></span>
       </label>
     )
   }
   return <>
-    <fieldset><legend>{kind ? `Often used: ${kind.toLowerCase()}` : 'Often used'}</legend><div className="hf-mods">{fits.map(card)}</div></fieldset>
+    {fits.length > 0 && <fieldset><legend>{kind ? `Often used: ${kind.toLowerCase()}` : 'Often used'}</legend><div className="hf-mods">{fits.map(card)}</div></fieldset>}
     {everything ? (
       <fieldset>
-        <legend>All other modules</legend>
+        <legend>{fits.length > 0 ? 'All other modules' : 'All modules'}</legend>
         <TextField label="Search modules" type="search" value={words} onChange={setWords} />
         <div className="hf-mods">{found.map(card)}</div>
         {found.length === 0 && <p role="status">Nothing found for "{words}".</p>}
       </fieldset>
-    ) : <div><button type="button" className="hf-btn secondary" onClick={() => setEverything(true)}><Search size={15} aria-hidden="true" />Show all {others.length} other modules</button></div>}
+    ) : <div><button type="button" className="hf-btn secondary" onClick={() => setMore(true)}><Search size={15} aria-hidden="true" />Show all {others.length} other modules</button></div>}
     <p role="status" className="hint">{chosen.length === 0 ? 'Nothing chosen yet. You may also choose later.' : `${chosen.length} of ${most} chosen.${full ? ' Take one away to choose another.' : ''}`}</p>
   </>
 }

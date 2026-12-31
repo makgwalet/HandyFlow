@@ -109,6 +109,7 @@ class SignUpIntegrationTest {
         refused("VALIDATION_FAILED", () -> registration.register(form("Zeta", mail, "5", List.of(), null), null));
         refused("VALIDATION_FAILED", () -> registration.register(form("Zeta", mail, "1", List.of("fuel", "fleet", "hr", "clinic"), null), null));
         refused("VALIDATION_FAILED", () -> registration.register(form("Zeta", mail, "1", List.of("projects"), null), null));   // not sold
+        refused("VALIDATION_FAILED", () -> registration.register(form("Zeta", mail, "1", List.of("accountant"), null), null));   // not offered, V1545
         refused("VALIDATION_FAILED", () -> registration.register(form("Zeta", mail, "1", List.of("nonsense"), null), null));
         RegistrationRequest f = form("Zeta", mail, "1", List.of(), null);
         refused("VALIDATION_FAILED", () -> registration.register(new RegistrationRequest(f.fullName(), mail, f.password(), "Zeta", null, "PIRATES", "1", null, f.acceptedDocuments(), null, null), null));
@@ -280,6 +281,7 @@ class SignUpIntegrationTest {
         assertEquals(List.of("1", "2-10", "11-50", "51-250", "250+"), o.sizeBands());
         assertEquals(3, o.mostModules());
         Set<String> sold = Set.copyOf(jdbc.queryForList("SELECT key FROM module_catalogue WHERE kind = 'SOLD' AND active AND is_active", String.class));
-        for (Registration.BusinessType t : o.businessTypes()) assertTrue(!t.suggested().isEmpty() && sold.containsAll(t.suggested()), t.code() + t.suggested());
+        for (Registration.BusinessType t : o.businessTypes()) assertTrue((!t.suggested().isEmpty() || t.code().equals("RECRUITMENT")) && sold.containsAll(t.suggested()), t.code() + t.suggested());   // the only module for a recruitment agency has no price yet
+        assertTrue(sold.contains("bookkeeping") && !sold.contains("accountant") && !sold.contains("recruitmentagency"));
     }
 }

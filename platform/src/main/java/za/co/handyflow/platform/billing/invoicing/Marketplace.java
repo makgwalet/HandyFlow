@@ -36,20 +36,21 @@ public class Marketplace {
      * @param renewsOn    first day of the next period that is charged; null on trial, or when it is not charged or has been cancelled
      * @param endsAt      set for a cancelled module: when access ends or ended @param open true when it can still be used
      * @param changeId    the change that is waiting, to undo it @param trialUsed no free trial any more
-     * @param people      people whose role holds rights in the module
+     * @param people      people whose role holds rights in the module @param offered false when it cannot be added at the moment; whoever has it keeps it
      */
     public record Entry(String key, State state, boolean charged, String tier, String tierName, Money price, boolean yearly, String discount, String renewsOn, Instant since, Instant trialEndsAt, Instant endsAt, boolean open,
-                        UUID changeId, boolean trialUsed, int people) {}
+                        UUID changeId, boolean trialUsed, int people, boolean offered) {}
 
     /** Never switched on by itself. @param because a module the company has */
     public record Suggestion(String key, String because, String reason) {}
 
-    public record View(List<Entry> modules, List<Suggestion> suggestions) {}
+    /** @param notOffered names and texts of modules that this company has or had and that are not in the price list */
+    public record View(List<Entry> modules, List<Suggestion> suggestions, List<SubscriptionCatalogue.Module> notOffered) {}
 
     static final int MOST_SUGGESTIONS = 3;
 
     static final String SQL = """
-            SELECT c.key, c.kind, c.min_platform_tier, t.status, t.trial_ends_at, t.access_until, t.activated_at, COALESCE(t.legacy_access, FALSE) AS legacy_access
+            SELECT c.key, c.kind, c.min_platform_tier, t.status, t.trial_ends_at, t.access_until, t.activated_at, COALESCE(t.legacy_access, FALSE) AS legacy_access, (c.active AND c.is_active) AS offered
               FROM module_catalogue c LEFT JOIN tenant_modules t ON t.module_key = c.key AND t.tenant_id = ?
              WHERE (c.active AND c.is_active) OR t.id IS NOT NULL ORDER BY c.sort_order, c.name
             """;
@@ -66,8 +67,9 @@ public class Marketplace {
     private final ModuleImpact impact;
     private final InvoiceEngine engine;
     private final Clock clock;
+    private final SubscriptionCatalogue catalogue;
 
-    private record Row(String key, String kind, String minTier, String status, Instant trialEndsAt, Instant accessUntil, Instant since, boolean legacy) {}
+    private record Row(String key, String kind, String minTier, String status, Instant trialEndsAt, Instant accessUntil, Instant since, boolean legacy, boolean offered) {}
 
     /** Not in a transaction, see {@link ModuleImpact}. */
     public View of(UUID tenant) {
@@ -84,7 +86,7 @@ public class Marketplace {
         List<Entry> out = new ArrayList<>();
         Set<String> has = new HashSet<>(), free = new HashSet<>();
         for (Row r : jdbc.query(SQL, (rs, i) -> new Row(rs.getString("key"), rs.getString("kind"), rs.getString("min_platform_tier"), rs.getString("status"), instant(rs.getTimestamp("trial_ends_at")),
-                instant(rs.getTimestamp("access_until")), instant(rs.getTimestamp("activated_at")), rs.getBoolean("legacy_access")), tenant)) {
+                instant(rs.getTimestamp("access_until")), instant(rs.getTimestamp("activated_at")), rs.getBoolean("legacy_access"), rs.getBoolean("offered")), tenant)) {
             boolean trial = "TRIAL".equals(r.status()) && r.trialEndsAt() != null && r.trialEndsAt().isAfter(now), held = "ACTIVE".equals(r.status()) || trial || r.legacy();
             State state = !"SOLD".equals(r.kind()) ? State.INCLUDED
                     : held ? (impact.started(tenant, r.key()).orElse(true) ? (trial ? State.ON_TRIAL : State.SUBSCRIBED) : State.SETUP)
@@ -99,9 +101,9 @@ public class Marketplace {
                     line == null ? null : Money.of(InvoiceMath.totals(line.net(), reader.vatFraction()), null), line != null && line.every() == BillingLine.Every.YEAR, line == null ? null : line.discountSource(),
                     line == null || trial ? null : (t != null ? t.periodEnd() : today.withDayOfMonth(1).plusMonths(1)).toString(),
                     held ? r.since() : null, trial ? r.trialEndsAt() : null, ends, held || state == State.INCLUDED || (ends != null && ends.isAfter(now)), waiting.get(r.key()),
-                    r.status() != null && !"LEGACY".equals(r.status()), people.getOrDefault(r.key(), 0)));
+                    r.status() != null && !"LEGACY".equals(r.status()), people.getOrDefault(r.key(), 0), r.offered()));
         }
-        return new View(out, suggestions(has, free));
+        return new View(out, suggestions(has, free), catalogue.notOffered(out.stream().filter(e -> !e.offered()).map(Entry::key).toList()));
     }
 
     private List<Suggestion> suggestions(Set<String> has, Set<String> free) {

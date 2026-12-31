@@ -118,6 +118,7 @@ public class ModuleService {
                 log.info("Module {} already active for tenant={}", moduleKey, tenantId);
                 return toTenantModuleResponse(module, tenantId);
             }
+            mustBeOnSale(catalogue);
             if (module.isLegacyOnly()) {
                 Instant now = Instant.now(), trialEnd = trialEnd(tenantId, now);
                 module.startFirst(trialEnd.isAfter(now) ? trialEnd : null);
@@ -126,6 +127,7 @@ public class ModuleService {
                 module.activate();
             }
         } else {
+            mustBeOnSale(catalogue);
             Instant now = Instant.now(), trialEnd = trialEnd(tenantId, now);
             module = trialEnd.isAfter(now)
                     ? TenantModule.createTrial(tenantId.getValue(), moduleKey, trialEnd)
@@ -164,6 +166,11 @@ public class ModuleService {
         String tier = jdbc.queryForObject("SELECT usage_tier FROM tenants WHERE id = ?", String.class, tenantId.getValue());
         if (tierTooLow(tier, m.getMinPlatformTier()))
             throw new HandyFlowException(m.menuName() + " needs a higher HandyFlow plan", HttpStatus.FORBIDDEN, "TIER_REQUIRED");
+    }
+
+    /** Only for adding. Whoever has the module keeps it, and a removal that has not started can still be taken back (ChangeService.undo). */
+    private static void mustBeOnSale(ModuleCatalogue m) {
+        if (!m.isOnSale()) throw new HandyFlowException(m.menuName() + " cannot be added at the moment", HttpStatus.CONFLICT, "MODULE_NOT_OFFERED");
     }
 
     private static final List<String> TIERS = List.of("STARTER", "GROWTH", "BUSINESS", "ENTERPRISE");
@@ -239,6 +246,10 @@ public class ModuleService {
     public String moduleName(String moduleKey) {
         return catalogueRepo.findByKey(moduleKey).map(ModuleCatalogue::getName).orElse(moduleKey);
     }
+
+    /** Cannot be added at the moment; see V1545. */
+    @Transactional(readOnly = true)
+    public boolean notOffered(String moduleKey) { return catalogueRepo.findByKey(moduleKey).filter(m -> !m.isOnSale()).isPresent(); }
 
     @Transactional
     public void activateModules(TenantId tenantId, List<String> moduleKeys, UUID activatedBy) {
@@ -347,7 +358,7 @@ public class ModuleService {
         return new ModuleCatalogueResponse(m.getId(), m.getKey(), m.getName(),
                 m.getDescription(), m.getMonthlyPrice(), m.getCurrency(),
                 m.getIcon(), m.getCategory(), m.getSortOrder(), trial.days(),
-                m.menuName(), m.getSummary(), m.getColour(), m.getKind(), m.getAudience(), m.isAtSignup());
+                m.menuName(), m.getSummary(), m.getColour(), m.getKind(), m.getAudience(), m.isAtSignup(), m.isFreeOnPurpose());
     }
 
     private TenantModuleResponse toTenantModuleResponse(TenantModule m,

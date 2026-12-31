@@ -49,7 +49,7 @@ public class ModuleTrialExpiryService {
         List<String> names = endedKeys.stream().filter(k -> ModuleRules.kind(k) == ModuleRules.Kind.PAID).map(modules::moduleName).sorted().toList();
         if (names.isEmpty()) return;
         String company = jdbc.queryForList("SELECT name FROM tenants WHERE id = ?", String.class, tenant.getValue()).stream().findFirst().orElse("your business");
-        String html = EmailTemplates.moduleTrialEnded(company, names);
+        String html = EmailTemplates.moduleTrialEnded(company, names, endedKeys.stream().filter(modules::notOffered).map(modules::moduleName).sorted().toList());
         String subject = names.size() == 1 ? "Your free trial of " + names.get(0) + " has ended" : "Your free trial of " + names.size() + " HandyFlow modules has ended";
         recipients.resolveBillingRecipients(tenant).forEach(r -> {
             try {

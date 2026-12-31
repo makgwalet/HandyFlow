@@ -13,11 +13,11 @@ import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '../api/client'
 import { moduleKeys } from '../api/queryKeys'
 
-/** One row of GET /api/v1/billing/modules. monthlyPrice is before VAT; 0 means that no price was decided yet. */
+/** One row of GET /api/v1/billing/modules. monthlyPrice is before VAT; 0 means that no price was decided yet, unless free is true. */
 export interface CatalogueModule {
   key: string; name: string; shortName: string; summary: string | null; description: string | null
   icon: string | null; colour: string | null; category: string | null
-  kind: 'SOLD' | 'CORE' | 'SERVICE'; audience?: 'BUSINESS' | 'CLIENTS'; atSignup?: boolean
+  kind: 'SOLD' | 'CORE' | 'SERVICE'; audience?: 'BUSINESS' | 'CLIENTS'; atSignup?: boolean; free?: boolean
   monthlyPrice: number | string; sortOrder: number; trialDays?: number
 }
 

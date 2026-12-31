@@ -81,6 +81,7 @@ class BillingCentreIntegrationTest {
     @Autowired ModuleService modules;
     @Autowired ModuleImpact impact;
     @Autowired TenantBillingDetails details;
+    @Autowired za.co.handyflow.platform.admin.application.internal.PriceProposals prices;
 
     final UUID id = UUID.randomUUID(), other = UUID.randomUUID(), user = UUID.randomUUID();
     Actor ann, ben;
@@ -134,7 +135,7 @@ class BillingCentreIntegrationTest {
     @Test @DisplayName("Every catalogue row has a name for menus, an icon, a line of use and a description; prices come with and without VAT")
     void theCatalogueIsComplete() {
         SubscriptionCatalogue.View v = catalogue.view();
-        assertTrue(v.modules().size() >= 44);   // 46 rows, the two insurance modules are not sold
+        assertTrue(v.modules().size() >= 34);   // 46 rows; the two insurance modules and the ten without a price are not offered (V1545)
         for (SubscriptionCatalogue.Module m : v.modules()) {
             if (m.summary() == null) continue;   // made by another test
             assertFalse(m.shortName().isBlank() || m.icon().isBlank() || m.summary().isBlank() || m.description().isBlank(), m.key());
@@ -143,11 +144,10 @@ class BillingCentreIntegrationTest {
         assertEquals("299.00", module("fleet").price().exVat());
         assertEquals("44.85", module("fleet").price().vat());
         assertEquals("343.85", module("fleet").price().incVat());
-        assertNull(module("accountant").price(), "no price is decided, which is not the same as free");
         assertNull(module("invoicing").price());
         assertEquals("CORE", module("crm").kind());
         assertEquals("SERVICE", module("ap").kind());
-        assertTrue(module("debtcollection").needs().stream().anyMatch(l -> l.key().equals("invoicing")));
+        assertTrue(catalogue.notOffered(List.of("debtcollection")).get(0).needs().stream().anyMatch(l -> l.key().equals("invoicing")));
         assertTrue(module("fuel").worksWith().stream().anyMatch(l -> l.key().equals("fleet")));
         assertTrue(module("contracting").worksWith().stream().anyMatch(l -> l.key().equals("earthmoving")), "true both ways");
         SubscriptionCatalogue.Plan growth = v.plans().stream().filter(p -> p.code().equals("GROWTH")).findFirst().orElseThrow();
@@ -212,6 +212,115 @@ class BillingCentreIntegrationTest {
         assertEquals(new Marketplace.Suggestion("fleet", "fuel", "Fleet adds trips, services and running costs for each vehicle."), s.get(0));
         assertTrue(s.stream().noneMatch(x -> x.key().equals("fuel")));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM tenant_modules WHERE tenant_id = ? AND module_key = 'fleet'", Integer.class, id));
+    }
+
+    // ── Modules that are not offered (V1545) ─────────────────────────────────────
+
+    static final List<String> HIDDEN = List.of("accountant", "auditpractice", "bookingagency", "collectionsagency", "debtcollection", "externalaudit", "internal-audit", "legalcompliance", "payrollbureau", "recruitmentagency");
+
+    private String status(String key) { return jdbc.queryForObject("SELECT status FROM tenant_modules WHERE tenant_id = ? AND module_key = ?", String.class, id, key); }
+
+    @Test @DisplayName("Build check: a sold module that is offered has a price, or is on the list of agreed free modules with its reason")
+    void nothingIsOfferedAtR0ByAccident() {
+        assertEquals(List.of(), jdbc.queryForList("SELECT key FROM module_catalogue WHERE kind = 'SOLD' AND active AND is_active AND monthly_price <= 0 AND free_reason IS NULL", String.class));
+        for (String k : HIDDEN) assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update("UPDATE module_catalogue SET is_active = TRUE WHERE key = ?", k), k);
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update("UPDATE module_catalogue SET monthly_price = 0 WHERE key = 'fleet'"));
+    }
+
+    @Test @DisplayName("Staff cannot price an offered module at R0; an approved price of a hidden module does not offer it by itself")
+    void staffCannotMakeR0() {
+        assertEquals("PRICE_REQUIRED", assertThrows(HandyFlowException.class, () -> prices.propose(ann.id(), ann.email(), "fleet", java.math.BigDecimal.ZERO, null)).getErrorCode());
+        UUID p = prices.propose(ann.id(), ann.email(), "accountant", new java.math.BigDecimal("499"), null);
+        prices.approve(ben.id(), ben.email(), p);
+        try {
+            assertTrue(catalogue.view().modules().stream().noneMatch(m -> m.key().equals("accountant")));
+        } finally {
+            jdbc.update("UPDATE module_catalogue SET monthly_price = 0 WHERE key = 'accountant'");
+        }
+    }
+
+    @Test @DisplayName("New company: a hidden module is not in the price list, not suggested, and is refused when somebody asks for it directly")
+    void newCompanyCannotGetAHiddenModule() {
+        for (String k : HIDDEN) {
+            assertTrue(catalogue.view().modules().stream().noneMatch(m -> m.key().equals(k)), k);
+            assertTrue(modules.getCatalogue().stream().noneMatch(m -> m.key().equals(k)), k);
+            assertTrue(marketplace.of(id).modules().stream().noneMatch(m -> m.key().equals(k)), k);
+            assertEquals("MODULE_NOT_OFFERED", assertThrows(HandyFlowException.class, () -> change(Kind.ADD_MODULE, k)).getErrorCode(), k);
+            assertEquals("MODULE_NOT_OFFERED", assertThrows(HandyFlowException.class, () -> modules.activateModule(TenantId.of(id), k, null, user)).getErrorCode(), k);
+        }
+        modules.activateModules(TenantId.of(id), HIDDEN, user);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM tenant_modules WHERE tenant_id = ?", Integer.class, id));
+        assertEquals(List.of(), marketplace.of(id).notOffered());
+    }
+
+    @Test @DisplayName("Existing company: it keeps the module, sees its name, can remove it, take that back, and cannot add it again once it is gone")
+    void existingCompanyKeepsAHiddenModule() {
+        has("fuel", "auditpractice");
+        Marketplace.Entry e = entry("auditpractice");
+        assertTrue(e.open() && !e.offered() && e.state() != State.CANCELLED);
+        assertEquals("Audit Firm", marketplace.of(id).notOffered().get(0).shortName());
+        assertTrue(entry("fuel").offered());
+        assertEquals("ACTIVE", modules.activateModule(TenantId.of(id), "auditpractice", null, user).status(), "asking again for what it has changes nothing");
+
+        ChangeService.Result r = change(Kind.REMOVE_MODULE, "auditpractice");
+        assertEquals("CANCELLED", status("auditpractice"));
+        assertTrue(entry("auditpractice").open(), "until the end of the month");
+        changes.undo(id, UUID.fromString(r.changes().get(0).id().toString()), user);
+        assertEquals("ACTIVE", status("auditpractice"));
+
+        change(Kind.REMOVE_MODULE, "auditpractice");
+        clock.to("2027-03-02T09:00");
+        changes.applyDue();
+        assertEquals("MODULE_NOT_OFFERED", assertThrows(HandyFlowException.class, () -> change(Kind.ADD_MODULE, "auditpractice")).getErrorCode());
+        assertEquals("CANCELLED", status("auditpractice"));
+    }
+
+    @Test @DisplayName("Existing company: hiding a module does not change what it pays")
+    void hidingChangesNoInvoice() {
+        has("fuel", "auditpractice");
+        assertEquals(List.of("fuel"), marketplace.of(id).modules().stream().filter(m -> m.price() != null).map(Marketplace.Entry::key).toList());
+        assertEquals("349.00", entry("fuel").price().exVat());
+    }
+
+    @Test @DisplayName("A trial of a hidden module runs to the date it was given")
+    void aRunningTrialStays() {
+        jdbc.update("INSERT INTO tenant_modules (tenant_id, module_key, status, activated_at, trial_ends_at) VALUES (?, 'bookingagency', 'TRIAL', now(), now() + interval '20 days')", id);
+        Timestamp until = jdbc.queryForObject("SELECT trial_ends_at FROM tenant_modules WHERE tenant_id = ? AND module_key = 'bookingagency'", Timestamp.class, id);
+        assertTrue(modules.activateModule(TenantId.of(id), "bookingagency", null, user).accessible());
+        assertEquals("TRIAL", status("bookingagency"));
+        assertEquals(until, jdbc.queryForObject("SELECT trial_ends_at FROM tenant_modules WHERE tenant_id = ? AND module_key = 'bookingagency'", Timestamp.class, id));
+    }
+
+    @Test @DisplayName("Free on purpose: it is offered as free, can be added and is never charged")
+    void freeOnPurpose() {
+        jdbc.update("UPDATE module_catalogue SET free_reason = 'Test: agreed by the owner', is_active = TRUE WHERE key = 'legalcompliance'");
+        try {
+            assertTrue(module("legalcompliance").free());
+            assertNull(module("legalcompliance").price());
+            assertFalse(module("fleet").free());
+            assertTrue(modules.getCatalogue().stream().filter(m -> m.key().equals("legalcompliance")).findFirst().orElseThrow().free());
+            tried("legalcompliance");
+            assertEquals("0.00", change(Kind.ADD_MODULE, "legalcompliance").chargeNow().exVat());
+            assertEquals("ACTIVE", status("legalcompliance"));
+        } finally {
+            jdbc.update("UPDATE module_catalogue SET free_reason = NULL, is_active = FALSE WHERE key = 'legalcompliance'");
+        }
+    }
+
+    @Test @DisplayName("The pilot prices are proposals: recorded with their units, not approved, and no customer can choose one")
+    void pilotPricesAreNotOnSale() {
+        assertEquals(40, jdbc.queryForObject("SELECT count(*) FROM module_tier_prices WHERE note LIKE 'V1545%'", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM module_tier_prices WHERE note LIKE 'V1545%' AND approved", Integer.class));
+        has("accountant");
+        assertTrue(marketplace.of(id).notOffered().get(0).tiers().stream().allMatch(t -> t.monthly() == null));
+        assertEquals("TIER_NOT_ON_SALE", assertThrows(HandyFlowException.class, () -> changes.preview(id, List.of(new Request(Kind.CHANGE_TIER, "accountant", "GROWTH", null, null, null)), user)).getErrorCode());
+        // Moving up must become cheaper before the next tier's included number is reached.
+        assertEquals(List.of(), jdbc.queryForList("""
+            SELECT a.module_key || ' ' || a.tier_code FROM module_tier_prices a JOIN module_tiers ta ON ta.module_key = a.module_key AND ta.tier_code = a.tier_code
+              JOIN LATERAL (SELECT b.amount, b.units_included FROM module_tier_prices b JOIN module_tiers tb ON tb.module_key = b.module_key AND tb.tier_code = b.tier_code
+                             WHERE b.module_key = a.module_key AND b.note LIKE 'V1545%' AND tb.sort_order > ta.sort_order ORDER BY tb.sort_order LIMIT 1) n ON TRUE
+             WHERE a.note LIKE 'V1545%' AND a.unit_amount IS NOT NULL AND n.amount IS NOT NULL AND a.amount + (n.units_included - a.units_included) * a.unit_amount <= n.amount
+            """, String.class));
     }
 
     @Test @DisplayName("What is free cannot be added or paid for")

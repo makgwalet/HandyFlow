@@ -15,7 +15,7 @@ export function coreNames(catalogue: CatalogueModule[] | undefined): string {
   return n.length === 0 ? 'The basics' : n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`
 }
 
-export const priceLabel = (price: number | string) => Number(price) > 0 ? `R ${Number(price).toLocaleString('en-ZA')} a month excl. VAT after the trial` : 'Price to be confirmed'
+export const priceLabel = (price: number | string, free = false) => free ? 'Free' : Number(price) > 0 ? `R ${Number(price).toLocaleString('en-ZA')} a month excl. VAT after the trial` : 'Price to be confirmed'
 
 export const sizeLabel = (band: string) => band === '1' ? 'Only me' : band.endsWith('+') ? `More than ${band.slice(0, -1)}` : band.replace('-', '–')
 

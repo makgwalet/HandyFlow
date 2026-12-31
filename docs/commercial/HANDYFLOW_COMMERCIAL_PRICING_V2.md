@@ -1,6 +1,7 @@
 # HandyFlow commercial pricing, version 2
 
-**Status: PROPOSAL, 31 December 2026. Nothing here is approved, loaded or charged.** A price is live only when it is in the price book and a second person has approved it.
+**Status: PILOT PRICES, accepted for testing by the owner on 31 December 2026.** V1545 records them in the price book as proposals, from 1 January 2027. None is approved, so nobody can choose or be charged one. A price is live only after an administrator approves it.
+**The ten modules are hidden (V1545):** nobody can add them; companies that have one keep it.
 Covers the ten modules that are sold at R0 today. Per month, in rand, excluding VAT.
 
 ## 1. Prices
@@ -94,11 +95,27 @@ Two months free (pay 10, get 12) is in the price book for the platform plans as 
 
 ## 9. Decisions for the owner
 
-| # | Decision | Recommendation |
+| # | Decision | Answer, 31 December 2026 | Built |
+|---|---|---|---|
+| 1 | Hide all ten until they have an approved price | Yes. Selling only: access, trials, records and invoices stay | V1545 |
+| 2 | Accept the prices in section 1 as proposals to test | Yes, as pilot prices. No change for existing customers without an approved plan and notice | Recorded, not approved |
+| 3 | Audit Readiness: A or B | **Open.** Recommendation: B | |
+| 4 | Discounts on extra units | None. The invoice shows them apart from the discounted base | With the metering |
+| 5 | The two new names | Yes: Audit Readiness, Audit Firm. Keys stay | V1545 |
+| 6 | Module-paid seat not charged again | Yes, as one central rule with a history | With the metering |
+| 7 | Is Zeta Earthmoving a test company, and the three trials tests? | **Open.** No notice and no change of access until this is answered | |
+
+## 10. Agreed free modules
+
+A sold module that is offered needs a price, or a line here **and** the same reason in `module_catalogue.free_reason`, set by a migration. The database refuses anything else (`ck_module_price_or_reason`), so a migration that forgets it fails in every build that runs the migrations.
+
+| Module | Reason | Agreed |
 |---|---|---|
-| 1 | Hide all ten until they have an approved price | Yes, now |
-| 2 | Accept the prices in section 1 as proposals to test | Yes |
-| 3 | External Audit: A or B | B |
-| 4 | Discounts on extra units | None |
-| 5 | The two new names | Yes |
-| 6 | Module-paid seat not charged again | Yes |
+| None | | |
+
+## 11. Offering a module again
+
+1. Propose a price and have someone else approve it. The tier prices alone are not enough: a customer who adds a module without a tier pays the catalogue price.
+2. Admin portal, Modules, **Offer**. It is refused while the price is R0.
+
+Before a price goes on a module that companies already use: a new catalogue price reaches **every** company without an agreed price on its next invoice. Holding their price until a date is not built yet.

@@ -51,6 +51,15 @@ describe('RegisterPage', () => {
     expect((screen.getByRole('checkbox', { name: /^POS/ }) as HTMLInputElement).disabled).toBe(false)
   })
 
+  it('shows the whole list at once when nothing is suggested for the kind of business, and says Free only for what is free on purpose', async () => {
+    optionsAnswer = async () => ({ data: { ...sample.options, businessTypes: sample.options.businessTypes.map(t => ({ ...t, suggested: [] })) } })
+    show(); you(); await business()
+    expect(screen.queryByRole('group', { name: /Often used/ })).toBeNull()
+    expect(within(screen.getByRole('group', { name: 'All modules' })).getAllByRole('checkbox').length).toBeGreaterThan(3)
+    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull()
+    expect(screen.queryByText('Free')).toBeNull()
+  })
+
   it('sends what was asked, the versions that were shown and only the news that was ticked (M2, H13)', async () => {
     show(); you(); await business('2–10')
     fireEvent.click(screen.getByRole('checkbox', { name: /^Fuel/ }))

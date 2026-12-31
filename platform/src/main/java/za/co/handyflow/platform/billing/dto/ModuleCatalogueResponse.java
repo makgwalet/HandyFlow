@@ -9,6 +9,7 @@ import java.util.UUID;
  * @param icon      name of a lucide icon @param colour a colour family of the theme
  * @param trialDays length of a first trial, from the one trial setting
  * @param kind      SOLD, CORE (free) or SERVICE (every company has it) @param audience BUSINESS or CLIENTS @param atSignup offered on the sign-up page
+ * @param free      a sold module that costs nothing on purpose; a price of 0 without this means that no price was decided
  */
 public record ModuleCatalogueResponse(
         UUID id,
@@ -26,5 +27,6 @@ public record ModuleCatalogueResponse(
         String colour,
         String kind,
         String audience,
-        boolean atSignup
+        boolean atSignup,
+        boolean free
 ) {}

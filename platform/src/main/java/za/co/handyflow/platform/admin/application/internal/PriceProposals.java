@@ -32,8 +32,15 @@ public class PriceProposals {
         List<BigDecimal> now = jdbc.queryForList("SELECT monthly_price FROM module_catalogue WHERE key = ?", BigDecimal.class, module);
         if (now.isEmpty()) throw refuse(HttpStatus.NOT_FOUND, "NOT_FOUND", "Module not found: " + module);
         if (price == null || price.signum() < 0) throw refuse(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "The price cannot be negative.");
+        if (price.signum() == 0) mayBeFree(module);
         if (now.get(0) != null && price.compareTo(now.get(0)) == 0) throw refuse(HttpStatus.CONFLICT, "SAME_PRICE", "That is the price already.");
         return insert(me, email, module, now.get(0), price, note);
+    }
+
+    /** The database refuses it too (ck_module_price_or_reason). */
+    private void mayBeFree(String module) {
+        if (!jdbc.queryForList("SELECT 1 FROM module_catalogue WHERE key = ? AND kind = 'SOLD' AND active AND is_active AND free_reason IS NULL", Integer.class, module).isEmpty())
+            throw refuse(HttpStatus.UNPROCESSABLE_ENTITY, "PRICE_REQUIRED", "A module that is offered needs a price above R0. Hide it first, or have it recorded as free on purpose.");
     }
 
     /** The first price of a new module. The module is not offered until somebody else has approved it. */
@@ -57,8 +64,9 @@ public class PriceProposals {
     public void approve(UUID me, String email, UUID id) {
         Map<String, Object> p = waiting(id);
         if (me.equals(p.get("proposed_by"))) throw refuse(HttpStatus.FORBIDDEN, "SECOND_PERSON", "Someone else must approve a price that you proposed.");
-        decide(me, email, id, "APPROVED");
         String module = (String) p.get("module_key");
+        if (((BigDecimal) p.get("new_price")).signum() == 0) mayBeFree(module);
+        decide(me, email, id, "APPROVED");
         jdbc.update("UPDATE module_catalogue SET monthly_price = ?, is_active = (is_active OR ?) WHERE key = ?", p.get("new_price"), p.get("old_price") == null, module);
         EntitlementChanges.everyone();   // a module at R0 does not earn the free core
         staff.audit(me, email, "MODULE_PRICE_APPROVED", "MODULE", module, module, details((BigDecimal) p.get("old_price"), (BigDecimal) p.get("new_price")));

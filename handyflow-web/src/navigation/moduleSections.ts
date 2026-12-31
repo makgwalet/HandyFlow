@@ -1009,13 +1009,13 @@ export const DEBT_COLLECTION_SECTIONS: ModuleSections = {
 }
 
 /**
- * External Audit is for the business being audited: invite auditors, link your audit firm, evidence requests, queries,
- * audit pack. The audit firm's own workspace is Auditor Practice (below); the two used to share one module.
+ * Audit Readiness (key externalaudit, called External Audit until V1545) is for the business being audited: invite auditors, link your audit firm, evidence requests, queries,
+ * audit pack. The audit firm's own workspace is Audit Firm (below); the two used to share one module.
  */
 export const EXTERNAL_AUDIT_SECTIONS: ModuleSections = {
   moduleKey: 'externalaudit',
   basePath: '/external-audit',
-  title: 'External Audit',
+  title: 'Audit Readiness',
   icon: FileSearch,
   defaultSection: 'overview',
   groups: [
@@ -1031,11 +1031,11 @@ export const EXTERNAL_AUDIT_SECTIONS: ModuleSections = {
   ],
 }
 
-/** Auditor Practice: the audit firm's workspace. Needs the Auditor Practice module and AUDITPRACTICE_READ. */
+/** Audit Firm (key auditpractice, called Auditor Practice until V1545): the audit firm's workspace. Needs that module and AUDITPRACTICE_READ. */
 export const AUDITOR_PRACTICE_SECTIONS: ModuleSections = {
   moduleKey: 'auditpractice',
   basePath: '/auditor-practice',
-  title: 'Auditor Practice',
+  title: 'Audit Firm',
   icon: FileSearch,
   defaultSection: 'engagements',
   groups: [

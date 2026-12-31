@@ -20,6 +20,7 @@ It replaces `AdminInvoiceService`. The staff portal addresses did not change.
 ## The rules
 
 - **Lines:** platform tier; each module at its agreed tier price, or at the catalogue price; extra seats; extra active workers; one-off lines for days and upgrades not charged yet. Trials are listed at R0.
+- **Offered or not:** a sold module that is offered has a price above R0 or a recorded reason why it is free (`free_reason`, V1545). A module that is not offered can't be added; whoever has it keeps it and is charged as before.
 - **Rounding:** each line to cents, half up. VAT once, on the invoice total, from `VatRateProvider`; the rate is stored on the invoice.
 - **Agreed prices** stay as agreed (`tenant_module_subscriptions.price_snapshot`). Catalogue prices have no agreed copy: a change reaches everyone on the next invoice.
 - **Discount:** per module, the highest of a code, a partner agreement and the volume ladder. Never two. The ladder (`admin_volume_discounts`) is read each time and counts modules that are paid for. The tier, seats and workers are never discounted.

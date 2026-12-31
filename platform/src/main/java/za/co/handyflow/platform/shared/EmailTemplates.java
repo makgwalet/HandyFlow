@@ -255,8 +255,10 @@ public class EmailTemplates {
                 slug, modulesList, trialDays, verifyLink));
     }
 
-    /** Sent once, the morning after a module trial ended. */
-    public static String moduleTrialEnded(String companyName, java.util.List<String> moduleNames) {
+    /** Sent once, the morning after a module trial ended. @param notOffered the ones among them that cannot be added at the moment */
+    public static String moduleTrialEnded(String companyName, java.util.List<String> moduleNames, java.util.List<String> notOffered) {
+        String write = notOffered.isEmpty() ? "" : "<p>" + org.springframework.web.util.HtmlUtils.htmlEscape(String.join(", ", notOffered))
+                + " cannot be added in Billing at the moment. To keep using it, write to support@handyflow.co.za.</p>";
         String list = moduleNames.stream().map(n -> "&bull; " + org.springframework.web.util.HtmlUtils.htmlEscape(n))
                 .collect(java.util.stream.Collectors.joining("<br/>"));
         return wrap("""
@@ -264,9 +266,10 @@ public class EmailTemplates {
             <p>The free trial for <strong>%s</strong> has ended for:</p>
             <p>%s</p>
             <p>You have not been charged. Everything you captured is kept, and comes back as you left it when you subscribe.</p>
+            %s
             <p><a href="https://app.handyflow.co.za/billing" class="btn">Open Billing</a></p>
             <p>If you do not want to continue, you do not need to do anything.</p>
-            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(companyName), list));
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(companyName), list, write));
     }
 
     // Purpose-built for the support-action framework's ResendVerificationEmailAction

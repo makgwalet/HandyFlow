@@ -1,5 +1,7 @@
 # External Audit and Auditor Practice — documentation set
 
+> Names since 31 December 2026 (V1545): **External Audit** is shown as **Audit Readiness**, **Auditor Practice** as **Audit Firm**. The keys `externalaudit` and `auditpractice`, addresses and permissions did not change. The other documents here still use the old names.
+
 Status as of 2026-12-10, after patch 0652. Platform: HandyFlow (Spring Boot 3.4.5 Modulith, Java 21, Postgres 16, React 19 + TypeScript).
 
 ## The two modules in one paragraph

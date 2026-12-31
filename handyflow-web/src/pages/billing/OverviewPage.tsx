@@ -2,14 +2,14 @@
 import Chip from '../../components/ui/Chip'
 import { FactTable } from '../../components/ui/FactTable'
 import { usePermission } from '../../hooks/usePermission'
-import { useCatalogue, useMarketplace, useOverview, useUndo, useUsage, type ScheduledChange } from './billing.api'
+import { useCatalogue, useMarketplace, useOverview, useUndo, useUsage, withOwn, type ScheduledChange } from './billing.api'
 import { accountStatus, dateText, dayBefore, discountText, isHeld, rand, tierText } from './billing.format'
 import { ButtonLink, Failure, Loaded, ModuleIcon, Notice, StateChip } from './parts'
 
 export function OverviewPage() {
   const overview = useOverview(), catalogue = useCatalogue(), marketplace = useMarketplace(), usage = useUsage(null)
   const undo = useUndo(), canManage = usePermission('BILLING_MANAGE')
-  const module = (key: string) => catalogue.data?.modules.find(m => m.key === key)
+  const module = (key: string) => withOwn(catalogue.data?.modules, marketplace.data).find(m => m.key === key)
   const named = (c: ScheduledChange) => c.moduleKey === 'platform' ? 'Your plan' : module(c.moduleKey)?.shortName ?? c.moduleKey
 
   return (
