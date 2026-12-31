@@ -1,17 +1,17 @@
 // src/pages/auditor-portal/AuditorPortalTenantDetailPage.tsx
 import { useEffect, useMemo, useState } from "react"
-import { useParams, useNavigate } from "react-router-dom"
+import { useParams } from "react-router-dom"
 import { auditorPortalApi, type EvidenceItem, type ControlExceptionItem, type SharedFindingItem } from "../../api/auditorPortal.api"
 import { EvidenceRequests } from "../../components/evidenceRequests/EvidenceRequests"
 import { auditorEvidenceRequestApi } from "../../api/evidenceRequests.api"
 import { AuditQueries } from "../../components/auditQueries/AuditQueries"
 import { auditorAuditQueryApi } from "../../api/auditQueries.api"
-import { PortalCard, PortalShell } from "./PortalShell"
+import { PortalCard } from "./PortalShell"
+import { PortalFrame } from "../portal/PortalFrame"
+import { useBack } from "../portal/session"
 import { Stat } from "../internal-audit/auditUi"
 import { grid } from "../internal-audit/auditUi.styles"
 
-const NAVY = "var(--hf-primary)"
-const NAVY_TEXT = "var(--hf-primary-text)";
 const BORDER = "var(--hf-border)"
 const CANVAS = "var(--hf-surface-muted)"
 const INK = "var(--hf-text)"
@@ -23,9 +23,10 @@ const fmtSize = (bytes: number) => bytes < 1024 * 1024 ? `${(bytes / 1024).toFix
 
 type Tab = "exceptions" | "evidence" | "findings" | "requests" | "queries"
 
+const TABS: [Tab, string][] = [["exceptions", "Control exceptions"], ["evidence", "Evidence"], ["findings", "Internal audit findings"], ["requests", "Requests"], ["queries", "Queries"]]
+
 export function AuditorPortalTenantDetailPage() {
   const { tenantId } = useParams<{ tenantId: string }>()
-  const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>("exceptions")
   const [exceptions, setExceptions] = useState<ControlExceptionItem[]>([])
   const [evidence, setEvidence] = useState<EvidenceItem[]>([])
@@ -52,10 +53,8 @@ export function AuditorPortalTenantDetailPage() {
   const openCount = exceptions.filter(e => e.status === "OPEN").length
   const resolvedCount = exceptions.filter(e => e.status === "RESOLVED").length
   return (
-    <PortalShell
-      left={<button onClick={() => navigate("/auditor/portal")} style={{ background: "none", border: "none", color: MUTED, fontSize: 13, cursor: "pointer", padding: 0 }}>← Back</button>}
-      right={<span style={{ fontSize: 13, color: FAINT }}>{businessName ?? `Business ${tenantId?.slice(0, 8)}`}</span>}>
-        <h1 style={{ fontSize: 18, fontWeight: 800, color: INK, margin: "0 0 14px" }}>Review</h1>
+    <PortalFrame back={useBack("/auditor/portal", "All businesses")} tabs={TABS.map(([id, label]) => ({ id, label, on: tab === id, onClick: () => setTab(id) }))}>
+        <div className="hf-portal-head"><h1>{businessName ?? `Business ${tenantId?.slice(0, 8)}`}</h1><p>What you were given access to review.</p></div>
 
         {!loading && !error && (
           <div style={{ ...grid(150), marginBottom: 18 }}>
@@ -65,16 +64,6 @@ export function AuditorPortalTenantDetailPage() {
             <Stat label="Findings shared" value={findings.length} />
           </div>
         )}
-
-        <div role="tablist" aria-label="Review sections" style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 20, overflowX: "auto" }}>
-          {([["exceptions", "Control Exceptions"], ["evidence", "Evidence"], ["findings", "Internal Audit findings"], ["requests", "Requests"], ["queries", "Queries"]] as [Tab, string][]).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={{
-              padding: "8px 14px", background: "none", border: "none", whiteSpace: "nowrap",
-              borderBottom: tab === id ? `2px solid ${NAVY}` : "2px solid transparent",
-              color: tab === id ? NAVY_TEXT : MUTED, fontWeight: tab === id ? 700 : 500, fontSize: 13, cursor: "pointer", marginBottom: -1,
-            }}>{label}</button>
-          ))}
-        </div>
 
         {tab === "queries" && queryApi ? (
           <AuditQueries side="auditor" api={queryApi} />
@@ -155,7 +144,7 @@ export function AuditorPortalTenantDetailPage() {
             </div>
           )
         )}
-    </PortalShell>
+    </PortalFrame>
   )
 }
 

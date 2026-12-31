@@ -289,3 +289,4 @@ za/co/handyflow/platform/privacy/api/DataRightsController.java
 za/co/handyflow/platform/measures/api/MeasureController.java
 za/co/handyflow/platform/measures/api/HomeController.java
 za/co/handyflow/platform/measures/api/ReportDownloadController.java
+za/co/handyflow/platform/identity/api/PortalAccountController.java

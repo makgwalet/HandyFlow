@@ -37,10 +37,10 @@ export function PayrollBureauPortalClientDetailPage() {
 
   return (
     <PortalShell backTo="/payroll-bureau/portal">
-      <div style={{ maxWidth: 780, margin: "0 auto", padding: `${space(9)} ${space(5)} ${space(12)}` }}>
+      <div>
         <h1 style={{ fontSize: 22, fontWeight: 800, color: color.ink, marginBottom: space(6) }}>{clientName || <span style={{ opacity: 0.3 }}>Loading…</span>}</h1>
 
-        <div style={{ display: "flex", gap: space(1), borderBottom: `1px solid ${color.border}`, marginBottom: space(6) }}>
+        <div className="hf-portal-inner-tabs" style={{ display: "flex", gap: space(1), overflowX: "auto", borderBottom: `1px solid ${color.border}`, marginBottom: space(6) }}>
           {tabs.map(t => (
             <button key={t.id} onClick={() => setTab(t.id)} style={{ padding: `${space(2.5)} ${space(4)}`, background: "none", border: "none",
               borderBottom: tab === t.id ? `2px solid ${color.navy}` : "2px solid transparent", color: tab === t.id ? color.navyText : color.muted,

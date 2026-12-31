@@ -1,74 +1,21 @@
-// src/pages/auditor-portal/AuditorPortalHomePage.tsx
-//
-// Each business is shown by name; if a name cannot be found it falls back to a short id.
-import { useEffect, useState } from "react"
-import { useNavigate } from "react-router-dom"
+// src/pages/auditor-portal/AuditorPortalHomePage.tsx — the businesses that this auditor may review. With one, it opens at once.
+import { useQuery } from "@tanstack/react-query"
+import { Navigate } from "react-router-dom"
 import { auditorPortalApi, type AuditorTenantAccess } from "../../api/auditorPortal.api"
-import { usePortalAuthStore } from "../../store/portalAuth.store"
-import { Brand, PortalShell } from "./PortalShell"
+import { PortalFrame, PortalPicker } from "../portal/PortalFrame"
 
-const NAVY = "var(--hf-primary)"
-const NAVY_TEXT = "var(--hf-primary-text)";
-const BORDER = "var(--hf-border)"
-const INK = "var(--hf-text)"
-const MUTED = "var(--hf-text-muted)"
-const FAINT = "var(--hf-text-faint)"
-
-const fmtD = (d: string) => new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })
+const day = (d: string) => new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })
 
 export function AuditorPortalHomePage() {
-  const navigate = useNavigate()
-  const user = usePortalAuthStore(s => s.user)
-  const logout = usePortalAuthStore(s => s.logout)
-  const [tenants, setTenants] = useState<AuditorTenantAccess[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-
-  useEffect(() => {
-    auditorPortalApi.getMyTenants().then(res => {
-      // Same single-item auto-redirect pattern proven for the other
-      // three portals earlier this session — skip the list entirely
-      // when there's only one business to review.
-      if (res.length === 1) {
-        navigate(`/auditor/portal/tenants/${res[0].tenantId}`, { replace: true })
-        return
-      }
-      setTenants(res)
-    }).catch(e => setError(e?.response?.data?.message ?? "Could not load the businesses you can review. Try again shortly."))
-      .finally(() => setLoading(false))
-  }, [navigate])
-
+  const q = useQuery<AuditorTenantAccess[]>({ queryKey: ["auditor-portal-businesses"], queryFn: auditorPortalApi.getMyTenants })
+  const list = q.data ?? []
+  if (list.length === 1) return <Navigate to={`/auditor/portal/tenants/${list[0].tenantId}`} replace />
   return (
-    <PortalShell
-      left={<Brand />}
-      right={
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <span style={{ fontSize: 13, color: MUTED }}>{user?.fullName ?? user?.email}</span>
-          <button onClick={logout} style={{ padding: "6px 12px", background: "var(--hf-surface)", color: NAVY_TEXT, border: `1px solid ${NAVY}`, borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Log out</button>
-        </div>
-      }>
-      <h1 style={{ fontSize: 20, fontWeight: 800, color: INK, margin: "0 0 4px" }}>Businesses you can review</h1>
-      <p style={{ fontSize: 13, color: MUTED, margin: "0 0 20px" }}>Everything you've been granted access to review.</p>
-
-      {loading ? (
-        <div style={{ color: FAINT, fontSize: 13 }}>Loading…</div>
-      ) : error ? (
-        <div role="alert" style={{ padding: "8px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 6, fontSize: 12.5, color: "var(--hf-danger-text)" }}>{error}</div>
-      ) : tenants.length === 0 ? (
-        <div style={{ padding: 40, textAlign: "center" as const, color: FAINT, fontSize: 14, background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 10 }}>
-          No businesses have granted you access yet.
-        </div>
-      ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
-          {tenants.map(t => (
-            <button key={t.tenantId} onClick={() => navigate(`/auditor/portal/tenants/${t.tenantId}`)}
-              style={{ textAlign: "left" as const, padding: "14px 16px", background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 10, cursor: "pointer" }}>
-              <div style={{ fontSize: 14, fontWeight: 700, color: INK }}>{t.businessName ?? `Business ${t.tenantId.slice(0, 8)}`}</div>
-              <div style={{ fontSize: 12, color: FAINT, marginTop: 2 }}>Access granted {fmtD(t.acceptedAt)}</div>
-            </button>
-          ))}
-        </div>
-      )}
-    </PortalShell>
+    <PortalFrame>
+      <PortalPicker title="Businesses you can review" text="Choose one to see the records you were given access to."
+        rows={list.map(t => ({ id: t.tenantId, name: t.businessName ?? `Business ${t.tenantId.slice(0, 8)}`, note: `Access since ${day(t.acceptedAt)}` }))}
+        loading={q.isLoading} error={q.error} onRetry={() => void q.refetch()} to={id => `/auditor/portal/tenants/${id}`}
+        emptyTitle="No business gave you access yet" emptyText="Ask the business you audit to invite this email address." />
+    </PortalFrame>
   )
 }

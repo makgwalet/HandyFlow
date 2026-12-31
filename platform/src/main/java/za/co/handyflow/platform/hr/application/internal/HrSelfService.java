@@ -64,7 +64,11 @@ public class HrSelfService {
     /** The payslip, its employee and its run, only when it is the signed-in person's own and its run is issued. Otherwise it is "not found". */
     @Transactional(readOnly = true)
     public PayslipPdfSource payslipForPdf(TenantId tenantId, UUID userId, UUID payslipId) {
-        HrEmployee emp = own(tenantId, userId);
+        return payslipOf(tenantId, own(tenantId, userId), payslipId);
+    }
+
+    /** As above, for a caller that already knows which employee the person is (the employee portal). */
+    PayslipPdfSource payslipOf(TenantId tenantId, HrEmployee emp, UUID payslipId) {
         var slip = payslipRepo.findByTenantAndId(tenantId, payslipId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payslip", payslipId.toString()));
         var run = payRunRepo.findByTenantAndId(tenantId, slip.getPayRunId())

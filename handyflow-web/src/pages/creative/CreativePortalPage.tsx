@@ -2,6 +2,9 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Palette } from 'lucide-react'
+import { LinkFrame } from '../portal/LinkFrame'
+import { Skeleton } from '../../components/ui/Skeleton'
 import { apiClient } from '../../api/client'
 
 interface Proof { id: string; version: number; title: string | null; fileName: string | null; contentType: string | null; status: string; uploadedAt: string; canDecide: boolean }
@@ -65,9 +68,8 @@ export function CreativePortalPage() {
   const canSend = open && ((open.mode === 'approve' && name.trim() !== '') || (open.mode === 'changes' && reason.trim() !== ''))
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--hf-bg, #f6f7f9)', display: 'flex', justifyContent: 'center', padding: '32px 16px' }}>
-      <div style={{ width: '100%', maxWidth: 680 }}>
-        {isLoading && <div style={{ color: 'var(--hf-text-faint)' }}>Loading…</div>}
+    <LinkFrame Icon={Palette} title="Your design work" width={760}>
+        {isLoading && <Skeleton shape="page" />}
         {loadError && (
           <div role="alert" style={card}>
             <h1 style={{ fontSize: 18, margin: '0 0 8px' }}>This link cannot be used</h1>
@@ -173,7 +175,6 @@ export function CreativePortalPage() {
             <div style={{ fontSize: 11, color: 'var(--hf-text-muted)', textAlign: 'center' }}>This page works until {date(data.linkExpiresAt)}. Please keep the link private.</div>
           </>
         )}
-      </div>
-    </div>
+    </LinkFrame>
   )
 }

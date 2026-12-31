@@ -3,7 +3,7 @@
 // The server lists the client organisation(s) the login may act for; with several, the person picks one and every call carries it.
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { useNavigate } from "react-router-dom"
+import { usePortalSignOut } from "../portal/session"
 import { CheckCircle2, ChevronRight, Clock, FileText, MapPin, Receipt, Wrench } from "lucide-react"
 import { fmPortalApi } from "../../api/fmPortal.api"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
@@ -18,8 +18,7 @@ import { AssetsPanel, ReportsPanel } from "./FmPortalExtras"
 import { ProfilePanel, SupportPanel } from "./FmPortalHelp"
 
 export function FmPortalHomePage() {
-  const navigate = useNavigate()
-  const user = usePortalAuthStore(s => s.user), logout = usePortalAuthStore(s => s.logout)
+  const user = usePortalAuthStore(s => s.user)
   const [section, setSection] = useState<Section>("dashboard"), [picked, setPicked] = useState("")
   const clients = useQuery({ queryKey: ["fm-portal-clients"], queryFn: fmPortalApi.clients })
   const list = clients.data ?? [], client = list.find(c => c.id === picked) ?? list[0], cid = client?.id
@@ -27,7 +26,7 @@ export function FmPortalHomePage() {
   const summary = useQuery({ queryKey: ["fm-portal-summary", cid], queryFn: () => fmPortalApi.summary(cid!), enabled: !!cid })
   const waiting = (quotes.data ?? []).filter(x => x.canRespond).length
   const first = greetingName(user?.fullName)
-  const signOut = () => { logout(); navigate("/facilitiesmanagement/portal/login", { replace: true }) }
+  const signOut = usePortalSignOut()
   const pick = (id: string) => { setPicked(id) }
   return (
     <FmPortalShell section={section} go={setSection} userName={first || user?.email || ""} clientName={client?.name ?? ""} clients={list} clientId={cid ?? ""}

@@ -1,30 +1,11 @@
 // The candidate's own portal. Uses the shared portal login (same token store as every other portal) but sends a
 // lost session to the candidate sign-in page, not the client one.
-import axios from "axios"
-import { usePortalAuthStore } from "../store/portalAuth.store"
+import { portalClient } from "./portalClient"
 import type { Consent, ConsentStatement } from "../types/recruitmentAgency.types"
 
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080"
 const P = "/api/v1/recruitment-agency/portal"
 
-const client = axios.create({ baseURL: BASE_URL, headers: { "Content-Type": "application/json" } })
-client.interceptors.request.use(config => {
-  const token = usePortalAuthStore.getState().token
-  if (token) config.headers.Authorization = `Bearer ${token}`
-  return config
-})
-client.interceptors.response.use(
-  response => (response.data && "data" in response.data ? { ...response, data: response.data.data } : response),
-  error => {
-    const url = error.config?.url as string | undefined
-    const isAuth = url?.includes("/auth/")
-    if (error.response?.status === 401 && !isAuth) {
-      usePortalAuthStore.getState().logout()
-      window.location.href = "/recruitment-agency/candidate-portal/login"
-    }
-    return Promise.reject(error)
-  },
-)
+const client = portalClient('candidate')
 
 export interface CandidateAuth { token: string; portalUserId: string; email: string; fullName: string }
 export interface AgencyLink { grantId: string; agencyName: string }

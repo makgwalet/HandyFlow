@@ -22,7 +22,7 @@ describe('security ClientPortalPage', () => {
   it('reads the portal through the shared API client, not a bare axios call', async () => {
     api.get.mockRejectedValue({ response: { status: 404 } })
     renderAt('/site-portal/abc-123')
-    expect(await screen.findByText('Portal not found')).toBeTruthy()
+    expect(await screen.findByText('This link does not work any more')).toBeTruthy()
     expect(api.get).toHaveBeenCalledWith('/api/v1/portal/abc-123')
   })
 })

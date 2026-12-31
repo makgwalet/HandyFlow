@@ -1,10 +1,10 @@
 // src/pages/cs-portal/CsPortalHomePage.tsx
 // The client's read-only view of their compliance practice: quotes, agreements and invoices.
 import { useEffect, useMemo, useState } from "react"
-import { useNavigate } from "react-router-dom"
 import { csPortalApi, type CsPortalClient, type CsPortalOverview } from "../../api/csPortal.api"
+import { PortalFrame } from "../portal/PortalFrame"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
-import { color, space, type } from "../accountant-portal/portal-theme"
+import { color, space } from "../accountant-portal/portal-theme"
 import { Chip, Title, day, empty, errText, greetingName, money, panel, sub, td, th } from "../fm-portal/portalKit"
 import { CsPortalQueries, CsPortalRequests } from "./CsPortalContact"
 import { CsPortalTenders } from "./CsPortalTenders"
@@ -15,9 +15,7 @@ const SECTIONS: [Section, string][] = [["overview", "Overview"], ["quotes", "Quo
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
 export function CsPortalHomePage() {
-  const navigate = useNavigate()
   const user = usePortalAuthStore(s => s.user)
-  const logout = usePortalAuthStore(s => s.logout)
   const [clients, setClients] = useState<CsPortalClient[] | null>(null)
   const [clientId, setClientId] = useState("")
   const [data, setData] = useState<CsPortalOverview | null>(null)
@@ -34,28 +32,11 @@ export function CsPortalHomePage() {
 
   const items = useMemo(() => (data ? attention(data.quotes, data.agreements, data.invoices, todayIso()) : []), [data])
   const upcoming = data ? nextBill(data.agreements) : null
-  const signOut = () => { logout(); navigate("/compliance-services/portal/login", { replace: true }) }
   const hello = greetingName(user?.fullName)
 
   return (
-    <div style={{ minHeight: "100vh", background: color.canvas, fontFamily: type.family }}>
-      <header style={{ background: color.surface, borderBottom: `1px solid ${color.border}`, padding: `${space(3)} ${space(5)}`, display: "flex", alignItems: "center", gap: space(4), flexWrap: "wrap" }}>
-        <strong style={{ color: color.ink }}>Compliance client portal</strong>
-        {clients && clients.length > 1 && (
-          <select aria-label="Client" value={clientId} onChange={e => { setData(null); setError(""); setClientId(e.target.value) }} style={{ padding: "6px 10px", border: `1px solid ${color.border}`, borderRadius: 8 }}>
-            {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        )}
-        <span style={{ marginLeft: "auto", fontSize: 13, color: color.muted }}>{user?.email}</span>
-        <button onClick={signOut} style={{ border: `1px solid ${color.border}`, background: color.surface, borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontWeight: 600 }}>Sign out</button>
-      </header>
-      <nav aria-label="Sections" style={{ display: "flex", gap: space(1), padding: `0 ${space(5)}`, background: color.surface, borderBottom: `1px solid ${color.border}` }}>
-        {SECTIONS.map(([id, label]) => (
-          <button key={id} onClick={() => setSection(id)} aria-current={section === id ? "page" : undefined}
-            style={{ border: "none", background: "none", padding: "12px 14px", cursor: "pointer", fontWeight: 700, fontSize: 13.5, color: section === id ? color.navy : color.muted, borderBottom: `2px solid ${section === id ? color.navy : "transparent"}` }}>{label}</button>
-        ))}
-      </nav>
-      <main style={{ maxWidth: 980, margin: "0 auto", padding: space(5) }}>
+    <PortalFrame tabs={clients?.length === 0 ? undefined : SECTIONS.map(([id, label]) => ({ id, label, on: section === id, onClick: () => setSection(id) }))}
+      right={clients && clients.length > 1 && <select aria-label="Client" value={clientId} onChange={e => { setData(null); setError(""); setClientId(e.target.value) }}>{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}>
         {error && <div role="alert" style={{ marginBottom: space(4), padding: space(3), background: color.redBg, color: color.redText, borderRadius: 8, fontSize: 13 }}>{error}</div>}
         {clients && clients.length === 0 && !error && <div style={panel}><div style={empty}>Your login is not linked to a client yet. Please ask your compliance practice to invite you.</div></div>}
         {!data && clientId && !error && <div style={empty}>Loading…</div>}
@@ -132,8 +113,7 @@ export function CsPortalHomePage() {
             </div>
           </>
         )}
-      </main>
-    </div>
+    </PortalFrame>
   )
 }
 

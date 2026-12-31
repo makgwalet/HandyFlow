@@ -113,6 +113,7 @@ const NON_MODULE_ROUTES = new Set([
   '/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/account-locked', // sign-in flow
   '/dashboard',                                                                                      // "All modules" home
   '/portal', '/auditor', '/careers', '/sign', '/unsubscribe', '/invite', '/secure',                          // client, auditor and public pages
+  '/portal-login', '/hr-portal', '/supplier-portal', '/site-portal',                                 // portals with an address of their own
   '/support-view',                                                                                   // door for HandyFlow staff
   '/profile',                                                                                        // user menu
 ])

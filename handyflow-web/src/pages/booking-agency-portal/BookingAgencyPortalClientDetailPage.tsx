@@ -37,9 +37,9 @@ export function BookingAgencyPortalClientDetailPage() {
 
   return (
     <PortalShell backTo="/booking-agency/portal">
-      <div style={{ maxWidth: 820, margin: "0 auto", padding: `${space(8)} ${space(5)} ${space(12)}` }}>
+      <div>
         <h1 style={{ fontSize: 22, fontWeight: 800, color: color.ink, margin: `0 0 ${space(4)}` }}>{clientName || <span style={{ opacity: 0.3 }}>Loading…</span>}</h1>
-        <div role="tablist" style={{ display: "flex", gap: space(1), borderBottom: `1px solid ${color.border}`, marginBottom: space(6) }}>
+        <div role="tablist" className="hf-portal-inner-tabs" style={{ display: "flex", gap: space(1), overflowX: "auto", borderBottom: `1px solid ${color.border}`, marginBottom: space(6) }}>
           {TABS.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
               style={{ background: "none", border: "none", borderBottom: `2px solid ${tab === id ? color.navy : "transparent"}`, padding: `${space(2.5)} ${space(4)}`, fontSize: 14, fontWeight: tab === id ? 700 : 500, color: tab === id ? color.ink : color.muted, cursor: "pointer" }}>

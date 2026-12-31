@@ -3,10 +3,10 @@
 // The server lists the client record(s) the login has been given access to; if there are several, the person picks one.
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { useNavigate } from "react-router-dom"
 import { legalPortalApi } from "../../api/legalPortal.api"
+import { PortalFrame } from "../portal/PortalFrame"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
-import { color, radius, shadow, space, type } from "../accountant-portal/portal-theme"
+import { color, radius, shadow, space } from "../accountant-portal/portal-theme"
 
 const money = (n: number | null | undefined) => (n == null ? "—" : `R ${n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
 const day = (d: string | null | undefined) => (d ? new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" }) : "—")
@@ -24,9 +24,7 @@ function Chip({ status }: { status: string }) {
 }
 
 export function LpPortalHomePage() {
-  const navigate = useNavigate()
   const user = usePortalAuthStore(s => s.user)
-  const logout = usePortalAuthStore(s => s.logout)
   const [tab, setTab] = useState<"matters" | "invoices">("matters")
   const [picked, setPicked] = useState<string>("")
   const [mPage, setMPage] = useState(0), [iPage, setIPage] = useState(0)
@@ -43,25 +41,13 @@ export function LpPortalHomePage() {
   const setPage = tab === "matters" ? setMPage : setIPage
 
   return (
-    <div style={{ minHeight: "100vh", background: color.canvas, fontFamily: type.family }}>
-      <header style={{ background: color.surface, borderBottom: `1px solid ${color.border}`, padding: `${space(4)} ${space(6)}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: space(3), flexWrap: "wrap" }}>
-        <div style={{ fontWeight: 800, fontSize: 15, color: color.ink }}>Legal Portal</div>
-        <div style={{ display: "flex", alignItems: "center", gap: space(4) }}>
-          <span style={{ fontSize: 13, color: color.muted }}>{user?.fullName}</span>
-          <button onClick={() => { logout(); navigate("/legal-practice/portal/login", { replace: true }) }}
-            style={{ padding: `${space(1.5)} ${space(3)}`, border: `1px solid ${color.border}`, borderRadius: 8, background: color.surface, fontSize: 12, fontWeight: 600, cursor: "pointer", color: color.slate }}>Log out</button>
-        </div>
-      </header>
-      <main style={{ maxWidth: 820, margin: "0 auto", padding: `${space(8)} ${space(5)} ${space(12)}` }}>
-        <h1 style={{ fontSize: 24, fontWeight: 800, color: color.ink, margin: 0 }}>Welcome back{first ? `, ${first}` : ""}</h1>
+    <PortalFrame width={960} tabs={client && [["matters", "Your matters"], ["invoices", "Invoices"]].map(([id, label]) => ({ id, label, on: tab === id, onClick: () => setTab(id as typeof tab) }))}
+      right={list.length > 1 && client && <select aria-label="Client" value={client.id} onChange={e => { setPicked(e.target.value); setMPage(0); setIPage(0) }}>{list.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}>
+        <h1 style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em", color: color.ink, margin: 0 }}>Welcome back{first ? `, ${first}` : ""}</h1>
         {clients.isError ? <p style={{ ...empty, textAlign: "left", padding: `${space(2)} 0` }}>We could not load your account. Please try again.</p>
           : clients.isLoading ? <p style={{ ...empty, textAlign: "left", padding: `${space(2)} 0` }}>Loading your account…</p>
           : !client ? <p style={{ ...empty, textAlign: "left", padding: `${space(2)} 0` }}>You do not have access to any client record at the moment. Please contact the firm.</p>
           : <>
-            {list.length > 1 && (
-              <select aria-label="Client" value={client.id} onChange={e => { setPicked(e.target.value); setMPage(0); setIPage(0) }} style={{ margin: `${space(2)} 0`, padding: "8px 10px", border: `1px solid ${color.border}`, borderRadius: 8, fontSize: 13 }}>
-                {list.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>)}
             <p style={{ fontSize: 14, color: color.muted, margin: `${space(1)} 0 ${space(4)}` }}>
               {client.name}{invoices.isSuccess ? (owing > 0 ? ` · you currently owe ${money(owing)}.` : " · nothing is outstanding on your account.") : ""}
             </p>
@@ -70,13 +56,6 @@ export function LpPortalHomePage() {
                 <div style={{ fontSize: 11, color: color.muted, textTransform: "uppercase", fontWeight: 700 }}>Held for you in trust</div>
                 <div style={{ fontSize: 20, fontWeight: 800, color: color.ink }}>{money(client.trustBalance)}</div>
               </div>
-            </div>
-
-            <div role="tablist" style={{ display: "flex", gap: space(2), marginBottom: space(4) }}>
-              {([["matters", "Your matters"], ["invoices", "Invoices"]] as const).map(([id, label]) => (
-                <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                  style={{ padding: `${space(2)} ${space(4)}`, borderRadius: 8, border: `1px solid ${tab === id ? color.navy : color.border}`, background: tab === id ? color.navy : color.surface, color: tab === id ? "var(--hf-text-on-solid)" : color.slate, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>{label}</button>
-              ))}
             </div>
 
             <div style={{ background: color.surface, border: `1px solid ${color.border}`, borderRadius: radius.md, boxShadow: shadow.card, overflowX: "auto" }}>
@@ -117,8 +96,7 @@ export function LpPortalHomePage() {
                 </div>)}
             </div>
           </>}
-      </main>
-    </div>
+    </PortalFrame>
   )
 }
 

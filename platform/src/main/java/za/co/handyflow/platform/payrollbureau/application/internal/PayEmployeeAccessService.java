@@ -127,12 +127,11 @@ public class PayEmployeeAccessService {
     public RegisterResponse register(String inviteToken, String idLast4, String password) {
         PayEmployeeAccess a = checkedInvite(inviteToken, idLast4);
         PayEmployee e = employee(a);
-        if (portalUserRepo.findByEmail(a.getInviteEmail()).isPresent()) {
-            throw new HandyFlowException("An account already exists for this email. Sign in, then open this link again to add this employer.", HttpStatus.CONFLICT, "ACCOUNT_EXISTS");
+        if (portalUserRepo.findByEmail(a.getInviteEmail()).isEmpty()) {
+            String problem = SelfServiceRules.passwordProblem(password, a.getInviteEmail(), e.getFullName());
+            if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "WEAK_PASSWORD");
         }
-        String problem = SelfServiceRules.passwordProblem(password, a.getInviteEmail(), e.getFullName());
-        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "WEAK_PASSWORD");
-        PortalUser user = portalUserRepo.save(PortalUser.create(a.getInviteEmail(), passwordEncoder.encode(password), e.getFullName()));
+        PortalUser user = PortalAccounts.forInvite(portalUserRepo, passwordEncoder, a.getInviteEmail(), password, e.getFullName());
         a.activate(user.getId());
         log.info("Employee self-service account created employee={}", e.getId());
         return new RegisterResponse(portalJwtService.generateToken(user.getId(), user.getEmail()), user.getId(), user.getEmail(), user.getFullName(), a.getId());
@@ -155,6 +154,7 @@ public class PayEmployeeAccessService {
         if (a == null || SelfServiceRules.registerProblem(a.getStatus(), a.getTokenExpiresAt(), Instant.now()) != null) {
             throw new HandyFlowException(BAD_INVITE, HttpStatus.BAD_REQUEST, "INVALID_INVITE");
         }
+        TenantSession.enter(a.getTenantId());
         PayEmployee e = employee(a);
         if (!SelfServiceRules.idMatches(e.getIdNumber(), idLast4)) {
             boolean locked = a.recordFailure();

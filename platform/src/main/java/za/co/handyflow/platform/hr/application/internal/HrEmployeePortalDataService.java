@@ -64,6 +64,31 @@ public class HrEmployeePortalDataService {
     private final PayrollService payrollService;
     private final HrLeaveRequestRepository leaveRepo;
     private final TaxCertificateService taxCertificateService;
+    private final za.co.handyflow.platform.hr.domain.repository.HrEmployeeRepository employeeRepo;
+    private final HrSelfService self;
+    private final LetterContext letters;
+
+    /** One employer that this person may open here. */
+    public record Employment(UUID employeeId, String company, String fullName, String employeeNumber, String jobTitle) {}
+
+    /** The person's employers on this portal. Each is read as that company, so this holds no transaction of its own across them. */
+    public List<Employment> myEmployments(UUID portalUserId) {
+        List<Employment> out = new java.util.ArrayList<>();
+        for (HrEmployeePortalAccessGrant g : grantRepo.findActiveGrantsForUser(portalUserId)) {
+            TenantId t = TenantId.of(g.getTenantId());
+            TenantSession.company(g.getTenantId(), () -> employeeRepo.findActiveById(t, g.getEmployeeId()).ifPresent(e ->
+                    out.add(new Employment(e.getId(), letters.companyName(t), e.getFullName(), e.getEmployeeNumber(), e.getJobTitle()))));
+        }
+        return out;
+    }
+
+    /** One of the person's own payslips, once its run is issued. Anything else is "not found". */
+    @Transactional(readOnly = true)
+    public HrSelfService.PayslipPdfSource payslipForPdf(UUID portalUserId, UUID employeeId, UUID payslipId) {
+        TenantId t = TenantId.of(requireAccess(portalUserId, employeeId).getTenantId());
+        return self.payslipOf(t, employeeRepo.findActiveById(t, employeeId)
+                .orElseThrow(() -> new za.co.handyflow.platform.shared.ResourceNotFoundException("Employee", employeeId.toString())), payslipId);
+    }
 
     @Transactional(readOnly = true)
     public EmployeeResponse getMyProfile(UUID portalUserId, UUID employeeId) {

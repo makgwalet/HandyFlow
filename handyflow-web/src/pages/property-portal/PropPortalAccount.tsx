@@ -2,7 +2,7 @@
 // After the lease ends everything can still be read and downloaded; actions are switched off (server enforces it too).
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { apiClient } from "../../api/client"
+import { propPortalClient } from "../../api/propertyPortal.client"
 import { downloadFile } from "../agriculture/agDownload"
 import { toast, errorMessage } from "../../store/toast.store"
 import { money, day } from "../property/format"
@@ -27,12 +27,12 @@ const inp: React.CSSProperties = { width: "100%", padding: "10px 12px", border: 
 const linkBtn: React.CSSProperties = { border: "none", background: "none", color: "var(--hf-accent-text)", fontWeight: 600, cursor: "pointer", fontSize: 12, padding: "6px 4px", minHeight: 32 }
 
 export function usePortalAccount(leaseId: string) {
-  return useQuery<Account>({ queryKey: ["prop-portal-account", leaseId], queryFn: async () => unwrap<Account>(await apiClient.get(`${B(leaseId)}/account`)) })
+  return useQuery<Account>({ queryKey: ["prop-portal-account", leaseId], queryFn: async () => unwrap<Account>(await propPortalClient.get(`${B(leaseId)}/account`)) })
 }
 
 export default function PropPortalAccount({ leaseId, depositAmount }: { leaseId: string; depositAmount: number }) {
   const { data: acc, isError } = usePortalAccount(leaseId)
-  const { data: landlord } = useQuery<Landlord>({ queryKey: ["prop-portal-landlord", leaseId], queryFn: async () => unwrap<Landlord>(await apiClient.get(`${B(leaseId)}/landlord`)) })
+  const { data: landlord } = useQuery<Landlord>({ queryKey: ["prop-portal-landlord", leaseId], queryFn: async () => unwrap<Landlord>(await propPortalClient.get(`${B(leaseId)}/landlord`)) })
   const readOnly = landlord?.readOnly ?? false
   return (
     <div>
@@ -82,7 +82,7 @@ function AccountView({ leaseId, acc }: { leaseId: string; acc: Account }) {
 }
 
 function DepositView({ leaseId }: { leaseId: string }) {
-  const { data: d } = useQuery<Deposit>({ queryKey: ["prop-portal-deposit", leaseId], queryFn: async () => unwrap<Deposit>(await apiClient.get(`${B(leaseId)}/deposit`)) })
+  const { data: d } = useQuery<Deposit>({ queryKey: ["prop-portal-deposit", leaseId], queryFn: async () => unwrap<Deposit>(await propPortalClient.get(`${B(leaseId)}/deposit`)) })
   if (!d) return null
   return (
     <>
@@ -101,8 +101,8 @@ const NOTICE: Record<string, string> = { CPA_EXPIRY: "Your lease is ending", BRE
 
 function Notices({ leaseId, readOnly }: { leaseId: string; readOnly: boolean }) {
   const qc = useQueryClient()
-  const { data = [] } = useQuery<Notice[]>({ queryKey: ["prop-portal-notices", leaseId], queryFn: async () => unwrap<Notice[]>(await apiClient.get(`${B(leaseId)}/notices`)) })
-  const ack = useMutation({ mutationFn: (id: string) => apiClient.post(`${B(leaseId)}/notices/${id}/acknowledge`), onSuccess: () => qc.invalidateQueries({ queryKey: ["prop-portal-notices", leaseId] }), onError: e => toast.error(errorMessage(e)) })
+  const { data = [] } = useQuery<Notice[]>({ queryKey: ["prop-portal-notices", leaseId], queryFn: async () => unwrap<Notice[]>(await propPortalClient.get(`${B(leaseId)}/notices`)) })
+  const ack = useMutation({ mutationFn: (id: string) => propPortalClient.post(`${B(leaseId)}/notices/${id}/acknowledge`), onSuccess: () => qc.invalidateQueries({ queryKey: ["prop-portal-notices", leaseId] }), onError: e => toast.error(errorMessage(e)) })
   if (data.length === 0) return null
   return (
     <>
@@ -127,14 +127,14 @@ const STATUS: Record<string, string> = { OPEN: "Received", IN_PROGRESS: "Being d
 
 function Maintenance({ leaseId, readOnly }: { leaseId: string; readOnly: boolean }) {
   const qc = useQueryClient()
-  const { data = [] } = useQuery<Req[]>({ queryKey: ["prop-portal-maint", leaseId], queryFn: async () => unwrap<Req[]>(await apiClient.get(`${B(leaseId)}/maintenance`)) })
+  const { data = [] } = useQuery<Req[]>({ queryKey: ["prop-portal-maint", leaseId], queryFn: async () => unwrap<Req[]>(await propPortalClient.get(`${B(leaseId)}/maintenance`)) })
   const [open, setOpen] = useState(false); const [title, setTitle] = useState(""); const [desc, setDesc] = useState(""); const [cat, setCat] = useState("OTHER"); const [urgent, setUrgent] = useState(false)
   const refresh = () => qc.invalidateQueries({ queryKey: ["prop-portal-maint", leaseId] })
   const send = useMutation({
-    mutationFn: () => apiClient.post(`${B(leaseId)}/maintenance`, { title: title.trim(), description: desc.trim() || undefined, category: cat, urgent }),
+    mutationFn: () => propPortalClient.post(`${B(leaseId)}/maintenance`, { title: title.trim(), description: desc.trim() || undefined, category: cat, urgent }),
     onSuccess: () => { toast.success("Your request was sent."); setOpen(false); setTitle(""); setDesc(""); setUrgent(false); refresh() }, onError: e => toast.error(errorMessage(e, "Your request was not sent.")),
   })
-  const cancel = useMutation({ mutationFn: (id: string) => apiClient.delete(`${B(leaseId)}/maintenance/${id}`), onSuccess: refresh, onError: e => toast.error(errorMessage(e)) })
+  const cancel = useMutation({ mutationFn: (id: string) => propPortalClient.delete(`${B(leaseId)}/maintenance/${id}`), onSuccess: refresh, onError: e => toast.error(errorMessage(e)) })
   return (
     <>
       <div style={h}>Report a problem</div>
@@ -164,7 +164,7 @@ function Maintenance({ leaseId, readOnly }: { leaseId: string; readOnly: boolean
 function Details({ leaseId, readOnly, landlord }: { leaseId: string; readOnly: boolean; landlord?: Landlord }) {
   const [phone, setPhone] = useState(""); const [email, setEmail] = useState("")
   const save = useMutation({
-    mutationFn: () => apiClient.put(`${B(leaseId)}/profile`, { phone: phone.trim() || undefined, email: email.trim() || undefined }),
+    mutationFn: () => propPortalClient.put(`${B(leaseId)}/profile`, { phone: phone.trim() || undefined, email: email.trim() || undefined }),
     onSuccess: () => { toast.success("Saved."); setPhone(""); setEmail("") }, onError: e => toast.error(errorMessage(e, "That was not saved.")),
   })
   return (

@@ -9,14 +9,17 @@
 // inline via local state, no route change.
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { useNavigate } from "react-router-dom"
-import { Home, LogOut, ChevronRight, ChevronLeft, Calendar, ClipboardCheck } from "lucide-react"
-import { apiClient } from "../../api/client"
+import { Home, ChevronRight, Calendar, ClipboardCheck } from "lucide-react"
+import { propPortalClient } from "../../api/propertyPortal.client"
+import { portalError } from "../../api/portalClient"
+import { money } from "../property/format"
 import { toast } from "../../store/toast.store"
-import { usePortalAuthStore } from "../../store/portalAuth.store"
+import { EmptyState } from "../../components/ui/EmptyState"
+import { ErrorState } from "../../components/ui/ErrorState"
+import { Skeleton } from "../../components/ui/Skeleton"
+import { PortalFrame } from "../portal/PortalFrame"
 import PropPortalAccount, { usePortalAccount } from "./PropPortalAccount"
 
-const ACCENT = "var(--hf-accent)"
 const ACCENT_TEXT = "var(--hf-accent-text)";
 
 interface LeaseSummary {
@@ -35,86 +38,58 @@ interface InspectionReport {
 }
 
 const unwrapList = <T,>(r: { data?: unknown }): T[] => { const d = (r.data as { data?: unknown })?.data ?? r.data; return Array.isArray(d) ? (d as T[]) : [] }
-const fmtR = (n: number) => `R ${n.toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 const fmtDate = (s: string | null) => s ? new Date(s).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
 export function PropPortalHomePage() {
-  const navigate = useNavigate()
-  const logout = usePortalAuthStore(s => s.logout)
-  const user = usePortalAuthStore(s => s.user)
   const [selectedLeaseId, setSelectedLeaseId] = useState<string | null>(null)
 
-  const { data: leases = [], isLoading } = useQuery<LeaseSummary[]>({
+  const { data: leases = [], isLoading, isError, error, refetch } = useQuery<LeaseSummary[]>({
     queryKey: ["prop-portal-my-leases"],
-    queryFn: async () => unwrapList(await apiClient.get("/api/v1/property/portal/leases")),
+    queryFn: async () => unwrapList(await propPortalClient.get("/api/v1/property/portal/leases")),
   })
 
   // Exactly one lease — go straight to its detail, no extra click.
   const activeLeaseId = selectedLeaseId ?? (leases.length === 1 ? leases[0].leaseId : null)
   const activeLease = leases.find(l => l.leaseId === activeLeaseId) ?? null
 
-  const doLogout = () => {
-    logout()
-    navigate("/property/portal/login")
-  }
-
   return (
-    <div style={{ minHeight: "100vh", background: "var(--hf-surface-sunken)", fontFamily: "'Inter', system-ui, sans-serif" }}>
-      <header style={{ background: "var(--hf-surface)", borderBottom: "1px solid var(--hf-border)", padding: "16px 32px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ width: 34, height: 34, borderRadius: 9, background: ACCENT, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Home size={17} style={{ color: 'var(--hf-text-on-solid)' }} />
-          </div>
-          <div>
-            <p style={{ fontSize: 14, fontWeight: 800, color: "var(--hf-text)", margin: 0 }}>Tenant Portal</p>
-            <p style={{ fontSize: 11, color: "var(--hf-text-faint)", margin: 0 }}>{user?.fullName ?? user?.email ?? ""}</p>
-          </div>
-        </div>
-        <button onClick={doLogout} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "1px solid var(--hf-border)", borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 600, color: "var(--hf-text-muted)", cursor: "pointer" }}>
-          <LogOut size={14} /> Sign out
-        </button>
-      </header>
-
-      <main style={{ maxWidth: 720, margin: "0 auto", padding: "32px 24px" }}>
+    <PortalFrame width={920} back={activeLease && leases.length > 1 ? { label: "All leases", onClick: () => setSelectedLeaseId(null) } : undefined}>
         {isLoading ? (
-          <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</p>
+          <Skeleton shape="page" />
+        ) : isError ? (
+          <ErrorState title="Your lease could not be loaded" text={portalError(error)} onRetry={() => void refetch()} />
         ) : leases.length === 0 ? (
           <>
-            <h1 style={{ fontSize: 20, fontWeight: 800, color: "var(--hf-text)", margin: "0 0 4px" }}>Your lease</h1>
-            <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>You don't have access to any leases yet.</p>
+            <div className="hf-portal-head"><h1>Your lease</h1></div>
+            <div className="hf-portal-card"><EmptyState title="No lease to show yet" text="Ask your landlord or agent to give this email address access." /></div>
           </>
         ) : !activeLease ? (
           <>
-            <h1 style={{ fontSize: 20, fontWeight: 800, color: "var(--hf-text)", margin: "0 0 4px" }}>Your leases</h1>
-            <p style={{ fontSize: 13, color: "var(--hf-text-faint)", margin: "0 0 24px" }}>Select a lease to view its details, payment history, and inspection reports.</p>
-            <div style={{ display: "grid", gap: 10 }}>
+            <div className="hf-portal-head"><h1>Your leases</h1><p>Choose one to see its rent, requests and reports.</p></div>
+            <ul className="hf-portal-pick">
               {leases.map(l => (
-                <button key={l.leaseId} onClick={() => setSelectedLeaseId(l.leaseId)}
-                  style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: "18px 20px", cursor: "pointer", textAlign: "left" }}>
-                  <div>
-                    <p style={{ fontSize: 14, fontWeight: 700, color: "var(--hf-text)", margin: "0 0 2px" }}>{l.propertyName ?? "Property"} {l.unitNumber ? `— Unit ${l.unitNumber}` : ""}</p>
-                    <p style={{ fontSize: 12, color: "var(--hf-text-faint)", margin: 0 }}>{fmtDate(l.startDate)} – {fmtDate(l.endDate)} · {l.status}</p>
-                  </div>
-                  <ChevronRight size={18} style={{ color: 'var(--hf-text-disabled)' }} />
-                </button>
+                <li key={l.leaseId}><button type="button" onClick={() => setSelectedLeaseId(l.leaseId)}>
+                  <span className="face" aria-hidden="true"><Home size={20} /></span>
+                  <span className="text"><strong>{l.propertyName ?? "Property"}{l.unitNumber ? `, unit ${l.unitNumber}` : ""}</strong><span>{fmtDate(l.startDate)} to {fmtDate(l.endDate)}</span></span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button></li>
               ))}
-            </div>
+            </ul>
           </>
         ) : (
-          <LeaseDetail lease={activeLease} onBack={leases.length > 1 ? () => setSelectedLeaseId(null) : undefined} />
+          <LeaseDetail lease={activeLease} />
         )}
-      </main>
-    </div>
+    </PortalFrame>
   )
 }
 
-function LeaseDetail({ lease, onBack }: { lease: LeaseSummary; onBack?: () => void }) {
+function LeaseDetail({ lease }: { lease: LeaseSummary }) {
   const { data: payments = [] } = useQuery<Payment[]>({
     queryKey: ["prop-portal-payments", lease.leaseId],
-    queryFn: async () => unwrapList(await apiClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/payments`)),
+    queryFn: async () => unwrapList(await propPortalClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/payments`)),
   })
   const { data: inspections = [] } = useQuery<InspectionReport[]>({
     queryKey: ["prop-portal-inspections", lease.leaseId],
-    queryFn: async () => unwrapList(await apiClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/inspections`)),
+    queryFn: async () => unwrapList(await propPortalClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/inspections`)),
   })
 
   const { data: account } = usePortalAccount(lease.leaseId)
@@ -123,28 +98,22 @@ function LeaseDetail({ lease, onBack }: { lease: LeaseSummary; onBack?: () => vo
 
   return (
     <div>
-      {onBack && (
-        <button onClick={onBack} style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", color: ACCENT_TEXT, fontSize: 12.5, fontWeight: 600, cursor: "pointer", padding: 0, marginBottom: 16 }}>
-          <ChevronLeft size={14} /> All leases
-        </button>
-      )}
-
-      <h1 style={{ fontSize: 20, fontWeight: 800, color: "var(--hf-text)", margin: "0 0 4px" }}>
-        {lease.propertyName ?? "Property"} {lease.unitNumber ? `— Unit ${lease.unitNumber}` : ""}
+      <div className="hf-portal-head"><h1>
+        {lease.propertyName ?? "Property"}{lease.unitNumber ? `, unit ${lease.unitNumber}` : ""}
       </h1>
-      <p style={{ fontSize: 13, color: "var(--hf-text-faint)", margin: "0 0 24px" }}>
+      <p>
         {lease.propertyAddress ? Object.values(lease.propertyAddress).filter(Boolean).join(", ") : ""}
-      </p>
+      </p></div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 10, marginBottom: 24 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: 14, marginBottom: 24 }}>
         <div style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: "16px 18px" }}>
-          <div style={{ fontSize: 11, color: "var(--hf-text-faint)", fontWeight: 600, marginBottom: 4 }}>MONTHLY RENT</div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: "var(--hf-text)" }}>{fmtR(lease.monthlyRent)}</div>
+          <div style={{ fontSize: 13, color: "var(--hf-text-muted)", fontWeight: 600, marginBottom: 4 }}>Monthly rent</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "var(--hf-text)" }}>{money(lease.monthlyRent)}</div>
           <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginTop: 2 }}>Due on day {lease.paymentDay} of each month</div>
         </div>
         <div style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: "16px 18px" }}>
-          <div style={{ fontSize: 11, color: "var(--hf-text-faint)", fontWeight: 600, marginBottom: 4 }}>OUTSTANDING BALANCE</div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: outstanding > 0 ? "var(--hf-danger-text)" : "var(--hf-success-text-strong)" }}>{fmtR(outstanding)}</div>
+          <div style={{ fontSize: 13, color: "var(--hf-text-muted)", fontWeight: 600, marginBottom: 4 }}>Owing now</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: outstanding > 0 ? "var(--hf-danger-text)" : "var(--hf-success-text-strong)" }}>{money(outstanding)}</div>
           <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginTop: 2 }}>{outstanding > 0 ? "Please settle via your usual payment method" : "All paid up"}</div>
         </div>
       </div>
@@ -154,10 +123,10 @@ function LeaseDetail({ lease, onBack }: { lease: LeaseSummary; onBack?: () => vo
           <Calendar size={14} style={{ color: ACCENT_TEXT }} />
           <span style={{ fontSize: 12, fontWeight: 700, color: "var(--hf-text-secondary)", textTransform: "uppercase" as const, letterSpacing: 0.4 }}>Lease Details</span>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12, fontSize: 13 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))", gap: 14, fontSize: 13 }}>
           <div><span style={{ color: "var(--hf-text-faint)" }}>Start date</span><br /><strong>{fmtDate(lease.startDate)}</strong></div>
           <div><span style={{ color: "var(--hf-text-faint)" }}>End date</span><br /><strong>{fmtDate(lease.endDate)}</strong></div>
-          <div><span style={{ color: "var(--hf-text-faint)" }}>Deposit</span><br /><strong>{fmtR(lease.depositAmount)} {lease.depositPaid ? "(Paid)" : "(Not yet paid)"}</strong></div>
+          <div><span style={{ color: "var(--hf-text-faint)" }}>Deposit</span><br /><strong>{money(lease.depositAmount)} {lease.depositPaid ? "(Paid)" : "(Not yet paid)"}</strong></div>
           <div><span style={{ color: "var(--hf-text-faint)" }}>Annual escalation</span><br /><strong>{lease.escalationRate}%</strong></div>
         </div>
       </div>
@@ -166,7 +135,7 @@ function LeaseDetail({ lease, onBack }: { lease: LeaseSummary; onBack?: () => vo
 
       <div style={{ marginBottom: 14 }}>
         <button type="button" onClick={async () => {
-          try { const r = await apiClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/signed-lease`, { responseType: "blob" }); window.open(URL.createObjectURL(r.data as Blob), "_blank") }
+          try { const r = await propPortalClient.get(`/api/v1/property/portal/leases/${lease.leaseId}/signed-lease`, { responseType: "blob" }); window.open(URL.createObjectURL(r.data as Blob), "_blank") }
           catch { toast.error("There is no signed lease on file yet.") }
         }} style={{ background: "transparent", border: "1px solid var(--hf-border)", borderRadius: 8, padding: "8px 14px", cursor: "pointer", fontWeight: 600 }}>Download my signed lease</button>
       </div>

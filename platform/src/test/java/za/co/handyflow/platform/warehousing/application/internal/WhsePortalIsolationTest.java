@@ -30,7 +30,7 @@ class WhsePortalIsolationTest {
     private final WhseBillingInvoiceRepository invoices = mock(WhseBillingInvoiceRepository.class);
 
     private WhsePortalDataService service() {
-        return new WhsePortalDataService(grants, clients, inventory, shipments, orders, invoices);
+        return new WhsePortalDataService(grants, clients, inventory, org.mockito.Mockito.mock(za.co.handyflow.platform.warehousing.domain.repository.WhseItemRepository.class), shipments, orders, invoices);
     }
 
     private void assertForbidden(Runnable call) {

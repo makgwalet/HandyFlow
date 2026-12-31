@@ -36,9 +36,8 @@ public class WhsePortalDataController {
 
     @GetMapping("/clients/{clientId}/inventory")
     @Operation(summary = "Current stock position for a client this portal user has access to")
-    public ResponseEntity<ApiResponse<List<InventoryResponse>>> getMyInventory(@PathVariable UUID clientId) {
-        return ResponseEntity.ok(ApiResponse.success(
-                portalDataService.getMyInventory(getPortalUserId(), clientId).stream().map(this::toInventoryResponse).toList()));
+    public ResponseEntity<ApiResponse<List<WhsePortalDataService.StockRow>>> getMyInventory(@PathVariable UUID clientId) {
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyInventory(getPortalUserId(), clientId)));
     }
 
     @GetMapping("/clients/{clientId}/inbound-shipments")
@@ -60,11 +59,6 @@ public class WhsePortalDataController {
     public ResponseEntity<ApiResponse<List<BillingInvoiceResponse>>> getMyBillingInvoices(@PathVariable UUID clientId) {
         return ResponseEntity.ok(ApiResponse.success(
                 portalDataService.getMyBillingInvoices(getPortalUserId(), clientId).stream().map(this::toInvoiceResponse).toList()));
-    }
-
-    private InventoryResponse toInventoryResponse(WhseInventory i) {
-        return new InventoryResponse(i.getId(), i.getClientId(), i.getItemId(), i.getLocationId(), i.getQtyOnHand(),
-                i.getQtyAllocated(), i.available(), i.getStatus(), i.getLotId());
     }
 
     private InboundShipmentResponse toShipmentResponse(WhseInboundShipment s) {

@@ -194,6 +194,18 @@ public class EmailTemplates {
     // expiry and this copy say 15 minutes — chosen as a tighter, more
     // conservative production default appropriate for a bearer-token
     // reset link.
+    /** For a portal login (client, supplier, employee and so on). One login serves every portal of that person, so say what else changes. */
+    public static String portalPasswordReset(String name, String portal, String resetLink) {
+        return wrap("""
+            <p>Hi %s,</p>
+            <p>You asked for a new password for the %s.</p>
+            <p><a href="%s" class="btn">Choose a new password</a></p>
+            <p>This link works once, for <strong>15 minutes</strong>.</p>
+            <p>If you use other portals with this email address, the new password works there too.</p>
+            <p>If you did not ask for this, you can ignore this email. Your password has not been changed.</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(name), org.springframework.web.util.HtmlUtils.htmlEscape(portal), resetLink));
+    }
+
     public static String passwordReset(String firstName, String resetLink) {
         return wrap("""
             <p>Hi %s,</p>
@@ -1174,6 +1186,18 @@ public class EmailTemplates {
             </p>
             """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(personName), org.springframework.web.util.HtmlUtils.htmlEscape(headline),
                 org.springframework.web.util.HtmlUtils.htmlEscape(detail), org.springframework.web.util.HtmlUtils.htmlEscape(portalUrl)));
+    }
+
+    /** Invite to the HR employee portal, where an employee of the company itself sees payslips and tax certificates and asks for leave. */
+    public static String employeePortalInvite(String firstName, String employerName, String acceptUrl) {
+        return wrap("""
+            <p>Hi %s,</p>
+            <p><strong>%s</strong> has given you a login to see your payslips, leave and tax certificates online, and to ask for leave.</p>
+            <p style="text-align:center;margin:24px 0;"><a href="%s" class="btn">Set up your login</a></p>
+            <p>You choose your own password. If you already use another HandyFlow portal with this email address, use that password.</p>
+            <p style="color:#94A3B8;font-size:13px;">This link works for 7 days and can be used once. If you did not expect this email, you can ignore it.</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(firstName),
+                org.springframework.web.util.HtmlUtils.htmlEscape(employerName), org.springframework.web.util.HtmlUtils.htmlEscape(acceptUrl)));
     }
 
         /** Invite for an employee to see their own payslips, leave and tax certificates. The link alone is not enough: they also confirm part of their ID number. */

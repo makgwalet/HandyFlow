@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.property.application.internal.PropertyOwnerService.StatementRow;
 import za.co.handyflow.platform.property.domain.model.OwnerPortalRules;
 import za.co.handyflow.platform.property.dto.PortalAuthResponse;
+import za.co.handyflow.platform.shared.PortalAccounts;
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.PortalJwtService;
@@ -18,6 +19,7 @@ import za.co.handyflow.platform.shared.PortalUser;
 import za.co.handyflow.platform.shared.PortalUserRepository;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.math.BigDecimal;
 import java.security.SecureRandom;
@@ -106,17 +108,17 @@ public class PropertyOwnerPortalService {
 
     // ── Owner: sign up and sign in ──────────────────────────────────────────
 
-    /** A new person sets a password. If an account already exists for the email they must sign in and use acceptExisting instead (no password guessing here). */
+    /** A new person sets a password. Someone who already has a portal login gives that password (PortalAccounts.forInvite); tries are limited per address. */
     @Transactional
     public PortalAuthResponse registerViaInvite(String token, String password, String fullName) {
-        String weak = OwnerPortalRules.passwordProblem(password);
-        if (weak != null) throw new HandyFlowException(weak, HttpStatus.BAD_REQUEST, "WEAK_PASSWORD");
         Object[] g = pendingGrant(token);
         String mail = (String) g[1];
-        if (portalUsers.findByEmail(mail).isPresent())
-            throw new HandyFlowException("An account already exists for this email. Sign in first, then open the invite link again.", HttpStatus.CONFLICT, "ACCOUNT_EXISTS");
-        PortalUser user = PortalUser.create(mail, passwordEncoder.encode(password), fullName);
-        portalUsers.save(user);
+        // The password rule is for a new login. Someone who already has one proves it instead, however long its password is.
+        if (portalUsers.findByEmail(mail).isEmpty()) {
+            String weak = OwnerPortalRules.passwordProblem(password);
+            if (weak != null) throw new HandyFlowException(weak, HttpStatus.BAD_REQUEST, "WEAK_PASSWORD");
+        }
+        PortalUser user = PortalAccounts.forInvite(portalUsers, passwordEncoder, mail, password, fullName);
         jdbc.update("UPDATE prop_owner_portal_grants SET status = 'ACTIVE', portal_user_id = ?, accepted_at = now(), token_hash = NULL WHERE id = ?", user.getId(), g[0]);
         return new PortalAuthResponse(jwt.generateToken(user.getId(), user.getEmail()), user.getId(), user.getEmail(), user.getFullName());
     }
@@ -133,9 +135,10 @@ public class PropertyOwnerPortalService {
 
     private Object[] pendingGrant(String token) {
         if (token == null || token.isBlank()) throw new HandyFlowException("This invite link is invalid.", HttpStatus.BAD_REQUEST, "INVALID_INVITE");
-        List<Object[]> r = jdbc.query("SELECT id, invite_email FROM prop_owner_portal_grants WHERE token_hash = ? AND status = 'PENDING' AND token_expires_at > now()",
-                (rs, i) -> new Object[]{rs.getObject(1, UUID.class), rs.getString(2)}, hash(token.trim()));
+        List<Object[]> r = jdbc.query("SELECT id, invite_email, tenant_id FROM prop_owner_portal_grants WHERE token_hash = ? AND status = 'PENDING' AND token_expires_at > now()",
+                (rs, i) -> new Object[]{rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class)}, hash(token.trim()));
         if (r.isEmpty()) throw new HandyFlowException("This invite link has expired or has already been used.", HttpStatus.BAD_REQUEST, "INVITE_EXPIRED");
+        TenantSession.enter((UUID) r.get(0)[2]);
         return r.get(0);
     }
 
@@ -144,6 +147,7 @@ public class PropertyOwnerPortalService {
     private TenantId access(UUID portalUser, UUID ownerId) {
         List<UUID> t = jdbc.queryForList("SELECT tenant_id FROM prop_owner_portal_grants WHERE portal_user_id = ? AND owner_id = ? AND status = 'ACTIVE'", UUID.class, portalUser, ownerId);
         if (t.isEmpty()) throw new HandyFlowException("You don't have access to this owner.", HttpStatus.FORBIDDEN, "NO_ACCESS");
+        TenantSession.enter(t.get(0));
         return TenantId.of(t.get(0));
     }
 

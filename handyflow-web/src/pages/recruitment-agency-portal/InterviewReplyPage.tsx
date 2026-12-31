@@ -1,6 +1,9 @@
 // src/pages/recruitment-agency-portal/InterviewReplyPage.tsx
 // The page behind the link in an interview email or text. No login: the secret in the link is the credential. Opening it changes
 // nothing; only the two buttons answer. The candidate can change their answer until the interview starts.
+import { CalendarCheck } from "lucide-react"
+import { LinkFrame } from "../portal/LinkFrame"
+import { Skeleton } from "../../components/ui/Skeleton"
 import { useEffect, useState } from "react"
 import { useParams } from "react-router-dom"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
@@ -41,15 +44,15 @@ export default function InterviewReplyPage() {
   const contact = data ? [data.agencyEmail, data.agencyPhone].filter(Boolean).join(" · ") : ""
 
   return (
-    <div style={{ minHeight: "100vh", background: color.borderLight, display: "flex", justifyContent: "center", padding: `${space(10)} ${space(4)}` }}>
-      <div style={{ width: "100%", maxWidth: 480, background: color.surface, border: `1px solid ${color.border}`, borderRadius: radius.lg, padding: space(7), alignSelf: "flex-start" }}>
+    <LinkFrame Icon={CalendarCheck} title="Your interview" width={600}>
+      <div className="hf-portal-card">
         {invalid ? (
           <>
             <h1 style={{ fontSize: 20, fontWeight: 800, color: color.ink, marginTop: 0 }}>This link is not valid any more</h1>
             <p style={{ fontSize: 14, color: color.muted }}>The interview may have been cancelled or the link may be incomplete. Please contact your recruiter.</p>
           </>
         ) : !data ? (
-          <div style={{ color: color.faint, fontSize: 14 }}>Loading…</div>
+          <Skeleton shape="form" count={2} />
         ) : (
           <>
             <div style={{ fontSize: 12, color: color.faint, marginBottom: space(1) }}>{data.agencyName ?? "Your recruiter"}</div>
@@ -63,7 +66,7 @@ export default function InterviewReplyPage() {
             </div>
 
             {thanks && (
-              <div style={{ background: thanks === "CONFIRMED" ? "#ecfdf3" : "#fffaeb", border: `1px solid ${color.border}`, borderRadius: radius.md, padding: space(3), fontSize: 14, marginBottom: space(4) }}>
+              <div style={{ background: thanks === "CONFIRMED" ? "var(--hf-success-soft)" : "var(--hf-warning-soft)", border: `1px solid ${color.border}`, borderRadius: radius.md, padding: space(3), fontSize: 14, marginBottom: space(4) }}>
                 {thanks === "CONFIRMED" ? "Thank you, we have noted that you will be there." : "Thank you for letting us know. Your recruiter will be in touch about another time."}
               </div>
             )}
@@ -95,6 +98,6 @@ export default function InterviewReplyPage() {
           </>
         )}
       </div>
-    </div>
+    </LinkFrame>
   )
 }

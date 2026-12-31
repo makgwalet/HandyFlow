@@ -8,6 +8,7 @@
 // 6. Rejection reason on terminate
 import { useEffect, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
+import { PortalInviteDialog } from "./PortalInviteDialog"
 import MedicalSchemeModal from "./MedicalSchemeModal"
 import EmployeeBenefitsModal from "./EmployeeBenefitsModal"
 import PayAdjustmentsModal from "./PayAdjustmentsModal"
@@ -110,6 +111,7 @@ export default function EmployeesTab() {
   const [profileOf, setProfileOf]     = useState<Employee | null>(null)
   const [terminating, setTerminating] = useState<Employee | null>(null)
   const [statusFor, setStatusFor] = useState<Employee | null>(null)
+  const [inviting, setInviting] = useState<Employee | null>(null)
   const [medicalFor, setMedicalFor] = useState<Employee | null>(null)
   const [benefitsFor, setBenefitsFor] = useState<Employee | null>(null)
   const [payItemsFor, setPayItemsFor] = useState<Employee | null>(null)
@@ -424,6 +426,7 @@ export default function EmployeesTab() {
           {rights.askPay && selected.status !== "TERMINATED" && <button type="button" className="hf-btn secondary" onClick={() => { setChangeFor({ kind: "pay", emp: selected }); setSelected(null) }}>Request pay change</button>}
           {rights.askPay && selected.status !== "TERMINATED" && <button type="button" className="hf-btn secondary" onClick={() => { setChangeFor({ kind: "bank", emp: selected }); setSelected(null) }}>Request bank change</button>}
           {rights.manage && <button type="button" className="hf-btn secondary" onClick={() => { setReportingFor(selected); setSelected(null) }}>Manager & login</button>}
+          {rights.manage && selected.status === "ACTIVE" && <button type="button" className="hf-btn secondary" onClick={() => { setInviting(selected); setSelected(null) }}>Employee portal</button>}
           {(rights.audit || rights.compensation) && <button type="button" className="hf-btn secondary" onClick={() => { setHistoryFor(selected); setSelected(null) }}>History</button>}
           <button type="button" className="hf-btn secondary" onClick={() => { setMedicalFor(selected); setSelected(null) }}>Medical scheme</button>
           {(rights.manage || rights.compensation) && <button type="button" className="hf-btn secondary" onClick={() => { setBenefitsFor(selected); setSelected(null) }}>Employer benefits</button>}
@@ -482,6 +485,7 @@ export default function EmployeesTab() {
         </Dialog>
       )}
 
+      {inviting && <PortalInviteDialog employee={inviting} onClose={() => setInviting(null)} />}
       {medicalFor && <MedicalSchemeModal employee={medicalFor} onClose={() => setMedicalFor(null)} />}
       {benefitsFor && <EmployeeBenefitsModal employee={benefitsFor} permissions={user?.permissions ?? []} onClose={() => setBenefitsFor(null)} />}
       {etiFor && <EtiModal employee={etiFor} canEdit={rights.manage || rights.compensation} onClose={() => setEtiFor(null)} />}

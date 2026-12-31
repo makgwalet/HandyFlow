@@ -75,15 +75,12 @@ public class TrainProvLearnerPortalService {
 
     @Transactional
     public PortalAuthResponse register(String inviteToken, String password, String fullName) {
-        TrainProvLearnerPortalGrant g = grants.findByInviteToken(inviteToken)
-                .orElseThrow(() -> new HandyFlowException("This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE"));
+        TrainProvLearnerPortalGrant g = TenantSession.enter(grants.findByInviteToken(inviteToken)
+                .orElseThrow(() -> new HandyFlowException("This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE")), TrainProvLearnerPortalGrant::getTenantId);
         if (!g.isInviteValid()) {
             throw new HandyFlowException("This invite link has expired or has already been used", HttpStatus.BAD_REQUEST, "INVITE_EXPIRED");
         }
-        if (portalUsers.findByEmail(g.getInviteEmail()).isPresent()) {
-            throw new HandyFlowException("An account already exists for this email. Ask the training provider to invite a different email.", HttpStatus.CONFLICT, "ACCOUNT_EXISTS");
-        }
-        PortalUser user = portalUsers.save(PortalUser.create(g.getInviteEmail(), passwordEncoder.encode(password), fullName));
+        PortalUser user = PortalAccounts.forInvite(portalUsers, passwordEncoder, g.getInviteEmail(), password, fullName);
         g.accept(user.getId());
         grants.save(g);
         return new PortalAuthResponse(jwt.generateToken(user.getId(), user.getEmail()), user.getId(), user.getEmail(), user.getFullName());
@@ -91,14 +88,7 @@ public class TrainProvLearnerPortalService {
 
     @Transactional
     public PortalAuthResponse login(String email, String password) {
-        PortalUser user = portalUsers.findByEmail(email.toLowerCase().trim())
-                .orElseThrow(() -> new HandyFlowException("Invalid email or password", HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"));
-        if (!user.isActive()) {
-            throw new HandyFlowException("This account has been disabled", HttpStatus.UNAUTHORIZED, "ACCOUNT_DISABLED");
-        }
-        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            throw new HandyFlowException("Invalid email or password", HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
-        }
+        PortalUser user = PortalAccounts.signIn(portalUsers, passwordEncoder, email, password);
         if (grants.acceptedForUser(user.getId()).isEmpty()) {
             throw new HandyFlowException("This login does not have learner access", HttpStatus.FORBIDDEN, "NO_LEARNER_ACCESS");
         }

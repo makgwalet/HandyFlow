@@ -1,11 +1,11 @@
 // Fuel customer portal home: the customer's own orders, deliveries, and a request-fuel form.
 // The server decides what the user may see (active grant per account); this page only renders what it is given.
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { fuelPortalApiClient } from "../../api/fuelPortal.client"
-import { usePortalAuthStore } from "../../store/portalAuth.store"
-import { btnPrimary, btnGhost, card, inputStyle, labelStyle, Chip } from "../warehousing/whseUi"
+import { Skeleton } from "../../components/ui/Skeleton"
+import { PortalFrame } from "../portal/PortalFrame"
+import { btnPrimary, card, inputStyle, labelStyle, Chip } from "../warehousing/whseUi"
 import { PORTAL_FUEL_TYPES, fmtL, fmtRand, statusLabel, validateRequest, type PortalAccount, type PortalOrder, type PortalDelivery, type PortalSite } from "./portalOps"
 
 const th: React.CSSProperties = { textAlign: "left", padding: "10px 12px", fontSize: 11, fontWeight: 700, color: "var(--hf-text-muted)", whiteSpace: "nowrap" }
@@ -18,9 +18,6 @@ const statusColors = (s: string): [string, string] =>
   : ["var(--hf-info-soft)", "var(--hf-info-text)"]
 
 export function FuelPortalHomePage() {
-  const navigate = useNavigate()
-  const user = usePortalAuthStore(s => s.user)
-  const logout = usePortalAuthStore(s => s.logout)
   const [picked, setPicked] = useState<string | null>(null)
 
   const accounts = useQuery<PortalAccount[]>({ queryKey: ["fuel-portal-accounts"], queryFn: async () => (await fuelPortalApiClient.get("/api/v1/fuel/portal/accounts")).data })
@@ -28,37 +25,18 @@ export function FuelPortalHomePage() {
   const accountId = picked ?? list[0]?.accountId ?? null
   const account = list.find(a => a.accountId === accountId) ?? null
 
-  const signOut = () => { logout(); navigate("/fuel/portal/login") }
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--hf-surface-sunken)", fontFamily: "'Inter', system-ui, sans-serif" }}>
-      <div style={{ maxWidth: 980, margin: "0 auto", padding: "24px 16px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, gap: 12, flexWrap: "wrap" }}>
-          <div>
-            <h1 style={{ fontSize: 20, fontWeight: 800, margin: 0, color: "var(--hf-text)" }}>Fuel customer portal</h1>
-            <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: "2px 0 0" }}>{user?.fullName ?? ""}{user?.email ? ` · ${user.email}` : ""}</p>
-          </div>
-          <button style={btnGhost} onClick={signOut}>Sign out</button>
-        </div>
-
-        {accounts.isLoading && <p style={{ color: "var(--hf-text-muted)", fontSize: 13 }}>Loading…</p>}
+    <PortalFrame right={list.length > 1 && <select id="fp-account" aria-label="Account" value={accountId ?? ""} onChange={e => setPicked(e.target.value)}>{list.map(a => <option key={a.accountId} value={a.accountId}>{a.customerName}</option>)}</select>}>
+        <div className="hf-portal-head"><h1>{account?.customerName ?? "Your fuel account"}</h1><p>Ask for fuel, and follow your orders and deliveries.</p></div>
+        {accounts.isLoading && <Skeleton shape="page" />}
         {accounts.isError && <p role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 13 }}>{msg(accounts.error, "Could not load your accounts")}</p>}
         {!accounts.isLoading && !accounts.isError && list.length === 0 && (
           <div style={{ ...card, padding: 24 }}><p style={{ margin: 0, fontSize: 13.5, color: "var(--hf-text-muted)" }}>Your access to a fuel account is no longer active. Please contact your supplier.</p></div>
         )}
 
-        {list.length > 1 && (
-          <div style={{ marginBottom: 14, maxWidth: 320 }}>
-            <label htmlFor="fp-account" style={labelStyle}>Account</label>
-            <select id="fp-account" style={inputStyle} value={accountId ?? ""} onChange={e => setPicked(e.target.value)}>
-              {list.map(a => <option key={a.accountId} value={a.accountId}>{a.customerName}</option>)}
-            </select>
-          </div>
-        )}
-
         {account && <AccountView key={account.accountId} account={account} />}
-      </div>
-    </div>
+    </PortalFrame>
   )
 }
 
@@ -75,7 +53,7 @@ function AccountView({ account }: { account: PortalAccount }) {
     <>
       <div style={{ ...card, padding: 18, marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div>
-          <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--hf-text)" }}>{account.customerName}</p>
+          <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--hf-text)" }}>Your account</p>
           <p style={{ margin: "2px 0 0", fontSize: 12.5, color: "var(--hf-text-muted)" }}>Payment terms: {account.paymentTermsDays} days</p>
         </div>
         <button style={btnPrimary} onClick={() => { setDone(""); setShowForm(s => !s) }}>{showForm ? "Close" : "Request fuel"}</button>

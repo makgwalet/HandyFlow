@@ -92,12 +92,7 @@ public class RecruitmentAgencyCandidatePortalService {
     @Transactional
     public PortalAuthResponse register(CandidateRegisterRequest req) {
         RecCandidatePortalGrant grant = validInvite(req.inviteToken());
-        if (portalUserRepo.findByEmail(grant.getInviteEmail()).isPresent()) {
-            throw new HandyFlowException("An account already exists for this email. Log in, then accept the invite.",
-                    HttpStatus.CONFLICT, "ACCOUNT_EXISTS");
-        }
-        PortalUser user = PortalUser.create(grant.getInviteEmail(), passwordEncoder.encode(req.password()), req.fullName());
-        portalUserRepo.save(user);
+        PortalUser user = PortalAccounts.forInvite(portalUserRepo, passwordEncoder, grant.getInviteEmail(), req.password(), req.fullName());
         grant.acceptInvite(user.getId());
         grantRepo.save(grant);
         log.info("Candidate portal account created grant={}", grant.getId());
@@ -117,8 +112,8 @@ public class RecruitmentAgencyCandidatePortalService {
     }
 
     private RecCandidatePortalGrant validInvite(String token) {
-        RecCandidatePortalGrant grant = grantRepo.findByInviteToken(token)
-                .orElseThrow(() -> new HandyFlowException("This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE"));
+        RecCandidatePortalGrant grant = TenantSession.enter(grantRepo.findByInviteToken(token)
+                .orElseThrow(() -> new HandyFlowException("This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE")), RecCandidatePortalGrant::getTenantId);
         if (!grant.isInviteValid()) {
             throw new HandyFlowException("This invite link has expired or has already been used", HttpStatus.BAD_REQUEST, "INVITE_EXPIRED");
         }

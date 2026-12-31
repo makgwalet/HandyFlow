@@ -2,8 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react"
 import { MemoryRouter, Routes, Route } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { FuelPortalLoginPage } from "./FuelPortalLoginPage"
-import { FuelPortalAcceptInvitePage } from "./FuelPortalAcceptInvitePage"
 import { FuelPortalHomePage } from "./FuelPortalHomePage"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
 
@@ -16,63 +14,12 @@ function mount(path: string) {
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/fuel/portal/login" element={<FuelPortalLoginPage />} />
-          <Route path="/fuel/portal/auth/accept-invite" element={<FuelPortalAcceptInvitePage />} />
           <Route path="/fuel/portal" element={<FuelPortalHomePage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>)
 }
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
-const auth = { data: { token: "jwt-1", userId: "u1", email: "buyer@gold.co.za", fullName: "Buyer One" } }
-
-describe("Fuel portal login and invite", () => {
-  beforeEach(() => { get.mockReset(); post.mockReset(); usePortalAuthStore.getState().logout() })
-  afterEach(() => cleanup())
-
-  it("signs in, stores the portal token and opens the portal", async () => {
-    post.mockResolvedValueOnce(auth)
-    get.mockResolvedValue({ data: [] })
-    mount("/fuel/portal/login")
-    type("Email", "buyer@gold.co.za"); type("Password", "secret123")
-    fireEvent.click(screen.getByText("Sign in"))
-    await waitFor(() => expect(usePortalAuthStore.getState().token).toBe("jwt-1"))
-    expect(post).toHaveBeenCalledWith("/api/v1/fuel/portal/auth/login", { email: "buyer@gold.co.za", password: "secret123" })
-    expect(usePortalAuthStore.getState().user?.portalUserId).toBe("u1")
-    await waitFor(() => screen.getByText("Fuel customer portal"))
-  })
-
-  it("shows the server message when sign in fails", async () => {
-    post.mockRejectedValueOnce({ response: { data: { message: "Invalid credentials" } } })
-    mount("/fuel/portal/login")
-    type("Email", "a@b.co"); type("Password", "x")
-    fireEvent.click(screen.getByText("Sign in"))
-    await waitFor(() => screen.getByText("Invalid credentials"))
-    expect(usePortalAuthStore.getState().token).toBeNull()
-  })
-
-  it("registers with the invite token from the link", async () => {
-    post.mockResolvedValueOnce(auth)
-    get.mockResolvedValue({ data: [] })
-    mount("/fuel/portal/auth/accept-invite?token=tok-9")
-    type("Your full name", "Buyer One"); type("Choose a password", "password1"); type("Confirm password", "password1")
-    fireEvent.click(screen.getByText("Create account & sign in"))
-    await waitFor(() => expect(post).toHaveBeenCalled())
-    expect(post).toHaveBeenCalledWith("/api/v1/fuel/portal/auth/register", { inviteToken: "tok-9", password: "password1", fullName: "Buyer One" })
-    await waitFor(() => expect(usePortalAuthStore.getState().token).toBe("jwt-1"))
-  })
-
-  it("blocks registration without a token or with mismatched passwords", async () => {
-    mount("/fuel/portal/auth/accept-invite")
-    expect((screen.getByText("Create account & sign in") as HTMLButtonElement).disabled).toBe(true)
-    cleanup()
-    mount("/fuel/portal/auth/accept-invite?token=t")
-    type("Your full name", "A"); type("Choose a password", "password1"); type("Confirm password", "different1")
-    fireEvent.click(screen.getByText("Create account & sign in"))
-    await waitFor(() => screen.getByText("Passwords don't match."))
-    expect(post).not.toHaveBeenCalled()
-  })
-})
 
 describe("Fuel portal home", () => {
   const order = { id: "o1", orderNumber: "FO-1", siteName: "Pit 1", fuelType: "DIESEL", litresOrdered: 10000, pricePerLitre: 20, value: 200000, status: "QUOTE", requestedDate: null, customerReference: "PO-77", litresDelivered: 0, litresRemaining: 10000, createdAt: "2026-11-10T08:00:00Z" }
@@ -133,6 +80,7 @@ describe("Fuel portal home", () => {
   it("signs out", async () => {
     mount("/fuel/portal")
     await waitFor(() => screen.getByText("Gold Mine Ltd"))
+    fireEvent.click(document.querySelector(".hf-portal-me > button")!)
     fireEvent.click(screen.getByText("Sign out"))
     expect(usePortalAuthStore.getState().token).toBeNull()
   })

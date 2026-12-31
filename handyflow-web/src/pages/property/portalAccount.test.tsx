@@ -4,12 +4,13 @@ import { render, screen, waitFor, cleanup } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 
 const data: Record<string, unknown> = {}
-vi.mock("../../api/client", () => ({
-  apiClient: {
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }))
+vi.mock("../../api/client", () => ({ apiClient: api }))
+vi.mock("../../api/propertyPortal.client", () => ({ propPortalClient: api }))
+Object.assign(api, {
     get: vi.fn(async (url: string) => { const k = Object.keys(data).find(x => url.includes(x)); return { data: { data: k ? data[k] : [] } } }),
     post: vi.fn(async () => ({ data: {} })), put: vi.fn(async () => ({ data: {} })), delete: vi.fn(async () => ({ data: {} })),
-  },
-}))
+})
 vi.mock("../agriculture/agDownload", () => ({ downloadFile: vi.fn() }))
 vi.mock("../../hooks/usePermission", () => ({ usePermission: () => true }))
 

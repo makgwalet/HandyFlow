@@ -49,6 +49,7 @@ public class WhsePortalDataService {
     private final WhsePortalAccessGrantRepository grantRepo;
     private final WhseClientRepository clientRepo;
     private final WhseInventoryRepository inventoryRepo;
+    private final za.co.handyflow.platform.warehousing.domain.repository.WhseItemRepository itemRepo;
     private final WhseInboundShipmentRepository shipmentRepo;
     private final WhseOutboundOrderRepository orderRepo;
     private final WhseBillingInvoiceRepository invoiceRepo;
@@ -63,10 +64,23 @@ public class WhsePortalDataService {
                 .toList();
     }
 
+    /** One item in one place, with the item's own code and name: a client does not know our ids. */
+    public record StockRow(UUID id, UUID itemId, String sku, String description, String uom, java.math.BigDecimal qtyOnHand,
+                           java.math.BigDecimal qtyAllocated, java.math.BigDecimal available, String status) {}
+
     @Transactional(readOnly = true)
-    public List<WhseInventory> getMyInventory(UUID portalUserId, UUID clientId) {
+    public List<StockRow> getMyInventory(UUID portalUserId, UUID clientId) {
         requireAccess(portalUserId, clientId);
-        return inventoryRepo.findAllForClient(resolveTenantId(clientId), clientId);
+        List<WhseInventory> stock = inventoryRepo.findAllForClient(resolveTenantId(clientId), clientId);
+        // By id, so stock of an item that was taken off the list keeps its name.
+        java.util.Map<UUID, za.co.handyflow.platform.warehousing.domain.model.WhseItem> items = new java.util.HashMap<>();
+        itemRepo.findAllById(stock.stream().map(WhseInventory::getItemId).distinct().toList())
+                .forEach(i -> { if (clientId.equals(i.getClientId())) items.put(i.getId(), i); });
+        return stock.stream().map(s -> {
+            var item = items.get(s.getItemId());
+            return new StockRow(s.getId(), s.getItemId(), item == null ? null : item.getSku(), item == null ? null : item.getDescription(),
+                    item == null ? null : item.getUom(), s.getQtyOnHand(), s.getQtyAllocated(), s.available(), s.getStatus());
+        }).toList();
     }
 
     @Transactional(readOnly = true)

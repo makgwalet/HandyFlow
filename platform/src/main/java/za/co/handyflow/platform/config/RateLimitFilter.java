@@ -104,6 +104,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // same brute-force risk, just a different set of credentials.
             new Limit("portal:login", "/api/v1/accountant/portal/auth/login", 10, 10 * 60 * 1_000L),
             new Limit("payrollportal:register", "/api/v1/payroll-bureau/portal/auth/register", 5, 60 * 60 * 1_000L),
+            new Limit("payrollportal:employee-register", "/api/v1/payroll-bureau/portal/auth/employee-register", 10, 60 * 60 * 1_000L),
             new Limit("payrollportal:login", "/api/v1/payroll-bureau/portal/auth/login", 10, 10 * 60 * 1_000L),
 
             // FIX: same reasoning as the accountant/payroll-bureau
@@ -201,6 +202,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private record PatternLimit(String scope, java.util.regex.Pattern path, int maxRequests, long windowMs) {}
 
     private static final PatternLimit[] PATTERN_LIMITS = {
+            // Portal logins, all portals together: asking for a link sends an email, and the other two take a guess at a secret.
+            new PatternLimit("portalaccount:forgot", java.util.regex.Pattern.compile("^/api/v1/portal/account/[^/]+/forgot-password$"), 5, 60 * 60 * 1_000L),
+            new PatternLimit("portalaccount:reset", java.util.regex.Pattern.compile("^/api/v1/portal/account/[^/]+/reset-password$"), 10, 60 * 60 * 1_000L),
+            new PatternLimit("portalaccount:change", java.util.regex.Pattern.compile("^/api/v1/portal/account/[^/]+/change-password$"), 10, 60 * 60 * 1_000L),
             // Careers page: submitting an application (a CV upload and an email to staff each time). A candidate may apply to several
             // vacancies, and an office may share one address, so this is generous; it stops scripted floods.
             new PatternLimit("recruiter:apply", java.util.regex.Pattern.compile("^/api/v1/recruiter/careers/[^/]+/jobs/[^/]+/apply$"), 20, 60 * 60 * 1_000L),

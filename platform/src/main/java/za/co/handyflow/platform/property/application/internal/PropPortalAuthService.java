@@ -7,9 +7,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.PortalAccounts;
 import za.co.handyflow.platform.shared.PortalJwtService;
 import za.co.handyflow.platform.shared.PortalUser;
 import za.co.handyflow.platform.shared.PortalUserRepository;
+import za.co.handyflow.platform.shared.TenantSession;
 import za.co.handyflow.platform.property.domain.model.PropPortalAccessGrant;
 import za.co.handyflow.platform.property.domain.repository.PropPortalAccessGrantRepository;
 import za.co.handyflow.platform.property.dto.PortalAuthResponse;
@@ -34,9 +36,9 @@ public class PropPortalAuthService {
 
     @Transactional
     public PortalAuthResponse registerViaInvite(String inviteToken, String password, String fullName) {
-        PropPortalAccessGrant grant = grantRepo.findByInviteToken(inviteToken)
+        PropPortalAccessGrant grant = TenantSession.enter(grantRepo.findByInviteToken(inviteToken)
                 .orElseThrow(() -> new HandyFlowException(
-                        "This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE"));
+                        "This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE")), PropPortalAccessGrant::getTenantId);
 
         if (!grant.isInviteValid()) {
             throw new HandyFlowException(
@@ -77,16 +79,7 @@ public class PropPortalAuthService {
 
     @Transactional
     public PortalAuthResponse login(String email, String password) {
-        PortalUser user = portalUserRepo.findByEmail(email.toLowerCase().trim())
-                .orElseThrow(() -> new HandyFlowException(
-                        "Invalid email or password", HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"));
-
-        if (!user.isActive()) {
-            throw new HandyFlowException("This account has been disabled", HttpStatus.UNAUTHORIZED, "ACCOUNT_DISABLED");
-        }
-        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            throw new HandyFlowException("Invalid email or password", HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
-        }
+        PortalUser user = PortalAccounts.signIn(portalUserRepo, passwordEncoder, email, password);
 
         user.recordLogin();
         portalUserRepo.save(user);

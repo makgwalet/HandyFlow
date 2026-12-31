@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { BookingAgencyPortalClientDetailPage } from "./BookingAgencyPortalClientDetailPage"
 import { bookingAgencyPortalApi } from "../../api/bookingAgencyPortal.api"
@@ -15,7 +16,7 @@ const invoice = { id: "i1", invoiceNumber: "INV-1", description: null, periodSta
   subtotal: 100, vatAmount: 15, total: 115, amountPaid: 0, balance: 115, status: "OVERDUE" }
 
 function show() {
-  return render(<MemoryRouter initialEntries={["/booking-agency/portal/clients/c1"]}><Routes><Route path="/booking-agency/portal/clients/:clientId" element={<BookingAgencyPortalClientDetailPage />} /></Routes></MemoryRouter>)
+  return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/booking-agency/portal/clients/c1"]}><Routes><Route path="/booking-agency/portal/clients/:clientId" element={<BookingAgencyPortalClientDetailPage />} /></Routes></MemoryRouter></QueryClientProvider>)
 }
 
 describe("booking agency client portal", () => {

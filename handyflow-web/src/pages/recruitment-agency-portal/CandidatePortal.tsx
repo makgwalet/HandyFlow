@@ -1,15 +1,15 @@
 // src/pages/recruitment-agency-portal/CandidatePortal.tsx
 //
-// The candidate's own portal: sign in, accept an invite, then look at their details, what they have agreed to, their applications,
+// The candidate's own portal: their details, what they have agreed to, their applications,
 // and download their data. Candidates never see screening scores, notes, or client names.
 import { useEffect, useState } from "react"
-import { useNavigate, useSearchParams } from "react-router-dom"
 import { recruitmentAgencyCandidateApi as api, type AgencyLink, type MyApplication, type MyErasureRequest, type MyProfile, type MyProfileUpdate, type OpenRole } from "../../api/recruitmentAgencyCandidate.api"
-import { usePortalAuthStore } from "../../store/portalAuth.store"
+import { EmptyState } from "../../components/ui/EmptyState"
+import { Skeleton } from "../../components/ui/Skeleton"
+import { PortalFrame } from "../portal/PortalFrame"
 import { CONSENT_PURPOSES, NOTICE_LABEL, SA_PROVINCES, WORK_AUTH_LABEL, type Consent, type ConsentStatement } from "../../types/recruitmentAgency.types"
-import { color, radius, shadow, space, type } from "../accountant-portal/portal-theme"
+import { color, radius, space, type } from "../accountant-portal/portal-theme"
 
-const HOME = "/recruitment-agency/candidate-portal"
 const msg = (e: any, fallback: string) => e?.response?.data?.message ?? fallback
 const fmtD = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—")
 
@@ -19,98 +19,10 @@ const primaryBtn: React.CSSProperties = { padding: "10px 18px", background: colo
 const linkBtn: React.CSSProperties = { background: "none", border: "none", color: color.navyText, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0, textDecoration: "underline" }
 const errorBox = (text: string) => <div role="alert" style={{ margin: `${space(3)} 0`, padding: `${space(2.5)} ${space(3.5)}`, background: color.redBg, borderRadius: radius.sm, fontSize: 13, color: color.redText }}>{text}</div>
 
-function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
-  return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: color.canvas, fontFamily: type.family, padding: space(4) }}>
-      <div style={{ width: 420, maxWidth: "100%", background: color.surface, borderRadius: radius.lg, padding: space(9), boxShadow: shadow.modal, border: `1px solid ${color.border}` }}>
-        <h1 style={{ fontSize: 20, fontWeight: 800, color: color.ink, margin: 0 }}>{title}</h1>
-        {subtitle && <p style={{ fontSize: 13.5, color: color.muted, margin: `${space(1.5)} 0 ${space(6)}` }}>{subtitle}</p>}
-        {children}
-      </div>
-    </div>
-  )
-}
-
-export function CandidatePortalLoginPage() {
-  const navigate = useNavigate()
-  const setAuth = usePortalAuthStore(s => s.setAuth)
-  const [email, setEmail] = useState(""), [password, setPassword] = useState("")
-  const [error, setError] = useState(""), [loading, setLoading] = useState(false)
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setError(""); setLoading(true)
-    try {
-      const r = await api.login({ email, password })
-      setAuth(r.token, { portalUserId: r.portalUserId, email: r.email, fullName: r.fullName })
-      navigate(HOME, { replace: true })
-    } catch (err) { setError(msg(err, "Invalid email or password")) } finally { setLoading(false) }
-  }
-  return (
-    <Card title="Candidate portal" subtitle="Sign in to see your details and applications">
-      <form onSubmit={submit}>
-        <div style={{ marginBottom: space(4) }}><label style={labelStyle}>Email</label><input type="email" required autoFocus value={email} onChange={e => setEmail(e.target.value)} style={inputStyle} /></div>
-        <div style={{ marginBottom: space(5) }}><label style={labelStyle}>Password</label><input type="password" required value={password} onChange={e => setPassword(e.target.value)} style={inputStyle} /></div>
-        {error && errorBox(error)}
-        <button type="submit" disabled={loading} style={{ ...primaryBtn, width: "100%" }}>{loading ? "Signing in…" : "Sign in"}</button>
-      </form>
-    </Card>
-  )
-}
-
-export function CandidatePortalAcceptInvitePage() {
-  const navigate = useNavigate()
-  const token = useSearchParams()[0].get("token") ?? ""
-  const setAuth = usePortalAuthStore(s => s.setAuth)
-  const [existing, setExisting] = useState(false)
-  const [fullName, setFullName] = useState(""), [email, setEmail] = useState("")
-  const [password, setPassword] = useState(""), [confirm, setConfirm] = useState("")
-  const [error, setError] = useState(""), [loading, setLoading] = useState(false)
-
-  if (!token) return <Card title="Invite link"><p style={{ color: color.slate, fontSize: 14 }}>This link is missing its token. Please use the link from your invitation email.</p></Card>
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setError("")
-    if (!existing && password !== confirm) { setError("The two passwords don't match"); return }
-    if (!existing && password.length < 8) { setError("Use at least 8 characters"); return }
-    setLoading(true)
-    try {
-      if (existing) {
-        const r = await api.login({ email, password })
-        setAuth(r.token, { portalUserId: r.portalUserId, email: r.email, fullName: r.fullName })
-        await api.acceptInvite(token)
-      } else {
-        const r = await api.register({ inviteToken: token, password, fullName })
-        setAuth(r.token, { portalUserId: r.portalUserId, email: r.email, fullName: r.fullName })
-      }
-      navigate(HOME, { replace: true })
-    } catch (err: any) {
-      if (err?.response?.data?.errorCode === "ACCOUNT_EXISTS") setExisting(true)
-      setError(msg(err, "That didn't work. The invite may have expired."))
-    } finally { setLoading(false) }
-  }
-
-  return (
-    <Card title={existing ? "Sign in to accept" : "Set up your account"} subtitle={existing ? "Use the account you already have" : "Create a password to open your candidate portal"}>
-      <form onSubmit={submit}>
-        {!existing && <div style={{ marginBottom: space(4) }}><label style={labelStyle}>Your full name</label><input required autoFocus value={fullName} onChange={e => setFullName(e.target.value)} style={inputStyle} /></div>}
-        {existing && <div style={{ marginBottom: space(4) }}><label style={labelStyle}>Email</label><input type="email" required value={email} onChange={e => setEmail(e.target.value)} style={inputStyle} /></div>}
-        <div style={{ marginBottom: space(4) }}><label style={labelStyle}>Password</label><input type="password" required value={password} onChange={e => setPassword(e.target.value)} style={inputStyle} /></div>
-        {!existing && <div style={{ marginBottom: space(5) }}><label style={labelStyle}>Confirm password</label><input type="password" required value={confirm} onChange={e => setConfirm(e.target.value)} style={inputStyle} /></div>}
-        {error && errorBox(error)}
-        <button type="submit" disabled={loading} style={{ ...primaryBtn, width: "100%" }}>{loading ? "Please wait…" : existing ? "Sign in and accept" : "Create account"}</button>
-        <p style={{ textAlign: "center", marginTop: space(4) }}>
-          <button type="button" style={linkBtn} onClick={() => { setExisting(!existing); setError("") }}>{existing ? "I'm new, create an account" : "I already have an account"}</button>
-        </p>
-      </form>
-    </Card>
-  )
-}
-
 type Tab = "details" | "consent" | "roles" | "applications" | "data"
+const TABS: [Tab, string][] = [["details", "My details"], ["applications", "My applications"], ["roles", "Open roles"], ["consent", "What I agreed to"], ["data", "My data"]]
 
 export function CandidatePortalHomePage() {
-  const navigate = useNavigate()
-  const user = usePortalAuthStore(s => s.user)
-  const logout = usePortalAuthStore(s => s.logout)
   const [agencies, setAgencies] = useState<AgencyLink[] | null>(null)
   const [grantId, setGrantId] = useState<string>("")
   const [tab, setTab] = useState<Tab>("details")
@@ -120,47 +32,23 @@ export function CandidatePortalHomePage() {
     api.agencies().then(a => { setAgencies(a); if (a[0]) setGrantId(a[0].grantId) }).catch(e => setError(msg(e, "Could not load your portal")))
   }, [])
 
-  const signOut = () => { logout(); navigate(`${HOME}/login`, { replace: true }) }
-  const tabBtn = (t: Tab, label: string) => (
-    <button key={t} onClick={() => setTab(t)} style={{ padding: "8px 14px", border: "none", background: "none", cursor: "pointer", fontSize: 13.5, fontWeight: 700,
-      color: tab === t ? color.navyText : color.muted, borderBottom: `2px solid ${tab === t ? color.navy : "transparent"}` }}>{label}</button>
-  )
-
   return (
-    <div style={{ minHeight: "100vh", background: color.canvas, fontFamily: type.family }}>
-      <div style={{ maxWidth: 760, margin: "0 auto", padding: space(6) }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: space(4) }}>
-          <div>
-            <h1 style={{ fontSize: 20, fontWeight: 800, color: color.ink, margin: 0 }}>Candidate portal</h1>
-            <div style={{ fontSize: 13, color: color.muted }}>{user?.fullName}</div>
-          </div>
-          <button style={linkBtn} onClick={signOut}>Sign out</button>
+    <PortalFrame width={860} tabs={grantId ? TABS.map(([id, label]) => ({ id, label, on: tab === id, onClick: () => setTab(id) })) : undefined}
+      right={agencies && agencies.length > 1 && <select aria-label="Agency" value={grantId} onChange={e => setGrantId(e.target.value)}>{agencies.map(a => <option key={a.grantId} value={a.grantId}>{a.agencyName}</option>)}</select>}>
+      <div className="hf-portal-head"><h1>{TABS.find(t => t[0] === tab)?.[1]}</h1><p>{agencies?.find(a => a.grantId === grantId)?.agencyName}</p></div>
+      {error && errorBox(error)}
+      {!agencies && !error && <Skeleton shape="page" />}
+      {agencies && agencies.length === 0 && <div className="hf-portal-card"><EmptyState title="No agency yet" text="Open the link in your invitation email to join one." /></div>}
+      {grantId && (
+        <div className="hf-portal-card" key={grantId}>
+          {tab === "details" && <DetailsTab grantId={grantId} />}
+          {tab === "consent" && <ConsentTab grantId={grantId} />}
+          {tab === "roles" && <RolesTab grantId={grantId} />}
+          {tab === "applications" && <ApplicationsTab grantId={grantId} />}
+          {tab === "data" && <DataTab grantId={grantId} />}
         </div>
-        {error && errorBox(error)}
-        {agencies && agencies.length === 0 && (
-          <div style={{ background: color.surface, padding: space(6), borderRadius: radius.md }}>
-            You don't have access to an agency yet. Use the link in your invitation email to join one.
-          </div>
-        )}
-        {agencies && agencies.length > 1 && (
-          <select value={grantId} onChange={e => setGrantId(e.target.value)} style={{ ...inputStyle, width: "auto", marginBottom: space(3) }}>
-            {agencies.map(a => <option key={a.grantId} value={a.grantId}>{a.agencyName}</option>)}
-          </select>
-        )}
-        {grantId && (
-          <div style={{ background: color.surface, borderRadius: radius.md, border: `1px solid ${color.border}`, padding: space(5) }}>
-            <div style={{ borderBottom: `1px solid ${color.border}`, marginBottom: space(4), display: "flex", flexWrap: "wrap" }}>
-              {tabBtn("details", "My details")}{tabBtn("consent", "What I've agreed to")}{tabBtn("roles", "Open roles")}{tabBtn("applications", "My applications")}{tabBtn("data", "My data")}
-            </div>
-            {tab === "details" && <DetailsTab grantId={grantId} />}
-            {tab === "consent" && <ConsentTab grantId={grantId} />}
-            {tab === "roles" && <RolesTab grantId={grantId} />}
-            {tab === "applications" && <ApplicationsTab grantId={grantId} />}
-            {tab === "data" && <DataTab grantId={grantId} />}
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </PortalFrame>
   )
 }
 

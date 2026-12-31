@@ -64,10 +64,16 @@ class SupplierPortalAuthServiceTest {
     }
 
     @Test
-    void anExistingAccountMustLogInInsteadOfRegistering() {
+    void someoneWithALoginAcceptsTheInviteWithThatLoginsPassword() {
         ScSupplierPortalGrant g = invite("sam@acme.test");
-        when(users.findByEmail("sam@acme.test")).thenReturn(Optional.of(mock(PortalUser.class)));
-        assertThatThrownBy(() -> service.register(g.getInviteToken(), "a-long-password", "Sam")).hasMessageContaining("log in");
+        PortalUser u = PortalUser.create("sam@acme.test", "h", "Sam");
+        when(users.findByEmail("sam@acme.test")).thenReturn(Optional.of(u));
+        when(encoder.matches("old-pass", "h")).thenReturn(true);
+        assertThatThrownBy(() -> service.register(g.getInviteToken(), "a-new-password", "Sam"))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("ACCOUNT_EXISTS"));
+        assertThat(g.isActive()).isFalse();
+        assertThat(service.register(g.getInviteToken(), "old-pass", null).portalUserId()).isEqualTo(u.getId());   // the length rule is for new passwords
+        assertThat(g.isActive()).isTrue();
     }
 
     @Test

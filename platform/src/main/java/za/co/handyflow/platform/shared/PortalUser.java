@@ -34,6 +34,8 @@ public class PortalUser {
     @Column(name = "password_hash", nullable = false) private String passwordHash;
     @Column(name = "full_name", nullable = false) private String fullName;
     @Column(name = "active", nullable = false) private boolean active = true;
+    /** Set when the password is changed or reset. Sign-ins from before this moment stop working (see PortalJwtService). */
+    @Column(name = "password_changed_at") private Instant passwordChangedAt;
     @Column(name = "last_login_at") private Instant lastLoginAt;
     @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
 
@@ -48,6 +50,15 @@ public class PortalUser {
 
     public void changePasswordHash(String newHash) {
         this.passwordHash = newHash;
+        this.passwordChangedAt = Instant.now();
+    }
+
+    /**
+     * Whether a sign-in from this moment still counts: the login is on, and its password has not changed since. A token carries whole
+     * seconds, so the change is compared in whole seconds too: the token handed out right after a change must work.
+     */
+    public boolean accepts(Instant signedInAt) {
+        return active && (passwordChangedAt == null || (signedInAt != null && signedInAt.getEpochSecond() >= passwordChangedAt.getEpochSecond()));
     }
 
     public void recordLogin() {

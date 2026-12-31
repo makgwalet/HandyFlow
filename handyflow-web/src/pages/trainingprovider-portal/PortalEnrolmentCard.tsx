@@ -3,7 +3,7 @@ import { attendanceText, periodText, statusText, type EnrolmentView } from "./le
 
 export default function PortalEnrolmentCard({ e }: { e: EnrolmentView }) {
   return (
-    <div style={{ border: "1px solid var(--hf-border)", borderRadius: 12, padding: "12px 16px", display: "grid", gap: 3 }}>
+    <div style={{ border: "1px solid var(--hf-border)", borderRadius: 14, background: "var(--hf-surface)", padding: "14px 18px", display: "grid", gap: 3 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <strong style={{ fontSize: 13 }}>{e.programmeTitle ?? "Programme"}{e.programmeCode ? ` (${e.programmeCode})` : ""}</strong>
         <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{statusText(e.status)}</span>

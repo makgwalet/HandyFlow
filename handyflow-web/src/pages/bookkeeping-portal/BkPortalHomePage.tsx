@@ -3,11 +3,11 @@
 // The server works out which client(s) the login belongs to; nothing here picks a client.
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "react-router-dom"
 import { bookkeepingPortalApi } from "../../api/bookkeepingPortal.api"
 import { answerBody, answerProblem, fileProblem, fileSizeText, kindLabel, openCount } from "./portalRequests.logic"
+import { PortalFrame } from "../portal/PortalFrame"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
-import { color, radius, shadow, space, type } from "../accountant-portal/portal-theme"
+import { color, radius, shadow, space } from "../accountant-portal/portal-theme"
 
 const money = (n: number | null | undefined) => (n == null ? "—" : `R ${n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
 const day = (d: string | null | undefined) => (d ? new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" }) : "—")
@@ -24,9 +24,7 @@ function Chip({ status }: { status: string }) {
 }
 
 export function BkPortalHomePage() {
-  const navigate = useNavigate()
   const user = usePortalAuthStore(s => s.user)
-  const logout = usePortalAuthStore(s => s.logout)
   const [tab, setTab] = useState<"invoices" | "time" | "requests">("invoices")
   const [page, setPage] = useState(0)
   const invoices = useQuery({ queryKey: ["bk-portal-invoices"], queryFn: bookkeepingPortalApi.invoices })
@@ -62,27 +60,10 @@ export function BkPortalHomePage() {
   const first = user?.fullName?.split(" ")[0]
 
   return (
-    <div style={{ minHeight: "100vh", background: color.canvas, fontFamily: type.family }}>
-      <header style={{ background: color.surface, borderBottom: `1px solid ${color.border}`, padding: `${space(4)} ${space(6)}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: space(3), flexWrap: "wrap" }}>
-        <div style={{ fontWeight: 800, fontSize: 15, color: color.ink }}>Bookkeeping Portal</div>
-        <div style={{ display: "flex", alignItems: "center", gap: space(4) }}>
-          <span style={{ fontSize: 13, color: color.muted }}>{user?.fullName}</span>
-          <button onClick={() => { logout(); navigate("/bookkeeping/portal/login", { replace: true }) }}
-            style={{ padding: `${space(1.5)} ${space(3)}`, border: `1px solid ${color.border}`, borderRadius: 8, background: color.surface, fontSize: 12, fontWeight: 600, cursor: "pointer", color: color.slate }}>Log out</button>
-        </div>
-      </header>
-      <main style={{ maxWidth: 820, margin: "0 auto", padding: `${space(8)} ${space(5)} ${space(12)}` }}>
-        <h1 style={{ fontSize: 24, fontWeight: 800, color: color.ink, margin: 0 }}>Welcome back{first ? `, ${first}` : ""}</h1>
-        <p style={{ fontSize: 14, color: color.muted, margin: `${space(1)} 0 ${space(6)}` }}>
+    <PortalFrame width={960} tabs={[["requests", "Requests"], ["invoices", "Invoices"], ["time", "Time logged"]].map(([id, label]) => ({ id, label, count: id === "requests" ? waiting : undefined, on: tab === id, onClick: () => setTab(id as typeof tab) }))}>
+        <div className="hf-portal-head"><h1>Welcome back{first ? `, ${first}` : ""}</h1><p>
           {invoices.isLoading ? "Loading your account…" : owing > 0 ? `You currently owe ${money(owing)}.` : "Nothing is outstanding on your account."}
-        </p>
-
-        <div role="tablist" style={{ display: "flex", gap: space(2), marginBottom: space(4) }}>
-          {([["invoices", "Invoices"], ["time", "Time logged"], ["requests", waiting > 0 ? `Requests (${waiting})` : "Requests"]] as const).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-              style={{ padding: `${space(2)} ${space(4)}`, borderRadius: 8, border: `1px solid ${tab === id ? color.navy : color.border}`, background: tab === id ? color.navy : color.surface, color: tab === id ? "var(--hf-text-on-solid)" : color.slate, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>{label}</button>
-          ))}
-        </div>
+        </p></div>
 
         <div style={{ background: color.surface, border: `1px solid ${color.border}`, borderRadius: radius.md, boxShadow: shadow.card, overflowX: "auto" }}>
           {tab === "invoices" && (
@@ -157,8 +138,7 @@ export function BkPortalHomePage() {
               </>
           )}
         </div>
-      </main>
-    </div>
+    </PortalFrame>
   )
 }
 

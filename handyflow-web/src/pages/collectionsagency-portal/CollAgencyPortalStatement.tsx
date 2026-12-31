@@ -1,7 +1,7 @@
 // The creditor's trust statement for a period, with a running balance. Read-only; can be printed.
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { apiClient } from "../../api/client"
+import { collectionsPortalClient } from "../../api/collectionsPortal.client"
 import { adds, defaultPeriod, fmtMoney, lineLabel, periodProblem, previousMonth, type Statement } from "./statement.logic"
 
 const inputStyle: React.CSSProperties = { padding: "7px 10px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, fontFamily: "inherit" }
@@ -13,7 +13,7 @@ export default function CollAgencyPortalStatement({ clientId }: { clientId: stri
   const problem = periodProblem(period.from, period.to)
   const q = useQuery<Statement>({
     queryKey: ["ca-portal-statement", clientId, period.from, period.to],
-    queryFn: async () => { const r = await apiClient.get(`/api/v1/collections-agency/portal/clients/${clientId}/statement`, { params: period }); return r.data?.data ?? r.data },
+    queryFn: async () => { const r = await collectionsPortalClient.get(`/api/v1/collections-agency/portal/clients/${clientId}/statement`, { params: period }); return r.data?.data ?? r.data },
     enabled: !!clientId && !problem,
   })
   const s = q.data

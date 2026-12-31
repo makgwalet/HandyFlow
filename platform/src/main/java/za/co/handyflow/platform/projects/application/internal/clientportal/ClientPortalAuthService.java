@@ -11,9 +11,11 @@ import za.co.handyflow.platform.projects.domain.repository.ProjectPortalGrantRep
 import za.co.handyflow.platform.projects.dto.ClientPortalDtos.AuthResponse;
 import za.co.handyflow.platform.projects.dto.ClientPortalDtos.InviteInfo;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.PortalAccounts;
 import za.co.handyflow.platform.shared.PortalJwtService;
 import za.co.handyflow.platform.shared.PortalUser;
 import za.co.handyflow.platform.shared.PortalUserRepository;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -67,11 +69,7 @@ public class ClientPortalAuthService {
 
     @Transactional
     public AuthResponse login(String email, String password) {
-        PortalUser user = portalUsers.findByEmail(email.trim().toLowerCase())
-                .orElseThrow(() -> new HandyFlowException("Invalid email or password", HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"));
-        if (!passwordEncoder.matches(password, user.getPasswordHash()))
-            throw new HandyFlowException("Invalid email or password", HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
-        if (!user.isActive()) throw new HandyFlowException("This account has been disabled", HttpStatus.UNAUTHORIZED, "ACCOUNT_DISABLED");
+        PortalUser user = PortalAccounts.signIn(portalUsers, passwordEncoder, email, password);
         if (grants.findActiveForUser(user.getId()).isEmpty()) throw ClientPortalAccess.noAccess();
         user.recordLogin();
         portalUsers.save(user);
@@ -81,9 +79,9 @@ public class ClientPortalAuthService {
     /** Unknown, malformed, used, revoked and expired links all give the same answer. */
     private ProjectPortalGrant usable(String token) {
         if (!ClientPortalTokens.wellFormed(token)) throw invalid();
-        return grants.findByInviteTokenHash(ClientPortalTokens.hash(token))
+        return TenantSession.enter(grants.findByInviteTokenHash(ClientPortalTokens.hash(token))
                 .filter(g -> g.inviteUsable(Instant.now()))
-                .orElseThrow(ClientPortalAuthService::invalid);
+                .orElseThrow(ClientPortalAuthService::invalid), ProjectPortalGrant::getTenantId);
     }
 
     private static HandyFlowException invalid() {

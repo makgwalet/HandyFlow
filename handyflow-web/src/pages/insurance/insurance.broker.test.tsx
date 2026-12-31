@@ -23,7 +23,7 @@ describe("broker page", () => {
   it("shows a plain message for a dead link", async () => {
     get.mockRejectedValue({ response: { status: 404 } })
     wrap()
-    expect(await screen.findByText("This link is not available")).toBeTruthy()
+    expect(await screen.findByText("This link does not work any more")).toBeTruthy()
   })
   it("shows policies, and lets a writer add a claim note", async () => {
     get.mockImplementation(async (url: string) => url.endsWith("/documents") ? { data: { data: [] } } : overview(true))

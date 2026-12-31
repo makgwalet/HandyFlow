@@ -1,35 +1,13 @@
 // src/api/projectClientPortal.client.ts
 // The Projects client portal (named client logins on the shared portal login). Same pattern as the other portal clients:
-// its own axios instance carrying the PORTAL token from usePortalAuthStore, never the staff token. A dead session
-// (401, or 403 "no project access") logs out and returns to this portal's login; a 404 on one project does not.
-import axios from 'axios'
-import { usePortalAuthStore } from '../store/portalAuth.store'
+// the portal token, never the staff token.
+import { portalClient } from './portalClient'
 import { filenameFrom, saveBlob } from './recipientAccess.client'
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
 export const PM_PORTAL = '/api/v1/project-client/portal'
 export const PM_PORTAL_HOME = '/projects/client-portal'
 
-export const pmPortalClient = axios.create({ baseURL: BASE_URL, headers: { 'Content-Type': 'application/json' } })
-
-pmPortalClient.interceptors.request.use(config => {
-  const token = usePortalAuthStore.getState().token
-  if (token) config.headers.Authorization = `Bearer ${token}`
-  return config
-})
-
-pmPortalClient.interceptors.response.use(
-  response => (response.data && typeof response.data === 'object' && 'data' in response.data && !(response.data instanceof Blob))
-    ? { ...response, data: response.data.data } : response,
-  error => {
-    const status = error.response?.status
-    const url = error.config?.url as string | undefined
-    if ((status === 401 || status === 403) && !url?.includes('/portal/auth/')) {
-      usePortalAuthStore.getState().logout()
-      window.location.href = `${PM_PORTAL_HOME}/login`
-    }
-    return Promise.reject(error)
-  })
+export const pmPortalClient = portalClient('projects')
 
 export async function portalDownload(path: string, fallbackName: string) {
   const r = await pmPortalClient.get(path, { responseType: 'blob' })

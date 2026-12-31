@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import CollAgencyPortalStatement from "./CollAgencyPortalStatement"
 
 const api = vi.hoisted(() => ({ get: vi.fn() }))
-vi.mock("../../api/client", () => ({ apiClient: api }))
+vi.mock("../../api/collectionsPortal.client", () => ({ collectionsPortalClient: api }))
 
 const stmt = (o: any = {}) => ({
   from: "2026-11-01", to: "2026-11-30", openingBalance: 1000, received: 500, reversed: 500, paidToClient: 0, closingBalance: 1000,

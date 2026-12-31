@@ -24,11 +24,9 @@ vi.mock("../../api/client", () => ({ apiClient: {
   get: vi.fn(async () => ({ status: 200, data: { data: [{ id: "g1", email: "o@x.co", status: "ACTIVE", invitedAt: "2027-01-01T08:00:00Z", acceptedAt: "2027-01-02T08:00:00Z" }] } })),
   post: vi.fn(async (url: string, body: unknown) => { posts.push({ url, body }); return { status: 200, data: { data: {} } } }),
 } }))
-let token: string | null = "tok"
-vi.mock("../../store/portalAuth.store", () => ({ usePortalAuthStore: (sel: (s: unknown) => unknown) => sel({ token, setAuth: vi.fn(), logout: vi.fn() }) }))
-import { OwnerPortalHomePage, OwnerPortalAcceptPage } from "../property-owner/OwnerPortalPages"
+import { OwnerPortalHomePage } from "../property-owner/OwnerPortalPages"
 import OwnerPortalAccess from "./OwnerPortalAccess"
-afterEach(() => { cleanup(); downloads.length = 0; posts.length = 0; token = "tok" })
+afterEach(() => { cleanup(); downloads.length = 0; posts.length = 0 })
 const wrap = (ui: React.ReactElement, at = "/") => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[at]}>{ui}</MemoryRouter></QueryClientProvider>)
 
 describe("owner portal", () => {
@@ -52,28 +50,6 @@ describe("owner portal", () => {
     wrap(<OwnerPortalHomePage />)
     await screen.findByText("Mr Naidoo")
     for (const w of [/pay/i, /issue/i, /delete/i, /edit/i]) expect(screen.queryByRole("button", { name: w })).toBeNull()
-  })
-  it("sends a signed-out visitor to sign in", () => {
-    token = null
-    const { container } = wrap(<OwnerPortalHomePage />)
-    expect(container.textContent).not.toContain("Owner portal")
-  })
-  it("a signed-in owner can add the invite to their account", async () => {
-    wrap(<OwnerPortalAcceptPage />, "/property-owner/accept?token=abc")
-    fireEvent.click(await screen.findByText("Add to my account"))
-    await waitFor(() => expect(posts.length).toBe(1))
-    expect(posts[0].url).toContain("/owner/accept")
-    expect(posts[0].body).toEqual({ token: "abc" })
-  })
-  it("a new owner must give matching passwords", async () => {
-    token = null
-    wrap(<OwnerPortalAcceptPage />, "/property-owner/accept?token=abc")
-    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: "Mr Naidoo" } })
-    fireEvent.change(screen.getByLabelText(/Choose a password/i), { target: { value: "a-good-pass-2027" } })
-    fireEvent.change(screen.getByLabelText(/Confirm password/i), { target: { value: "different-pass-1" } })
-    fireEvent.click(screen.getByText("Create my account"))
-    expect(await screen.findByText("The passwords do not match.")).toBeTruthy()
-    expect(posts.length).toBe(0)
   })
 })
 

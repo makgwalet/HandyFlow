@@ -38,5 +38,5 @@ export function adds(s: Statement): boolean {
 }
 
 export function lineLabel(type: string): string {
-  return type === "RECEIPT" ? "Payment received" : type === "REVERSAL" ? "Payment reversed" : "Paid to you, after commission"
+  return type === "RECEIPT" ? "Payment received" : type === "REVERSAL" ? "Payment reversed" : type === "REFUND" ? "Paid back to the debtor" : "Paid to you, after commission"
 }

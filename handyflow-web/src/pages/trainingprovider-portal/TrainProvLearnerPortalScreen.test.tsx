@@ -2,9 +2,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { MemoryRouter } from "react-router-dom"
 import { LearnerPortalHomePage } from "./LearnerPortalHomePage"
-import { LearnerPortalAcceptInvitePage } from "./LearnerPortalAcceptInvitePage"
 import TrainProvEmployerLearners from "./TrainProvEmployerLearners"
 import TrainProvLearnerPortalAccess from "../trainingprovider/TrainProvLearnerPortalAccess"
 
@@ -40,23 +39,6 @@ describe("learner portal home", () => {
     portalGet.mockRejectedValue(new Error("no"))
     wrap(<LearnerPortalHomePage />)
     expect((await screen.findByRole("alert")).textContent).toContain("Could not load your records")
-  })
-})
-
-describe("learner accept invite", () => {
-  const renderAccept = (path: string) => wrap(<Routes><Route path="/training-provider/portal/learner/accept-invite" element={<LearnerPortalAcceptInvitePage />} /></Routes>, path)
-  it("needs the token from the email", () => {
-    renderAccept("/training-provider/portal/learner/accept-invite")
-    expect(screen.getByText(/missing its token/)).toBeTruthy()
-  })
-  it("will not accept two different passwords", async () => {
-    renderAccept("/training-provider/portal/learner/accept-invite?token=abc")
-    fireEvent.change(screen.getByLabelText("Your full name"), { target: { value: "Thandi Nkosi" } })
-    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "longenough1" } })
-    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "different11" } })
-    fireEvent.click(screen.getByText("Accept invite and sign in"))
-    expect((await screen.findByRole("alert")).textContent).toBe("The two passwords are not the same")
-    expect(portalPost).not.toHaveBeenCalled()
   })
 })
 

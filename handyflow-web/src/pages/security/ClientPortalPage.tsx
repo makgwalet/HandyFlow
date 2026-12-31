@@ -4,6 +4,7 @@
 
 import { useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
+import { LinkFrame, LinkWait } from "../portal/LinkFrame"
 import { apiClient } from "../../api/client"
 import { Shield, AlertTriangle, CheckCircle, Clock, Calendar, MapPin, Activity } from "lucide-react"
 
@@ -45,7 +46,7 @@ function isFuture(iso: string) {
 export default function ClientPortalPage() {
   const { token } = useParams<{ token: string }>()
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useQuery({
     queryKey: ["portal", token],
     queryFn: async () => {
       const r = await apiClient.get(`/api/v1/portal/${token}`)
@@ -55,28 +56,7 @@ export default function ClientPortalPage() {
     retry: false,
   })
 
-  if (isLoading) return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--hf-surface-muted)" }}>
-      <div style={{ textAlign: "center", color: "var(--hf-text-faint)" }}>
-        <Shield size={40} style={{ marginBottom: 16, opacity: 0.4 }} />
-        <div style={{ fontWeight: 600, fontSize: 15 }}>Loading portal...</div>
-      </div>
-    </div>
-  )
-
-  if (isError || !data) return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--hf-surface-muted)" }}>
-      <div style={{ textAlign: "center", maxWidth: 400, padding: 32 }}>
-        <div style={{ width: 64, height: 64, borderRadius: "50%", background: "var(--hf-danger-soft)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}>
-          <Shield size={28} style={{ color: 'var(--hf-danger-text)' }} />
-        </div>
-        <h2 style={{ fontSize: 20, fontWeight: 700, color: "var(--hf-text)", marginBottom: 8 }}>Portal not found</h2>
-        <p style={{ color: "var(--hf-text-muted)", fontSize: 14, lineHeight: 1.6 }}>
-          This security portal link is invalid or has been disabled. Please contact your security provider for a new link.
-        </p>
-      </div>
-    </div>
-  )
+  if (!data) return <LinkWait Icon={Shield} title="Security at your site" loading={isLoading} error={isError ? error : undefined} onRetry={() => void refetch()} ask="your security company" />
 
   const contract = CONTRACT_CONFIG[data.contractStatus] ?? CONTRACT_CONFIG.ACTIVE
   const todayShifts   = (data.shifts ?? []).filter((s: any) => isToday(s.start_at))
@@ -85,33 +65,11 @@ export default function ClientPortalPage() {
   const openCount     = (data.openIncidents ?? []).length
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--hf-surface-muted)", fontFamily: "'Inter', 'Arial', sans-serif" }}>
-
-      {/* Header */}
-      <div style={{ background: "var(--hf-primary)", padding: "20px 32px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Shield size={20} style={{ color: 'var(--hf-text-on-solid)' }} />
-          </div>
-          <div>
-            <div style={{ color: "var(--hf-text-on-solid)", fontSize: 17, fontWeight: 700 }}>{data.siteName}</div>
-            <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 12 }}>Security Dashboard</div>
-          </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 11, fontWeight: 600, background: contract.bg, color: contract.color, padding: "4px 12px", borderRadius: 20 }}>
-            {contract.label}
-          </span>
-          <span style={{ fontSize: 11, color: "rgba(255,255,255,0.5)" }}>
-            Updated {new Date().toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}
-          </span>
-        </div>
-      </div>
-
-      <div style={{ maxWidth: 900, margin: "0 auto", padding: "28px 20px" }}>
+    <LinkFrame Icon={Shield} title="Security at your site" right={<span style={{ fontSize: 12.5, fontWeight: 700, background: contract.bg, color: contract.color, padding: "6px 14px", borderRadius: 20 }}>{contract.label}</span>}>
+        <div className="hf-portal-head"><h1>{data.siteName}</h1><p>As it was at {new Date(dataUpdatedAt).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}. This page keeps itself up to date.</p></div>
 
         {/* KPI cards */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14, marginBottom: 28 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))", gap: 14, marginBottom: 28 }}>
           <div style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: "18px 20px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.05em" }}>Guards on duty</div>
@@ -262,12 +220,6 @@ export default function ClientPortalPage() {
             {data.contractEnd   && <div><span style={{ fontWeight: 600, color: "var(--hf-text)" }}>End: </span>{data.contractEnd}</div>}
           </div>
         )}
-
-        {/* Footer */}
-        <div style={{ marginTop: 32, textAlign: "center", color: "var(--hf-text-disabled)", fontSize: 11 }}>
-          Powered by HandyFlow · Security Management Platform · Data refreshes every 60 seconds
-        </div>
-      </div>
-    </div>
+    </LinkFrame>
   )
 }

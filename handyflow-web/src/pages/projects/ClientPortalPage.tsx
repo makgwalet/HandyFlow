@@ -3,7 +3,9 @@
 import React from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle, AlertTriangle } from 'lucide-react'
+import { CheckCircle, AlertTriangle, HardHat } from 'lucide-react'
+import { LinkFrame, LinkWait } from '../portal/LinkFrame'
+import { words } from '../portal/format'
 import { apiClient } from '../../api/client'
 
 interface Portal {
@@ -25,7 +27,7 @@ const HEALTH_STYLES:{[k:string]:{bg:string;color:string;label:string}}={
 export function ClientPortalPage() {
   const { token } = useParams<{ token: string }>()
 
-  const { data: portal, isLoading, isError } = useQuery<Portal>({
+  const { data: portal, isLoading, isError, error, refetch } = useQuery<Portal>({
     queryKey: ['pm-portal', token],
     queryFn: async () => {
       const r = await apiClient.get(`/api/public/projects/portal/${token}`)
@@ -35,42 +37,20 @@ export function ClientPortalPage() {
     retry: false,
   })
 
-  if (isLoading) return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Inter',sans-serif", background: 'var(--hf-surface-muted)', color: 'var(--hf-text-faint)' }}>
-      Loading project…
-    </div>
-  )
-
-  if (isError || !portal) return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: "'Inter',sans-serif", background: 'var(--hf-surface-muted)' }}>
-      <div style={{ fontSize: 48, marginBottom: 16 }}>🔒</div>
-      <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--hf-text)', marginBottom: 8 }}>Portal not found</div>
-      <div style={{ fontSize: 14, color: 'var(--hf-text-faint)' }}>This link may have expired or is invalid.</div>
-    </div>
-  )
+  if (!portal) return <LinkWait Icon={HardHat} title="Project" loading={isLoading} error={isError ? error : undefined} onRetry={() => void refetch()} ask="your project manager" />
 
   const hs = HEALTH_STYLES[portal.health] ?? HEALTH_STYLES.GREEN
   const pct = Math.round(Number(portal.completionPct ?? 0))
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--hf-surface-muted)', fontFamily: "'Inter',system-ui,sans-serif" }}>
-      {/* Header bar */}
-      <div style={{ background: 'var(--hf-primary)', color: 'var(--hf-text-on-solid)', padding: '16px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <div style={{ fontSize: 11, opacity: .7, marginBottom: 2 }}>CLIENT PROJECT PORTAL</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>{portal.name}</div>
-        </div>
-        <div style={{ background: hs.bg, color: hs.color, padding: '8px 16px', borderRadius: 20, fontSize: 13, fontWeight: 700 }}>{hs.label}</div>
-      </div>
-
-      <div style={{ maxWidth: 900, margin: '32px auto', padding: '0 24px' }}>
+    <LinkFrame Icon={HardHat} title="Your project" right={<span style={{ background: hs.bg, color: hs.color, padding: '7px 14px', borderRadius: 20, fontSize: 13, fontWeight: 700 }}>{hs.label}</span>}>
+        <div className="hf-portal-head"><h1>{portal.name}</h1>{portal.clientName && <p>For {portal.clientName}</p>}</div>
         {/* KPIs */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14, marginBottom: 28 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: 14, marginBottom: 28 }}>
           {[
-            { label: 'Client', value: portal.clientName ?? '—' },
-            { label: 'Start Date', value: fmtDate(portal.startDate) },
-            { label: 'End Date', value: fmtDate(portal.endDate) },
-            { label: 'Status', value: portal.status.replace('_', ' ') },
+            { label: 'Start', value: fmtDate(portal.startDate) },
+            { label: 'End', value: fmtDate(portal.endDate) },
+            { label: 'Status', value: words(portal.status) },
           ].map(s => (
             <div key={s.label} style={{ background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 12, padding: '16px 18px' }}>
               <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{s.label}</div>
@@ -82,7 +62,7 @@ export function ClientPortalPage() {
         {/* Completion */}
         <div style={{ background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 12, padding: '20px 22px', marginBottom: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--hf-text)' }}>Overall Completion</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--hf-text)' }}>Work done</div>
             <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--hf-primary-text)' }}>{pct}%</div>
           </div>
           <div style={{ height: 12, background: 'var(--hf-surface-sunken)', borderRadius: 6 }}>
@@ -141,12 +121,7 @@ export function ClientPortalPage() {
             ))}
           </Section>
         )}
-
-        <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--hf-text-disabled)', marginTop: 40, paddingBottom: 40 }}>
-          Powered by HandyFlow · Project management for physical-world delivery
-        </div>
-      </div>
-    </div>
+    </LinkFrame>
   )
 }
 

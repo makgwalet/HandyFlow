@@ -54,6 +54,7 @@ public class HrEmployeePortalController {
 
     private final HrEmployeePortalAuthService portalAuthService;
     private final HrEmployeePortalDataService portalDataService;
+    private final za.co.handyflow.platform.hr.application.internal.PayslipPdfGenerator payslipPdf;
 
     // ── Auth ──────────────────────────────────────────────────────────────────
 
@@ -72,6 +73,33 @@ public class HrEmployeePortalController {
     }
 
     // ── Self-service data ─────────────────────────────────────────────────────
+
+    @GetMapping("/employees")
+    @PreAuthorize("hasAuthority('PORTAL_USER')")
+    @Operation(summary = "The employers I can see here")
+    public ResponseEntity<ApiResponse<List<HrEmployeePortalDataService.Employment>>> myEmployments() {
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.myEmployments(getPortalUserId())));
+    }
+
+    @GetMapping(value = "/employees/{employeeId}/payslips/{payslipId}/pdf", produces = "application/pdf")
+    @PreAuthorize("hasAuthority('PORTAL_USER')")
+    @Operation(summary = "Download one of my issued payslips as a PDF")
+    public ResponseEntity<byte[]> getMyPayslipPdf(@PathVariable UUID employeeId, @PathVariable UUID payslipId) {
+        var src = portalDataService.payslipForPdf(getPortalUserId(), employeeId, payslipId);
+        var today = za.co.handyflow.platform.shared.BusinessTime.sastToday();
+        List<LeaveBalanceResponse> leave;
+        try {
+            leave = portalDataService.getMyLeaveBalances(getPortalUserId(), employeeId, today.getYear());
+        } catch (RuntimeException e) {
+            leave = List.of();   // a payslip is never refused because leave could not be read
+        }
+        byte[] body = payslipPdf.generate(za.co.handyflow.platform.shared.TenantId.of(src.run().getTenantId()), src.slip(), src.employee(), src.run(), leave, today);
+        return ResponseEntity.ok()
+                .header("Content-Type", "application/pdf")
+                .header("Cache-Control", "no-store")
+                .header("Content-Disposition", "attachment; filename=\"Payslip " + src.employee().getEmployeeNumber() + " " + src.run().getPayRunNumber() + ".pdf\"")
+                .body(body);
+    }
 
     @GetMapping("/employees/{employeeId}/profile")
     @PreAuthorize("hasAuthority('PORTAL_USER')")

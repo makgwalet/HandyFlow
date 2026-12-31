@@ -10,9 +10,11 @@ import za.co.handyflow.platform.recruitmentagency.domain.model.RecPortalAccessGr
 import za.co.handyflow.platform.recruitmentagency.domain.repository.RecPortalAccessGrantRepository;
 import za.co.handyflow.platform.recruitmentagency.dto.PortalAuthResponse;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.PortalAccounts;
 import za.co.handyflow.platform.shared.PortalJwtService;
 import za.co.handyflow.platform.shared.PortalUser;
 import za.co.handyflow.platform.shared.PortalUserRepository;
+import za.co.handyflow.platform.shared.TenantSession;
 
 /**
  * Direct mirror of payrollbureau.PayrollBureauPortalAuthService, itself
@@ -32,9 +34,9 @@ public class RecruitmentAgencyPortalAuthService {
 
     @Transactional
     public PortalAuthResponse registerViaInvite(String inviteToken, String password, String fullName) {
-        RecPortalAccessGrant grant = grantRepo.findByInviteToken(inviteToken)
+        RecPortalAccessGrant grant = TenantSession.enter(grantRepo.findByInviteToken(inviteToken)
                 .orElseThrow(() -> new HandyFlowException(
-                        "This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE"));
+                        "This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE")), RecPortalAccessGrant::getTenantId);
 
         if (!grant.isInviteValid()) {
             throw new HandyFlowException(
@@ -42,14 +44,7 @@ public class RecruitmentAgencyPortalAuthService {
                     HttpStatus.BAD_REQUEST, "INVITE_EXPIRED");
         }
 
-        if (portalUserRepo.findByEmail(grant.getInviteEmail()).isPresent()) {
-            throw new HandyFlowException(
-                    "An account already exists for this email — please log in instead",
-                    HttpStatus.CONFLICT, "ACCOUNT_EXISTS");
-        }
-
-        PortalUser user = PortalUser.create(grant.getInviteEmail(), passwordEncoder.encode(password), fullName);
-        portalUserRepo.save(user);
+        PortalUser user = PortalAccounts.forInvite(portalUserRepo, passwordEncoder, grant.getInviteEmail(), password, fullName);
 
         grant.acceptInvite(user.getId());
         grantRepo.save(grant);
@@ -61,16 +56,7 @@ public class RecruitmentAgencyPortalAuthService {
 
     @Transactional
     public PortalAuthResponse login(String email, String password) {
-        PortalUser user = portalUserRepo.findByEmail(email.toLowerCase().trim())
-                .orElseThrow(() -> new HandyFlowException(
-                        "Invalid email or password", HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"));
-
-        if (!user.isActive()) {
-            throw new HandyFlowException("This account has been disabled", HttpStatus.UNAUTHORIZED, "ACCOUNT_DISABLED");
-        }
-        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            throw new HandyFlowException("Invalid email or password", HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
-        }
+        PortalUser user = PortalAccounts.signIn(portalUserRepo, passwordEncoder, email, password);
 
         user.recordLogin();
         portalUserRepo.save(user);

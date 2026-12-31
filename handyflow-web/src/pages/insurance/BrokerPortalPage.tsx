@@ -2,6 +2,8 @@
 import { useState } from "react"
 import { useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Umbrella } from "lucide-react"
+import { LinkFrame, LinkWait } from "../portal/LinkFrame"
 import { apiClient } from "../../api/client"
 import { errorText } from "../../api/projectDocs"
 import { toast } from "../../store/toast.store"
@@ -18,29 +20,22 @@ interface Overview { info: Info; policies: Policy[]; claims: Claim[]; premiums: 
 interface Doc { id: string; docType: string; fileName: string; sizeBytes: number; uploadedName: string | null }
 const unwrap = <T,>(r: any) => ((r.data as any)?.data ?? r.data) as T
 const TABS: [string, string][] = [["policies", "Policies"], ["claims", "Claims"], ["premiums", "Premiums"]]
-const shell: React.CSSProperties = { minHeight: "100vh", background: "var(--hf-surface-2, #f6f7f9)", fontFamily: "'Inter', sans-serif", padding: 16 }
 
 export function BrokerPortalPage() {
   const { token } = useParams<{ token: string }>()
   const [tab, setTab] = useState("policies")
   const base = `/api/public/insurance-broker/${token}`
-  const { data, isLoading, isError } = useQuery<Overview>({ queryKey: ["ins-broker", token], queryFn: async () => unwrap<Overview>(await apiClient.get(base)), enabled: !!token, retry: false })
-  if (isLoading) return <div style={shell}><Empty>Loading…</Empty></div>
-  if (isError || !data) return <div style={shell}><div style={{ ...card, maxWidth: 480, margin: "80px auto", textAlign: "center" }}><b>This link is not available</b><div style={muted}>It may have expired or been switched off. Please ask for a new one.</div></div></div>
+  const { data, isLoading, isError, error, refetch } = useQuery<Overview>({ queryKey: ["ins-broker", token], queryFn: async () => unwrap<Overview>(await apiClient.get(base)), enabled: !!token, retry: false })
+  if (!data) return <LinkWait Icon={Umbrella} title="Insurance" loading={isLoading} error={isError ? error : undefined} onRetry={() => void refetch()} ask="the company that sent it" />
   const { info } = data
   return (
-    <div style={shell}>
-      <div style={{ maxWidth: 1000, margin: "0 auto" }}>
-        <div style={{ marginBottom: 12 }}>
-          <div style={{ fontSize: 18, fontWeight: 700 }}>Insurance portal</div>
-          <div style={muted}>Opened for {info.label} · this link works until {day(info.expiresAt)} · {info.canWrite ? "you can add documents and claim notes" : "view only"}</div>
-        </div>
+    <LinkFrame Icon={Umbrella} title="Insurance" width={1040}>
+        <div className="hf-portal-head"><h1>Insurance portal</h1><p>Opened for {info.label} · this link works until {day(info.expiresAt)} · {info.canWrite ? "you can add documents and claim notes" : "view only"}</p></div>
         <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>{TABS.map(([k, l]) => <Btn key={k} kind={tab === k ? "primary" : undefined} onClick={() => setTab(k)}>{l}</Btn>)}</div>
         {tab === "policies" && <PoliciesView base={base} data={data} />}
         {tab === "claims" && <ClaimsView base={base} data={data} />}
         {tab === "premiums" && <PremiumsView data={data} />}
-      </div>
-    </div>
+    </LinkFrame>
   )
 }
 

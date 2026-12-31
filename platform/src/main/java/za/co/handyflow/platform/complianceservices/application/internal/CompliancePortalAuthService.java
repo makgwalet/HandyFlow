@@ -14,9 +14,11 @@ import za.co.handyflow.platform.shared.EmailTemplates;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.PortalPasswordResetService;
+import za.co.handyflow.platform.shared.PortalAccounts;
 import za.co.handyflow.platform.shared.PortalJwtService;
 import za.co.handyflow.platform.shared.PortalUser;
 import za.co.handyflow.platform.shared.PortalUserRepository;
+import za.co.handyflow.platform.shared.TenantSession;
 
 import org.springframework.beans.factory.annotation.Value;
 
@@ -46,8 +48,8 @@ public class CompliancePortalAuthService {
 
     @Transactional
     public AuthResponse register(String inviteToken, String password, String fullName) {
-        CompliancePortalGrant grant = grants.findByInviteToken(inviteToken)
-                .orElseThrow(() -> new HandyFlowException("This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE"));
+        CompliancePortalGrant grant = TenantSession.enter(grants.findByInviteToken(inviteToken)
+                .orElseThrow(() -> new HandyFlowException("This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE")), CompliancePortalGrant::getTenantId);
         if (!grant.isInviteValid(Instant.now())) {
             throw new HandyFlowException("This invite link has expired or has already been used", HttpStatus.BAD_REQUEST, "INVITE_EXPIRED");
         }
@@ -74,10 +76,7 @@ public class CompliancePortalAuthService {
 
     @Transactional
     public AuthResponse login(String email, String password) {
-        PortalUser user = portalUsers.findByEmail(email.toLowerCase().trim())
-                .orElseThrow(() -> new HandyFlowException("Invalid email or password", HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS"));
-        if (!user.isActive()) throw new HandyFlowException("This account has been disabled", HttpStatus.UNAUTHORIZED, "ACCOUNT_DISABLED");
-        if (!passwordEncoder.matches(password, user.getPasswordHash())) throw new HandyFlowException("Invalid email or password", HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
+        PortalUser user = PortalAccounts.signIn(portalUsers, passwordEncoder, email, password);
         user.recordLogin();
         portalUsers.save(user);
         return new AuthResponse(jwt.generateToken(user.getId(), user.getEmail()), user.getId(), user.getEmail(), user.getFullName());

@@ -44,7 +44,7 @@ class WhsePortalInvoiceVisibilityTest {
         when(clients.findById(clientId)).thenReturn(Optional.of(client));
         when(invoices.findByClient(eq(tenant), eq(clientId), any())).thenReturn(new PageImpl<>(List.of(waiting, rejected, issued)));
 
-        WhsePortalDataService service = new WhsePortalDataService(grants, clients, mock(WhseInventoryRepository.class),
+        WhsePortalDataService service = new WhsePortalDataService(grants, clients, mock(WhseInventoryRepository.class), mock(za.co.handyflow.platform.warehousing.domain.repository.WhseItemRepository.class),
                 mock(WhseInboundShipmentRepository.class), mock(WhseOutboundOrderRepository.class), invoices);
 
         List<WhseBillingInvoice> seen = service.getMyBillingInvoices(portalUser, clientId);

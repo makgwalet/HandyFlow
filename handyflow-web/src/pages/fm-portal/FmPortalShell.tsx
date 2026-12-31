@@ -1,7 +1,9 @@
 // The portal frame: a dark sidebar on a computer, a bottom bar on a phone, and a top strip with who is signed in.
 import { useState, type ReactNode } from "react"
-import { Building2, FileText, HelpCircle, LayoutDashboard, BarChart3, LogOut, MapPin, MoreHorizontal, Cog, Receipt, User, Wrench } from "lucide-react"
+import { Building2, FileText, HelpCircle, KeyRound, LayoutDashboard, BarChart3, LogOut, MapPin, MoreHorizontal, Cog, Receipt, User, Wrench } from "lucide-react"
 import { color, space, type } from "../accountant-portal/portal-theme"
+import { ChangePassword } from "../portal/PortalFrame"
+import { door } from "../portal/doors"
 import { initialOf } from "./portalKit"
 
 export type Section = "dashboard" | "requests" | "quotes" | "invoices" | "sites" | "assets" | "reports" | "profile" | "support"
@@ -41,7 +43,7 @@ export function FmPortalShell({ section, go, userName, clientName, clients, clie
   clients: { id: string; name: string }[]; clientId: string; onClient: (id: string) => void
   onLogout: () => void; badges: Partial<Record<Section, number>>; children: ReactNode
 }) {
-  const [more, setMore] = useState(false)
+  const [more, setMore] = useState(false), [changing, setChanging] = useState(false)
   const item = (key: Section, label: string, Icon: typeof Wrench) => (
     <button key={key} className="fmp-item" aria-current={section === key ? "page" : undefined} onClick={() => go(key)}>
       <Icon size={18} /><span style={{ flex: 1 }}>{label}</span>
@@ -65,7 +67,8 @@ export function FmPortalShell({ section, go, userName, clientName, clients, clie
         <div style={{ flex: 1 }} />
         <nav style={{ padding: `0 ${space(3)} ${space(4)}`, display: "flex", flexDirection: "column", gap: 4 }}>
           {LOWER.map(n => item(n.key, n.label, n.Icon))}
-          <button className="fmp-item" onClick={onLogout}><LogOut size={18} /><span>Log out</span></button>
+          <button className="fmp-item" onClick={() => setChanging(true)}><KeyRound size={18} /><span>Change password</span></button>
+          <button className="fmp-item" onClick={onLogout}><LogOut size={18} /><span>Sign out</span></button>
         </nav>
       </aside>
 
@@ -86,8 +89,11 @@ export function FmPortalShell({ section, go, userName, clientName, clients, clie
         {more && <div role="menu" aria-label="More" style={{ position: "absolute", right: 8, bottom: "calc(100% + 6px)", background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 6, minWidth: 190, boxShadow: "0 8px 24px rgba(0,0,0,.18)" }}>
           {[...NAV.filter(n => !MOBILE_MAIN.includes(n.key)), { key: "profile" as Section, label: "Profile", Icon: User }, { key: "support" as Section, label: "Help & Support", Icon: HelpCircle }].map(n =>
             <button role="menuitem" key={n.key} onClick={() => { setMore(false); go(n.key) }} style={{ display: "flex", flexDirection: "row", gap: 10, width: "100%", fontSize: 14, padding: "10px 12px", justifyContent: "flex-start" }}><n.Icon size={18} />{n.label}</button>)}
+          {([["Change password", KeyRound, () => setChanging(true)], ["Sign out", LogOut, onLogout]] as const).map(([label, Icon, go2]) =>
+            <button role="menuitem" key={label} onClick={() => { setMore(false); go2() }} style={{ display: "flex", flexDirection: "row", gap: 10, width: "100%", fontSize: 14, padding: "10px 12px", justifyContent: "flex-start" }}><Icon size={18} />{label}</button>)}
         </div>}
       </nav>
+      {changing && <ChangePassword door={door("facilities")} onClose={() => setChanging(false)} />}
     </div>
   )
 }

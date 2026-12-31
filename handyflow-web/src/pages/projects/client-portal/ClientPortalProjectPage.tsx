@@ -25,8 +25,8 @@ export function ClientPortalProjectPage() {
     queryFn: async () => (await pmPortalClient.get(`${PM_PORTAL}/me/projects/${projectId}`)).data })
   const refresh = () => { qc.invalidateQueries({ queryKey: ['pmc-project', projectId] }); qc.invalidateQueries({ queryKey: ['pmc-projects'] }) }
 
-  if (isLoading) return <PortalShell><Empty>Loading…</Empty></PortalShell>
-  if (isError || !v) return <PortalShell>
+  if (isLoading) return <PortalShell project><Empty>Loading…</Empty></PortalShell>
+  if (isError || !v) return <PortalShell project>
     <ErrorLine text={(error as any)?.response?.status === 404 ? 'This project is not available to you.' : 'Could not load the project.'} />
     <Link to={PM_PORTAL_HOME} style={{ fontSize: 13 }}>Back to your projects</Link></PortalShell>
 
@@ -40,7 +40,7 @@ export function ClientPortalProjectPage() {
   ]
   const h = HEALTH_LABEL[p.health]
   return (
-    <PortalShell crumb={`${p.projectNumber} ${p.name}`}>
+    <PortalShell project>
       <Link to={PM_PORTAL_HOME} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--hf-text-muted)', textDecoration: 'none', marginBottom: 8 }}>
         <ArrowLeft size={13} /> All projects</Link>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 14 }}>
