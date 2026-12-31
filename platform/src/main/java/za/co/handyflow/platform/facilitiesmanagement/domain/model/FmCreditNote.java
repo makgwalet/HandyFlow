@@ -37,7 +37,7 @@ public class FmCreditNote {
     @AttributeOverride(name = "value", column = @Column(name = "tenant_id", nullable = false))
     private TenantId tenantId;
 
-    @Column(name = "credit_note_number", nullable = false, unique = true)
+    @Column(name = "credit_note_number", nullable = false)
     private String creditNoteNumber;
 
     @Column(name = "invoice_id", nullable = false)

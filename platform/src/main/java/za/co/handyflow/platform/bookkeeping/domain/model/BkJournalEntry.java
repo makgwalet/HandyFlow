@@ -41,7 +41,7 @@ public class BkJournalEntry {
     @Column(name = "period_id", nullable = false)
     private UUID periodId;
 
-    @Column(name = "entry_number", nullable = false, unique = true)
+    @Column(name = "entry_number", nullable = false)
     private String entryNumber;
 
     @Column(name = "entry_date", nullable = false)

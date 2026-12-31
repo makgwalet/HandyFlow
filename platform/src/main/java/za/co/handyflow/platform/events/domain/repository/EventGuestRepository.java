@@ -30,10 +30,6 @@ public interface EventGuestRepository extends JpaRepository<EventGuest, UUID> {
     @Query("SELECT g FROM EventGuest g WHERE g.qrCode = :qrCode")
     Optional<EventGuest> findByQrCode(String qrCode);
 
-    /** Look up by the human-readable ticket number (EVT-2026-00001-0001). */
-    @Query("SELECT g FROM EventGuest g WHERE g.ticketNumber = :ticketNumber")
-    Optional<EventGuest> findByTicketNumber(String ticketNumber);
-
     /**
      * Check-in lookup: matches a QR token OR a typed ticket number, scoped to
      * ONE event, and locks the guest row until the transaction ends so two

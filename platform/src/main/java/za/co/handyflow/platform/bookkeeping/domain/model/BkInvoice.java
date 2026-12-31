@@ -36,7 +36,7 @@ public class BkInvoice {
     @Column(name = "client_id", nullable = false)
     private UUID clientId;
 
-    @Column(name = "invoice_number", nullable = false, unique = true)
+    @Column(name = "invoice_number", nullable = false)
     private String invoiceNumber;
 
     @Column(name = "period_start", nullable = false)

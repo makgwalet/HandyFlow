@@ -42,7 +42,7 @@ public class FacilityWorkOrder {
     @AttributeOverride(name = "value", column = @Column(name = "tenant_id", nullable = false))
     private TenantId tenantId;
 
-    @Column(name = "work_order_number", nullable = false, unique = true)
+    @Column(name = "work_order_number", nullable = false)
     private String workOrderNumber;
 
     @Column(name = "site_id", nullable = false)
