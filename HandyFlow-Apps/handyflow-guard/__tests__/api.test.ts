@@ -1,5 +1,5 @@
 import { ApiError, api, configureApi } from "@/api/client";
-import { guardSessionSchema, loginGuard, PIN_PATTERN } from "@/api/guardAuth";
+import { activateReplacementDevice, guardSessionSchema, loginGuard, PIN_PATTERN } from "@/api/guardAuth";
 
 const okSession = {
   accessToken: "t", tokenType: "Bearer", expiresIn: 46800, guardId: "g1", tenantId: "t1",
@@ -61,5 +61,16 @@ describe("guard login", () => {
   it("accepts only 6-digit PINs", () => {
     expect(PIN_PATTERN.test("123456")).toBe(true);
     for (const bad of ["12345", "1234567", "12a456", ""]) expect(PIN_PATTERN.test(bad)).toBe(false);
+  });
+});
+
+describe("a new phone", () => {
+  it("sends the guard's own number or employee code with the code, and no session", async () => {
+    const f = mockFetch(200, { success: true, data: {} });
+    await activateReplacementDevice({ code: "123456", phoneOrEmployeeCode: "0825550101", newDeviceHardwareId: "d2", newDeviceName: "android 34" });
+    const [url, init] = f.mock.calls[0]! as [string, RequestInit];
+    expect(url).toMatch(/\/api\/v1\/auth\/guard\/activate-device$/);
+    expect(JSON.parse(init.body as string)).toEqual({ code: "123456", phoneOrEmployeeCode: "0825550101", newDeviceHardwareId: "d2", newDeviceName: "android 34" });
+    expect(init.headers).not.toHaveProperty("Authorization");
   });
 });

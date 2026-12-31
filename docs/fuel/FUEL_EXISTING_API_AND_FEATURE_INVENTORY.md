@@ -14,7 +14,7 @@ About 107 operation endpoints (122 mapping annotations less 15 class-level) acro
 | FuelTransportController | `/api/v1/fuel` | tankers CRUD; drivers; allocate; planning; driver loads, dispatch, complete (FUEL_DRIVER or FUEL_MANAGE) |
 | FuelForecourtController | `/api/v1/fuel/forecourt` | pumps CRUD; shifts list/get/open/close/reverse; summary (FUEL_READ/FUEL_FORECOURT/FUEL_MANAGE) |
 | FuelComplianceController | `/api/v1/fuel/compliance` | list, create, update, renew, delete |
-| FuelDashboardController | `/api/v1/fuel/dashboard` | overview; margin and cost-to-serve (FUEL_MARGIN_READ) |
+| FuelDashboardController | `/api/v1/fuel/dashboard-summary` | month figures. The overview, margin and cost-to-serve addresses that were here are gone since 2026-11-17: `FUEL_FIGURES_DEFINITIONS.md` |
 | FuelSettingsController | `/api/v1/fuel/settings` | get (FUEL_READ), put (FUEL_MANAGE) |
 | FuelPortalAdminController | `/api/v1/fuel/customer-accounts/{id}/portal-access` | list, invite, revoke |
 | FuelPortalAuthController | `/api/v1/fuel/portal/auth` | register, login (public) |

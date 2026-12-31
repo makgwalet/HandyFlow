@@ -27,6 +27,8 @@ import java.util.UUID;
 public class DeviceActivationCode {
 
     private static final Duration VALIDITY = Duration.ofMinutes(15);
+    /** Wrong tries after which the code is dead. */
+    public static final int MAX_FAILURES = 5;
     private static final SecureRandom RNG = new SecureRandom();
 
     @Id
@@ -41,6 +43,8 @@ public class DeviceActivationCode {
     @Column(name = "expires_at", nullable = false) private Instant expiresAt;
     @Column(name = "used_at") private Instant usedAt;
     @Column(name = "used_by_device_hardware_id") private String usedByDeviceHardwareId;
+    @Column(name = "failed_attempts", nullable = false) private int failedAttempts;
+    @Column(name = "last_failed_at") private Instant lastFailedAt;
     @Column(name = "created_by") private UUID createdBy;
     @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
 
@@ -63,7 +67,14 @@ public class DeviceActivationCode {
     }
 
     public boolean isValid() {
-        return usedAt == null && Instant.now().isBefore(expiresAt);
+        return usedAt == null && failedAttempts < MAX_FAILURES && Instant.now().isBefore(expiresAt);
+    }
+
+    /** True when this was the last try. */
+    public boolean recordFailure() {
+        this.failedAttempts++;
+        this.lastFailedAt = Instant.now();
+        return failedAttempts == MAX_FAILURES;
     }
 
     public void redeem(String byDeviceHardwareId) {

@@ -68,7 +68,14 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: handyflow-web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       - run: npm ci --no-audit --no-fund
+      # The addresses are read from the server's source. Every call of the web, the admin app and the two phone apps must go to one of them (docs/platform/API_CALLS.md).
+      - name: Every web call has a server address
+        run: npm run check:api
       - name: Types
         run: npx tsc -b
       - name: No new hand-made tables, dialogs or browser alerts

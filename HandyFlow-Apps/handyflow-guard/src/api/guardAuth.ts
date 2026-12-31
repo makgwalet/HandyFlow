@@ -50,8 +50,10 @@ export function logoutGuard(): Promise<void> {
   return api<void>("/api/v1/guard/auth/logout", { method: "POST" });
 }
 
+/** A new phone: the code from the supervisor works only with the guard's own phone number or employee code. */
 export function activateReplacementDevice(input: {
   code: string;
+  phoneOrEmployeeCode: string;
   newDeviceHardwareId: string;
   newDeviceName?: string;
 }): Promise<unknown> {

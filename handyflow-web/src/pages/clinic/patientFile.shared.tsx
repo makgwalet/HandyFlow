@@ -110,8 +110,11 @@ export const fmtTime= (iso:string) => new Date(iso).toLocaleTimeString("en-ZA",{
 export const fmtR   = (v:number)   => `R ${(v??0).toLocaleString("en-ZA",{minimumFractionDigits:2})}`
 export const unwrap = (r:any)      => { const p=r.data?.data??r.data; return Array.isArray(p)?p:(p?.content??[]) }
 
-export const downloadPdf = async (url:string, filename:string) => {
-  const res = await apiClient.get(url,{responseType:"blob"})
+export const downloadPdf = async (url:string, filename:string) => savePdf(await apiClient.get(url,{responseType:"blob"}), filename)
+/** For a document that is issued, and kept in the patient's file, when it is asked for: a sick note. */
+export const issuePdf = async (url:string, filename:string) => savePdf(await apiClient.post(url,null,{responseType:"blob"}), filename)
+
+const savePdf = (res:{data:BlobPart}, filename:string) => {
   const link = document.createElement("a")
   link.href = URL.createObjectURL(new Blob([res.data],{type:"application/pdf"}))
   link.download = filename; link.click(); URL.revokeObjectURL(link.href)

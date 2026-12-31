@@ -1,0 +1,321 @@
+{
+  "handyflow-web": [
+    {
+      "file": "components/payments/InvoicePaymentsDialog.tsx",
+      "verb": "post",
+      "call": "`${url}/payments`",
+      "why": "Each module gives the address of its own invoice. Checked by InvoicePaymentsDialog.test.tsx"
+    },
+    {
+      "file": "components/payments/InvoicePaymentsDialog.tsx",
+      "verb": "post",
+      "call": "`${url}/payments/${p.id}/${step}`",
+      "why": "Each module gives the address of its own invoice. Checked by InvoicePaymentsDialog.test.tsx"
+    },
+    {
+      "file": "pages/accounting/AccountingDashboard.tsx",
+      "verb": "get",
+      "call": "url",
+      "why": "The address stands in the report table of this page, and is checked there"
+    },
+    {
+      "file": "pages/auditpractice/TransparencyReport.tsx",
+      "verb": "post",
+      "call": "/api/v1/audit-practice/transparency/{}",
+      "why": "What follows the base is \"<id>/approve\", \"<id>/publish\" or \"<id>/withdraw\""
+    },
+    {
+      "file": "pages/billing/InvoicesPage.tsx",
+      "verb": "get",
+      "call": "d.pdf!",
+      "why": "The server sends the address of the PDF with the invoice"
+    },
+    {
+      "file": "pages/bookings-public/PublicBookingManagePage.tsx",
+      "verb": "get",
+      "call": "`${base.current}/${token}/slots`",
+      "why": "One of two addresses at the top of this file, both checked there; which one is known after the first answer"
+    },
+    {
+      "file": "pages/bookings-public/PublicBookingManagePage.tsx",
+      "verb": "post",
+      "call": "`${base.current}/${token}/move`",
+      "why": "One of two addresses at the top of this file, both checked there; which one is known after the first answer"
+    },
+    {
+      "file": "pages/bookings-public/PublicBookingManagePage.tsx",
+      "verb": "post",
+      "call": "`${base.current}/${token}/cancel`",
+      "why": "One of two addresses at the top of this file, both checked there; which one is known after the first answer"
+    },
+    {
+      "file": "pages/complianceservices/ClientRequirementsTab.tsx",
+      "verb": "post",
+      "call": "newVersionUrl(editing.id)",
+      "why": "The address is made from a list address that is checked in the same file"
+    },
+    {
+      "file": "pages/compliancetender/RequirementsTab.tsx",
+      "verb": "post",
+      "call": "newVersionUrl(editing.id)",
+      "why": "The address is made from a list address that is checked in the same file"
+    },
+    {
+      "file": "pages/businessreadiness/TenderReadinessPanel.tsx",
+      "verb": "get",
+      "call": "url",
+      "why": "The page that uses this gives the address"
+    },
+    {
+      "file": "pages/businessreadiness/RequirementCatalogue.tsx",
+      "verb": "get",
+      "call": "listUrl",
+      "why": "The page that uses this gives the address"
+    },
+    {
+      "file": "pages/catalogue/MediaTab.tsx",
+      "verb": "get",
+      "call": "thumbUrl(file.url)",
+      "why": "The server sends the address with the file"
+    },
+    {
+      "file": "pages/catalogue/MediaTab.tsx",
+      "verb": "get",
+      "call": "file.url",
+      "why": "The server sends the address with the file"
+    },
+    {
+      "file": "pages/clinic/PatientDocumentsTab.tsx",
+      "verb": "get",
+      "call": "path",
+      "why": "The server sends the address with the document"
+    },
+    {
+      "file": "pages/complianceservices/DownloadButton.tsx",
+      "verb": "get",
+      "call": "path",
+      "why": "The page that uses the button gives the address, and it is checked there"
+    },
+    {
+      "file": "pages/compliancetender/TenderPricingPage.tsx",
+      "verb": "get",
+      "call": "`${scope.apiBase}/tenders/${id}`",
+      "why": "The same screen for the company and for a client; the two bases stand in pricing.api.ts"
+    },
+    {
+      "file": "pages/compliancetender/TenderPricingCard.tsx",
+      "verb": "get",
+      "call": "base(scope, tenderId!)",
+      "why": "The same screen for the company and for a client; the two bases stand in pricing.api.ts"
+    },
+    {
+      "file": "pages/compliancetender/TenderPricingPage.tsx",
+      "verb": "get",
+      "call": "base(scope, tenderId!)",
+      "why": "The same screen for the company and for a client; the two bases stand in pricing.api.ts"
+    },
+    {
+      "file": "pages/compliancetender/TenderPricingPage.tsx",
+      "verb": "put",
+      "call": "`${base(scope, tenderId)}/settings`",
+      "why": "The same screen for the company and for a client; the two bases stand in pricing.api.ts"
+    },
+    {
+      "file": "pages/compliancetender/TenderPricingPage.tsx",
+      "verb": "post",
+      "call": "`${base(scope, tenderId)}/lines`",
+      "why": "The same screen for the company and for a client; the two bases stand in pricing.api.ts"
+    },
+    {
+      "file": "pages/compliancetender/TenderPricingPage.tsx",
+      "verb": "put",
+      "call": "lineUrl(scope, a.id)",
+      "why": "The same screen for the company and for a client; the two bases stand in pricing.api.ts"
+    },
+    {
+      "file": "pages/compliancetender/TenderPricingPage.tsx",
+      "verb": "delete",
+      "call": "lineUrl(scope, id)",
+      "why": "The same screen for the company and for a client; the two bases stand in pricing.api.ts"
+    },
+    {
+      "file": "pages/customers/OpportunityExport.tsx",
+      "verb": "get",
+      "call": "plan.url",
+      "why": "The address is made in exportPlan and checked by its test"
+    },
+    {
+      "file": "pages/facilitiesmanagement/FmEvidencePanel.tsx",
+      "verb": "post",
+      "call": "url",
+      "why": "The panel that opens this gives the address, and it is checked there"
+    },
+    {
+      "file": "pages/fleet/FleetImport.tsx",
+      "verb": "post",
+      "call": "importPath(kind)",
+      "why": "One of the addresses made by importPath"
+    },
+    {
+      "file": "pages/fleet/ReportsTab.tsx",
+      "verb": "get",
+      "call": "url",
+      "why": "The addresses stand in the next lines and are checked there"
+    },
+    {
+      "file": "pages/fuel/CostToServeTab.tsx",
+      "verb": "get",
+      "call": "/api/v1/fuel/dashboard/cost-to-serve",
+      "until": "2027-01-31",
+      "why": "Overwritten on 2026-11-17. To be built after the owner approves docs/fuel/FUEL_FIGURES_DEFINITIONS.md"
+    },
+    {
+      "file": "pages/fuel/DriverTab.tsx",
+      "verb": "post",
+      "call": "i.path",
+      "why": "Work saved without signal is sent to the address it was saved with. Checked where it is saved"
+    },
+    {
+      "file": "pages/fuel/OverviewTab.tsx",
+      "verb": "get",
+      "call": "/api/v1/fuel/dashboard",
+      "until": "2027-01-31",
+      "why": "Overwritten on 2026-11-17. To be built after the owner approves docs/fuel/FUEL_FIGURES_DEFINITIONS.md"
+    },
+    {
+      "file": "pages/fuel/OverviewTab.tsx",
+      "verb": "get",
+      "call": "/api/v1/fuel/dashboard/margin",
+      "until": "2027-01-31",
+      "why": "Overwritten on 2026-11-17. To be built after the owner approves docs/fuel/FUEL_FIGURES_DEFINITIONS.md"
+    },
+    {
+      "file": "pages/hr/MyProfile.tsx",
+      "verb": "post",
+      "call": "addPath!",
+      "why": "Only shown where an address is given"
+    },
+    {
+      "file": "pages/insurance/BrokerPortalPage.tsx",
+      "verb": "get",
+      "call": "`${base}${root}/documents`",
+      "why": "The address holds the token of the link and is made by brokerApi"
+    },
+    {
+      "file": "pages/insurance/BrokerPortalPage.tsx",
+      "verb": "post",
+      "call": "`${base}${root}/documents`",
+      "why": "The address holds the token of the link and is made by brokerApi"
+    },
+    {
+      "file": "pages/insurance/BrokerPortalPage.tsx",
+      "verb": "post",
+      "call": "`${base}/claims/${claimId}/notes`",
+      "why": "The address holds the token of the link and is made by brokerApi"
+    },
+    {
+      "file": "pages/insurance/BrokerPortalPage.tsx",
+      "verb": "get",
+      "call": "url",
+      "why": "The address holds the token of the link and is made by brokerApi"
+    },
+    {
+      "file": "pages/internal-audit/UniverseSection.tsx",
+      "verb": "post",
+      "call": "/api/v1/internal-audit/universe/{}/entities/from-universe",
+      "why": "Never sent: the button is only there for an engagement"
+    },
+    {
+      "file": "pages/legalcompliance/ResolutionVotesModal.tsx",
+      "verb": "get",
+      "call": "url",
+      "why": "One of two addresses made in this file"
+    },
+    {
+      "file": "pages/legalcompliance/ResolutionVotesModal.tsx",
+      "verb": "put",
+      "call": "url",
+      "why": "One of two addresses made in this file"
+    },
+    {
+      "file": "pages/marketing/ApprovalsBell.tsx",
+      "verb": "get",
+      "call": "/api/v1/marketing/approvals/pending",
+      "until": "2027-01-31",
+      "why": "Never built on the server. Waits for the owner: docs/platform/API_CALLS.md"
+    },
+    {
+      "file": "pages/marketing/JourneysTab.tsx",
+      "verb": "get",
+      "call": "/api/v1/marketing/journeys/{}/conversions",
+      "until": "2027-01-31",
+      "why": "Never built on the server. Waits for the owner: docs/platform/API_CALLS.md"
+    },
+    {
+      "file": "pages/portal/PortalAuth.tsx",
+      "verb": "post",
+      "call": "door.api.login",
+      "why": "The addresses stand in doors.ts. PortalDoorsMatchTheWebTest compares them with the server"
+    },
+    {
+      "file": "pages/portal/PortalAuth.tsx",
+      "verb": "get",
+      "call": "door.api.invite!",
+      "why": "The addresses stand in doors.ts. PortalDoorsMatchTheWebTest compares them with the server"
+    },
+    {
+      "file": "pages/portal/PortalAuth.tsx",
+      "verb": "post",
+      "call": "door.api.register",
+      "why": "The addresses stand in doors.ts. PortalDoorsMatchTheWebTest compares them with the server"
+    },
+    {
+      "file": "pages/projects/CollaboratorWorkspacePage.tsx",
+      "verb": "post",
+      "call": "`/shares/${e.recipientId}/acknowledge`",
+      "why": "The address holds the token of the link and is made in secureAccess.tsx"
+    },
+    {
+      "file": "pages/projects/RecipientTransmittalPage.tsx",
+      "verb": "post",
+      "call": "'/acknowledge'",
+      "why": "The address holds the token of the link and is made in secureAccess.tsx"
+    },
+    {
+      "file": "pages/projects/CollaboratorWorkspacePage.tsx",
+      "verb": "get",
+      "call": "loadPath",
+      "why": "The address holds the token of the link and is made in secureAccess.tsx"
+    },
+    {
+      "file": "pages/projects/RecipientTransmittalPage.tsx",
+      "verb": "get",
+      "call": "loadPath",
+      "why": "The address holds the token of the link and is made in secureAccess.tsx"
+    },
+    {
+      "file": "pages/property/PhotoStrip.tsx",
+      "verb": "get",
+      "call": "path",
+      "why": "The address of the list, checked where the strip is used, and the photo"
+    },
+    {
+      "file": "pages/property-portal/PropPortalAccount.tsx",
+      "verb": "delete",
+      "call": "/api/v1/property/portal/leases/{}/maintenance/{}/photos/{}",
+      "why": "Never sent: the strip has no remove button here (canDelete is not given)"
+    },
+    {
+      "file": "pages/security/ReportsTab.tsx",
+      "verb": "get",
+      "call": "paths.view",
+      "why": "Made by reportPaths from the kind of report, and checked by its test"
+    },
+    {
+      "file": "pages/security/ReportsTab.tsx",
+      "verb": "get",
+      "call": "paths.pdf",
+      "why": "Made by reportPaths from the kind of report, and checked by its test"
+    }
+  ]
+}

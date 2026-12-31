@@ -79,7 +79,7 @@ export default function GuardDevicesPanel({ guardId, canManage }: { guardId: str
 
       {issued && (
         <div role="status" style={{ marginBottom: 12, padding: 14, borderRadius: 10, background: "var(--hf-info-soft)", border: "1px solid var(--hf-info-border)" }}>
-          <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Give this code to the guard. It works once, on the new phone.</div>
+          <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Give this code to the guard. On the new phone they enter it with their own phone number or employee code. It works once, and stops after five wrong tries.</div>
           <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: 4, color: "var(--hf-text-primary)", margin: "6px 0" }}>{spacedCode(issued.code)}</div>
           <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Expires in {issued.minutes} minutes. Their current phone keeps working until the code is used.</div>
         </div>

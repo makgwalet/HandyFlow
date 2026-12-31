@@ -81,15 +81,16 @@ public class GuardAuthController {
 
     // FIX (guard device lockdown, product owner's own explicit design):
     // public for the same reason login() is — a guard who just lost
-    // their device has no session to authenticate with. Scoped entirely
-    // by the code itself (6-digit, single-use, 15-minute expiry), not by
-    // anything the caller supplies about who they are.
+    // their device has no session to authenticate with. The code (6-digit,
+    // single-use, 15-minute expiry) works only with the phone number or
+    // employee code of the guard it was issued for, five tries at most.
     @PostMapping("/api/v1/auth/guard/activate-device")
     @Operation(
             summary = "Redeem a supervisor-issued device replacement code — guard-facing, public",
             description = """
-            The guard enters/scans the 6-digit code their supervisor gave them
-            after initiating a device replacement. On success: the old device
+            The guard enters the 6-digit code their supervisor gave them, with
+            their own phone number or employee code (phoneOrEmployeeCode). Any
+            wrong value gives the same answer; after five the code is dead. On success: the old device
             is marked REPLACED, the new device is bound and ACTIVE, and every
             existing session for this guard is revoked — same as a full
             re-enrollment.
@@ -102,7 +103,7 @@ public class GuardAuthController {
             @Valid @RequestBody ActivateDeviceReplacementRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Device activated",
                 guardAuthService.activateDeviceReplacement(
-                        req.code(), req.newDeviceHardwareId(), req.newDeviceName())));
+                        req.code(), req.phoneOrEmployeeCode(), req.newDeviceHardwareId(), req.newDeviceName())));
     }
 
     // ── 2. GUARD SESSION — requires valid guard JWT ────────────────────────────

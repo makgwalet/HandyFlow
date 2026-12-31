@@ -138,15 +138,6 @@ export const payrollBureauApi = {
   recordPayment: (feeNoteId: string, body: { amount: number; paidDate: string; method?: string; reference?: string; bankAccountId?: string; idempotencyKey: string }) =>
     apiClient.post(`/api/v1/payroll-bureau/fee-notes/${feeNoteId}/payments`, body).then(r => r.data as PayFeeNote),
 
-  attachProfileLogo: (file: File) => {
-   const form = new FormData(); form.append("file", file)
-    return apiClient.post(`/api/v1/{module}/profile/logo`, form,
-      { headers: { "Content-Type": "multipart/form-data" } }).then(r => r.data)
-  },
-  downloadProfileLogo: () =>
-    apiClient.get(`/api/v1/{module}/profile/logo`, { responseType: "blob" }).then(r => r.data as Blob),
-
-
   attachLogo: (clientId: string, file: File) => {
     const form = new FormData(); form.append("file", file)
     return apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/logo`, form,

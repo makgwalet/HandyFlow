@@ -14,6 +14,9 @@
     "test:e2e": "vite build && playwright test",
     "preview": "vite preview",
     "audit:data-colors": "node scripts/theme-codemod/audit-data-colors.mjs",
+    "api:describe": "java ../tools/api/ApiDescription.java ../platform/src/main/java node_modules/.cache/openapi.json",
+    "api:types": "npm run api:describe && node scripts/api-types.mjs --api node_modules/.cache/openapi.json",
+    "check:api": "npm run api:describe && node scripts/check-api-calls.mjs --api node_modules/.cache/openapi.json && node scripts/api-types.mjs --api node_modules/.cache/openapi.json --check",
     "check:navigation": "node scripts/check-navigation.mjs"
   },
   "dependencies": {

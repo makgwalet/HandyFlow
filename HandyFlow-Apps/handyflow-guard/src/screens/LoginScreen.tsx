@@ -5,6 +5,7 @@ import { getDeviceId } from "@/auth/deviceStore";
 import { PIN_PATTERN } from "@/api/guardAuth";
 import { Button } from "@/ui/Button";
 import { colors, spacing } from "@/ui/theme";
+import { NewPhoneScreen } from "@/screens/NewPhoneScreen";
 
 export function LoginScreen() {
   const { signIn } = useAuth();
@@ -12,6 +13,8 @@ export function LoginScreen() {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [newPhone, setNewPhone] = useState(false);
+  const [activated, setActivated] = useState(false);
   const [deviceId, setDeviceId] = useState<string | null>(null);
   useEffect(() => { void getDeviceId().then(setDeviceId).catch(() => undefined); }, []);
 
@@ -29,6 +32,7 @@ export function LoginScreen() {
     }
   }
 
+  if (newPhone) return <NewPhoneScreen onBack={() => setNewPhone(false)} onDone={(who) => { setIdentifier(who); setActivated(true); setNewPhone(false); }} />;
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Text style={styles.title}>HandyFlow Guard</Text>
@@ -55,7 +59,9 @@ export function LoginScreen() {
           placeholderTextColor={colors.muted}
         />
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {activated ? <Text accessibilityRole="alert" style={styles.label}>This phone is now yours. Sign in with your PIN.</Text> : null}
         <Button label="Sign in" onPress={submit} loading={busy} disabled={!ready} />
+        <Button label="New phone? Enter the code from your supervisor" onPress={() => setNewPhone(true)} disabled={busy} tone="plain" />
         {deviceId ? (
           <Text selectable style={styles.device}>Phone ID (your supervisor needs this to enrol the phone): {deviceId}</Text>
         ) : null}

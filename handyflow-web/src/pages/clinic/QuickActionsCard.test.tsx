@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 
-const downloadPdf = vi.fn()
-vi.mock("./patientFile.shared", async () => ({ ...(await vi.importActual<any>("./patientFile.shared")), downloadPdf: (...a: any[]) => downloadPdf(...a) }))
+const post = vi.fn()   // the call itself, not our own helper: the helper asked with GET, which the server refuses
+vi.mock("../../api/client", () => ({ apiClient: { get: vi.fn(async () => ({ data: [] })), post: (...a: unknown[]) => post(...a) } }))
 const perms: Record<string, boolean> = {}
 vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => !!perms[p] }))
 vi.mock("./ReferralLetterModal", () => ({ default: ({ consultationId }: any) => <div>referral for {consultationId}</div> }))
@@ -12,7 +12,7 @@ const older = { id: "c1", consultedAt: "2026-10-01T08:00:00Z", chiefComplaint: "
 const newer = { id: "c2", consultedAt: "2026-10-07T08:00:00Z", chiefComplaint: "Fever" }
 
 afterEach(cleanup)
-beforeEach(() => { downloadPdf.mockReset(); for (const k of Object.keys(perms)) delete perms[k] })
+beforeEach(() => { post.mockReset(); for (const k of Object.keys(perms)) delete perms[k] })
 
 describe("quick actions", () => {
   it("shows nothing without a signing permission", () => {
@@ -41,13 +41,13 @@ describe("quick actions", () => {
     expect(screen.getByText(/Needs a consultation/)).toBeTruthy()
   })
   it("writes the sick note for the newest consultation with the dates entered", async () => {
-    perms.CLINIC_SICK_NOTE_SIGN = true; downloadPdf.mockResolvedValue(undefined)
+    perms.CLINIC_SICK_NOTE_SIGN = true; post.mockResolvedValue({ data: "pdf" }); URL.createObjectURL = vi.fn(() => "blob:x"); URL.revokeObjectURL = vi.fn()
     render(<QuickActionsCard patientId="p1" consultations={[older, newer]} />)
     fireEvent.click(screen.getByRole("button", { name: /Sick note/ }))
     fireEvent.change(screen.getByLabelText("Unfit from"), { target: { value: "2026-10-08" } })
     fireEvent.change(screen.getByLabelText("Unfit until"), { target: { value: "2026-10-10" } })
     fireEvent.click(screen.getByRole("button", { name: "Download sick note" }))
-    await waitFor(() => expect(downloadPdf).toHaveBeenCalledWith("/api/v1/clinic/consultations/c2/medical-certificate?unfitFrom=2026-10-08&unfitTo=2026-10-10", "sick-note-p1.pdf"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/clinic/consultations/c2/medical-certificate?unfitFrom=2026-10-08&unfitTo=2026-10-10", null, { responseType: "blob" }))
   })
   it("refuses an end date before the start date", async () => {
     perms.CLINIC_SICK_NOTE_SIGN = true
@@ -57,7 +57,7 @@ describe("quick actions", () => {
     fireEvent.change(screen.getByLabelText("Unfit until"), { target: { value: "2026-10-08" } })
     fireEvent.click(screen.getByRole("button", { name: "Download sick note" }))
     expect(await screen.findByText(/cannot be before/)).toBeTruthy()
-    expect(downloadPdf).not.toHaveBeenCalled()
+    expect(post).not.toHaveBeenCalled()
   })
   it("opens the referral letter straight away with one consultation, and asks which with several", () => {
     perms.CLINIC_REFERRAL_SIGN = true

@@ -95,6 +95,22 @@ public class GuardAuthService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.security.domain.repository.DeviceSessionRepository sessionRepository;
 
+    // Not in the constructor, like the ones above.
+    @org.springframework.beans.factory.annotation.Autowired
+    private DeviceActivationAttempts activationAttempts;
+    @org.springframework.beans.factory.annotation.Autowired
+    private DeviceReplacementNotifier replacementNotifier;
+    /** Until and including this day a request without the guard's phone or employee code is still taken. Empty: never. A day that cannot be read stops the start. */
+    @Value("${app.security.guard-activation.old-app-until:}")
+    private String oldAppUntil;
+
+    @jakarta.annotation.PostConstruct
+    void readableSettings() { oldAppLetIn(); }
+
+    private boolean oldAppLetIn() {
+        return oldAppUntil != null && !oldAppUntil.isBlank() && !java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).isAfter(java.time.LocalDate.parse(oldAppUntil.trim()));
+    }
+
     private final java.security.SecureRandom random = new java.security.SecureRandom();
 
     @Value("${app.security.jwt.secret}")
@@ -333,42 +349,7 @@ public class GuardAuthService {
             // supervisorId), so there's no separate confirmation step
             // needed the way the activation-code replacement flow below
             // genuinely does.
-            var known = deviceRepository.findByTenantIdAndDeviceHardwareId(guard.getTenantId(), req.deviceHardwareId());
-            var action = EnrollDeviceRules.decide(known.isPresent(),
-                    known.map(d -> d.getDeviceType().name()).orElse(null),
-                    known.map(d -> d.getStatus().name()).orElse(null),
-                    known.map(SecurityDevice::getGuardId).orElse(null), guard.getId());
-            switch (action) {
-                case REFUSE_SHARED -> throw new HandyFlowException(
-                        "That is a shared site device. Use the shared-device login, not a personal enrolment.",
-                        HttpStatus.CONFLICT, "DEVICE_IS_SHARED");
-                case REFUSE_UNAVAILABLE -> throw new HandyFlowException(
-                        "That device was withdrawn from service (lost, revoked, blocked or decommissioned). Enrol the guard on a different device.",
-                        HttpStatus.CONFLICT, "DEVICE_UNAVAILABLE");
-                case REFUSE_OTHER_GUARD -> throw new HandyFlowException(
-                        "That device is in use by another guard. Replace or revoke it for them first.",
-                        HttpStatus.CONFLICT, "DEVICE_IN_USE");
-                case CREATE -> {
-                    SecurityDevice d = SecurityDevice.createPendingForGuard(
-                            guard.getTenantId(), guard.getId(), req.deviceHardwareId(), null);
-                    d.activate();
-                    deviceRepository.save(d);
-                }
-                case REBIND -> {
-                    SecurityDevice d = known.get();
-                    log.info("[Security] Device {} handed from guard {} to guard {}", req.deviceHardwareId(), d.getGuardId(), guard.getId());
-                    d.rebindTo(guard.getId());
-                    d.activate();
-                    deviceRepository.save(d);
-                }
-                case KEEP -> { known.get().activate(); deviceRepository.save(known.get()); }
-            }
-            // The guard's earlier phone is no longer the one they use: close its row as REPLACED.
-            if (EnrollDeviceRules.retirePrevious(previousDeviceId, req.deviceHardwareId())) {
-                deviceRepository.findByTenantIdAndDeviceHardwareId(guard.getTenantId(), previousDeviceId)
-                        .filter(d -> guard.getId().equals(d.getGuardId()))
-                        .ifPresent(d -> { d.markReplaced(); deviceRepository.save(d); });
-            }
+            bindPersonalDevice(guard, req.deviceHardwareId(), null, previousDeviceId);
         }
 
         // pinMustChange stays true (set by setPinHash): the guard picks their own PIN at first login.
@@ -387,6 +368,46 @@ public class GuardAuthService {
                 req.deviceHardwareId() != null,
                 pinExpiresAt,
                 temporaryPin);
+    }
+
+    /** Makes this phone the guard's own, and closes the one they had. Refuses a shared, withdrawn or somebody else's phone. */
+    private void bindPersonalDevice(Guard guard, String hardwareId, String name, String previousDeviceId) {
+        var known = deviceRepository.findByTenantIdAndDeviceHardwareId(guard.getTenantId(), hardwareId);
+        var action = EnrollDeviceRules.decide(known.isPresent(),
+                known.map(d -> d.getDeviceType().name()).orElse(null),
+                known.map(d -> d.getStatus().name()).orElse(null),
+                known.map(SecurityDevice::getGuardId).orElse(null), guard.getId());
+        switch (action) {
+            case REFUSE_SHARED -> throw new HandyFlowException(
+                    "That is a shared site device. Use the shared-device login, not a personal enrolment.",
+                    HttpStatus.CONFLICT, "DEVICE_IS_SHARED");
+            case REFUSE_UNAVAILABLE -> throw new HandyFlowException(
+                    "That device was withdrawn from service (lost, revoked, blocked or decommissioned). Enrol the guard on a different device.",
+                    HttpStatus.CONFLICT, "DEVICE_UNAVAILABLE");
+            case REFUSE_OTHER_GUARD -> throw new HandyFlowException(
+                    "That device is in use by another guard. Replace or revoke it for them first.",
+                    HttpStatus.CONFLICT, "DEVICE_IN_USE");
+            case CREATE -> {
+                SecurityDevice d = SecurityDevice.createPendingForGuard(
+                        guard.getTenantId(), guard.getId(), hardwareId, name);
+                d.activate();
+                deviceRepository.save(d);
+            }
+            case REBIND -> {
+                SecurityDevice d = known.get();
+                log.info("[Security] Device {} handed from guard {} to guard {}", hardwareId, d.getGuardId(), guard.getId());
+                d.rebindTo(guard.getId());
+                d.activate();
+                deviceRepository.save(d);
+            }
+            case KEEP -> { known.get().activate(); deviceRepository.save(known.get()); }
+        }
+        // The guard's earlier phone is no longer the one they use: close its row as REPLACED.
+        if (EnrollDeviceRules.retirePrevious(previousDeviceId, hardwareId)) {
+            deviceRepository.findByTenantIdAndDeviceHardwareId(guard.getTenantId(), previousDeviceId)
+                    .filter(d -> guard.getId().equals(d.getGuardId()))
+                    .ifPresent(d -> { d.markReplaced(); deviceRepository.save(d); });
+        }
     }
 
     // ── Device Replacement (supervisor-authorized, per the product owner's
@@ -420,6 +441,7 @@ public class GuardAuthService {
     public DeviceReplacementCodeResponse initiateDeviceReplacement(TenantId tenantId, UUID guardId, UUID supervisorId) {
         Guard guard = guardRepository.findByIdAndTenantForAuth(guardId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Guard", guardId.toString()));
+        activationCodeRepository.voidUnusedForGuard(guardId, Instant.now());   // one code at a time: the newest
         DeviceActivationCode code = DeviceActivationCode.issue(guard.getTenantId(), guardId, supervisorId);
         activationCodeRepository.save(code);
         log.info("[Security] Device replacement code issued guardId={} by supervisor={}", guardId, supervisorId);
@@ -427,61 +449,54 @@ public class GuardAuthService {
     }
 
     /**
-     * Guard-facing: the guard enters/scans the code on their new device.
-     * Verifies guard + code + expiry + old-device status (per the
-     * product owner's own spec) before making any change. On success:
-     * old device -> REVOKED, new device -> ACTIVE,
-     * Guard.registeredDeviceId repointed — matching the product owner's
-     * own "Old device -> REVOKED, New device -> ACTIVE" instruction
-     * exactly. All existing sessions for this guard are also revoked,
-     * same as full re-enrollment — a device replacement is exactly the
-     * kind of event that should force every other active session closed.
+     * Guard-facing: the guard enters the code on the new phone, with their own phone number or employee code. There is no session yet, so the two together are the proof. A wrong code,
+     * a wrong guard, a code that was used, has expired or is locked: the answer is the same, so it tells a stranger nothing. Five wrong tries for a guard and the code is dead.
+     * On success the old phone is closed, the new one is active, every session of the guard ends, and the supervisor who issued the code is told.
      */
     @Transactional
-    public GuardEnrollResponse activateDeviceReplacement(String code, String newDeviceHardwareId,
-                                                          String newDeviceName) {
-        // FIX: this method is deliberately reachable with no prior
-        // authentication at all — that IS the point (a guard who just
-        // lost their device has no session to authenticate with). The
-        // code itself is the only thing scoping the search: lookup is
-        // by code alone across all tenants (findUnusedByCodeAnyTenant),
-        // never a tenantId trusted from the caller — everything
-        // downstream then uses the found row's own tenantId.
-        DeviceActivationCode activation = activationCodeRepository.findUnusedByCodeAnyTenant(code)
-                .orElseThrow(() -> new HandyFlowException(
-                        "Invalid or already-used code", HttpStatus.NOT_FOUND, "INVALID_CODE"));
-
-        try {
-            activation.redeem(newDeviceHardwareId);
-        } catch (IllegalStateException e) {
-            throw new HandyFlowException(e.getMessage(), HttpStatus.CONFLICT, "CODE_EXPIRED");
+    public GuardEnrollResponse activateDeviceReplacement(String code, String phoneOrEmployeeCode, String newDeviceHardwareId, String newDeviceName) {
+        UUID codeId;
+        if (phoneOrEmployeeCode == null || phoneOrEmployeeCode.isBlank()) {
+            if (!oldAppLetIn())
+                throw new HandyFlowException("Enter your phone number or employee code as well. If the app does not ask for it, update the app.", HttpStatus.BAD_REQUEST, "MISSING_IDENTIFIER");
+            List<DeviceActivationCode> live = activationCodeRepository.findLiveByCode(code, Instant.now(), DeviceActivationCode.MAX_FAILURES);
+            if (live.size() != 1) throw activationRefused();   // two guards with the same code: neither
+            codeId = live.get(0).getId();
+            log.warn("[Security] Device replacement by an app that does not send the guard: code={}", codeId);
+        } else {
+            DeviceActivationAttempts.Result tried = activationAttempts.attempt(code, phoneOrEmployeeCode);
+            tried.locked().forEach(c -> tell(() -> replacementNotifier.locked(c)));
+            if (tried.codeId() == null) throw activationRefused();
+            codeId = tried.codeId();
         }
+
+        DeviceActivationCode activation = activationCodeRepository.findToRedeem(codeId).filter(DeviceActivationCode::isValid).orElseThrow(GuardAuthService::activationRefused);
+        activation.redeem(newDeviceHardwareId);
         activationCodeRepository.save(activation);
 
-        Guard guard = guardRepository.findByIdForAuth(activation.getGuardId())
-                .orElseThrow(() -> new ResourceNotFoundException("Guard", activation.getGuardId().toString()));
-
+        Guard guard = guardRepository.findByIdAndTenantForAuth(activation.getGuardId(), activation.getTenantId()).orElseThrow(GuardAuthService::activationRefused);
         String oldDeviceId = guard.getRegisteredDeviceId();
-        if (oldDeviceId != null) {
-            deviceRepository.findByTenantIdAndDeviceHardwareId(guard.getTenantId(), oldDeviceId)
-                    .ifPresent(SecurityDevice::markReplaced);
-        }
-
+        bindPersonalDevice(guard, newDeviceHardwareId, newDeviceName, oldDeviceId);   // may refuse: then the code stays as it was
         guard.setRegisteredDeviceId(newDeviceHardwareId);
         guardRepository.save(guard);
 
-        SecurityDevice newDevice = SecurityDevice.createPendingForGuard(
-                guard.getTenantId(), guard.getId(), newDeviceHardwareId, newDeviceName);
-        newDevice.activate();
-        deviceRepository.save(newDevice);
-
         int revoked = tokenRepository.revokeAllForGuard(
                 guard.getId(), Instant.now(), "Device replacement — new device enrolled");
+        tell(() -> replacementNotifier.used(activation, newDeviceName));
 
         log.info("[Security] Device replaced guardId={} oldDevice={} newDevice={} tokensRevoked={}",
                 guard.getId(), oldDeviceId, newDeviceHardwareId, revoked);
 
         return new GuardEnrollResponse(guard.getId(), guard.getFullName(), false, true, null);
+    }
+
+    /** A message that cannot be sent never stops the guard. */
+    private static void tell(Runnable message) {
+        try { message.run(); } catch (RuntimeException e) { log.error("[Security] Could not tell the supervisor about a replacement code: {}", e.getMessage(), e); }
+    }
+
+    private static HandyFlowException activationRefused() {
+        return new HandyFlowException("That did not work. Check the code and your phone number or employee code. If it still does not work, ask your supervisor for a new code.", HttpStatus.BAD_REQUEST, "ACTIVATION_REFUSED");
     }
 
     // ── PIN Change (self-service, requires valid session) ─────────────────────

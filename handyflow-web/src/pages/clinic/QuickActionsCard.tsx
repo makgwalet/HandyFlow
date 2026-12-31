@@ -8,7 +8,7 @@ import ReferralLetterModal from "./ReferralLetterModal"
 import LetterTemplatePicker from "./LetterTemplatePicker"
 import SaveAsTemplate from "./SaveAsTemplate"
 import { applySickNote } from "./letterView"
-import { downloadPdf, fmtDT, lbl, sinp } from "./patientFile.shared"
+import { issuePdf, fmtDT, lbl, sinp } from "./patientFile.shared"
 import { Card, primaryBtn, smallBtn } from "./OverviewCard"
 import LetterheadSelect from "./LetterheadSelect"
 import { certParams, certProblem, newestFirst, type CertForm } from "./historyView"
@@ -33,7 +33,7 @@ export function SickNoteModal({ patientId, list, onClose }: { patientId: string;
   const go = async () => {
     const p = certProblem(f); if (p) { setError(p); return }
     setBusy(true); setError("")
-    try { await downloadPdf(`/api/v1/clinic/consultations/${f.consultationId}/medical-certificate?${certParams(f)}`, `sick-note-${patientId}.pdf`); onClose() }
+    try { await issuePdf(`/api/v1/clinic/consultations/${f.consultationId}/medical-certificate?${certParams(f)}`, `sick-note-${patientId}.pdf`); onClose() }
     catch (e: any) { setError(e?.response?.data?.message ?? "Could not generate the sick note.") }
     finally { setBusy(false) }
   }

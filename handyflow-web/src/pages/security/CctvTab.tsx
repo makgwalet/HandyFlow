@@ -39,9 +39,7 @@ export default function CctvTab() {
   const { data: cameras = [], isLoading } = useQuery<CameraRecord[]>({
     queryKey: ["cameras"],
     queryFn: async () => {
-      // Fetch all sites then cameras per site — or use a tenant-wide list if available
-      const r = await apiClient.get("/api/v1/security/cameras/site/all?size=100").catch(() =>
-        apiClient.get("/api/v1/security/cameras?size=100"))
+      const r = await apiClient.get("/api/v1/security/cameras?size=100")
       const p = r.data?.data ?? r.data
       return (p?.content ?? p ?? []) as CameraRecord[]
     },

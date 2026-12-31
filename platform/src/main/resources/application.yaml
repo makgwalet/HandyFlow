@@ -89,6 +89,10 @@ spring:
 # ==================== APPLICATION SETTINGS ====================
 app:
   security:
+    # A guard's new phone needs the code and the guard's phone number or employee code. Until and including this day, for example 2027-01-31, an app version that sends the code alone is
+    # still let in. Empty: never. docs/security/GUARD_DEVICE_ACTIVATION.md
+    guard-activation:
+      old-app-until: ${GUARD_ACTIVATION_OLD_APP_UNTIL:}
     jwt:
       # FIX: was a hardcoded literal value, directly contradicting the
       # comment immediately above it ("NEVER hardcode in production"). Now
