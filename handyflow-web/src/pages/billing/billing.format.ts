@@ -43,6 +43,9 @@ export function stateNote(s: Standing): string | null {
   return null
 }
 
+/** A price change the company was told about. */
+export const priceNote = (s: Standing): string | null => s.nextPrice && s.nextPriceFrom ? `From ${dateText(s.nextPriceFrom)}: ${rand(s.nextPrice.incVat)} a month incl. VAT (${rand(s.nextPrice.exVat)} excl. VAT).` : null
+
 /** The stored source of a discount in words. */
 export function discountText(source: string | null): string | null {
   if (!source) return null
@@ -64,6 +67,8 @@ export function eventText(e: HistoryEvent, name: (key: string) => string): strin
     case 'CHANGE_PERIOD': return `Changed how often ${what} is charged`
     case 'CHANGE_UNDONE': return `Took back a change to ${what}`
     case 'CHANGE_STARTED': return `A change to ${what} started`
+    case 'PRICE_CHANGE_ANNOUNCED': return `HandyFlow announced a new price for ${what}${e.after?.effectiveOn ? ` from ${dateText(e.after.effectiveOn)}` : ''}`
+    case 'PRICE_CHANGE_WITHDRAWN': return `The price of ${what} stays the same after all`
     case 'REMOVAL_REASON': return `Said why ${what} was removed`
     default: return upper(e.kind.replace(/_/g, ' ').toLowerCase()) + (e.moduleKey ? `: ${what}` : '')
   }

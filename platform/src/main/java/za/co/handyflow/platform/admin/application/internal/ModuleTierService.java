@@ -199,14 +199,14 @@ public class ModuleTierService implements TierBillingFacade {
         if (from.getDayOfMonth() == 1 && !monthInvoiced(tenantId, from)) return BigDecimal.ZERO;
         if (kind == ChangeKind.DOWNGRADE) return BigDecimal.ZERO;
         if (current == null) {
-            BigDecimal flat = PLATFORM_KEYS.contains(moduleKey) ? BigDecimal.ZERO : flatPrice(moduleKey);
+            BigDecimal flat = PLATFORM_KEYS.contains(moduleKey) ? BigDecimal.ZERO : flatPrice(tenantId, moduleKey, from);
             if (period == Period.MONTHLY) return TierPricing.prorateUpgrade(flat, amount, from, start, end);
             // A first yearly price is charged in full, less the days of this month already paid at the monthly price.
             LocalDate month = from.withDayOfMonth(1);
             return amount.subtract(TierPricing.prorateUpgrade(BigDecimal.ZERO, flat, from, month, month.plusMonths(1))).max(BigDecimal.ZERO);
         }
         if (Period.valueOf((String) current.get("billing_period")) != period) return BigDecimal.ZERO;
-        BigDecimal was = current.get("price_snapshot") == null ? flatPrice(moduleKey) : total(current);
+        BigDecimal was = current.get("price_snapshot") == null ? flatPrice(tenantId, moduleKey, from) : total(current);
         return TierPricing.prorateUpgrade(was, amount, from, start, end);
     }
 
@@ -337,7 +337,7 @@ public class ModuleTierService implements TierBillingFacade {
         if (!paying(tenantId)) return;
         Terms t = termsOn(tenantId, today, today).get(moduleKey);
         if (t != null && t.annual()) return;   // the year is paid
-        BigDecimal full = t == null ? flatPrice(moduleKey) : t.amount();
+        BigDecimal full = t == null ? flatPrice(tenantId, moduleKey, today) : t.amount();
         if (full.signum() <= 0) return;
         Integer charged = jdbc.queryForObject("""
             SELECT (SELECT count(*) FROM billing_invoice_lines l JOIN billing_invoices i ON i.id = l.invoice_id
@@ -422,8 +422,9 @@ public class ModuleTierService implements TierBillingFacade {
         return n != null && n > 0;
     }
 
-    private BigDecimal flatPrice(String moduleKey) {
-        List<BigDecimal> p = jdbc.queryForList("SELECT monthly_price FROM module_catalogue WHERE key = ?", BigDecimal.class, moduleKey);
+    /** The catalogue price, or the lower one that this company kept (V1546). */
+    private BigDecimal flatPrice(UUID tenantId, String moduleKey, LocalDate on) {
+        List<BigDecimal> p = jdbc.queryForList("SELECT hf_module_price(?, key, ?) FROM module_catalogue WHERE key = ?", BigDecimal.class, tenantId, java.sql.Date.valueOf(on), moduleKey);
         return p.isEmpty() || p.get(0) == null ? BigDecimal.ZERO : p.get(0);
     }
 

@@ -6,7 +6,7 @@ import { usePermission } from '../../hooks/usePermission'
 import { categoryLabel } from '../../navigation/moduleCatalogue'
 import { MODULE_ROUTES } from '../../navigation/modules'
 import { useCatalogue, useMarketplace, useTrialEnd, useUndo, withOwn, type ModuleLink, type SoldModule, type Standing } from './billing.api'
-import { dateText, isHeld, plural, rand, stateNote } from './billing.format'
+import { dateText, isHeld, plural, priceNote, rand, stateNote } from './billing.format'
 import { ButtonLink, Failure, Loaded, ModuleIcon, NoRight, Notice, Price, StateChip } from './parts'
 
 export function ModuleDetailPage() {
@@ -62,6 +62,7 @@ function Detail({ m, s, trialDays, mine }: { m: SoldModule; s: Standing; trialDa
             {canAdd && trial.data && <p className="hf-bill-muted">{trial.data.trialEndsAt ? `Free until ${dateText(trial.data.trialEndsAt)}. One trial for each module.` : 'You have used the free trial, so it is charged from the day you add it.'}</p>}
             {s.state === 'AVAILABLE' && !canAdd && <p className="hf-bill-muted">The first {plural(trialDays, 'day')} are free.</p>}
             {note && <p className="hf-bill-muted">{note}</p>}
+            {priceNote(s) && <p>{priceNote(s)}</p>}
             {s.offered === false && <p className="hf-bill-muted">{!held ? 'It cannot be added at the moment.' : s.trialEndsAt ? 'It cannot be added again at the moment. To keep using it after the trial, write to support@handyflow.co.za.' : 'It is not offered to new customers. You keep it. If you remove it, you cannot add it again at the moment.'}</p>}
           </div>
           <div className="hf-bill-actions">

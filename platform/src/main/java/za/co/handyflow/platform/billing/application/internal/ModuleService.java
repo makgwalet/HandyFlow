@@ -119,6 +119,7 @@ public class ModuleService {
                 return toTenantModuleResponse(module, tenantId);
             }
             mustBeOnSale(catalogue);
+            if (!module.isAccessible()) endPriceHold(tenantId, moduleKey);
             if (module.isLegacyOnly()) {
                 Instant now = Instant.now(), trialEnd = trialEnd(tenantId, now);
                 module.startFirst(trialEnd.isAfter(now) ? trialEnd : null);
@@ -166,6 +167,13 @@ public class ModuleService {
         String tier = jdbc.queryForObject("SELECT usage_tier FROM tenants WHERE id = ?", String.class, tenantId.getValue());
         if (tierTooLow(tier, m.getMinPlatformTier()))
             throw new HandyFlowException(m.menuName() + " needs a higher HandyFlow plan", HttpStatus.FORBIDDEN, "TIER_REQUIRED");
+    }
+
+    /** The company gave the module up and takes it again: from today it pays today's price. */
+    private void endPriceHold(TenantId tenantId, String moduleKey) {
+        java.sql.Date today = java.sql.Date.valueOf(today());
+        jdbc.update("DELETE FROM module_price_holds WHERE tenant_id = ? AND module_key = ? AND from_date >= ?", tenantId.getValue(), moduleKey, today);
+        jdbc.update("UPDATE module_price_holds SET until_date = ?, ended = 'LEFT' WHERE tenant_id = ? AND module_key = ? AND (until_date IS NULL OR until_date > ?)", today, tenantId.getValue(), moduleKey, today);
     }
 
     /** Only for adding. Whoever has the module keeps it, and a removal that has not started can still be taken back (ChangeService.undo). */

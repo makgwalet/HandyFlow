@@ -12,7 +12,7 @@ export function PriceProposals() {
   const reads = authStore.can('ADMIN_BILLING_READ'), me = authStore.get()?.adminId
   const q = useQuery({ queryKey: ['price-proposals'], enabled: reads, queryFn: async () => unwrap<Proposal[]>(await adminApi.get('/billing/modules/pricing/proposals')) })
   const act = useDo('price-proposals', (v: { id: string; what: 'approve' | 'refuse' }) => adminApi.post(`/billing/modules/pricing/proposals/${v.id}/${v.what}`))
-  const again = useDo('admin-module-catalogue', async () => null)
+  const again = useDo('admin-module-catalogue', async () => null), held = useDo('price-holds', async () => null)
   const waiting = q.data?.filter(p => p.state === 'WAITING') ?? []
   if (waiting.length === 0) return <Wrong error={act.error} />
   return (
@@ -22,7 +22,7 @@ export function PriceProposals() {
         <div key={p.id} style={{ marginTop: 10 }}>
           <strong>{p.module_key}</strong>: {rand(p.old_price)} → {rand(p.new_price)} a month{p.note && `. ${p.note}`}<div style={muted}>{p.proposed_email}, {when(p.proposed_at)}</div>
           <Row>
-            {authStore.can('ADMIN_PRICING_APPROVE') && p.proposed_by !== me && <Btn disabled={act.isPending} onClick={() => act.mutate({ id: p.id, what: 'approve' }, { onSuccess: () => again.mutate() })}>Approve</Btn>}
+            {authStore.can('ADMIN_PRICING_APPROVE') && p.proposed_by !== me && <Btn disabled={act.isPending} onClick={() => act.mutate({ id: p.id, what: 'approve' }, { onSuccess: () => { again.mutate(); held.mutate() } })}>Approve</Btn>}
             {(p.proposed_by === me || authStore.can('ADMIN_PRICING_APPROVE')) && <Btn tone="quiet" disabled={act.isPending} onClick={() => act.mutate({ id: p.id, what: 'refuse' })}>{p.proposed_by === me ? 'Withdraw' : 'Refuse'}</Btn>}
             {p.proposed_by === me && <span style={{ ...muted, alignSelf: 'center' }}>Someone else must approve it.</span>}
           </Row>

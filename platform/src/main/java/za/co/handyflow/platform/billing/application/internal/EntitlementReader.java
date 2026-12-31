@@ -33,15 +33,14 @@ class EntitlementReader {
              WHERE t.id = ?
             """;
 
-    /** The price is the company's own approved or agreed tier price; without one, the catalogue price. */
+    /** The price is the company's own approved or agreed tier price; without one, the price it kept or the catalogue price (V1546). */
     static final String MODULES_SQL = """
             SELECT tm.module_key, tm.status, tm.trial_ends_at, tm.access_until, tm.legacy_access,
-                   COALESCE(cur.price_snapshot, mc.monthly_price, 0) AS price, cur.tier_code,
+                   COALESCE(cur.price_snapshot, hf_module_price(tm.tenant_id, tm.module_key, ${TODAY}), 0) AS price, cur.tier_code,
                    cur.effective_to IS NOT NULL OR EXISTS (
                        SELECT 1 FROM tenant_module_subscriptions n
                         WHERE n.tenant_id = tm.tenant_id AND n.module_key = tm.module_key AND n.effective_from > ${TODAY}) AS change_booked
               FROM tenant_modules tm
-              LEFT JOIN module_catalogue mc ON mc.key = tm.module_key
               LEFT JOIN LATERAL (
                    SELECT s.tier_code, s.price_snapshot, s.effective_to FROM tenant_module_subscriptions s
                     WHERE s.tenant_id = tm.tenant_id AND s.module_key = tm.module_key AND s.effective_from <= ${TODAY}

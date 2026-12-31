@@ -27,9 +27,9 @@ class BillingStateReader {
 
     static final String SEAT = "platform-seat", WORKER = "platform-worker";
 
-    /** A LEGACY module (V1523) is not here: it is not charged for. */
+    /** With the price this company has: a held one goes before a higher catalogue price (V1546). A LEGACY module (V1523) is not here: it is not charged for. */
     static final String MODULES_SQL = """
-            SELECT tm.module_key, mc.name, mc.monthly_price, tm.status, tm.activated_at, tm.discount_pct, tm.discount_source
+            SELECT tm.module_key, mc.name, hf_module_price(tm.tenant_id, tm.module_key, ?) AS monthly_price, tm.status, tm.activated_at, tm.discount_pct, tm.discount_source
               FROM tenant_modules tm JOIN module_catalogue mc ON mc.key = tm.module_key
              WHERE tm.tenant_id = ? AND (tm.status = 'ACTIVE' OR (tm.status = 'TRIAL' AND tm.trial_ends_at > ?))
              ORDER BY mc.sort_order, tm.module_key
@@ -65,7 +65,7 @@ class BillingStateReader {
             return new Held(key, rs.getString("name"), rs.getBigDecimal("monthly_price"), "TRIAL".equals(rs.getString("status")),
                     since == null ? null : since.toInstant().atZone(BusinessTime.DEFAULT_ZONE).toLocalDate(), ModuleRules.kind(key) == ModuleRules.Kind.PAID,
                     locked(rs));
-        }, tenant, Timestamp.from(on.atStartOfDay(BusinessTime.DEFAULT_ZONE).toInstant()));
+        }, java.sql.Date.valueOf(on), tenant, Timestamp.from(on.atStartOfDay(BusinessTime.DEFAULT_ZONE).toInstant()));
         var terms = tiers.termsOn(tenant, on, yearsAsOf);
         String tier = terms.containsKey(InvoiceLines.PLATFORM) ? terms.get(InvoiceLines.PLATFORM).tierCode() : null;
         return new BillingState(tenant, modules, terms, seats(tenant, tier, on), workers(tenant, tier, month.minusMonths(1), on),

@@ -19,7 +19,7 @@ export interface Catalogue { currency: string; vatPercent: string; trialDays: nu
 export type ModuleState = 'SUBSCRIBED' | 'ON_TRIAL' | 'AVAILABLE' | 'HIGHER_TIER' | 'SETUP' | 'CANCELLED' | 'INCLUDED'
 export interface Standing {
   key: string; state: ModuleState; charged: boolean; tier: string | null; tierName: string | null; price: Money | null; yearly: boolean; discount: string | null; renewsOn: string | null
-  since: string | null; trialEndsAt: string | null; endsAt: string | null; open: boolean; changeId: string | null; trialUsed: boolean; people: number; offered?: boolean
+  since: string | null; trialEndsAt: string | null; endsAt: string | null; open: boolean; changeId: string | null; trialUsed: boolean; people: number; offered?: boolean; nextPrice?: Money | null; nextPriceFrom?: string | null
 }
 /** notOffered: modules this company has or had that nobody can add at the moment. They are not in the public price list. */
 export interface Marketplace { modules: Standing[]; suggestions: { key: string; because: string; reason: string }[]; notOffered?: SoldModule[] }

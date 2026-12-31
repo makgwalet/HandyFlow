@@ -10,6 +10,7 @@ It replaces `AdminInvoiceService`. The staff portal addresses did not change.
 | `BILLING_AUTO_SEND` | Every invoice is a draft. Staff check it and press Send | Invoices are sent as soon as they are made |
 | `BILLING_OVERDUE_ENFORCE` | The daily job lists who is overdue in the platform inbox and changes nothing | A company with an overdue invoice moves to PAST_DUE |
 | `BILLING_DUE_DAYS` | 30 | Days to pay, counted from the day of sending |
+| `BILLING_PRICE_NOTICE_DAYS` | 60 | Least number of days between a price notice and the new price (30 to 365) |
 
 ## Before the first run
 
@@ -22,12 +23,23 @@ It replaces `AdminInvoiceService`. The staff portal addresses did not change.
 - **Lines:** platform tier; each module at its agreed tier price, or at the catalogue price; extra seats; extra active workers; one-off lines for days and upgrades not charged yet. Trials are listed at R0.
 - **Offered or not:** a sold module that is offered has a price above R0 or a recorded reason why it is free (`free_reason`, V1545). A module that is not offered can't be added; whoever has it keeps it and is charged as before.
 - **Rounding:** each line to cents, half up. VAT once, on the invoice total, from `VatRateProvider`; the rate is stored on the invoice.
-- **Agreed prices** stay as agreed (`tenant_module_subscriptions.price_snapshot`). Catalogue prices have no agreed copy: a change reaches everyone on the next invoice.
+- **Agreed prices** stay as agreed (`tenant_module_subscriptions.price_snapshot`). Without a tier a company pays the catalogue price, or the lower one it kept: see *Price holds*.
 - **Discount:** per module, the highest of a code, a partner agreement and the volume ladder. Never two. The ladder (`admin_volume_discounts`) is read each time and counts modules that are paid for. The tier, seats and workers are never discounted.
 - **Seats:** active people above the included number (`usage_limits`, SEATS). An invitation does not count.
 - **Workers:** last month's reading, `PUT /api/v1/admin/tenants/{slug}/active-workers`. Without one, the people without a web sign-in who used an app on at least one day of the month (`worker_activity_days`, see `docs/iam/FIELD_WORKERS.md`). Nobody counted, nothing charged.
 - **Days:** the day of the change counts. 12 of 31 days left means 12/31 of the price.
 - **Not charged:** the free core, access kept from an old plan (LEGACY), a company in its trial, suspended or cancelled, and a module that staff switched on by hand, until the next month.
+
+## Price holds (V1546)
+
+- **A dearer catalogue price is for new customers.** A trigger on `module_catalogue` gives every company that pays for the module a line in `module_price_holds` with its old price and no end date, however the price was changed.
+- **A lower price is for everyone at once.** What a company pays is the lower of the two, worked out in one place: `hf_module_price(company, module, day)`.
+- **Ending it:** staff portal, Modules, *Companies that keep an old price*. Choose the 1st of a month, at least 60 days away, read the letter, send. Needs the right to approve prices. Each company's end date is stored only when the mail server took its notice; the database refuses an end without one. A refused address is named, nothing changes there, and trying again writes to that company only.
+- **The notice is a promise.** If the price rises again after it, the company still pays what the notice said, and that price is held in turn.
+- **Taking it back** is possible until the day itself. The companies are told.
+- **Not held:** trials (they pay nothing yet and see the price before they choose), and a company that gives a module up and takes it again after its access ended.
+- **Not covered:** the platform plan, extra seats and extra workers follow their approved price at once. None is approved today. Tier prices were always kept as agreed; there is no notice for those yet.
+- The mail server taking the message does not prove that somebody read it. The text, address and time are kept in `module_price_holds`, and the company sees the change in Billing and its history.
 
 ## Jobs (all leased, all safe to repeat)
 

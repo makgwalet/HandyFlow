@@ -255,6 +255,11 @@ public class EmailTemplates {
                 slug, modulesList, trialDays, verifyLink));
     }
 
+    /** A plain message: an empty line starts a paragraph. The text is escaped. */
+    public static String plain(String text) {
+        return wrap("<p>" + org.springframework.web.util.HtmlUtils.htmlEscape(text).replace("\n\n", "</p><p>").replace("\n", "<br/>") + "</p>");
+    }
+
     /** Sent once, the morning after a module trial ended. @param notOffered the ones among them that cannot be added at the moment */
     public static String moduleTrialEnded(String companyName, java.util.List<String> moduleNames, java.util.List<String> notOffered) {
         String write = notOffered.isEmpty() ? "" : "<p>" + org.springframework.web.util.HtmlUtils.htmlEscape(String.join(", ", notOffered))

@@ -174,7 +174,7 @@ public class AdminService {
         // Active modules
         List<Map<String, Object>> modules = jdbc.queryForList("""
             SELECT tm.module_key, tm.status, tm.trial_ends_at,
-                   tm.activated_at, mc.name, mc.monthly_price
+                   tm.activated_at, mc.name, hf_module_price(tm.tenant_id, tm.module_key, (now() AT TIME ZONE 'Africa/Johannesburg')::date) AS monthly_price
             FROM tenant_modules tm
             JOIN module_catalogue mc ON mc.key = tm.module_key
             WHERE tm.tenant_id = ?
@@ -374,13 +374,13 @@ public class AdminService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getMrrBreakdown() {
         return jdbc.queryForList("""
-            SELECT mc.key, mc.name, mc.category, mc.monthly_price, mc.kind, (mc.active AND mc.is_active) AS offered, mc.free_reason,
+            SELECT mc.key, mc.name, mc.category, mc.monthly_price,
                    COUNT(CASE WHEN tm.status = 'ACTIVE' THEN 1 END) AS active_count,
                    COUNT(CASE WHEN tm.status = 'TRIAL' THEN 1 END) AS trial_count,
                    (SELECT COALESCE(SUM(r.net), 0) FROM billing_monthly_revenue r WHERE r.module_key = mc.key) AS module_mrr
             FROM module_catalogue mc
             LEFT JOIN tenant_modules tm ON tm.module_key = mc.key
-            GROUP BY mc.key, mc.name, mc.category, mc.monthly_price, mc.kind, mc.active, mc.is_active, mc.free_reason, mc.sort_order
+            GROUP BY mc.key, mc.name, mc.category, mc.monthly_price, mc.sort_order
             ORDER BY module_mrr DESC, mc.sort_order
             """);
     }

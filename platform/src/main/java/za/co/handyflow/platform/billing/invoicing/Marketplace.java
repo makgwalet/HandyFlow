@@ -37,9 +37,10 @@ public class Marketplace {
      * @param endsAt      set for a cancelled module: when access ends or ended @param open true when it can still be used
      * @param changeId    the change that is waiting, to undo it @param trialUsed no free trial any more
      * @param people      people whose role holds rights in the module @param offered false when it cannot be added at the moment; whoever has it keeps it
+     * @param nextPrice   the price after an announced change, its discount taken off, from {@code nextPriceFrom}; null when nothing was announced
      */
     public record Entry(String key, State state, boolean charged, String tier, String tierName, Money price, boolean yearly, String discount, String renewsOn, Instant since, Instant trialEndsAt, Instant endsAt, boolean open,
-                        UUID changeId, boolean trialUsed, int people, boolean offered) {}
+                        UUID changeId, boolean trialUsed, int people, boolean offered, Money nextPrice, String nextPriceFrom) {}
 
     /** Never switched on by itself. @param because a module the company has */
     public record Suggestion(String key, String because, String reason) {}
@@ -83,6 +84,8 @@ public class Marketplace {
         for (Map<String, Object> c : changes.waiting(tenant)) waiting.put((String) c.get("moduleKey"), (UUID) c.get("id"));
         Map<String, Integer> people = impact.people(tenant);
 
+        Map<String, PriceChange> announced = announced(tenant, today);
+
         List<Entry> out = new ArrayList<>();
         Set<String> has = new HashSet<>(), free = new HashSet<>();
         for (Row r : jdbc.query(SQL, (rs, i) -> new Row(rs.getString("key"), rs.getString("kind"), rs.getString("min_platform_tier"), rs.getString("status"), instant(rs.getTimestamp("trial_ends_at")),
@@ -96,14 +99,26 @@ public class Marketplace {
             else if (state == State.AVAILABLE) free.add(r.key());
             BillingLine line = held ? lines.get(r.key()) : null;
             TierBillingFacade.Terms t = held ? terms.get(r.key()) : null;
+            PriceChange change = held && t == null ? announced.get(r.key()) : null;
             Instant ends = state != State.CANCELLED ? null : r.accessUntil() != null ? r.accessUntil() : r.trialEndsAt();
             out.add(new Entry(r.key(), state, held && ("ACTIVE".equals(r.status()) || trial), t == null ? null : t.tierCode(), t == null ? null : t.tierName(),
                     line == null ? null : Money.of(InvoiceMath.totals(line.net(), reader.vatFraction()), null), line != null && line.every() == BillingLine.Every.YEAR, line == null ? null : line.discountSource(),
                     line == null || trial ? null : (t != null ? t.periodEnd() : today.withDayOfMonth(1).plusMonths(1)).toString(),
                     held ? r.since() : null, trial ? r.trialEndsAt() : null, ends, held || state == State.INCLUDED || (ends != null && ends.isAfter(now)), waiting.get(r.key()),
-                    r.status() != null && !"LEGACY".equals(r.status()), people.getOrDefault(r.key(), 0), r.offered()));
+                    r.status() != null && !"LEGACY".equals(r.status()), people.getOrDefault(r.key(), 0), r.offered(), change == null ? null : change.price(), change == null ? null : change.from()));
         }
         return new View(out, suggestions(has, free), catalogue.notOffered(out.stream().filter(e -> !e.offered()).map(Entry::key).toList()));
+    }
+
+    private record PriceChange(Money price, String from) {}
+
+    /** Price changes that this company was told about (V1546), as its invoice of that month will show them. */
+    private Map<String, PriceChange> announced(UUID tenant, LocalDate today) {
+        Map<String, PriceChange> out = new HashMap<>();
+        jdbc.query("SELECT module_key, until_date FROM module_price_holds WHERE tenant_id = ? AND ended = 'NOTICE' AND until_date > ?", (rs, i) -> Map.entry(rs.getString(1), rs.getObject(2, LocalDate.class)), tenant, today)
+                .forEach(e -> InvoiceLines.recurring(reader.forMonth(tenant, YearMonth.from(e.getValue())), YearMonth.from(e.getValue()), true).stream().filter(l -> e.getKey().equals(l.moduleKey())).findFirst()
+                        .ifPresent(l -> out.put(e.getKey(), new PriceChange(Money.of(InvoiceMath.totals(l.net(), reader.vatFraction()), null), e.getValue().toString()))));
+        return out;
     }
 
     private List<Suggestion> suggestions(Set<String> has, Set<String> free) {

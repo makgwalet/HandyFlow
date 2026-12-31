@@ -103,7 +103,8 @@ Two months free (pay 10, get 12) is in the price book for the platform plans as 
 | 4 | Discounts on extra units | None. The invoice shows them apart from the discounted base | With the metering |
 | 5 | The two new names | Yes: Audit Readiness, Audit Firm. Keys stay | V1545 |
 | 6 | Module-paid seat not charged again | Yes, as one central rule with a history | With the metering |
-| 7 | Is Zeta Earthmoving a test company, and the three trials tests? | **Open.** No notice and no change of access until this is answered | |
+| 7 | Is Zeta Earthmoving a test company, and the three trials tests? | Zeta Earthmoving: yes, a test company. The three trials: **open** | |
+| 8 | Existing customers keep their module price until a date with written notice | Yes | V1546 |
 
 ## 10. Agreed free modules
 
@@ -118,4 +119,4 @@ A sold module that is offered needs a price, or a line here **and** the same rea
 1. Propose a price and have someone else approve it. The tier prices alone are not enough: a customer who adds a module without a tier pays the catalogue price.
 2. Admin portal, Modules, **Offer**. It is refused while the price is R0.
 
-Before a price goes on a module that companies already use: a new catalogue price reaches **every** company without an agreed price on its next invoice. Holding their price until a date is not built yet.
+Companies that already pay for the module, or have it for R0, keep that price until you end it with a written notice (V1546, `docs/billing/BILLING_ENGINE.md`, *Price holds*).

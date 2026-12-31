@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { PriceHolds } from './PriceHolds'
 import { PriceProposals } from './PriceProposals'
 import { adminApi } from '../../api/client'
 import {
@@ -84,8 +85,8 @@ function PriceModal({ module: mod, onClose, onSaved }: {
             </div>
           )}
           <div style={{ marginTop: 10, padding: '10px 12px', background: '#1A202C', border: '1px solid #2D3748', borderRadius: 8, fontSize: 12, color: '#718096', lineHeight: 1.6 }}>
-            Someone else must approve it first; until then nothing changes. After that it applies to <strong style={{ color: '#F7FAFC' }}>every company without an agreed price</strong>,
-            existing ones too, from their next invoice. Give them written notice first.
+            Someone else must approve it first; until then nothing changes. After that it is the price for <strong style={{ color: '#F7FAFC' }}>new customers</strong>.
+            Companies that pay for the module keep their price until you end it with a written notice. A lower price is for everyone at once.
           </div>
         </div>
         {error && (
@@ -196,6 +197,7 @@ export function AdminModulesPage() {
       </div>
 
       <PriceProposals />
+      <PriceHolds />
 
       {isLoading ? (
         <div style={{ textAlign: 'center', padding: 80, color: '#4A5568' }}>

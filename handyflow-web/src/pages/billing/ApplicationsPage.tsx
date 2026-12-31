@@ -4,7 +4,7 @@ import { DataGrid, type Column } from '../../components/ui/DataGrid'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { localPage, useGrid } from '../../components/ui/grid'
 import { useCatalogue, useMarketplace, useUndo, withOwn, type Standing } from './billing.api'
-import { dateText, discountText, isHeld, rand, stateNote } from './billing.format'
+import { dateText, discountText, isHeld, priceNote, rand, stateNote } from './billing.format'
 import { ButtonLink, Failure, Loaded, ModuleIcon, NoRight, Notice, StateChip } from './parts'
 
 const BY = (name: (key: string) => string) => ({ name: (s: Standing) => name(s.key), price: (s: Standing) => s.price && s.charged ? Number(s.price.incVat) : null, renews: (s: Standing) => s.renewsOn })
@@ -17,7 +17,7 @@ export function ApplicationsPage() {
   const columns: Column<Standing>[] = [
     { key: 'name', title: 'Application', sort: true, cell: s => <span className="hf-bill-name"><ModuleIcon module={module(s.key)} /><span>{name(s.key)}<span className="sub">{module(s.key)?.summary}</span></span></span> },
     { key: 'tier', title: 'Tier', cell: s => s.tierName ?? 'Standard' },
-    { key: 'price', title: 'Price', number: true, sort: true, cell: s => s.price && s.charged ? <>{rand(s.price.incVat)} incl. VAT<span className="sub">{rand(s.price.exVat)} excl. VAT, a {s.yearly ? 'year' : 'month'}{s.trialEndsAt ? ' after the trial' : ''}</span>{s.discount && <span className="sub">{discountText(s.discount)}</span>}</> : 'Not charged' },
+    { key: 'price', title: 'Price', number: true, sort: true, cell: s => s.price && s.charged ? <>{rand(s.price.incVat)} incl. VAT<span className="sub">{rand(s.price.exVat)} excl. VAT, a {s.yearly ? 'year' : 'month'}{s.trialEndsAt ? ' after the trial' : ''}</span>{s.discount && <span className="sub">{discountText(s.discount)}</span>}{priceNote(s) && <span className="sub">{priceNote(s)}</span>}</> : 'Not charged' },
     { key: 'status', title: 'Status', cell: s => <><StateChip state={s.state} />{stateNote(s) && <span className="sub">{stateNote(s)}</span>}</> },
     { key: 'renews', title: 'Renews', sort: true, cell: s => s.renewsOn ? dateText(s.renewsOn) : <span className="hf-bill-muted">{s.trialEndsAt ? s.offered === false ? 'Stops then' : 'Stops then, unless you add it again' : 'Not renewed'}</span> },
     ...(canManage ? [{ key: 'do', title: 'Change or remove', quiet: true, cell: (s: Standing) => <>

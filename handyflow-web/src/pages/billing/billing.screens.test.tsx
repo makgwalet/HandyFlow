@@ -188,6 +188,12 @@ describe('invoices, payment method and history', () => {
     expect(screen.queryByText('Saved.')).toBeNull()
     answer({ data: sample.details }); expect(await screen.findByText('Saved.')).toBeTruthy()
   })
+  it('an announced price stands beside the price of today, on both pages', async () => {
+    answers['/billing/marketplace'] = { ...sample.marketplace, modules: sample.marketplace.modules.map(m => m.key === 'fuel' ? { ...m, nextPrice: sample.money(379.05), nextPriceFrom: '2027-05-01' } : m) }
+    for (const path of ['/billing/applications', '/billing/marketplace/fuel']) {
+      show(path); await waitFor(() => expect(text()).toMatch(/From 1 May 2027: R ?435\.91 a month incl\. VAT \(R ?379\.05 excl\. VAT\)\./)); cleanup()
+    }
+  })
   it('history says who, when and what it did to the price', async () => {
     show('/billing/history')
     const row = (await screen.findByText(/^Removed Clinic/)).closest('tr')!

@@ -224,7 +224,7 @@ public class AdminController {
 
     @PostMapping("/billing/modules/pricing/proposals/{id}/approve")
     @PreAuthorize("hasAuthority('ADMIN_PRICING_APPROVE')")
-    @Operation(summary = "Approve a module price that someone else proposed. For new activations only")
+    @Operation(summary = "Approve a module price that someone else proposed. For new customers; a company that pays for the module keeps its price until it is ended with a notice (price-holds)")
     public ResponseEntity<ApiResponse<Void>> approveModulePrice(@PathVariable UUID id) {
         prices.approve(getAdminId(), getAdminEmail(), id);
         return ResponseEntity.ok(ApiResponse.success("The price is approved.", null));

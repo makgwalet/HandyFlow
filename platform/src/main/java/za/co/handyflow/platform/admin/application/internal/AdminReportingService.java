@@ -55,7 +55,7 @@ public class AdminReportingService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getModuleMetrics() {
         return jdbc.queryForList("""
-            SELECT mc.key, mc.name, mc.category, mc.monthly_price,
+            SELECT mc.key, mc.name, mc.category, mc.monthly_price, mc.kind, (mc.active AND mc.is_active) AS offered, mc.free_reason,
                    COUNT(CASE WHEN tm.status = 'ACTIVE'    THEN 1 END) AS active_count,
                    COUNT(CASE WHEN tm.status = 'TRIAL'     THEN 1 END) AS trial_count,
                    COUNT(CASE WHEN tm.status = 'CANCELLED' THEN 1 END) AS cancelled_count,
@@ -67,7 +67,7 @@ public class AdminReportingService {
                         ELSE NULL END AS conversion_rate_pct
             FROM module_catalogue mc
             LEFT JOIN tenant_modules tm ON tm.module_key = mc.key
-            GROUP BY mc.key, mc.name, mc.category, mc.monthly_price, mc.sort_order
+            GROUP BY mc.key, mc.name, mc.category, mc.monthly_price, mc.kind, mc.active, mc.is_active, mc.free_reason, mc.sort_order
             ORDER BY module_mrr DESC, mc.sort_order
             """);
     }
