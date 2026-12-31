@@ -89,7 +89,7 @@ class BkBillingControllerTest {
         mvc.perform(post(BASE + "/invoices/" + UUID.randomUUID() + "/payments").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                            {"amount":500.00}
+                            {"amount":500.00,"paidDate":"2026-12-30","idempotencyKey":"k1"}
                             """))
                 .andExpect(status().isForbidden());
     }
@@ -98,12 +98,12 @@ class BkBillingControllerTest {
     @WithMockUser(authorities = "BOOKKEEPING_ADMIN")
     @DisplayName("POST invoices/{id}/payments with BOOKKEEPING_ADMIN returns 200")
     void recordPaymentWithAdminReturns200() throws Exception {
-        when(billingService.recordPayment(any(), any(), any())).thenReturn(testResponse());
+        when(billingService.recordPayment(any(), any(), any(), any(), any())).thenReturn(testResponse());
 
         mvc.perform(post(BASE + "/invoices/" + UUID.randomUUID() + "/payments").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                            {"amount":500.00}
+                            {"amount":500.00,"paidDate":"2026-12-30","idempotencyKey":"k1"}
                             """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("DRAFT"));
@@ -123,5 +123,34 @@ class BkBillingControllerTest {
     void listInvoicesReturns403WithoutAuthority() throws Exception {
         mvc.perform(get(BASE + "/invoices").param("clientId", UUID.randomUUID().toString()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(authorities = "BOOKKEEPING_ADMIN")
+    @DisplayName("POST invoices/{id}/payments without a date or an idempotency key returns 400")
+    void recordPaymentWithoutDateReturns400() throws Exception {
+        for (String body : new String[]{"{\"amount\":500.00,\"idempotencyKey\":\"k1\"}", "{\"amount\":500.00,\"paidDate\":\"2026-12-30\"}"})
+            mvc.perform(post(BASE + "/invoices/" + UUID.randomUUID() + "/payments").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(authorities = "BOOKKEEPING_MANAGE")
+    @DisplayName("Seeing, reversing, approving and posting payments needs the billing right")
+    void paymentsNeedTheBillingRight() throws Exception {
+        String url = BASE + "/invoices/" + UUID.randomUUID() + "/payments";
+        mvc.perform(get(url)).andExpect(status().isForbidden());
+        for (String step : new String[]{"/reverse", "/reversal/approve", "/reversal/decline", "/post"})
+            mvc.perform(post(url + "/" + UUID.randomUUID() + step).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(authorities = "BOOKKEEPING_BILLING")
+    @DisplayName("Reversing passes on the reason")
+    void reverse() throws Exception {
+        when(billingService.reversePayment(any(), any(), any(), any(), any(), any())).thenReturn(testResponse());
+        UUID invoice = UUID.randomUUID(), payment = UUID.randomUUID();
+        mvc.perform(post(BASE + "/invoices/" + invoice + "/payments/" + payment + "/reverse").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Bounced at the bank\"}"))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(billingService).reversePayment(any(), org.mockito.ArgumentMatchers.eq(invoice), org.mockito.ArgumentMatchers.eq(payment), org.mockito.ArgumentMatchers.eq("Bounced at the bank"), any(), any());
     }
 }

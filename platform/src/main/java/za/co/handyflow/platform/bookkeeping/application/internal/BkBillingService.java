@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.accounting.application.AccountingFacade;
+import za.co.handyflow.platform.accounting.application.InvoicePayments;
 import za.co.handyflow.platform.accounting.application.PostingKeys;
 import za.co.handyflow.platform.accounting.dto.AccountResponse;
 import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
@@ -81,6 +82,7 @@ public class BkBillingService {
     private final AccountingFacade accountingFacade;
     private final AuditTrailFacade trail;
     private final InvoiceVat vat;
+    private final InvoicePayments payments;
 
     // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
@@ -162,17 +164,61 @@ public class BkBillingService {
         return toResponse(invoice);
     }
 
+    // ── Payments ─────────────────────────────────────────────────────────────────
+
+    private static final InvoicePayments.Biller PAYMENTS = new InvoicePayments.Biller("bookkeeping", "Bookkeeping invoice", "bk_invoices", "bk_invoice_payments",
+            List.of("BOOKKEEPING_BILLING", "BOOKKEEPING_ADMIN"));
+
+    /** Money received from the client. A row of its own in {@link InvoicePayments}, which also posts it. */
     @Transactional
-    public BkInvoiceResponse recordPayment(TenantId tenantId, UUID invoiceId, BigDecimal amount) {
+    public BkInvoiceResponse recordPayment(TenantId tenantId, UUID invoiceId, InvoicePayments.Received received, UUID by, String byName) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
         BkInvoice invoice = findInvoice(tenantId, invoiceId);
-        invoice.recordPayment(amount);
-        invoiceRepository.save(invoice);
-        trail.record(tenantId, "BK_INVOICE_PAYMENT_RECORDED", "BK_INVOICE", invoice.getId(), Map.of(),
-                Map.of("number", invoice.getInvoiceNumber(), "amount", amount.toPlainString(), "status", invoice.getStatus()));
-        log.info("Bookkeeping payment recorded invoice={} tenant={} amount={} newStatus={}",
-                invoice.getInvoiceNumber(), tenantId.getValue(), amount, invoice.getStatus());
-        return toResponse(invoice);
+        if (payments.repeated(tenantId, PAYMENTS, invoiceId, received)) return toResponse(invoice);
+        if ("DRAFT".equals(invoice.getStatus()) || BkInvoiceVoidRules.VOID.equals(invoice.getStatus())) {
+            throw new HandyFlowException("Only an invoice that was sent, and is not void, can be paid.", HttpStatus.CONFLICT, "INVOICE_NOT_PAYABLE");
+        }
+        payments.record(tenantId, PAYMENTS, invoiceId, invoice.getInvoiceNumber(), invoice.balance(), received, accountingOn(tenantId), by, byName);
+        invoice.recordPayment(received.amount());
+        return toResponse(invoiceRepository.save(invoice));
     }
+
+    @Transactional(readOnly = true)
+    public InvoicePayments.Overview payments(TenantId tenantId, UUID invoiceId) {
+        findInvoice(tenantId, invoiceId);
+        return payments.overview(tenantId, PAYMENTS, invoiceId, accountingOn(tenantId));
+    }
+
+    /** Takes a payment back. Above the limit it waits for a second person, and the invoice stays as it is until then. */
+    @Transactional
+    public BkInvoiceResponse reversePayment(TenantId tenantId, UUID invoiceId, UUID paymentId, String reason, UUID by, String byName) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        BkInvoice invoice = findInvoice(tenantId, invoiceId);
+        payments.reverse(tenantId, PAYMENTS, invoiceId, invoice.getInvoiceNumber(), paymentId, reason, by, byName).ifPresent(invoice::reversePayment);
+        return toResponse(invoiceRepository.save(invoice));
+    }
+
+    @Transactional
+    public BkInvoiceResponse approveReversal(TenantId tenantId, UUID invoiceId, UUID paymentId, UUID by, String byName) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        BkInvoice invoice = findInvoice(tenantId, invoiceId);
+        invoice.reversePayment(payments.approveReversal(tenantId, PAYMENTS, invoiceId, invoice.getInvoiceNumber(), paymentId, by, byName));
+        return toResponse(invoiceRepository.save(invoice));
+    }
+
+    @Transactional
+    public void declineReversal(TenantId tenantId, UUID invoiceId, UUID paymentId) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        payments.declineReversal(tenantId, PAYMENTS, invoiceId, findInvoice(tenantId, invoiceId).getInvoiceNumber(), paymentId);
+    }
+
+    @Transactional
+    public void postPaymentAgain(TenantId tenantId, UUID invoiceId, UUID paymentId, UUID bankAccountId) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        payments.postAgain(tenantId, PAYMENTS, invoiceId, findInvoice(tenantId, invoiceId).getInvoiceNumber(), paymentId, bankAccountId);
+    }
+
+    private boolean accountingOn(TenantId tenantId) { return seams == null || !seams.skip(tenantId, "accounting", "bookkeeping:payment"); }
 
     public record VoidResult(BkInvoiceResponse invoice, int timeEntriesReleased, boolean ledgerReversed, String advice) {}
 
@@ -253,8 +299,8 @@ public class BkBillingService {
             UUID revenueAccountId = findAccountByCode(accounts, REVENUE_ACCOUNT_CODE);
 
             if (arAccountId == null || revenueAccountId == null) {
-                log.warn("Chart of Accounts missing account {} or {} for tenant={} — bookkeeping invoice={} not posted",
-                        AR_ACCOUNT_CODE, REVENUE_ACCOUNT_CODE, tenantId.getValue(), invoice.getInvoiceNumber());
+                accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("bookkeeping", "invoice-issued", invoice.getId()),
+                        "Bookkeeping invoice " + invoice.getInvoiceNumber(), "Chart of Accounts is missing account " + (arAccountId == null ? AR_ACCOUNT_CODE : REVENUE_ACCOUNT_CODE));
                 return;
             }
 

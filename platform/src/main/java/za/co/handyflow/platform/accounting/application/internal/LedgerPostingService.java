@@ -132,6 +132,11 @@ public class LedgerPostingService {
                 String.class, tenantId.getValue(), module + ":", tenantId.getValue(), module + ":"));
     }
 
+    public void dismissOne(TenantId tenantId, String sourceKey, String note, UUID by) {
+        jdbc.update("UPDATE acc_posting_failures SET status = 'DISMISSED', resolved_at = now(), resolved_by = ?, resolution_note = ? WHERE tenant_id = ? AND source_key = ? AND status = 'OPEN'",
+                by, note, tenantId.getValue(), sourceKey);
+    }
+
     /** Closes the open failures of one kind of event that a module no longer posts, so that nobody retries them. */
     public int dismissKind(TenantId tenantId, String module, String event, String note, UUID by) {
         return jdbc.update("""

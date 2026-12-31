@@ -83,12 +83,6 @@ export function periodProblem(start: string, end: string): string | null {
   if (!start || !end) return "Choose both dates."
   return end < start ? "The end date is before the start date." : null
 }
-export function paymentProblem(amount: string, balance: number): string | null {
-  const n = Number(amount)
-  if (!(n > 0)) return "Enter the amount received."
-  if (Math.round(n * 100) > Math.round(balance * 100)) return `That is more than the ${money(balance)} still owing.`
-  return null
-}
 export const invoiceStatus = (s: string) => ({ DRAFT: "Draft", SENT: "Sent", PAID: "Paid", PARTIAL: "Part paid", OVERDUE: "Overdue", VOID: "Void" } as Record<string, string>)[s] ?? s
 export const monthRange = (today: Date): [string, string] => {
   const y = today.getMonth() === 0 ? today.getFullYear() - 1 : today.getFullYear(), m = today.getMonth() === 0 ? 12 : today.getMonth()

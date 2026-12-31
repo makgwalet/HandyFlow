@@ -148,6 +148,14 @@ public class BkInvoice {
         this.voidReason = reason;
     }
 
+    /** A payment that was recorded was taken back. */
+    public void reversePayment(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(this.amountPaid) > 0) throw new IllegalArgumentException("That was not paid on this invoice");
+        this.amountPaid = this.amountPaid.subtract(amount);
+        this.status = this.amountPaid.signum() > 0 ? "PARTIAL" : "SENT";
+        this.paidAt = null;
+    }
+
     public BigDecimal balance() { return total.subtract(amountPaid); }
     public boolean isPaid() { return "PAID".equals(status); }
     public boolean isOverdue(LocalDate asOfDate) {

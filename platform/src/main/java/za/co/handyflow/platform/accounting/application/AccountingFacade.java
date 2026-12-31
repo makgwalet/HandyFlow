@@ -124,6 +124,9 @@ public class AccountingFacade {
         ledgerPosting.recordUnexpectedFailure(tenantId, sourceKey, summary, cause);
     }
 
+    /** Closes one open posting problem, because what it was for was undone. Does nothing when there is none. */
+    public void dismissPostingFailure(TenantId tenantId, String sourceKey, String note, UUID by) { ledgerPosting.dismissOne(tenantId, sourceKey, note, by); }
+
     /** Closes the open posting problems of one kind of event that a module no longer posts, so that nobody retries them. */
     public int dismissKind(TenantId tenantId, String module, String event, String note, UUID by) { return ledgerPosting.dismissKind(tenantId, module, event, note, by); }
 

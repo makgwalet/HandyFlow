@@ -5,13 +5,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.accounting.application.AccountingFacade;
+import za.co.handyflow.platform.accounting.application.InvoicePayments;
 import za.co.handyflow.platform.accounting.application.PostingKeys;
 import za.co.handyflow.platform.accounting.dto.AccountResponse;
 import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
 import za.co.handyflow.platform.accounting.dto.JournalEntryResponse;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.SeparationOfDutiesChecker;
 import za.co.handyflow.platform.shared.TenantId;
@@ -125,6 +128,7 @@ public class WhseBillingService {
     private WhseActivityInvoiceService activityInvoicing;
     private final SeparationOfDutiesChecker duties;
     private final InvoiceVat vat;
+    private final InvoicePayments payments;
     private final WhseTariffService tariffService;
     private final za.co.handyflow.platform.warehousing.domain.repository.WhseLocationAccrualRepository locationAccrualRepository;
 
@@ -272,12 +276,61 @@ public class WhseBillingService {
         return findActive(tenantId, id);
     }
 
+    // ── Payments ─────────────────────────────────────────────────────────────────
+
+    private static final InvoicePayments.Biller PAYMENTS = new InvoicePayments.Biller("warehousing", "Warehousing invoice", "whse_billing_invoices", "whse_invoice_payments",
+            List.of(APPROVE_PERMISSION));
+
+    /** Money received from the client. A row of its own in {@link InvoicePayments}, which also posts it. */
     @Transactional
-    public WhseBillingInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount) {
-        WhseBillingInvoice invoice = findActive(tenantId, id);
-        invoice.recordPayment(amount);
+    public WhseBillingInvoice recordPayment(TenantId tenantId, UUID invoiceId, InvoicePayments.Received received, UUID by, String byName) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        WhseBillingInvoice invoice = findActive(tenantId, invoiceId);
+        if (payments.repeated(tenantId, PAYMENTS, invoiceId, received)) return invoice;
+        if ("DRAFT".equals(invoice.getStatus()) || "REJECTED".equals(invoice.getStatus())) {
+            throw new HandyFlowException("Only an approved invoice can be paid.", HttpStatus.CONFLICT, "INVOICE_NOT_PAYABLE");
+        }
+        payments.record(tenantId, PAYMENTS, invoiceId, invoice.getInvoiceNumber(), invoice.balance(), received, accountingOn(tenantId), by, byName);
+        invoice.recordPayment(received.amount());
         return invoiceRepository.save(invoice);
     }
+
+    @Transactional(readOnly = true)
+    public InvoicePayments.Overview payments(TenantId tenantId, UUID invoiceId) {
+        findActive(tenantId, invoiceId);
+        return payments.overview(tenantId, PAYMENTS, invoiceId, accountingOn(tenantId));
+    }
+
+    /** Takes a payment back. Above the limit it waits for a second person, and the invoice stays as it is until then. */
+    @Transactional
+    public WhseBillingInvoice reversePayment(TenantId tenantId, UUID invoiceId, UUID paymentId, String reason, UUID by, String byName) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        WhseBillingInvoice invoice = findActive(tenantId, invoiceId);
+        payments.reverse(tenantId, PAYMENTS, invoiceId, invoice.getInvoiceNumber(), paymentId, reason, by, byName).ifPresent(invoice::reversePayment);
+        return invoiceRepository.save(invoice);
+    }
+
+    @Transactional
+    public WhseBillingInvoice approveReversal(TenantId tenantId, UUID invoiceId, UUID paymentId, UUID by, String byName) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        WhseBillingInvoice invoice = findActive(tenantId, invoiceId);
+        invoice.reversePayment(payments.approveReversal(tenantId, PAYMENTS, invoiceId, invoice.getInvoiceNumber(), paymentId, by, byName));
+        return invoiceRepository.save(invoice);
+    }
+
+    @Transactional
+    public void declineReversal(TenantId tenantId, UUID invoiceId, UUID paymentId) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        payments.declineReversal(tenantId, PAYMENTS, invoiceId, findActive(tenantId, invoiceId).getInvoiceNumber(), paymentId);
+    }
+
+    @Transactional
+    public void postPaymentAgain(TenantId tenantId, UUID invoiceId, UUID paymentId, UUID bankAccountId) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        payments.postAgain(tenantId, PAYMENTS, invoiceId, findActive(tenantId, invoiceId).getInvoiceNumber(), paymentId, bankAccountId);
+    }
+
+    private boolean accountingOn(TenantId tenantId) { return seams == null || !seams.skip(tenantId, "accounting", "warehousing:payment"); }
 
     private BigDecimal computeStorageFee(TenantId tenantId, UUID clientId, WhseClient client, WhseProfile profile,
                                           long daysInPeriod) {
@@ -376,8 +429,8 @@ public class WhseBillingService {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
             if (arAccountId == null || revenueAccountId == null) {
-                log.warn("[Warehousing] Chart of Accounts missing account {} or {} for tenant={} — billing invoice={} revenue not posted",
-                        AR_ACCOUNT_CODE, REVENUE_ACCOUNT_CODE, tenantId.getValue(), invoice.getId());
+                accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("warehousing", "invoice-issued", invoice.getId()),
+                        "Warehousing billing: " + invoice.getInvoiceNumber(), "Chart of Accounts is missing account " + (arAccountId == null ? AR_ACCOUNT_CODE : REVENUE_ACCOUNT_CODE));
                 return;
             }
             boolean hasVat = invoice.getVatAmount() != null && invoice.getVatAmount().compareTo(BigDecimal.ZERO) > 0;
@@ -385,8 +438,8 @@ public class WhseBillingService {
             if (hasVat) {
                 vatAccountId = findAccountByCode(tenantId, VAT_ACCOUNT_CODE);
                 if (vatAccountId == null) {
-                    log.warn("[Warehousing] Chart of Accounts missing VAT Output ({}) for tenant={} — billing invoice={} revenue not posted",
-                            VAT_ACCOUNT_CODE, tenantId.getValue(), invoice.getId());
+                    accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("warehousing", "invoice-issued", invoice.getId()),
+                        "Warehousing billing: " + invoice.getInvoiceNumber(), "Chart of Accounts is missing account " + VAT_ACCOUNT_CODE);
                     return;
                 }
             }

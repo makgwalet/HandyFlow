@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.accounting.application.InvoicePayments;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -84,7 +85,52 @@ public class TrainProvBillingController {
     public ResponseEntity<ApiResponse<InvoiceResponse>> recordPayment(@PathVariable UUID id, @Valid @RequestBody RecordPaymentRequest req) {
         featureGuard.requireModule("trainingprovider");
         return ResponseEntity.ok(ApiResponse.success("Payment recorded",
-                toResponse(billingService.recordPayment(TenantContext.getTenantIdAsObject(), id, req.amount()))));
+                toResponse(billingService.recordPayment(TenantContext.getTenantIdAsObject(), id, req.received(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()))));
+    }
+
+    public record ReversePaymentRequest(String reason) {}
+    public record PostPaymentRequest(UUID bankAccountId) {}
+
+    @GetMapping("/invoices/{id}/payments")
+    @PreAuthorize("hasAuthority('TRAININGPROVIDER_ADMIN')")
+    @Operation(summary = "The payments on an invoice, whether each reached the ledger, and the bank accounts to choose from")
+    public ResponseEntity<ApiResponse<InvoicePayments.Overview>> payments(@PathVariable UUID id) {
+        featureGuard.requireModule("trainingprovider");
+        return ResponseEntity.ok(ApiResponse.success(billingService.payments(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/invoices/{id}/payments/{paymentId}/post")
+    @PreAuthorize("hasAuthority('TRAININGPROVIDER_ADMIN')")
+    @Operation(summary = "Try again to post a payment that is in posting problems, with a bank account when it had none")
+    public ResponseEntity<ApiResponse<InvoicePayments.Overview>> postPayment(@PathVariable UUID id, @PathVariable UUID paymentId, @RequestBody PostPaymentRequest request) {
+        featureGuard.requireModule("trainingprovider");
+        billingService.postPaymentAgain(TenantContext.getTenantIdAsObject(), id, paymentId, request.bankAccountId());
+        return ResponseEntity.ok(ApiResponse.success("Tried again", billingService.payments(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/invoices/{id}/payments/{paymentId}/reverse")
+    @PreAuthorize("hasAuthority('TRAININGPROVIDER_ADMIN')")
+    @Operation(summary = "Reverse a payment, with a reason. Above the limit it waits for a second person")
+    public ResponseEntity<ApiResponse<InvoiceResponse>> reversePayment(@PathVariable UUID id, @PathVariable UUID paymentId, @RequestBody ReversePaymentRequest request) {
+        featureGuard.requireModule("trainingprovider");
+        return ResponseEntity.ok(ApiResponse.success(toResponse(billingService.reversePayment(TenantContext.getTenantIdAsObject(), id, paymentId, request.reason(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()))));
+    }
+
+    @PostMapping("/invoices/{id}/payments/{paymentId}/reversal/approve")
+    @PreAuthorize("hasAuthority('TRAININGPROVIDER_ADMIN')")
+    @Operation(summary = "Approve a reversal that somebody else asked for")
+    public ResponseEntity<ApiResponse<InvoiceResponse>> approveReversal(@PathVariable UUID id, @PathVariable UUID paymentId) {
+        featureGuard.requireModule("trainingprovider");
+        return ResponseEntity.ok(ApiResponse.success("Payment reversed", toResponse(billingService.approveReversal(TenantContext.getTenantIdAsObject(), id, paymentId, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()))));
+    }
+
+    @PostMapping("/invoices/{id}/payments/{paymentId}/reversal/decline")
+    @PreAuthorize("hasAuthority('TRAININGPROVIDER_ADMIN')")
+    @Operation(summary = "Decline a reversal, or take your own request back. The payment stays")
+    public ResponseEntity<ApiResponse<Void>> declineReversal(@PathVariable UUID id, @PathVariable UUID paymentId) {
+        featureGuard.requireModule("trainingprovider");
+        billingService.declineReversal(TenantContext.getTenantIdAsObject(), id, paymentId);
+        return ResponseEntity.ok(ApiResponse.success("The payment stays", null));
     }
 
     @GetMapping("/invoices/{id}/pdf")

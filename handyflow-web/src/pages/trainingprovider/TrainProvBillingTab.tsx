@@ -16,6 +16,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { FileText, X, Download, CreditCard, Send } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { TRAINPROV_ACCENT, TRAINPROV_ACCENT_TEXT } from "./constants"
+import { InvoicePaymentsDialog } from "../../components/payments/InvoicePaymentsDialog"
+import { usePermission } from "../../hooks/usePermission"
 import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
 import { VatNote } from "../../components/vat/VatNotes"
 
@@ -67,38 +69,11 @@ function GenerateModal({ clientId, onClose }: { clientId: string; onClose: () =>
   )
 }
 
-function PaymentModal({ invoice, onClose }: { invoice: InvoiceResponse; onClose: () => void }) {
-  const qc = useQueryClient()
-  const [amount, setAmount] = useState(invoice.balance.toString())
-
-  const record = useMutation({
-    mutationFn: async () => apiClient.post(`/api/v1/training-provider/invoices/${invoice.id}/payments`, { amount: parseFloat(amount) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["trainprov-invoices", invoice.clientId] }); onClose() },
-  })
-
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}>
-      <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 380 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
-          <p style={{ fontSize: 15, fontWeight: 800, color: "var(--hf-text)", margin: 0 }}>Record payment</p>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer" }}><X size={18} style={{ color: 'var(--hf-text-faint)' }} /></button>
-        </div>
-        <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", marginBottom: 14 }}>{invoice.invoiceNumber} — {fmtMoney(invoice.balance)} outstanding</p>
-        <div><label style={labelStyle}>Amount *</label><input type="number" step="0.01" style={inputStyle} value={amount} onChange={e => setAmount(e.target.value)} /></div>
-        {record.isError && <p style={{ color: "var(--hf-danger-text)", fontSize: 12, marginTop: 12 }}>{(record.error as any)?.response?.data?.message ?? "Could not record this payment"}</p>}
-        <button onClick={() => record.mutate()} disabled={!amount || record.isPending}
-          style={{ marginTop: 18, width: "100%", padding: "11px", borderRadius: 8, border: "none", background: TRAINPROV_ACCENT, color: "var(--hf-text-on-solid)", fontSize: 13.5, fontWeight: 700, cursor: "pointer", opacity: (!amount || record.isPending) ? 0.6 : 1 }}>
-          {record.isPending ? "Recording…" : "Record payment"}
-        </button>
-      </div>
-    </div>
-  )
-}
-
 export default function TrainProvBillingTab({ clientId }: { clientId: string }) {
   const qc = useQueryClient()
   const [showGenerate, setShowGenerate] = useState(false)
   const [paying, setPaying] = useState<InvoiceResponse | null>(null)
+  const isAdmin = usePermission("TRAININGPROVIDER_ADMIN")
 
   const { data, isLoading } = useQuery<InvoicePage>({
     queryKey: ["trainprov-invoices", clientId],
@@ -162,8 +137,8 @@ export default function TrainProvBillingTab({ clientId }: { clientId: string }) 
                       <Send size={14} style={{ color: TRAINPROV_ACCENT_TEXT }} />
                     </button>
                   )}
-                  {inv.balance > 0 && inv.status !== "DRAFT" && (
-                    <button onClick={() => setPaying(inv)} title="Record payment" style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 7, padding: 6, cursor: "pointer" }}>
+                  {inv.status !== "DRAFT" && (
+                    <button onClick={() => setPaying(inv)} title={inv.balance > 0 ? "Record payment" : "Payments"} aria-label={`Payments on ${inv.invoiceNumber}`} style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 7, padding: 6, cursor: "pointer" }}>
                       <CreditCard size={14} style={{ color: TRAINPROV_ACCENT_TEXT }} />
                     </button>
                   )}
@@ -175,7 +150,8 @@ export default function TrainProvBillingTab({ clientId }: { clientId: string }) 
       )}
 
       {showGenerate && <GenerateModal clientId={clientId} onClose={() => setShowGenerate(false)} />}
-      {paying && <PaymentModal invoice={paying} onClose={() => setPaying(null)} />}
+      {paying && <InvoicePaymentsDialog url={`/api/v1/training-provider/invoices/${paying.id}`} invoiceNumber={paying.invoiceNumber} balance={(invoices.find(i => i.id === paying.id) ?? paying).balance} canReverse={isAdmin}
+        onClose={() => setPaying(null)} onChanged={() => { void qc.invalidateQueries({ queryKey: ["trainprov-invoices", clientId] }) }} />}
     </div>
   )
 }

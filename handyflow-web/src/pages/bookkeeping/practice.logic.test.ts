@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { accountProblem, agreementProblem, emptyLine, journalProblem, journalRequest, journalTotals, monthRange, paymentProblem, periodProblem, timeProblem, timeValue, unbilledTotal, type TimeEntry } from "./practice.logic"
+import { accountProblem, agreementProblem, emptyLine, journalProblem, journalRequest, journalTotals, monthRange, periodProblem, timeProblem, timeValue, unbilledTotal, type TimeEntry } from "./practice.logic"
 
 const L = (accountId: string, debit = "", credit = "") => ({ ...emptyLine(), accountId, debit, credit })
 
@@ -51,9 +51,6 @@ describe("agreements, invoices, accounts", () => {
   it("checks invoice periods and payments", () => {
     expect(periodProblem("2026-09-01", "2026-08-31")).toMatch(/before/)
     expect(periodProblem("2026-09-01", "2026-09-30")).toBeNull()
-    expect(paymentProblem("0", 100)).toMatch(/amount/)
-    expect(paymentProblem("100.01", 100)).toMatch(/more than/)
-    expect(paymentProblem("100", 100)).toBeNull()
   })
   it("defaults the invoice period to last month, including January", () => {
     expect(monthRange(new Date(2026, 9, 14))).toEqual(["2026-09-01", "2026-09-30"])

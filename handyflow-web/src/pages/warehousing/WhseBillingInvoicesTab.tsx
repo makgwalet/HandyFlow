@@ -6,8 +6,8 @@
 // WAREHOUSING_BILLING_APPROVE approves it, which issues it and posts the
 // revenue, or rejects it, which gives the storage days back. Where nobody
 // else can approve, the server allows the preparer to approve and records
-// an audited sole-approver exception. recordPayment is MANAGE/ADMIN and is confirmed
-// "internal tracking only — does not post a second GL journal." VAT follows
+// an audited sole-approver exception. Payments (InvoicePaymentsDialog) are MANAGE/ADMIN;
+// reversing one needs WAREHOUSING_BILLING_APPROVE. VAT follows
 // the company's setting; for storage it waits for the tax adviser.
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
@@ -18,6 +18,7 @@ import { useAuthStore } from "../../store/auth.store"
 import { WHSE_ACCENT, WHSE_ACCENT_TEXT } from "./constants"
 import WhseAccrualBackfill from "./WhseAccrualBackfill"
 import WhseInvoiceCharges from "./WhseInvoiceCharges"
+import { InvoicePaymentsDialog } from "../../components/payments/InvoicePaymentsDialog"
 import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
 import { VatNote } from "../../components/vat/VatNotes"
 
@@ -108,35 +109,8 @@ function DecisionModal({ invoice, mode, onClose }: { invoice: BillingInvoiceResp
   )
 }
 
-function PaymentModal({ invoice, onClose }: { invoice: BillingInvoiceResponse; onClose: () => void }) {
-  const qc = useQueryClient()
-  const [amount, setAmount] = useState(invoice.balance.toString())
-
-  const record = useMutation({
-    mutationFn: async () => apiClient.post(`/api/v1/warehousing/billing-invoices/${invoice.id}/payments`, { amount: parseFloat(amount) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["whse-invoices", invoice.clientId] }); onClose() },
-  })
-
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}>
-      <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 380 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
-          <p style={{ fontSize: 15, fontWeight: 800, color: "var(--hf-text)", margin: 0 }}>Record payment</p>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer" }}><X size={18} style={{ color: 'var(--hf-text-faint)' }} /></button>
-        </div>
-        <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", marginBottom: 14 }}>{invoice.invoiceNumber} — {fmtMoney(invoice.balance)} outstanding</p>
-        <div><label style={labelStyle}>Amount *</label><input type="number" step="0.01" style={inputStyle} value={amount} onChange={e => setAmount(e.target.value)} /></div>
-        {record.isError && <p style={{ color: "var(--hf-danger-text)", fontSize: 12, marginTop: 12 }}>{(record.error as any)?.response?.data?.message ?? "Could not record this payment"}</p>}
-        <button onClick={() => record.mutate()} disabled={!amount || record.isPending}
-          style={{ marginTop: 18, width: "100%", padding: "11px", borderRadius: 8, border: "none", background: WHSE_ACCENT, color: "var(--hf-text-on-solid)", fontSize: 13.5, fontWeight: 700, cursor: "pointer", opacity: (!amount || record.isPending) ? 0.6 : 1 }}>
-          {record.isPending ? "Recording…" : "Record payment"}
-        </button>
-      </div>
-    </div>
-  )
-}
-
 export default function WhseBillingInvoicesTab({ clientId }: { clientId: string }) {
+  const qc = useQueryClient()
   const [showGenerate, setShowGenerate] = useState(false)
   const [showingCharges, setShowingCharges] = useState<BillingInvoiceResponse | null>(null)
   const [paying, setPaying] = useState<BillingInvoiceResponse | null>(null)
@@ -245,8 +219,8 @@ export default function WhseBillingInvoicesTab({ clientId }: { clientId: string 
                       </button>
                     </>
                   )}
-                  {inv.balance > 0 && inv.status !== "DRAFT" && inv.status !== "REJECTED" && (
-                    <button onClick={() => setPaying(inv)} title="Record payment"
+                  {inv.status !== "DRAFT" && inv.status !== "REJECTED" && (
+                    <button onClick={() => setPaying(inv)} title={inv.balance > 0 ? "Record payment" : "Payments"} aria-label={`Payments on ${inv.invoiceNumber}`}
                       style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 7, padding: 6, cursor: "pointer" }}>
                       <CreditCard size={14} style={{ color: WHSE_ACCENT_TEXT }} />
                     </button>
@@ -260,7 +234,8 @@ export default function WhseBillingInvoicesTab({ clientId }: { clientId: string 
 
       {showGenerate && <GenerateModal clientId={clientId} onClose={() => setShowGenerate(false)} />}
       {showingCharges && <WhseInvoiceCharges invoiceId={showingCharges.id} invoiceNumber={showingCharges.invoiceNumber} onClose={() => setShowingCharges(null)} />}
-      {paying && <PaymentModal invoice={paying} onClose={() => setPaying(null)} />}
+      {paying && <InvoicePaymentsDialog url={`/api/v1/warehousing/billing-invoices/${paying.id}`} invoiceNumber={paying.invoiceNumber} balance={(invoices.find(i => i.id === paying.id) ?? paying).balance} canReverse={canDecide}
+        onClose={() => setPaying(null)} onChanged={() => { void qc.invalidateQueries({ queryKey: ["whse-invoices", clientId] }) }} />}
       {deciding && <DecisionModal invoice={deciding.invoice} mode={deciding.mode} onClose={() => setDeciding(null)} />}
     </div>
   )

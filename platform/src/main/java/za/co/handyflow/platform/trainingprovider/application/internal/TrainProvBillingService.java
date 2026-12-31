@@ -5,13 +5,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.accounting.application.AccountingFacade;
+import za.co.handyflow.platform.accounting.application.InvoicePayments;
 import za.co.handyflow.platform.accounting.application.PostingKeys;
 import za.co.handyflow.platform.accounting.dto.AccountResponse;
 import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
 import za.co.handyflow.platform.accounting.dto.JournalEntryResponse;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.trainingprovider.domain.model.*;
@@ -69,6 +72,7 @@ public class TrainProvBillingService {
     private final TrainProvNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
     private final InvoiceVat vat;
+    private final InvoicePayments payments;
 
     // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
@@ -122,12 +126,61 @@ public class TrainProvBillingService {
         return invoiceRepository.save(invoice);
     }
 
+    // ── Payments ─────────────────────────────────────────────────────────────────
+
+    private static final InvoicePayments.Biller PAYMENTS = new InvoicePayments.Biller("trainingprovider", "Training invoice", "trainprov_invoices", "trainprov_invoice_payments",
+            List.of("TRAININGPROVIDER_ADMIN"));
+
+    /** Money received from the client. A row of its own in {@link InvoicePayments}, which also posts it. */
     @Transactional
-    public TrainProvInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount) {
-        TrainProvInvoice invoice = get(tenantId, id);
-        invoice.recordPayment(amount);
+    public TrainProvInvoice recordPayment(TenantId tenantId, UUID invoiceId, InvoicePayments.Received received, UUID by, String byName) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        TrainProvInvoice invoice = get(tenantId, invoiceId);
+        if (payments.repeated(tenantId, PAYMENTS, invoiceId, received)) return invoice;
+        if ("DRAFT".equals(invoice.getStatus())) {
+            throw new HandyFlowException("Send the invoice first. Then a payment can be recorded.", HttpStatus.CONFLICT, "INVOICE_NOT_PAYABLE");
+        }
+        payments.record(tenantId, PAYMENTS, invoiceId, invoice.getInvoiceNumber(), invoice.balance(), received, accountingOn(tenantId), by, byName);
+        invoice.recordPayment(received.amount());
         return invoiceRepository.save(invoice);
     }
+
+    @Transactional(readOnly = true)
+    public InvoicePayments.Overview payments(TenantId tenantId, UUID invoiceId) {
+        get(tenantId, invoiceId);
+        return payments.overview(tenantId, PAYMENTS, invoiceId, accountingOn(tenantId));
+    }
+
+    /** Takes a payment back. Above the limit it waits for a second person, and the invoice stays as it is until then. */
+    @Transactional
+    public TrainProvInvoice reversePayment(TenantId tenantId, UUID invoiceId, UUID paymentId, String reason, UUID by, String byName) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        TrainProvInvoice invoice = get(tenantId, invoiceId);
+        payments.reverse(tenantId, PAYMENTS, invoiceId, invoice.getInvoiceNumber(), paymentId, reason, by, byName).ifPresent(invoice::reversePayment);
+        return invoiceRepository.save(invoice);
+    }
+
+    @Transactional
+    public TrainProvInvoice approveReversal(TenantId tenantId, UUID invoiceId, UUID paymentId, UUID by, String byName) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        TrainProvInvoice invoice = get(tenantId, invoiceId);
+        invoice.reversePayment(payments.approveReversal(tenantId, PAYMENTS, invoiceId, invoice.getInvoiceNumber(), paymentId, by, byName));
+        return invoiceRepository.save(invoice);
+    }
+
+    @Transactional
+    public void declineReversal(TenantId tenantId, UUID invoiceId, UUID paymentId) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        payments.declineReversal(tenantId, PAYMENTS, invoiceId, get(tenantId, invoiceId).getInvoiceNumber(), paymentId);
+    }
+
+    @Transactional
+    public void postPaymentAgain(TenantId tenantId, UUID invoiceId, UUID paymentId, UUID bankAccountId) {
+        payments.lock(tenantId, PAYMENTS, invoiceId);
+        payments.postAgain(tenantId, PAYMENTS, invoiceId, get(tenantId, invoiceId).getInvoiceNumber(), paymentId, bankAccountId);
+    }
+
+    private boolean accountingOn(TenantId tenantId) { return seams == null || !seams.skip(tenantId, "accounting", "trainingprovider:payment"); }
 
     public TrainProvInvoice get(TenantId tenantId, UUID id) {
         return invoiceRepository.findByTenantAndId(tenantId, id)
@@ -160,8 +213,8 @@ public class TrainProvBillingService {
             UUID revenueAccountId = findAccountByCode(accounts, REVENUE_ACCOUNT_CODE);
 
             if (arAccountId == null || revenueAccountId == null) {
-                log.warn("Chart of Accounts missing account {} or {} for tenant={} — invoice={} not posted",
-                        AR_ACCOUNT_CODE, REVENUE_ACCOUNT_CODE, tenantId.getValue(), invoice.getInvoiceNumber());
+                accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("trainingprovider", "invoice-issued", invoice.getId()),
+                        "Training provider invoice " + invoice.getInvoiceNumber(), "Chart of Accounts is missing account " + (arAccountId == null ? AR_ACCOUNT_CODE : REVENUE_ACCOUNT_CODE));
                 return;
             }
 
