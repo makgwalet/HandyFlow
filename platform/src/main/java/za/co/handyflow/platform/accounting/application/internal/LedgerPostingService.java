@@ -122,6 +122,23 @@ public class LedgerPostingService {
         }
     }
 
+    /**
+     * The business events of one module that are settled: a journal was made for them (also when a person reversed it since), or a person closed their posting problem without posting.
+     */
+    public java.util.Set<String> settledKeys(TenantId tenantId, String module) {
+        return new java.util.HashSet<>(jdbc.queryForList("""
+                SELECT source_key FROM acc_journal_entries WHERE tenant_id = ? AND starts_with(source_key, ?) AND deleted_at IS NULL
+                UNION SELECT source_key FROM acc_posting_failures WHERE tenant_id = ? AND starts_with(source_key, ?) AND status = 'DISMISSED'""",
+                String.class, tenantId.getValue(), module + ":", tenantId.getValue(), module + ":"));
+    }
+
+    /** Closes the open failures of one kind of event that a module no longer posts, so that nobody retries them. */
+    public int dismissKind(TenantId tenantId, String module, String event, String note, UUID by) {
+        return jdbc.update("""
+                UPDATE acc_posting_failures SET status = 'DISMISSED', resolved_at = now(), resolved_by = ?, resolution_note = ?
+                 WHERE tenant_id = ? AND starts_with(source_key, ?) AND status = 'OPEN'""", by, note, tenantId.getValue(), module + ":" + event + ":");
+    }
+
     public List<PostingFailureResponse> list(TenantId tenantId, String status) {
         String s = status == null || status.isBlank() ? "OPEN" : status.trim().toUpperCase();
         return jdbc.query("""

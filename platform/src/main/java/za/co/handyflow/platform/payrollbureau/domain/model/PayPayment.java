@@ -40,11 +40,15 @@ public class PayPayment {
     @Column(name = "recorded_by_user_name")
     private String recordedByUserName;
 
+    /** One for each opening of the payment window, so that a second click is not a second payment. */
+    @Column(name = "request_key")
+    private String requestKey;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     public static PayPayment create(UUID tenantId, UUID feeNoteId, BigDecimal amount, LocalDate paidDate,
-                                    String method, String reference, UUID userId, String userName) {
+                                    String method, String reference, UUID userId, String userName, String requestKey) {
         PayPayment p = new PayPayment();
         p.tenantId = tenantId;
         p.feeNoteId = feeNoteId;
@@ -54,6 +58,7 @@ public class PayPayment {
         p.reference = reference;
         p.recordedByUserId = userId;
         p.recordedByUserName = userName;
+        p.requestKey = requestKey;
         p.createdAt = Instant.now();
         return p;
     }

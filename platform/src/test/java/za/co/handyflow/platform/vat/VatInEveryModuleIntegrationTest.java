@@ -195,8 +195,8 @@ class VatInEveryModuleIntegrationTest {
                 var i = legal.generateInvoice(tenant, new GenerateInvoiceRequest(c, null, null, null, net, due, "Advice", null, lower));
                 legal.markSent(tenant, i.id());
                 // Posted when it is paid: in two parts, to see that the cents come out.
-                legal.recordPayment(tenant, i.id(), new RecordInvoicePaymentRequest(new BigDecimal("33.34")));
-                legal.recordPayment(tenant, i.id(), new RecordInvoicePaymentRequest(i.totalAmount().subtract(new BigDecimal("33.34"))));
+                legal.recordPayment(tenant, i.id(), new RecordInvoicePaymentRequest(new BigDecimal("33.34"), null, today, "EFT", null, "a" + i.id()), me, "Me");
+                legal.recordPayment(tenant, i.id(), new RecordInvoicePaymentRequest(i.totalAmount().subtract(new BigDecimal("33.34")), null, today, "EFT", null, "b" + i.id()), me, "Me");
                 return i.id();
             }
             case INSURANCE -> {

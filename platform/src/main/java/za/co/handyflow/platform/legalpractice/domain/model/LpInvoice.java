@@ -95,6 +95,10 @@ public class LpInvoice {
     /** Why a line is zero-rated or exempt. */
     @Column(name = "vat_reason", length = 300) private String vatReason;
 
+    /** OLD, ISSUE or NONE: how the ledger got this invoice (see LpPostingSettings). Null for a draft. */
+    @Column(name = "posting_rule", length = 10) private String postingRule;
+    @Column(name = "written_off_on") private LocalDate writtenOffOn;
+
     /** Keeps how the VAT was worked out. Set once, when the invoice is made. */
     public void recordVat(InvoiceVat.Result vat) {
         this.vatType = vat.type();
@@ -133,6 +137,12 @@ public class LpInvoice {
         return inv;
     }
 
+    /** Sends the invoice under the rule that the firm's ledger follows now. */
+    public void markSent(String postingRule) {
+        markSent();
+        this.postingRule = postingRule;
+    }
+
     public void markSent() {
         if (!"DRAFT".equals(this.status)) {
             throw new IllegalStateException("Only a DRAFT invoice can be sent, current status: " + this.status);
@@ -158,6 +168,7 @@ public class LpInvoice {
             throw new IllegalStateException("A fully PAID invoice cannot be written off");
         }
         this.status = "WRITTEN_OFF";
+        this.writtenOffOn = LocalDate.now();
         this.updatedAt = Instant.now();
     }
 

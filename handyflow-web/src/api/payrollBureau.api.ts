@@ -135,7 +135,7 @@ export const payrollBureauApi = {
     apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/fee-notes`, body).then(r => r.data as PayFeeNote),
   sendFeeNote: (feeNoteId: string) =>
     apiClient.post(`/api/v1/payroll-bureau/fee-notes/${feeNoteId}/send`).then(r => r.data as PayFeeNote),
-  recordPayment: (feeNoteId: string, body: { amount: number; paidDate: string; method?: string; reference?: string }) =>
+  recordPayment: (feeNoteId: string, body: { amount: number; paidDate: string; method?: string; reference?: string; bankAccountId?: string; idempotencyKey: string }) =>
     apiClient.post(`/api/v1/payroll-bureau/fee-notes/${feeNoteId}/payments`, body).then(r => r.data as PayFeeNote),
 
   attachProfileLogo: (file: File) => {

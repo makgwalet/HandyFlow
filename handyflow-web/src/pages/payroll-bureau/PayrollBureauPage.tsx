@@ -8,6 +8,7 @@
 // NOT the Evidence-backed upload system built for PayClient earlier —
 // two different, coexisting mechanisms, matching what's real rather
 // than silently unifying them.
+import { fetchBankAccounts, type BankAccountOption } from "../../api/bankAccounts"
 import { PayeMethodToggle } from "./PayeMethodToggle"
 import { ServiceTab } from "./Operations"
 import { InputsTab } from "./Inputs"
@@ -1341,13 +1342,26 @@ function RecordPaymentModal({ feeNote, onClose, onRecorded }: { feeNote: PayFeeN
   const [reference, setReference] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
+  const [accounts, setAccounts] = useState<BankAccountOption[]>([])
+  const [bankAccountId, setBankAccountId] = useState("")
+  // One key for each opening of this window: pressing twice is one payment.
+  const [key] = useState(() => crypto.randomUUID())
+  useEffect(() => {
+    fetchBankAccounts().then(all => {
+      const open = all.filter(b => b.active !== false)
+      setAccounts(open)
+      if (open.length === 1) setBankAccountId(open[0].id)
+    }).catch(() => setError("Could not load the bank accounts"))
+  }, [])
 
   const submit = async () => {
     if (!amount || Number(amount) <= 0) { setError("Enter a payment amount"); return }
+    if (accounts.length > 0 && !bankAccountId) { setError("Choose the bank account that received the money"); return }
     setSaving(true); setError("")
     try {
       await payrollBureauApi.recordPayment(feeNote.id, {
         amount: Number(amount), paidDate, method: method || undefined, reference: reference || undefined,
+        bankAccountId: bankAccountId || undefined, idempotencyKey: key,
       })
       onRecorded()
     } catch (e: any) {
@@ -1370,6 +1384,14 @@ function RecordPaymentModal({ feeNote, onClose, onRecorded }: { feeNote: PayFeeN
           </select>
         </Field>
       </div>
+      {accounts.length > 0 && (
+        <Field label="Bank account that received it">
+          <select aria-label="Bank account that received it" value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} style={inputStyle}>
+            <option value="">Choose…</option>
+            {accounts.map(b => <option key={b.id} value={b.id}>{b.bankName}, {b.accountName}</option>)}
+          </select>
+        </Field>
+      )}
       <Field label="Reference (optional)"><input value={reference} onChange={e => setReference(e.target.value)} style={inputStyle} /></Field>
       {error && <ErrorBox text={error} />}
       <ModalActions onClose={onClose} onSubmit={submit} saving={saving} submitLabel="Record Payment" />

@@ -75,7 +75,7 @@ public class LpInvoiceController {
             @PathVariable UUID id, @Valid @RequestBody RecordInvoicePaymentRequest req) {
         featureGuard.requireModule("legalpractice");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Payment recorded",
-                billingService.recordPayment(TenantContext.getTenantIdAsObject(), id, req)));
+                billingService.recordPayment(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
 
     @PostMapping("/{id}/write-off")

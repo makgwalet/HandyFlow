@@ -45,7 +45,7 @@ Followed the company's setting already: Invoicing, Fuel, Bookings, Projects, Cre
 2. **Commission of a collections agency**: standard rate? The commission is kept back from the money that is paid to the client. Is the VAT kept back with it, or paid separately? Today only the commission is kept back, so the VAT would stay owing on the invoice.
 3. **Training fees**: standard rate, or exempt as an educational service? Does it depend on the provider's accreditation or on the course?
 4. **Commission of an insurance broker**: standard rate? Is the brokerage or the insurer the one who makes the invoice?
-5. **Legal Practice** posts an invoice to the ledger when it is paid. Must its VAT be posted when the invoice is made?
+5. **Legal Practice**: answered on 31 December 2026. Its VAT is posted when the invoice is sent, for companies that are switched on. See `docs/legalpractice/LEDGER_ENTRIES.md`.
 6. **Expenses that a law firm pays for a client**: with VAT like the fee, or passed on without?
 
 The answer to 1 to 4 is one setting, `VAT_TREATMENTS`, for example `WAREHOUSE_STORAGE=STANDARD,COLLECTIONS_COMMISSION=STANDARD,TRAINING=EXEMPT,INSURANCE_COMMISSION=STANDARD`. A wrong name stops the start of the application.

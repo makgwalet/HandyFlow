@@ -1,8 +1,10 @@
 package za.co.handyflow.platform.legalpractice.domain.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import za.co.handyflow.platform.legalpractice.domain.model.LpInvoice;
 import za.co.handyflow.platform.shared.TenantId;
@@ -15,6 +17,11 @@ public interface LpInvoiceRepository extends JpaRepository<LpInvoice, UUID> {
 
     @Query("SELECT i FROM LpInvoice i WHERE i.tenantId = :tenantId AND i.id = :id")
     Optional<LpInvoice> findActiveById(TenantId tenantId, UUID id);
+
+    /** Held until the transaction ends: two payments on one invoice are handled one after the other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM LpInvoice i WHERE i.tenantId = :tenantId AND i.id = :id")
+    Optional<LpInvoice> findForUpdate(TenantId tenantId, UUID id);
 
     @Query("""
         SELECT i FROM LpInvoice i

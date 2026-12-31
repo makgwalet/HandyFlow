@@ -35,7 +35,7 @@ public class SharedBankAccountController {
     private final AccountingService accountingService;
 
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('ACCOUNTING_READ','AP_READ','AP_MANAGE','BILLING_READ','EXPENSES_ADMIN','INVOICE_PAYMENT','INVOICE_REFUND','SETTINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTING_READ','AP_READ','AP_MANAGE','BILLING_READ','EXPENSES_ADMIN','INVOICE_PAYMENT','INVOICE_REFUND','PAYROLLBUREAU_MANAGE','PAYROLLBUREAU_ADMIN','SETTINGS_MANAGE')")
     @Operation(summary = "List active bank accounts (names and numbers only, no transactions)")
     public ResponseEntity<ApiResponse<List<BankAccountResponse>>> list() {
         return ResponseEntity.ok(ApiResponse.success("Success",

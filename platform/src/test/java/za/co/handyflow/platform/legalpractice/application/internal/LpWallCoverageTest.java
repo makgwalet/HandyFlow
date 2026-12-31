@@ -92,6 +92,7 @@ class LpWallCoverageTest {
 
         var invoiceRepo = fake(LpInvoiceRepository.class, Map.of(
                 "findActiveById", a -> ownedBy(invoices, a[0], a[1], LpInvoice::getTenantId),
+                "findForUpdate", a -> ownedBy(invoices, a[0], a[1], LpInvoice::getTenantId),
                 "save", a -> { saved.add("invoice"); return a[0]; },
                 "findAllForFirmExcluding", a -> new PageImpl<>(invoices.values().stream().filter(i -> !((List<UUID>) a[2]).contains(i.getClientId())
                         && (i.getMatterId() == null || !((List<UUID>) a[1]).contains(i.getMatterId()))).toList()),
@@ -102,7 +103,7 @@ class LpWallCoverageTest {
                 "findByIdempotencyKey", a -> Optional.empty(),
                 "findByClientExcluding", a -> new PageImpl<>(ledger.stream().filter(t -> t.getClientId().equals(a[1])
                         && (t.getMatterId() == null || !((List<UUID>) a[2]).contains(t.getMatterId()))).toList())));
-        LpAccountingPoster poster = new LpAccountingPoster(null);
+        LpAccountingPoster poster = new LpAccountingPoster(null, null, null);
         trust = new LpTrustTransactionService(trustRepo, clientRepo, invoiceRepo, matterRepo, poster, guard, LpKycGate.NONE);
         var requestRepo = fake(LpTrustPaymentRequestRepository.class, Map.of(
                 "findActiveById", a -> ownedBy(requests, a[0], a[1], LpTrustPaymentRequest::getTenantId),
@@ -112,7 +113,7 @@ class LpWallCoverageTest {
                         && (r.getMatterId() == null || !((List<UUID>) a[2]).contains(r.getMatterId()))).toList())));
         var settingRepo = fake(LpTrustSettingChangeRepository.class, Map.of("latest", a -> new ArrayList<LpTrustSettingChange>()));
         requestService = new LpTrustPaymentRequestService(requestRepo, clientRepo, trust, new LpTrustSettingsService(settingRepo), guard);
-        billing = new LpBillingService(invoiceRepo, null, null, clientRepo, poster, null, guard, null);
+        billing = new LpBillingService(invoiceRepo, null, null, clientRepo, poster, null, guard, null, null, null, null);
         clientService = new LpClientService(clientRepo, guard);
         var keyDateRepo = fake(LpMatterKeyDateRepository.class, Map.of(
                 "findAllForMatter", a -> List.of(),

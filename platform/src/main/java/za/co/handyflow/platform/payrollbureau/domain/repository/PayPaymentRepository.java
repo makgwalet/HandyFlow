@@ -11,4 +11,7 @@ import java.util.UUID;
 public interface PayPaymentRepository extends JpaRepository<PayPayment, UUID> {
     @Query("SELECT p FROM PayPayment p WHERE p.feeNoteId = :feeNoteId ORDER BY p.paidDate DESC")
     List<PayPayment> findByFeeNote(@Param("feeNoteId") UUID feeNoteId);
+
+    @Query("SELECT p FROM PayPayment p WHERE p.tenantId = :tenantId AND p.requestKey = :requestKey")
+    java.util.Optional<PayPayment> findByRequestKey(@Param("tenantId") UUID tenantId, @Param("requestKey") String requestKey);
 }

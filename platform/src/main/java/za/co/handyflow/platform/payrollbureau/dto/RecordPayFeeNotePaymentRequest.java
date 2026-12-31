@@ -2,6 +2,7 @@ package za.co.handyflow.platform.payrollbureau.dto;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -22,5 +23,6 @@ public record RecordPayFeeNotePaymentRequest(
         @NotNull LocalDate paidDate,
         @NotNull String method,
         String reference,
-        UUID bankAccountId          // NEW — nullable; see class Javadoc
+        UUID bankAccountId,         // nullable; without it the payment shows in Accounting's posting problems
+        @Size(max = 80) String idempotencyKey   // nullable; the same key twice is one payment
 ) {}

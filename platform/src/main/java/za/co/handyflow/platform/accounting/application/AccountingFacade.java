@@ -124,6 +124,12 @@ public class AccountingFacade {
         ledgerPosting.recordUnexpectedFailure(tenantId, sourceKey, summary, cause);
     }
 
+    /** Closes the open posting problems of one kind of event that a module no longer posts, so that nobody retries them. */
+    public int dismissKind(TenantId tenantId, String module, String event, String note, UUID by) { return ledgerPosting.dismissKind(tenantId, module, event, note, by); }
+
+    /** The source keys of one module that need no journal any more: posted once, or their posting problem was closed by a person. */
+    public java.util.Set<String> settledKeys(TenantId tenantId, String module) { return ledgerPosting.settledKeys(tenantId, module); }
+
     /**
      * Posts a DRAFT journal entry — locks it, makes it real. Throws
      * IllegalStateException if the entry isn't currently DRAFT (e.g.

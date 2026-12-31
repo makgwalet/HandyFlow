@@ -5,23 +5,28 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.identity.TenantNumberingFacade;
 import za.co.handyflow.platform.legalpractice.domain.model.LpClient;
 import za.co.handyflow.platform.legalpractice.domain.model.LpDisbursement;
 import za.co.handyflow.platform.legalpractice.domain.model.LpInvoice;
+import za.co.handyflow.platform.legalpractice.domain.model.LpInvoicePayment;
 import za.co.handyflow.platform.legalpractice.domain.model.LpTimeEntry;
 import za.co.handyflow.platform.legalpractice.domain.repository.*;
 import za.co.handyflow.platform.legalpractice.dto.GenerateInvoiceRequest;
 import za.co.handyflow.platform.legalpractice.dto.LpInvoiceResponse;
 import za.co.handyflow.platform.legalpractice.dto.RecordInvoicePaymentRequest;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -31,14 +36,8 @@ import java.util.UUID;
  * {@code AccountantService.generateFeeNote()}/{@code recordPayment()}'s own
  * shape (confirmed by direct source read).
  * <p>
- * {@code generateInvoice()} deliberately does NOT post to the GL — an
- * issued invoice is a receivable, not yet realised cash; only
- * {@code recordPayment()} (an ordinary business-account payment) and
- * {@code LpTrustTransactionService.transferToBusiness()} (the trust-funded
- * equivalent) post the AR/Revenue journal, per the module's own scope
- * decision. A firm may collect its fees either way — both are real, both
- * exist as separate methods on separate services, neither implies the
- * other.
+ * A draft is not in the ledger. Issuing it ({@code markSent}), a payment by the client ({@code recordPayment}), money drawn from trust
+ * ({@code LpTrustTransactionService.transferToBusiness}) and a write-off are; see {@link LpAccountingPoster} for the entries.
  */
 @Slf4j
 @Service
@@ -53,6 +52,9 @@ public class LpBillingService {
     private final InvoiceVat vat;
     private final LpWallGuard walls;
     private final TenantNumberingFacade numbering;
+    private final LpInvoicePaymentRepository paymentRepo;
+    private final LpPostingSettings posting;
+    private final LpPostingService ledger;
 
     @Transactional(readOnly = true)
     public Page<LpInvoiceResponse> listForClient(TenantId tenantId, UUID clientId, Pageable pageable) {
@@ -133,38 +135,62 @@ public class LpBillingService {
 
     @Transactional
     public LpInvoiceResponse markSent(TenantId tenantId, UUID invoiceId) {
-        LpInvoice invoice = findOwn(tenantId, invoiceId);
-        invoice.markSent();
+        LpInvoice invoice = lockOwn(tenantId, invoiceId);
+        invoice.markSent(posting.of(tenantId).rule());
         invoiceRepo.save(invoice);
+        accountingPoster.invoiceIssued(tenantId, invoice);
         return toResponse(invoice);
     }
 
     /**
-     * An ordinary business-account payment — separate from
-     * {@code LpTrustTransactionService.transferToBusiness()}, which
-     * settles an invoice from the client's trust deposit instead. Applies
-     * the payment, then posts the AR/Revenue journal via
-     * {@link LpAccountingPoster} (try/catch, non-blocking).
+     * Money that the client paid into the firm's business account. Kept as a row of its own, and posted by the id of that row. The same request twice is one payment.
+     * Money drawn from the client's trust deposit goes through {@code LpTrustTransactionService.transferToBusiness()} instead.
      */
     @Transactional
-    public LpInvoiceResponse recordPayment(TenantId tenantId, UUID invoiceId, RecordInvoicePaymentRequest req) {
-        LpInvoice invoice = findOwn(tenantId, invoiceId);
+    public LpInvoiceResponse recordPayment(TenantId tenantId, UUID invoiceId, RecordInvoicePaymentRequest req, UUID by, String byName) {
+        LpInvoice invoice = lockOwn(tenantId, invoiceId);
+        String key = blankToNull(req.idempotencyKey());
+        if (key == null) throw refuse("The request has no idempotency key. Close the payment window and open it again.", HttpStatus.BAD_REQUEST, "IDEMPOTENCY_KEY_REQUIRED");
+        var before = paymentRepo.findByRequestKey(tenantId.getValue(), key);
+        if (before.isPresent()) {
+            LpInvoicePayment p = before.get();
+            if (p.getInvoiceId().equals(invoiceId) && p.getAmount().compareTo(req.amount()) == 0 && p.getPaymentDate().equals(req.paymentDate()) && Objects.equals(p.getBankAccountId(), req.bankAccountId()))
+                return toResponse(invoice);
+            throw refuse("This request was already used for another payment. Close the payment window and open it again.", HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED");
+        }
+        requirePayable(tenantId, invoice, req);
+
         invoice.applyPayment(req.amount());
         invoiceRepo.save(invoice);
+        LpInvoicePayment payment = paymentRepo.save(LpInvoicePayment.of(tenantId, invoiceId, req.amount(), req.paymentDate(), req.bankAccountId(), blankToNull(req.method()), blankToNull(req.reference()), key, by, byName));
+        accountingPoster.paymentReceived(tenantId, invoice, payment);
 
-        accountingPoster.postPayment(tenantId, invoice, req.amount());
-
-        log.info("Recorded payment of {} against legal practice invoice={} tenant={}", req.amount(), invoiceId, tenantId);
+        log.info("Recorded payment={} of {} against legal practice invoice={} tenant={}", payment.getId(), req.amount(), invoiceId, tenantId);
         return toResponse(invoice);
+    }
+
+    private void requirePayable(TenantId tenantId, LpInvoice invoice, RecordInvoicePaymentRequest req) {
+        if (req.amount().signum() <= 0 || req.amount().stripTrailingZeros().scale() > 2) throw refuse("Enter an amount above 0, in rand and cents.", HttpStatus.BAD_REQUEST, "PAYMENT_AMOUNT");
+        if (req.amount().compareTo(invoice.getOutstandingBalance()) > 0)
+            throw refuse("That is more than the R" + invoice.getOutstandingBalance() + " still outstanding on " + invoice.getInvoiceNumber() + ".", HttpStatus.BAD_REQUEST, "PAYMENT_TOO_HIGH");
+        if (req.paymentDate() == null) throw refuse("Enter the day the money was received.", HttpStatus.BAD_REQUEST, "PAYMENT_DATE_REQUIRED");
+        if (req.paymentDate().isAfter(LocalDate.now())) throw refuse("The payment date is in the future.", HttpStatus.BAD_REQUEST, "PAYMENT_DATE");
+        if (req.bankAccountId() != null) ledger.requireBank(tenantId, req.bankAccountId());
+        else if (ledger.bankRequired(tenantId)) throw refuse("Choose the bank account that received the money.", HttpStatus.BAD_REQUEST, "BANK_ACCOUNT_REQUIRED");
     }
 
     @Transactional
     public LpInvoiceResponse writeOff(TenantId tenantId, UUID invoiceId) {
-        LpInvoice invoice = findOwn(tenantId, invoiceId);
+        LpInvoice invoice = lockOwn(tenantId, invoiceId);
         invoice.writeOff();
         invoiceRepo.save(invoice);
+        accountingPoster.writtenOff(tenantId, invoice);
         return toResponse(invoice);
     }
+
+    private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s.trim(); }
+
+    private static HandyFlowException refuse(String message, HttpStatus status, String code) { return new HandyFlowException(message, status, code); }
 
     private LpTimeEntry requireUnbilledTimeEntry(TenantId tenantId, UUID id, UUID matterId) {
         LpTimeEntry entry = timeEntryRepo.findActiveById(tenantId, id)
@@ -195,8 +221,13 @@ public class LpBillingService {
     /** The platform's own counter (V1550). Counting the invoices gave two people who billed at the same moment the same number. LPINV, because INV is the company's general invoicing. */
     private String nextInvoiceNumber(TenantId tenantId) { return numbering.next(tenantId, "LEGALPRACTICE_INVOICE", "LPINV"); }
 
-    private LpInvoice findOwn(TenantId tenantId, UUID invoiceId) {
-        LpInvoice invoice = invoiceRepo.findActiveById(tenantId, invoiceId)
+    private LpInvoice findOwn(TenantId tenantId, UUID invoiceId) { return own(tenantId, invoiceId, invoiceRepo.findActiveById(tenantId, invoiceId)); }
+
+    /** For a change: a second one on the same invoice waits for this one. */
+    private LpInvoice lockOwn(TenantId tenantId, UUID invoiceId) { return own(tenantId, invoiceId, invoiceRepo.findForUpdate(tenantId, invoiceId)); }
+
+    private LpInvoice own(TenantId tenantId, UUID invoiceId, Optional<LpInvoice> found) {
+        LpInvoice invoice = found
                 .orElseThrow(() -> new ResourceNotFoundException("LpInvoice", invoiceId.toString()));
         walls.requireScopeAccess(tenantId, invoice.getMatterId(), invoice.getClientId());
         return invoice;

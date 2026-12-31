@@ -166,6 +166,29 @@ export function paymentProblem(outstanding: number, amount: string): string | nu
   return null
 }
 
+// ── The firm's own ledger ───────────────────────────────────────────────────
+
+export interface Posting { rule: "OLD" | "ISSUE" | "NONE"; accounting: boolean; businessBankAccountId: string | null; bankAccounts: { id: string; label: string; linked: boolean }[]; waiting: number; toCorrect: number }
+export interface PaymentForm { amount: string; bankAccountId: string; paymentDate: string; method: string; reference: string }
+export const PAYMENT_METHODS = [["EFT", "EFT"], ["CARD", "Card"], ["CASH", "Cash"], ["OTHER", "Other"]] as const
+
+/** The accounts a payment can go to. Once the ledger follows the invoices, only accounts that are linked to it. */
+export const payableAccounts = (p: Posting | undefined) => (p?.bankAccounts ?? []).filter(b => b.linked || p?.rule !== "ISSUE")
+
+/** What still has to be filled in before a payment can be saved. The server asks the same. */
+export function paymentFormProblem(f: PaymentForm, outstanding: number, posting: Posting | undefined, today: string): string | null {
+  const amount = paymentProblem(outstanding, f.amount)
+  if (amount) return amount
+  if (!f.paymentDate) return "Enter the day the money was received"
+  if (f.paymentDate > today) return "The day is in the future"
+  if (!posting) return "Loading the bank accounts…"
+  if (posting.accounting && !f.bankAccountId) {
+    if (payableAccounts(posting).length > 0) return "Choose the bank account that received the money"
+    if (posting.rule === "ISSUE") return "No bank account is linked to the ledger. Link one in Accounting first"
+  }
+  return null
+}
+
 export interface ProfileForm { firmName: string; practiceNumber: string; vatNumber: string; contactEmail: string; contactPhone: string; trustBankName: string; trustAccountNumber: string; businessBankName: string; businessAccountNumber: string }
 export const emptyProfile = (): ProfileForm => ({ firmName: "", practiceNumber: "", vatNumber: "", contactEmail: "", contactPhone: "", trustBankName: "", trustAccountNumber: "", businessBankName: "", businessAccountNumber: "" })
 export function profileProblem(f: ProfileForm): string | null {

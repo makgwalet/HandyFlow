@@ -45,9 +45,8 @@ import java.util.UUID;
  * invoice belonging to the same client, applies the payment to that
  * invoice (the trust deposit is settling real, earned fees — the same
  * economic event as a business-account payment, just funded from trust
- * instead of a bank transfer), and posts the same AR/Revenue GL journal
- * {@code LpBillingService.recordPayment()} posts for an ordinary payment,
- * via the shared {@link LpAccountingPoster} (try/catch, non-blocking).
+ * instead of a bank transfer), and tells the firm's ledger that this much
+ * arrived in the business bank account, via the shared {@link LpAccountingPoster}.
  * RECEIPT/DISBURSEMENT_PAYMENT/REFUND never touch the GL — that money was
  * never the firm's own revenue.
  * <p>
@@ -125,7 +124,7 @@ public class LpTrustTransactionService {
         invoice.applyPayment(req.amount());
         invoiceRepo.save(invoice);
 
-        accountingPoster.postPayment(tenantId, invoice, req.amount());
+        accountingPoster.paidFromTrust(tenantId, invoice, tx);
 
         log.info("Recorded trust TRANSFER_TO_BUSINESS={} client={} invoice={} amount={} tenant={}",
                 tx.getId(), clientId, req.invoiceId(), req.amount(), tenantId);

@@ -750,7 +750,8 @@ public class PayrollBureauService {
             boolean hasVat = feeNote.getVatAmount() != null && feeNote.getVatAmount().compareTo(BigDecimal.ZERO) > 0;
             UUID vatAccountId = hasVat ? findAccountByCode(tenantId, VAT_ACCOUNT_CODE) : null;
             if (arAccountId == null || revenueAccountId == null || (hasVat && vatAccountId == null)) {
-                log.warn("Chart of Accounts is missing an account for tenant={} — the reversal of feeNote={} was not posted", tenantId, feeNote.getId());
+                accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("payrollbureau", "fee-note-cancelled", feeNote.getId()), "Payroll bureau fee note cancelled: " + feeNote.getInvoiceNumber(),
+                        "The chart of accounts has no active account " + (arAccountId == null ? AR_ACCOUNT_CODE : revenueAccountId == null ? REVENUE_ACCOUNT_CODE : VAT_ACCOUNT_CODE));
                 return;
             }
             List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
@@ -763,6 +764,7 @@ public class PayrollBureauService {
                     "Payroll bureau fee note cancelled: " + feeNote.getInvoiceNumber(), feeNote.getInvoiceNumber(), "MANUAL", lines);
             accountingFacade.postOnceOrRecord(tenantId, PostingKeys.of("payrollbureau", "fee-note-cancelled", feeNote.getId()), req);
         } catch (Exception e) {
+            accountingFacade.recordUnexpectedPostingFailure(tenantId, PostingKeys.of("payrollbureau", "fee-note-cancelled", feeNote.getId()), "Payroll bureau fee note cancelled: " + feeNote.getInvoiceNumber(), e);
             log.error("Failed to post the reversal for feeNote={} tenant={}: {}", feeNote.getId(), tenantId, e.getMessage(), e);
         }
     }
@@ -777,8 +779,8 @@ public class PayrollBureauService {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
             if (arAccountId == null || revenueAccountId == null) {
-                log.warn("Chart of Accounts missing account {} or {} for tenant={} — feeNote={} revenue not posted",
-                        AR_ACCOUNT_CODE, REVENUE_ACCOUNT_CODE, tenantId, feeNote.getId());
+                accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("payrollbureau", "fee-note-issued", feeNote.getId()), "Payroll bureau fee note: " + feeNote.getInvoiceNumber(),
+                        "The chart of accounts has no active account " + (arAccountId == null ? AR_ACCOUNT_CODE : REVENUE_ACCOUNT_CODE));
                 return;
             }
             boolean hasVat = vatAmount != null && vatAmount.compareTo(BigDecimal.ZERO) > 0;
@@ -786,8 +788,8 @@ public class PayrollBureauService {
             if (hasVat) {
                 vatAccountId = findAccountByCode(tenantId, VAT_ACCOUNT_CODE);
                 if (vatAccountId == null) {
-                    log.warn("Chart of Accounts missing VAT Output ({}) for tenant={} — feeNote={} revenue not posted",
-                            VAT_ACCOUNT_CODE, tenantId, feeNote.getId());
+                    accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("payrollbureau", "fee-note-issued", feeNote.getId()), "Payroll bureau fee note: " + feeNote.getInvoiceNumber(),
+                            "The chart of accounts has no active account " + VAT_ACCOUNT_CODE);
                     return;
                 }
             }
@@ -810,6 +812,7 @@ public class PayrollBureauService {
             JournalEntryResponse created = accountingFacade.postOnceOrRecord(tenantId, PostingKeys.of("payrollbureau", "fee-note-issued", feeNote.getId()), req);
             log.info("Posted revenue journal for fee note={} tenant={}", feeNote.getInvoiceNumber(), tenantId);
         } catch (Exception e) {
+            accountingFacade.recordUnexpectedPostingFailure(tenantId, PostingKeys.of("payrollbureau", "fee-note-issued", feeNote.getId()), "Payroll bureau fee note: " + feeNote.getInvoiceNumber(), e);
             log.error("Failed to post revenue journal for feeNote={} tenant={}: {}",
                     feeNote.getId(), tenantId, e.getMessage(), e);
         }
@@ -845,44 +848,47 @@ public class PayrollBureauService {
         PayFeeNote feeNote = feeNoteRepo.findByTenantAndId(tenantId.getValue(), feeNoteId)
                 .orElseThrow(() -> new ResourceNotFoundException("PayFeeNote", feeNoteId.toString()));
 
+        String key = req.idempotencyKey() == null || req.idempotencyKey().isBlank() ? null : req.idempotencyKey().trim();
+        var before = key == null ? Optional.<PayPayment>empty() : paymentRepo.findByRequestKey(tenantId.getValue(), key);
+        if (before.isPresent()) {
+            if (before.get().getFeeNoteId().equals(feeNoteId) && before.get().getAmount().compareTo(req.amount()) == 0) return toFeeNoteResponse(feeNote);
+            throw new HandyFlowException("This request was already used for another payment. Close the payment window and open it again.", HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED");
+        }
+
         PayPayment payment = PayPayment.create(tenantId.getValue(), feeNoteId, req.amount(),
-                req.paidDate(), req.method(), req.reference(), userId, userName);
+                req.paidDate(), req.method(), req.reference(), userId, userName, key);
         paymentRepo.save(payment);
 
         feeNote.recordPayment(req.amount());
         feeNoteRepo.save(feeNote);
 
-        // FIX: backlog 1.6 — was previously nothing here.
-        postPaymentJournal(tenantId, feeNote, req.amount(), req.bankAccountId());
+        // Written first: the journal is made in a transaction of its own, and must not stay behind when this payment turns out to be a repeat.
+        paymentRepo.flush();
+        postPaymentJournal(tenantId, feeNote, payment, req.bankAccountId());
 
         log.info("Recorded payment={} against payroll bureau fee note={} newStatus={}",
                 req.amount(), feeNote.getInvoiceNumber(), feeNote.getStatus());
         return toFeeNoteResponse(feeNote);
     }
 
-    /**
-     * FIX: backlog 1.6. Same "bankAccountId absent → log and skip,
-     * never guess" treatment already applied everywhere else this
-     * session.
-     */
-    private void postPaymentJournal(TenantId tenantId, PayFeeNote feeNote, BigDecimal amount, UUID bankAccountId) {
+    /** Debit the bank that received it, credit debtors, once for this payment. The bank is never guessed: without one the payment goes to Accounting's posting problems. */
+    private void postPaymentJournal(TenantId tenantId, PayFeeNote feeNote, PayPayment payment, UUID bankAccountId) {
         if (seams != null && seams.skip(tenantId, "accounting", "payrollbureau:payment")) return;
+        BigDecimal amount = payment.getAmount();
+        String key = PostingKeys.of("payrollbureau", "payment-received", payment.getId()), what = "Payment received: " + feeNote.getInvoiceNumber();
         try {
             if (bankAccountId == null) {
-                log.warn("Payment recorded for feeNote={} tenant={} with no bankAccountId — " +
-                                "cannot post a directed payment journal without knowing which account received the funds.",
-                        feeNote.getInvoiceNumber(), tenantId);
+                accountingFacade.recordPostingFailure(tenantId, key, what, "The payment has no bank account");
                 return;
             }
             Optional<UUID> bankGl = accountingFacade.resolveBankAccountGL(tenantId, bankAccountId);
             if (bankGl.isEmpty()) {
-                log.warn("Bank account={} for tenant={} not found or not linked — payment for feeNote={} not posted",
-                        bankAccountId, tenantId, feeNote.getInvoiceNumber());
+                accountingFacade.recordPostingFailure(tenantId, key, what, "The bank account is closed or not linked to a ledger account");
                 return;
             }
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             if (arAccountId == null) {
-                log.warn("Chart of Accounts missing AR ({}) for tenant={} — payment not posted", AR_ACCOUNT_CODE, tenantId);
+                accountingFacade.recordPostingFailure(tenantId, key, what, "The chart of accounts has no active account " + AR_ACCOUNT_CODE);
                 return;
             }
 
@@ -893,15 +899,14 @@ public class PayrollBureauService {
                             arAccountId, "Payment received — " + feeNote.getInvoiceNumber(), null, amount));
 
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    LocalDate.now(), "Payment received: " + feeNote.getInvoiceNumber(),
+                    payment.getPaidDate(), what,
                     feeNote.getInvoiceNumber(), "PAYMENT", lines);
 
-            // Finance patch F4: own transaction, failures queued in Accounting. No payment record id exists yet, so the key
-            // is a fresh id per payment: it makes a retry from the queue safe, but not a second click (see finance backlog).
-            JournalEntryResponse created = accountingFacade.postOnceOrRecord(tenantId,
-                    PostingKeys.of("payrollbureau", "payment-received", java.util.UUID.randomUUID()), req);
+            // Finance patch F4: own transaction, failures queued in Accounting. The key is the payment itself.
+            accountingFacade.postOnceOrRecord(tenantId, key, req);
             log.info("Posted payment journal for feeNote={} tenant={}", feeNote.getInvoiceNumber(), tenantId);
         } catch (Exception e) {
+            accountingFacade.recordUnexpectedPostingFailure(tenantId, key, what, e);
             log.error("Failed to post payment journal for feeNote={} tenant={}: {}",
                     feeNote.getId(), tenantId, e.getMessage(), e);
         }

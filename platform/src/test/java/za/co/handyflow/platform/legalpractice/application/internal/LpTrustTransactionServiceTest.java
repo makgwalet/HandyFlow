@@ -30,8 +30,8 @@ class LpTrustTransactionServiceTest {
     private final Map<UUID, LpMatter> matters = new HashMap<>();
     private final List<LpTrustTransaction> ledger = new ArrayList<>();
     private final List<String> posted = new ArrayList<>();
-    private final LpAccountingPoster poster = new LpAccountingPoster(null) {
-        @Override public void postInvoiceRevenue(TenantId tenantId, String invoiceNumber, BigDecimal amount) { posted.add(invoiceNumber + ":" + amount); }
+    private final LpAccountingPoster poster = new LpAccountingPoster(null, null, null) {
+        @Override public void paidFromTrust(TenantId firm, LpInvoice i, LpTrustTransaction t) { posted.add(i.getInvoiceNumber() + ":" + t.getAmount()); }
     };
 
     private LpTrustTransactionService trust;

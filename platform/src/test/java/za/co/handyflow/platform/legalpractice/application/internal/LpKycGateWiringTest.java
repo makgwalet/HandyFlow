@@ -58,7 +58,7 @@ class LpKycGateWiringTest {
         var trustRepo = fake(LpTrustTransactionRepository.class, Map.of(
                 "save", a -> { ledger.add((LpTrustTransaction) a[0]); return a[0]; },
                 "findByIdempotencyKey", a -> ledger.stream().filter(t -> t.getTenantId().equals(a[0]) && a[1].equals(t.getIdempotencyKey())).findFirst()));
-        var poster = new LpAccountingPoster(null);
+        var poster = new LpAccountingPoster(null, null, null);
         trust = new LpTrustTransactionService(trustRepo, clientRepo, null, matterRepo, poster, LpWallGuard.NONE, gate);
         matterService = new LpMatterService(matterRepo, trustRepo, null, LpWallGuard.NONE, gate);
         client = LpClient.create(firm, "Dlamini Trading", null, null, "COMPANY", null, null);

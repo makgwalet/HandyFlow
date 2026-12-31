@@ -4,9 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission, usePermissions } from "../../hooks/usePermission"
 import { toast } from "../../store/toast.store"
-import { Btn, Dialog, Empty, ErrorLine, Input, Pager, Pill, SectionTitle, Stat, card, day, errorText, fail, inp, money, muted, pageOf, td, th } from "./kit"
+import { Btn, Dialog, Empty, ErrorLine, Input, Pager, Pick, Pill, SectionTitle, Stat, card, day, errorText, fail, inp, money, muted, pageOf, td, th } from "./kit"
 import { BASE, useLookups } from "./lookups"
-import { INVOICE_STATUS, invoiceActions, paymentProblem } from "./legal.logic"
+import { LedgerPanel } from "./LedgerPanel"
+import { usePosting } from "./usePosting"
+import { INVOICE_STATUS, PAYMENT_METHODS, invoiceActions, payableAccounts, paymentFormProblem, type PaymentForm } from "./legal.logic"
 
 export interface Invoice { id: string; clientId: string; matterId: string | null; invoiceNumber: string; description: string | null; issueDate: string | null; dueDate: string | null; subtotal: number; vatAmount: number; totalAmount: number; amountPaid: number; outstandingBalance: number; status: string; notes: string | null }
 const overdue = (i: Invoice) => ["SENT", "PARTIALLY_PAID"].includes(i.status) && !!i.dueDate && i.dueDate < new Date().toISOString().slice(0, 10)
@@ -18,7 +20,7 @@ export default function InvoicesTab() {
   const lookups = useLookups()
   const [page, setPage] = useState(0), [clientId, setClientId] = useState(""), [paying, setPaying] = useState<Invoice | null>(null), [writing, setWriting] = useState<Invoice | null>(null)
   const { data, isLoading, isError } = useQuery({ queryKey: ["lp-invoices", clientId, page], queryFn: async () => pageOf<Invoice>(await apiClient.get(`${BASE}/invoices`, { params: { clientId: clientId || undefined, page, size: 25 } })) })
-  const refresh = () => { for (const k of ["lp-invoices", "lp-client-invoices", "lp-unbilled-time", "lp-unbilled-disb", "lp-time", "lp-disb"]) qc.invalidateQueries({ queryKey: [k] }) }
+  const refresh = () => { for (const k of ["lp-invoices", "lp-client-invoices", "lp-unbilled-time", "lp-unbilled-disb", "lp-time", "lp-disb", "lp-posting"]) qc.invalidateQueries({ queryKey: [k] }) }
   const send = useMutation({ mutationFn: (i: Invoice) => apiClient.post(`${BASE}/invoices/${i.id}/send`), onSuccess: () => { toast.success("Invoice sent"); refresh() }, onError: e => { void fail(e, "Could not send the invoice") } })
   const rows = data?.content ?? []
   const owing = rows.reduce((s, i) => s + (["SENT", "PARTIALLY_PAID"].includes(i.status) ? i.outstandingBalance : 0), 0)
@@ -26,6 +28,7 @@ export default function InvoicesTab() {
   return (
     <div>
       <SectionTitle>Invoices</SectionTitle>
+      {isAdmin && <LedgerPanel />}
       <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
         <select aria-label="Client" value={clientId} onChange={e => { setClientId(e.target.value); setPage(0) }} style={{ ...inp, width: 260 }}>
           <option value="">All clients</option>{lookups.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -68,10 +71,19 @@ export default function InvoicesTab() {
 }
 
 function PayDialog({ invoice: i, onClose, onDone }: { invoice: Invoice; onClose: () => void; onDone: () => void }) {
-  const [amount, setAmount] = useState(String(i.outstandingBalance)), [err, setErr] = useState("")
-  const problem = paymentProblem(i.outstandingBalance, amount)
+  const today = new Date().toLocaleDateString("en-CA")
+  const posting = usePosting(true)
+  const [f, setF] = useState<PaymentForm>({ amount: String(i.outstandingBalance), bankAccountId: "", paymentDate: today, method: "EFT", reference: "" }), [err, setErr] = useState("")
+  // One key for each opening of this window: pressing twice, or again after a lost connection, is one payment.
+  const [key] = useState(() => crypto.randomUUID())
+  const accounts = payableAccounts(posting.data)
+  const form = { ...f, bankAccountId: f.bankAccountId || (accounts.length === 1 ? accounts[0].id : "") }
+  const set = (k: keyof PaymentForm) => (v: string) => setF(was => ({ ...was, [k]: v }))
+  const problem = posting.isError ? "Could not load the bank accounts. Close this window and try again." : paymentFormProblem(form, i.outstandingBalance, posting.data, today)
   const pay = useMutation({
-    mutationFn: () => apiClient.post(`${BASE}/invoices/${i.id}/record-payment`, { amount: Number(amount) }),
+    mutationFn: () => apiClient.post(`${BASE}/invoices/${i.id}/record-payment`, {
+      amount: Number(form.amount), bankAccountId: form.bankAccountId || null, paymentDate: form.paymentDate, method: form.method, reference: form.reference.trim() || null, idempotencyKey: key,
+    }),
     onSuccess: () => { toast.success("Payment recorded"); onDone(); onClose() },
     onError: async e => setErr(await errorText(e, "Could not record the payment")),
   })
@@ -79,7 +91,12 @@ function PayDialog({ invoice: i, onClose, onDone }: { invoice: Invoice; onClose:
     <Dialog title={`Payment on ${i.invoiceNumber}`} onClose={onClose}
       footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || pay.isPending} onClick={() => { setErr(""); pay.mutate() }}>{pay.isPending ? "Saving…" : "Record payment"}</Btn></>}>
       <div style={{ ...muted, marginBottom: 12 }}>Outstanding: <b>{money(i.outstandingBalance)}</b></div>
-      <Input label="Amount received (R)" type="number" min="0" step="0.01" value={amount} onChange={setAmount} autoFocus />
+      <Input label="Amount received (R)" type="number" min="0" step="0.01" value={f.amount} onChange={set("amount")} autoFocus />
+      <Input label="Received on" type="date" max={today} value={f.paymentDate} onChange={set("paymentDate")} />
+      {accounts.length > 0 && <Pick label="Into which bank account" value={form.bankAccountId} onChange={set("bankAccountId")} options={accounts.map(b => [b.id, b.label] as const)} blank="Choose…" />}
+      <Pick label="How it was paid" value={f.method} onChange={set("method")} options={PAYMENT_METHODS} />
+      <Input label="Reference (optional)" value={f.reference} maxLength={100} onChange={set("reference")} />
+      <div style={{ ...muted, marginBottom: 8 }}>For money that the client paid to the firm. Money from the trust account goes through Trust, where a second person approves it.</div>
       {problem && <div style={muted}>{problem}</div>}
       {err && <ErrorLine text={err} />}
     </Dialog>
