@@ -59,9 +59,6 @@ public class ApService {
     private final ApEftBatchRepository  batchRepo;
     private final ApBatchItemRepository batchItemRepo;
     private final ApSupplierBankingRepository supplierBankingRepo;
-    /** SC-3: asked before money is released. Absent when nothing implements it, and in hand-built tests. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private za.co.handyflow.platform.ap.application.SupplierPaymentHoldPort paymentHold;
     // Finance patch F10: every payment is its own record (part payments, and a key for the ledger posting).
     private final ApBillPaymentRepository paymentRepo;
     private final JdbcTemplate          jdbc;
@@ -78,6 +75,10 @@ public class ApService {
     private final ApprovalFacade        approvalFacade;
     // Finance patch F6: separation of duties (preparer, approvers, payer and releaser are different people).
     private final ApDutyChecks          duties;
+    private final ApPaymentCheck        paymentCheck;
+    private final ApPaymentSettings     paymentSettings;
+    private final ApBillEvents          events;
+    private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade auditTrail;
 
     // ── Category → expense account code mapping ───────────────────────────────
     private static final Map<String, String> CATEGORY_ACCOUNT = Map.ofEntries(
@@ -184,40 +185,23 @@ public class ApService {
      * for the full resubmission flow this unlocks.
      */
     @Transactional
-    public BillResponse updateBill(TenantId tenantId, UUID id, UpdateBillRequest req) {
-        ApBill bill = findBill(tenantId, id);
+    public BillResponse updateBill(TenantId tenantId, UUID id, UpdateBillRequest req, UUID editedBy) {
+        ApBill bill = findBillForChange(tenantId, id);
         if (!"DRAFT".equals(bill.getStatus()) && !"REJECTED".equals(bill.getStatus())) {
             throw new HandyFlowException("Only DRAFT or REJECTED bills can be edited",
                     HttpStatus.BAD_REQUEST, "BILL_NOT_EDITABLE");
         }
+        // A first approval from the Approvals inbox leaves the bill a draft. What that person approved must stay what it was.
+        if (approvalFacade.getLatestRequestForEntity(tenantId, "ap", "BILL", id).filter(this::isOpen).isPresent())
+            throw new HandyFlowException("Somebody already approved this bill and a second approval is waiting. Reject it first, then change it", HttpStatus.CONFLICT, "APPROVAL_STARTED");
+        if (req.amount() != null && req.amount().signum() <= 0) throw new HandyFlowException("The amount must be more than zero", HttpStatus.BAD_REQUEST, "INVALID_AMOUNT");
         ApBillNumbers.requireFree(billRepo, tenantId, req.supplierName() != null ? req.supplierName() : bill.getSupplierName(), req.billNumber() != null ? req.billNumber() : bill.getBillNumber(), id);
-        // Use reflection-free approach via JPQL update or direct field access
-        // Since domain model has no setters, use a new create pattern isn't ideal
-        // Instead use JDBC for the update on draft bills
-        jdbc.update("""
-            UPDATE ap_bills SET
-                supplier_name = COALESCE(?, supplier_name),
-                bill_number   = COALESCE(?, bill_number),
-                bill_date     = COALESCE(?, bill_date),
-                due_date      = COALESCE(?, due_date),
-                category      = COALESCE(?, category),
-                description   = COALESCE(?, description),
-                amount        = COALESCE(?, amount),
-                vat_amount    = COALESCE(?, vat_amount),
-                total_amount  = COALESCE(?, amount, amount) + COALESCE(?, vat_amount, vat_amount),
-                notes         = COALESCE(?, notes),
-                updated_at    = now()
-            WHERE id = ? AND tenant_id = ?
-            """,
-                req.supplierName(), req.billNumber(),
-                req.billDate(), req.dueDate(),
-                req.category(), req.description(),
-                req.amount(), req.vatAmount(),
-                req.amount(), req.vatAmount(),
-                req.notes(),
-                id, tenantId.getValue());
-
-        return toBillResponse(findBill(tenantId, id));
+        Map<String, List<String>> changes = bill.edit(req.supplierName(), req.billNumber(), req.billDate(), req.dueDate(), req.category(), req.description(), req.amount(), req.vatAmount(), req.notes());
+        if (!changes.isEmpty()) {
+            billRepo.saveAndFlush(bill);
+            events.add(tenantId, id, ApBillEvents.EDITED, editedBy, null, changes);
+        }
+        return toBillResponse(bill);
     }
 
     /**
@@ -243,24 +227,24 @@ public class ApService {
      */
     @Transactional
     public BillResponse approveBill(TenantId tenantId, UUID id, UUID approvedBy) {
-        ApBill bill = findBill(tenantId, id);
+        ApBill bill = findBillForChange(tenantId, id);
         if ("CANCELLED".equals(bill.getStatus())) throw new HandyFlowException("Bill " + bill.getBillNumber() + " is cancelled", HttpStatus.CONFLICT, "BILL_CANCELLED");
-        duties.require(tenantId, ApDutyRules.Duty.APPROVE_OWN_BILL, "AP_APPROVE", bill.getCreatedBy(), approvedBy,
-                "bill=" + bill.getBillNumber());
-        if ("SECOND_APPROVAL".equals(bill.getStatus())) {
-            duties.require(tenantId, ApDutyRules.Duty.SECOND_APPROVAL, "AP_APPROVE", bill.getFirstApprovedBy(), approvedBy,
-                    "bill=" + bill.getBillNumber());
-        }
+        boolean rejected = "REJECTED".equals(bill.getStatus());
+        if (!rejected && !bill.isWaitingForApproval()) throw new HandyFlowException("Bill " + bill.getBillNumber() + " is already approved", HttpStatus.CONFLICT, "BILL_ALREADY_APPROVED");
 
         var existing = approvalFacade.getLatestRequestForEntity(tenantId, "ap", "BILL", id);
+        // The engine asks the same for every step (ApDutyChecks.requireMayApprove). A bill that no approval rule covers has no steps, so it is asked here as well.
+        boolean exception = duties.mayApprove(tenantId, id, approvedBy, null, existing.filter(this::isOpen).map(ApService::approvedSoFar).orElse(List.of()));
         ApprovalRequestResponse approvalResult;
+        if (rejected) {
+            bill.backToDraftForResubmission();
+            billRepo.save(bill);
+        }
 
-        if ("REJECTED".equals(bill.getStatus()) && existing.isPresent()
+        if (rejected && existing.isPresent()
                 && "REJECTED".equals(existing.get().status())) {
             // FIX: backlog 1.1b — resubmission of a previously rejected,
             // now-edited bill. See this method's own class-level comment.
-            bill.backToDraftForResubmission();
-            billRepo.save(bill);
             approvalResult = approvalFacade.resubmit(tenantId, existing.get().id(), approvedBy,
                     approvalMetadata(tenantId, bill));
             if (isOpen(approvalResult)) {
@@ -292,17 +276,15 @@ public class ApService {
             }
         }
 
+        if (exception && approvalResult.steps().isEmpty()) duties.recordApprovalException(tenantId, id, approvedBy);
         if ("APPROVED".equals(approvalResult.status())) {
-            completeApprovalAndPostJournal(tenantId, id);
+            complete(tenantId, id, approvedBy);
         } else if ("REJECTED".equals(approvalResult.status())) {
             // FIX: backlog 1.1b — real rejection handling. Reloads the
             // bill since the resubmission branch above may already have
             // mutated it (backToDraftForResubmission()) earlier in this
             // same call.
-            ApBill freshBill = findBill(tenantId, id);
-            freshBill.reject(findRejectionReason(tenantId, id));
-            billRepo.save(freshBill);
-            log.info("Bill={} tenant={} rejected via approval engine", id, tenantId);
+            reject(tenantId, findBill(tenantId, id), findRejectionReason(tenantId, id), approvedBy);
         } else {
             // Still IN_PROGRESS — first approval recorded, further
             // approval(s) still pending per this bill's approval rule.
@@ -321,6 +303,7 @@ public class ApService {
             if ("DRAFT".equals(bill.getStatus()) || "OVERDUE".equals(bill.getStatus())) {
                 bill.requestSecondApproval(approvedBy);
                 billRepo.save(bill);
+                events.add(tenantId, id, ApBillEvents.FIRST_APPROVAL, approvedBy, null);
             } else {
                 log.info("Bill={} received another approval beyond the second — ApBill's status has no representation for this; status unchanged", id);
             }
@@ -346,37 +329,89 @@ public class ApService {
      */
     @Transactional
     public void completeApprovalAndPostJournal(TenantId tenantId, UUID billId) {
-        ApBill bill = findBill(tenantId, billId);
-        if ("APPROVED".equals(bill.getStatus()) || "PAID".equals(bill.getStatus())
-                || "OVERDUE".equals(bill.getStatus())) {
-            return; // already completed by the other call path
-        }
+        complete(tenantId, billId, approvalFacade.getLatestRequestForEntity(tenantId, "ap", "BILL", billId).map(ApService::approvedSoFar).filter(l -> !l.isEmpty()).map(l -> l.get(l.size() - 1)).orElse(null));
+    }
+
+    private void complete(TenantId tenantId, UUID billId, UUID approvedBy) {
+        ApBill bill = findBillForChange(tenantId, billId);
         if ("CANCELLED".equals(bill.getStatus())) {
             log.info("[AP] Bill={} was cancelled while its approval waited in the Approvals inbox: nothing is posted", billId);
             return;
         }
+        if (!bill.isWaitingForApproval()) return; // already completed by the other call path, or rejected
         String expenseAccount = CATEGORY_ACCOUNT.getOrDefault(bill.getCategory(), "5100");
         UUID journalId = postApprovalJournal(tenantId, bill, expenseAccount);
         bill.approve(journalId);
         billRepo.save(bill);
+        events.add(tenantId, billId, ApBillEvents.APPROVED, approvedBy, null);
         postToProject(tenantId, bill, bill.getAmount(), "approved");
         log.info("Approved bill={} journal={}", billId, journalId);
     }
 
     /**
-     * FIX: backlog 1.1b — public wrapper for ApApprovalEventHandler,
-     * same idempotency reasoning as completeApprovalAndPostJournal():
-     * safe to call even if approveBill()'s own REJECTED branch already
-     * handled it directly (the HTTP-caller path runs first and commits
-     * before the async listener fires).
+     * An approver says no, with a reason. The bill goes back to whoever captured it, who can correct it and send it again. Nothing is in the ledger yet. An approved bill is cancelled
+     * instead. The approval engine keeps the rejection, so it shows with the approvals; anybody who may approve may reject, also a bill of their own.
+     */
+    @Transactional
+    public BillResponse rejectBill(TenantId tenantId, UUID id, String reason, UUID by) {
+        ApBill bill = findBillForChange(tenantId, id);
+        String why = reason == null ? "" : reason.trim(), no = "Bill " + bill.getBillNumber();
+        if (why.length() < MIN_CANCEL_REASON || why.length() > MAX_CANCEL_REASON)
+            throw new HandyFlowException("Say why the bill is rejected (" + MIN_CANCEL_REASON + " to " + MAX_CANCEL_REASON + " characters)", HttpStatus.BAD_REQUEST, "REJECT_REASON_REQUIRED");
+        if ("REJECTED".equals(bill.getStatus())) throw new HandyFlowException(no + " is already rejected", HttpStatus.CONFLICT, "BILL_REJECTED");
+        if ("CANCELLED".equals(bill.getStatus())) throw new HandyFlowException(no + " is cancelled", HttpStatus.CONFLICT, "BILL_CANCELLED");
+        if (!bill.isWaitingForApproval()) throw new HandyFlowException(no + " is already approved. Cancel it instead", HttpStatus.CONFLICT, "BILL_ALREADY_APPROVED");
+
+        // No request yet: one step is made for this decision. The company's own rule is not used, because it could approve a small bill by itself; it is asked again when the bill comes back.
+        ApprovalRequestResponse open = approvalFacade.getLatestRequestForEntity(tenantId, "ap", "BILL", id).filter(this::isOpen)
+                .orElseGet(() -> approvalFacade.submitAdHoc(tenantId, "ap", "BILL", id, by, za.co.handyflow.platform.approvals.domain.model.ApprovalRule.ApprovalMode.SEQUENTIAL,
+                        List.of(new za.co.handyflow.platform.approvals.dto.ChainEntryInput("ROLE", "AP_APPROVE", null, false)), approvalMetadata(tenantId, bill)));
+        ApprovalStepResponse step = firstPendingStep(open).orElseThrow(() -> new HandyFlowException("This bill's approval request has no step left. Ask support", HttpStatus.CONFLICT, "NO_PENDING_STEP"));
+        ApprovalRequestResponse result = approvalFacade.actOnStep(tenantId, step.id(), by, currentUserAuthorities(), "REJECT", why, null);
+        if (!"REJECTED".equals(result.status()))   // only with a company's own rule where any one of several may approve
+            return toBillResponse(bill);
+        reject(tenantId, bill, why, by);
+        if (!by.equals(bill.getCreatedBy())) notifyRejected(tenantId, bill);
+        return toBillResponse(bill);
+    }
+
+    private void reject(TenantId tenantId, ApBill bill, String reason, UUID by) {
+        bill.reject(reason);
+        billRepo.save(bill);
+        events.add(tenantId, bill.getId(), ApBillEvents.REJECTED, by, reason);
+        log.info("[AP] Bill={} tenant={} rejected by={}", bill.getId(), tenantId, by);
+    }
+
+    private void notifyRejected(TenantId tenantId, ApBill bill) {
+        String email = bill.getCreatedBy() == null ? null : fetchUserEmail(bill.getCreatedBy());
+        if (email == null || email.isBlank()) return;
+        notificationService.send(NotificationRequest.builder()
+                .tenantId(tenantId)
+                .type(NotificationType.BILL_PENDING_APPROVAL)
+                .title("Bill rejected: " + bill.getSupplierName())
+                .message(bill.getSupplierName() + " — " + bill.getBillNumber() + " was rejected: " + bill.getRejectionReason() + ". Correct it and it can be approved.")
+                .actionUrl("/ap/bills/" + bill.getId())
+                .sourceModule("ap")
+                .sourceEntityId(bill.getId().toString())
+                .recipient(Recipient.user(bill.getCreatedBy(), fetchUserName(bill.getCreatedBy()), email, null))
+                .build());
+    }
+
+    /**
+     * A rejection from the Approvals inbox. The message about it can come late: when the bill was corrected and approved in the meantime, or its request was sent again, it changes nothing.
      */
     @Transactional
     public void rejectBillFromEngine(TenantId tenantId, UUID billId) {
-        ApBill bill = findBill(tenantId, billId);
-        if ("REJECTED".equals(bill.getStatus())) return; // already handled by the other call path
-        bill.reject(findRejectionReason(tenantId, billId));
-        billRepo.save(bill);
-        log.info("[AP] Bill={} tenant={} rejected via engine listener", billId, tenantId);
+        ApBill bill = findBillForChange(tenantId, billId);
+        ApprovalRequestResponse latest = approvalFacade.getLatestRequestForEntity(tenantId, "ap", "BILL", billId).orElse(null);
+        if (!bill.isWaitingForApproval() || latest == null || !"REJECTED".equals(latest.status())) return;
+        reject(tenantId, bill, findRejectionReason(tenantId, billId), latest.steps().stream().filter(s -> "REJECTED".equals(s.status())).map(ApprovalStepResponse::actedBy).filter(Objects::nonNull).findFirst().orElse(null));
+        notifyRejected(tenantId, bill);
+    }
+
+    /** Who approved the steps so far, in order. */
+    static List<UUID> approvedSoFar(ApprovalRequestResponse request) {
+        return request.steps().stream().filter(s -> "APPROVED".equals(s.status()) && s.actedBy() != null).sorted(Comparator.comparingInt(ApprovalStepResponse::stepOrder)).map(ApprovalStepResponse::actedBy).toList();
     }
 
     /**
@@ -433,6 +468,8 @@ public class ApService {
         String problem = ApPaymentRules.paymentProblem(amount, bill.getBalance(), req.bankAccountId() != null);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "PAYMENT_NOT_ALLOWED");
 
+        paymentCheck.require(tenantId, List.of(new ApPaymentCheck.Line(bill, amount)), ApPaymentCheck.Step.PAY);
+
         recordPayment(tenantId, bill, amount, req.bankAccountId(), req.paymentRef(), null, paidBy);
         log.info("Paid bill={} amount={} ref={} balance={}", id, amount, req.paymentRef(), bill.getBalance());
         return toBillResponse(bill);
@@ -477,6 +514,7 @@ public class ApService {
         if (!approved(bill)) {
             bill.cancel(by, why, null);
             billRepo.save(bill);
+            events.add(tenantId, id, ApBillEvents.CANCELLED, by, why);
             log.info("[AP] Bill={} cancelled before approval by={}", bill.getBillNumber(), by);
             return toBillResponse(bill);
         }
@@ -484,6 +522,7 @@ public class ApService {
             throw new HandyFlowException("Somebody already asked to cancel this bill. A second person has to agree", HttpStatus.CONFLICT, "CANCEL_WAITING");
         bill.askToCancel(by, why);
         billRepo.save(bill);
+        events.add(tenantId, id, ApBillEvents.CANCEL_ASKED, by, why);
         notifyCancelWaiting(tenantId, bill);
         log.info("[AP] Cancelling approved bill={} asked by={}", bill.getBillNumber(), by);
         return toBillResponse(bill);
@@ -501,6 +540,7 @@ public class ApService {
                         "AP bill cancelled: " + bill.getBillNumber() + " — " + bill.getSupplierName() + ": " + bill.getCancelReason(), by).id();
         bill.cancel(by, bill.getCancelReason(), reversal);
         billRepo.save(bill);
+        events.add(tenantId, id, ApBillEvents.CANCELLED, by, bill.getCancelReason());
         postToProject(tenantId, bill, bill.getAmount().negate(), "cancelled");
         log.info("[AP] Cancelled approved bill={} asked by={} agreed by={} reversal journal={}", bill.getBillNumber(), bill.getCancelAskedBy(), by, reversal);
         return toBillResponse(bill);
@@ -512,6 +552,7 @@ public class ApService {
         ApBill bill = findBillForChange(tenantId, id);
         if (!bill.isCancelWaiting()) throw new HandyFlowException("Nobody asked to cancel this bill", HttpStatus.CONFLICT, "CANCEL_NOT_ASKED");
         log.info("[AP] Bill={} is kept: by={}, asked by={}, reason={}", bill.getBillNumber(), by, bill.getCancelAskedBy(), bill.getCancelReason());
+        events.add(tenantId, id, ApBillEvents.KEPT, by, bill.getCancelReason());
         bill.keepAfterAll();
         billRepo.save(bill);
         return toBillResponse(bill);
@@ -541,6 +582,10 @@ public class ApService {
     private static void requireNotBeingCancelled(ApBill bill) {
         if (bill.isCancelWaiting())
             throw new HandyFlowException("Somebody asked to cancel bill " + bill.getBillNumber() + ". Agree to that, or keep the bill, before paying it", HttpStatus.CONFLICT, "CANCEL_WAITING");
+    }
+
+    private ApEftBatch findBatchForChange(TenantId tenantId, UUID id) {
+        return batchRepo.findForChange(id, tenantId).orElseThrow(() -> new ResourceNotFoundException("Batch", id.toString()));
     }
 
     private ApBill findBillForChange(TenantId tenantId, UUID id) {
@@ -720,15 +765,16 @@ public class ApService {
 
     @Transactional
     public BatchResponse submitBatch(TenantId tenantId, UUID id, UUID releasedBy) {
-        ApEftBatch batch = findBatch(tenantId, id);
+        ApEftBatch batch = findBatchForChange(tenantId, id);
+        if (!batch.isDraft()) throw new HandyFlowException("Batch " + batch.getBatchNumber() + " is " + (batch.isSubmitted() ? "already released" : batch.isPaid() ? "already paid" : "cancelled"), HttpStatus.CONFLICT, "BATCH_NOT_DRAFT");
         // Finance patch F6: releasing is the step that sends money; not by whoever made the batch, and never to bank
         // details that were changed and not yet checked by a second person.
         duties.require(tenantId, ApDutyRules.Duty.RELEASE_OWN_BATCH, "AP_PAY", batch.getCreatedBy(), releasedBy,
                 "batch=" + batch.getBatchNumber());
-        requireCheckedBanking(tenantId, id);
-        requireBatchAmountsCurrent(tenantId, id);
-        batch.submit();
+        paymentCheck.require(tenantId, linesOf(tenantId, id), ApPaymentCheck.Step.RELEASE);
+        batch.submit(releasedBy);
         batchRepo.save(batch);
+        auditTrail.record(tenantId, "AP_BATCH_RELEASED", "AP_BATCH", id, Map.of("status", "DRAFT"), Map.of("status", "SUBMITTED", "batchNumber", batch.getBatchNumber(), "total", batch.getTotalAmount().toPlainString()));
 
         // Notify whoever captured each bill in this batch — previously
         // the person who requested a payment had no way to know their
@@ -743,18 +789,19 @@ public class ApService {
     @Transactional
     public BatchResponse confirmBatchPaid(TenantId tenantId, UUID id,
                                           ConfirmBatchPaidRequest req, UUID paidBy) {
-        ApEftBatch batch = findBatch(tenantId, id);
-        if (!paymentRepo.findByBatch(tenantId, id).isEmpty()) {
+        ApEftBatch batch = findBatchForChange(tenantId, id);
+        if (batch.isPaid() || !paymentRepo.findByBatch(tenantId, id).isEmpty()) {
             throw new HandyFlowException("This batch has already been paid", HttpStatus.CONFLICT, "BATCH_PAID");
         }
-        requireBatchAmountsCurrent(tenantId, id);
+        if ("CANCELLED".equals(batch.getStatus())) throw new HandyFlowException("Batch " + batch.getBatchNumber() + " is cancelled", HttpStatus.CONFLICT, "BATCH_CANCELLED");
+        if (!batch.isSubmitted() && paymentSettings.strict(tenantId))
+            throw new HandyFlowException("Batch " + batch.getBatchNumber() + " is not released yet. Somebody else than its maker releases it first", HttpStatus.CONFLICT, "BATCH_NOT_RELEASED");
+        duties.requireMayConfirm(tenantId, batch.getCreatedBy(), batch.getReleasedBy(), paidBy, batch.getBatchNumber());
+        List<ApPaymentCheck.Line> lines = linesOf(tenantId, id);
+        paymentCheck.require(tenantId, lines, ApPaymentCheck.Step.CONFIRM);
 
         // Finance patch F10: pay each bill what the batch planned (its balance when the batch was made), as its own payment.
-        List<ApBatchItem> items = batchItemRepo.findByBatchId(id);
-        for (ApBatchItem item : items) {
-            billRepo.findByIdAndTenantId(item.getBillId(), tenantId).ifPresent(bill ->
-                    recordPayment(tenantId, bill, item.getAmount(), batch.getBankAccountId(), req.paymentRef(), id, paidBy));
-        }
+        for (ApPaymentCheck.Line line : lines) recordPayment(tenantId, line.bill(), line.planned(), batch.getBankAccountId(), req.paymentRef(), id, paidBy);
 
         batch.confirmPaid(req.paymentRef(), paidBy);
         batchRepo.save(batch);
@@ -764,7 +811,7 @@ public class ApService {
 
     @Transactional
     public BatchResponse cancelBatch(TenantId tenantId, UUID id) {
-        ApEftBatch batch = findBatch(tenantId, id);
+        ApEftBatch batch = findBatchForChange(tenantId, id);
         if ("PAID".equals(batch.getStatus())) {
             throw new HandyFlowException("Paid batches cannot be cancelled",
                     HttpStatus.BAD_REQUEST, "BATCH_PAID");
@@ -782,30 +829,115 @@ public class ApService {
         return toBatchResponse(batch, null);
     }
 
-    /** Export batch as CSV for bank EFT upload. */
-    @Transactional(readOnly = true)
-    public String exportBatchCsv(TenantId tenantId, UUID id) {
-        ApEftBatch batch = findBatch(tenantId, id);
-        // Finance patch F6: the bank file is what moves the money; it never carries unchecked bank details.
-        requireCheckedBanking(tenantId, id);
-        requireBatchAmountsCurrent(tenantId, id);
-        List<ApBatchItem> items = batchItemRepo.findByBatchId(id);
+    /** The bank file of a batch: CSV, and what is kept of it on the batch. */
+    public record BankFile(String batchNumber, byte[] content, String sha256) {}
+
+    /**
+     * Makes the bank file and records who took it, when, and a SHA-256 of its content, so that a file at the bank can be compared with it. With the stricter checks only a batch
+     * that was released, and is not paid yet, gives a file, and only to somebody with AP_PAY.
+     */
+    @Transactional
+    public BankFile exportBatchCsv(TenantId tenantId, UUID id, UUID by) {
+        ApEftBatch batch = findBatchForChange(tenantId, id);
+        if (paymentSettings.strict(tenantId)) {
+            if (!currentUserAuthorities().contains("AP_PAY")) throw new HandyFlowException("Only somebody who may pay (AP_PAY) can take the bank file", HttpStatus.FORBIDDEN, "NOT_AUTHORIZED");
+            if (!batch.isSubmitted()) throw new HandyFlowException("Batch " + batch.getBatchNumber() + (batch.isDraft() ? " is not released yet. The bank file is there after somebody releases it"
+                    : batch.isPaid() ? " is already paid, so it gives no bank file any more" : " is cancelled"), HttpStatus.CONFLICT, batch.isDraft() ? "BATCH_NOT_RELEASED" : "BATCH_CLOSED");
+        }
+        List<ApPaymentCheck.Line> lines = linesOf(tenantId, id);
+        paymentCheck.require(tenantId, lines, ApPaymentCheck.Step.EXPORT);
 
         StringBuilder csv = new StringBuilder();
         csv.append("Supplier Name,Account Number,Branch Code,Amount,Reference\n");
-
-        for (ApBatchItem item : items) {
-            billRepo.findByIdAndTenantId(item.getBillId(), tenantId).ifPresent(bill -> {
-                String[] banking = fetchSupplierBanking(tenantId, bill.getSupplierName());
-                csv.append(escapeCsv(bill.getSupplierName())).append(",")
-                        .append(escapeCsv(banking[0])).append(",")   // account number
-                        .append(escapeCsv(banking[1])).append(",")   // branch code
-                        .append(item.getAmount()).append(",")
-                        .append(escapeCsv(batch.getBatchNumber() + "-" + bill.getBillNumber()))
-                        .append("\n");
-            });
+        for (ApPaymentCheck.Line line : lines) {
+            ApBill bill = line.bill();
+            String[] banking = fetchSupplierBanking(tenantId, bill.getSupplierName());
+            csv.append(escapeCsv(bill.getSupplierName())).append(",")
+                    .append(escapeCsv(banking[0])).append(",")   // account number
+                    .append(escapeCsv(banking[1])).append(",")   // branch code
+                    .append(line.planned()).append(",")
+                    .append(escapeCsv(batch.getBatchNumber() + "-" + bill.getBillNumber()))
+                    .append("\n");
         }
-        return csv.toString();
+        byte[] content = csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String sha256 = sha256(content);
+        batch.exported(by, sha256);
+        batchRepo.save(batch);
+        auditTrail.record(tenantId, "AP_BATCH_EXPORTED", "AP_BATCH", id, null, Map.of("batchNumber", batch.getBatchNumber(), "sha256", sha256, "time", batch.getExportCount(), "status", batch.getStatus()));
+        return new BankFile(batch.getBatchNumber(), content, sha256);
+    }
+
+    private static String sha256(byte[] content) {
+        try { return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(content)); }
+        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
+    /** What a batch pays, always in the same order. The bills are held until the transaction ends. */
+    private List<ApPaymentCheck.Line> linesOf(TenantId tenantId, UUID batchId) {
+        return batchItemRepo.findByBatchId(batchId).stream().sorted(Comparator.comparing(ApBatchItem::getBillId))
+                .map(item -> new ApPaymentCheck.Line(findBillForChange(tenantId, item.getBillId()), item.getAmount())).toList();
+    }
+
+    // ── Who acts next ─────────────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<BillEventResponse> getBillHistory(TenantId tenantId, UUID id) {
+        findBill(tenantId, id);
+        return events.of(tenantId, id);
+    }
+
+    @Transactional(readOnly = true)
+    public NextStepResponse nextForBill(TenantId tenantId, UUID id, UUID asks) {
+        ApBill bill = findBill(tenantId, id);
+        if (bill.isCancelWaiting()) return next("AGREE_CANCEL", ApDutyRules.whoMay(duties.holders(tenantId, "AP_APPROVE", "AP_MANAGE"), one(bill.getCancelAskedBy())), asks, null);
+        if ("REJECTED".equals(bill.getStatus())) return next("CORRECT", new ApDutyRules.Allowed(new LinkedHashSet<>(duties.holders(tenantId, "AP_MANAGE")), false), asks, null);
+        if (bill.isWaitingForApproval()) {
+            var open = approvalFacade.getLatestRequestForEntity(tenantId, "ap", "BILL", id).filter(this::isOpen);
+            String permission = open.flatMap(this::firstPendingStep).filter(s -> "ROLE".equals(s.approverType())).map(ApprovalStepResponse::approverValue).orElse(null);
+            return next("APPROVE", duties.approvers(tenantId, id, permission, open.map(ApService::approvedSoFar).orElse(List.of())), asks, null);
+        }
+        if (!ApPaymentRules.payable(bill.getStatus())) return new NextStepResponse("NONE", List.of(), false, false, null);
+        List<String> batches = batchItemRepo.findOpenBatchesOf(id);
+        if (!batches.isEmpty()) return new NextStepResponse("NONE", List.of(), false, false, "In payment batch " + batches.get(0));
+        HandyFlowException problem = paymentCheck.problem(tenantId, List.of(new ApPaymentCheck.Line(bill, null)), ApPaymentCheck.Step.PAY);
+        return next("PAY", ApDutyRules.whoMay(duties.holders(tenantId, "AP_PAY"), one(bill.getCreatedBy())), asks, problem == null ? null : problem.getMessage());
+    }
+
+    @Transactional(readOnly = true)
+    public NextStepResponse nextForBatch(TenantId tenantId, UUID id, UUID asks) {
+        ApEftBatch batch = findBatch(tenantId, id);
+        if (!batch.isDraft() && !batch.isSubmitted()) return new NextStepResponse("NONE", List.of(), false, false, null);
+        List<ApPaymentCheck.Line> lines = batchItemRepo.findByBatchId(id).stream().map(item -> new ApPaymentCheck.Line(findBill(tenantId, item.getBillId()), item.getAmount())).toList();
+        HandyFlowException problem = paymentCheck.problem(tenantId, lines, batch.isDraft() ? ApPaymentCheck.Step.RELEASE : ApPaymentCheck.Step.CONFIRM);
+        return batch.isDraft() ? next("RELEASE", ApDutyRules.whoMay(duties.holders(tenantId, "AP_PAY"), one(batch.getCreatedBy())), asks, problem == null ? null : problem.getMessage())
+                : next("CONFIRM", duties.confirmers(tenantId, batch.getCreatedBy(), batch.getReleasedBy(), null), asks, problem == null ? null : problem.getMessage());
+    }
+
+    private static List<UUID> one(UUID person) { return person == null ? List.of() : List.of(person); }
+
+    private NextStepResponse next(String action, ApDutyRules.Allowed allowed, UUID asks, String problem) {
+        return new NextStepResponse(action, allowed.people().stream().map(this::fetchUserName).filter(Objects::nonNull).sorted().toList(), allowed.people().contains(asks), allowed.exception(), problem);
+    }
+
+    // ── The stricter payment checks ───────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public PaymentChecksResponse getPaymentChecks(TenantId tenantId) {
+        List<String> without = new ArrayList<>(), toCheck = new ArrayList<>();
+        billRepo.findAllOutstanding(tenantId).stream().map(ApBill::getSupplierName).filter(n -> n != null && !n.isBlank()).collect(java.util.stream.Collectors.toCollection(() -> new TreeSet<>(String.CASE_INSENSITIVE_ORDER)))
+                .forEach(name -> supplierBankingRepo.findByTenantIdAndSupplierName(tenantId, name).ifPresentOrElse(b -> { if (!b.isVerified()) toCheck.add(name); }, () -> without.add(name)));
+        boolean everyone = paymentSettings.forEveryone();
+        return new PaymentChecksResponse(everyone || paymentSettings.switchedOn(tenantId), everyone, without, toCheck, duties.holders(tenantId, "AP_APPROVE").size(), duties.holders(tenantId, "AP_PAY").size());
+    }
+
+    /** On only. Switching off is done by HandyFlow (docs/ap/PAYMENT_CONTROLS.md), because otherwise one person could switch the checks off and pay alone. */
+    @Transactional
+    public PaymentChecksResponse switchPaymentChecksOn(TenantId tenantId, UUID by) {
+        if (!paymentSettings.strict(tenantId)) {
+            paymentSettings.switchOn(tenantId, by);
+            auditTrail.record(tenantId, "AP_PAYMENT_CHECKS_ON", "AP_PAYMENT_CHECKS", tenantId.getValue(), Map.of("strict", false), Map.of("strict", true));
+        }
+        return getPaymentChecks(tenantId);
     }
 
     // ── Scheduler: mark overdue ───────────────────────────────────────────────
@@ -1028,51 +1160,6 @@ public class ApService {
         return m;
     }
 
-    /** Refuses (409 BATCH_AMOUNTS_CHANGED) when a payment or credit note since made means a bill owes less than the batch will pay. */
-    private void requireBatchAmountsCurrent(TenantId tenantId, UUID batchId) {
-        Map<String, BigDecimal[]> lines = new java.util.LinkedHashMap<>();
-        for (ApBatchItem item : batchItemRepo.findByBatchId(batchId)) {
-            billRepo.findByIdAndTenantId(item.getBillId(), tenantId).ifPresent(bill ->
-                    lines.put(bill.getBillNumber(), new BigDecimal[] { item.getAmount(), bill.getBalance() }));
-        }
-        String problem = ApPaymentRules.batchProblem(lines);
-        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "BATCH_AMOUNTS_CHANGED");
-    }
-
-    /** Refuses (409 BANKING_NOT_CHECKED) while any supplier in the batch has bank details waiting for a second person. */
-    private void requireCheckedBanking(TenantId tenantId, UUID batchId) {
-        List<String> waiting = batchItemRepo.findByBatchId(batchId).stream()
-                .map(item -> billRepo.findByIdAndTenantId(item.getBillId(), tenantId).orElse(null))
-                .filter(java.util.Objects::nonNull)
-                .map(ApBill::getSupplierName)
-                .filter(name -> name != null && supplierBankingRepo.findByTenantIdAndSupplierName(tenantId, name)
-                        .map(b -> !b.isVerified()).orElse(false))
-                .toList();
-        String problem = ApDutyRules.unverifiedProblem(waiting);
-        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "BANKING_NOT_CHECKED");
-        requireNotHeldBySupplierRecord(tenantId, batchId);
-    }
-
-    /**
-     * SC-3: the module that owns the verified supplier record may hold a payment (a bank change is waiting, or the account AP is
-     * about to pay is not the verified one). Does nothing when no such module is present.
-     */
-    private void requireNotHeldBySupplierRecord(TenantId tenantId, UUID batchId) {
-        if (paymentHold == null) return;
-        java.util.Map<String, String> accounts = new java.util.LinkedHashMap<>();
-        for (ApBatchItem item : batchItemRepo.findByBatchId(batchId)) {
-            ApBill bill = billRepo.findByIdAndTenantId(item.getBillId(), tenantId).orElse(null);
-            if (bill == null || bill.getSupplierName() == null || bill.getSupplierName().isBlank()) continue;
-            accounts.put(bill.getSupplierName(), supplierBankingRepo.findByTenantIdAndSupplierName(tenantId, bill.getSupplierName())
-                    .map(ApSupplierBanking::getAccountNumber).orElse(""));
-        }
-        java.util.Map<String, String> held = paymentHold.held(tenantId, accounts);
-        if (held == null || held.isEmpty()) return;
-        String list = held.entrySet().stream().map(e -> e.getKey() + " (" + e.getValue() + ")").sorted().collect(java.util.stream.Collectors.joining("; "));
-        throw new HandyFlowException("Payment held: " + list + ". Sort this out under Supply Chain, Suppliers, before paying",
-                HttpStatus.CONFLICT, "PAYMENT_HELD");
-    }
-
     private String[] fetchSupplierBanking(TenantId tenantId, String supplierName) {
         if (supplierName == null || supplierName.isBlank()) return new String[]{"", ""};
         return supplierBankingRepo.findByTenantIdAndSupplierName(tenantId, supplierName)
@@ -1112,15 +1199,19 @@ public class ApService {
 
     /** Change which project a bill is charged to. Only while the bill can still be edited. Both null removes the link. */
     @Transactional
-    public BillResponse setBillProject(TenantId tenantId, UUID id, UUID projectId, UUID budgetLineId) {
-        ApBill bill = findBill(tenantId, id);
+    public BillResponse setBillProject(TenantId tenantId, UUID id, UUID projectId, UUID budgetLineId, UUID by) {
+        ApBill bill = findBillForChange(tenantId, id);
         if (!"DRAFT".equals(bill.getStatus()) && !"REJECTED".equals(bill.getStatus())) {
             throw new HandyFlowException("The project can only be changed while the bill is a draft or rejected",
                     HttpStatus.CONFLICT, "BILL_NOT_EDITABLE");
         }
         if (projectId != null || budgetLineId != null) requireProjects().requireCostAllowed(tenantId, projectId, budgetLineId);
+        Map<String, List<String>> changes = new LinkedHashMap<>();
+        if (!Objects.equals(bill.getProjectId(), projectId)) changes.put("projectId", Arrays.asList(Objects.toString(bill.getProjectId(), null), Objects.toString(projectId, null)));
+        if (!Objects.equals(bill.getProjectBudgetLineId(), budgetLineId)) changes.put("projectBudgetLineId", Arrays.asList(Objects.toString(bill.getProjectBudgetLineId(), null), Objects.toString(budgetLineId, null)));
         bill.assignProject(projectId, budgetLineId);
         billRepo.save(bill);
+        if (!changes.isEmpty()) events.add(tenantId, id, ApBillEvents.PROJECT, by, null, changes);
         return toBillResponse(bill);
     }
 
@@ -1150,7 +1241,9 @@ public class ApService {
                 b.getDescription(), b.getTotalAmount(), b.getBillCount(),
                 b.getStatus(), b.getPaymentDate(), b.getPaymentRef(),
                 b.getPopUrl() != null, bills,
-                b.getSubmittedAt(), b.getPaidAt(), b.getCreatedAt());
+                b.getSubmittedAt(), b.getPaidAt(), b.getCreatedAt(),
+                fetchUserName(b.getCreatedBy()), fetchUserName(b.getReleasedBy()), fetchUserName(b.getPaidBy()),
+                fetchUserName(b.getExportedBy()), b.getExportedAt(), b.getExportSha256(), b.getExportCount());
     }
 
     private String fetchBankAccountName(UUID bankAccountId) {

@@ -370,8 +370,8 @@ class PayablesIntegrationTest {
         bill("Beta", "INV 1");
         refused("DUPLICATE_BILL", () -> bill("alpha traders", "inv1"));
         UUID two = bill("Alpha Traders", "INV 2");
-        refused("DUPLICATE_BILL", () -> ap.updateBill(tenant, two, new UpdateBillRequest(null, "inv 1", null, null, null, null, null, null, null)));
-        ap.updateBill(tenant, two, new UpdateBillRequest(null, "INV 2 ", null, null, null, null, null, null, null));
+        refused("DUPLICATE_BILL", () -> ap.updateBill(tenant, two, new UpdateBillRequest(null, "inv 1", null, null, null, null, null, null, null), ann));
+        ap.updateBill(tenant, two, new UpdateBillRequest(null, "INV 2 ", null, null, null, null, null, null, null), ann);
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("UPDATE ap_bills SET bill_number = 'Inv1' WHERE id = ?", two), "the database holds the rule too");
         ap.cancelBill(tenant, id, "Wrong amount", ann);
         bill("Alpha Traders", "INV 1");

@@ -21,5 +21,13 @@ public record BatchResponse(
         List<BillResponse> bills,
         Instant            submittedAt,
         Instant            paidAt,
-        Instant            createdAt
+        Instant            createdAt,
+        String             madeByName,
+        String             releasedByName,
+        String             confirmedByName,
+        // The last bank file: who took it, when, a SHA-256 of its content, and how many times it was taken (V1557)
+        String             exportedByName,
+        Instant            exportedAt,
+        String             exportSha256,
+        int                exportCount
 ) {}

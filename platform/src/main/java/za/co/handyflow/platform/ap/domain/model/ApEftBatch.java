@@ -42,6 +42,13 @@ public class ApEftBatch {
     @Column(name = "paid_at")      private Instant paidAt;
     @Column(name = "paid_by")      private UUID    paidBy;
     @Column(name = "created_by")   private UUID    createdBy;
+    /** V1557. Empty for a batch released before it. */
+    @Column(name = "released_by")  private UUID    releasedBy;
+    // The last bank file taken for this batch
+    @Column(name = "exported_by")  private UUID    exportedBy;
+    @Column(name = "exported_at")  private Instant exportedAt;
+    @Column(name = "export_sha256", columnDefinition = "char(64)") private String exportSha256;
+    @Column(name = "export_count", nullable = false) private int exportCount = 0;
     @Column(name = "created_at")   private Instant createdAt;
     @Column(name = "updated_at")   private Instant updatedAt;
     @Version private Long version;
@@ -74,14 +81,24 @@ public class ApEftBatch {
         this.updatedAt   = Instant.now();
     }
 
-    public void submit() {
+    public void submit(UUID releasedBy) {
         if (!"DRAFT".equals(status))
             throw new IllegalStateException("Only DRAFT batches can be submitted");
         this.status      = "SUBMITTED";
+        this.releasedBy  = releasedBy;
         this.submittedAt = Instant.now();
         this.updatedAt   = Instant.now();
     }
 
+    public void exported(UUID by, String sha256) {
+        this.exportedBy   = by;
+        this.exportedAt   = Instant.now();
+        this.exportSha256 = sha256;
+        this.exportCount++;
+        this.updatedAt    = Instant.now();
+    }
+
+    /** The service decides whether a batch that was never released may still be confirmed (only without the stricter checks). */
     public void confirmPaid(String paymentRef, UUID paidBy) {
         if (!"SUBMITTED".equals(status) && !"DRAFT".equals(status))
             throw new IllegalStateException("Batch must be DRAFT or SUBMITTED to confirm payment");

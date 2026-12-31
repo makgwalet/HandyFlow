@@ -95,7 +95,10 @@ class ApprovalListenersIntegrationTest {
     void payables() {
         twice("ap_bills", "status", bill("SECOND_APPROVAL"), "APPROVED", id -> bills.completeApprovalAndPostJournal(tenant, id));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM acc_journal_entries WHERE tenant_id = ?", Integer.class, t));
-        twice("ap_bills", "status", bill("SECOND_APPROVAL"), "REJECTED", id -> bills.rejectBillFromEngine(tenant, id));
+        UUID late = bill("SECOND_APPROVAL");   // the bill's request is not the rejected one any more
+        twice("ap_bills", "status", late, "SECOND_APPROVAL", id -> bills.rejectBillFromEngine(tenant, id));
+        jdbc.update("INSERT INTO approval_requests (id, tenant_id, module, entity_type, entity_id, status, submitted_by, submitted_at) VALUES (gen_random_uuid(), ?, 'ap', 'BILL', ?, 'REJECTED', gen_random_uuid(), now())", t, late);
+        twice("ap_bills", "status", late, "REJECTED", id -> bills.rejectBillFromEngine(tenant, id));
         for (String to : new String[]{"ISSUED", "REJECTED"}) {
             UUID on = bill("APPROVED"), cn = UUID.randomUUID();
             jdbc.update("INSERT INTO ap_credit_notes (id, tenant_id, credit_note_number, supplier_name, credit_date, reason, amount, total_amount, status, bill_id) VALUES (?, ?, ?, 'S', ?, 'Broken', 40, 40, 'PENDING_APPROVAL', ?)", cn, t, cn.toString().substring(0, 8), today, on);

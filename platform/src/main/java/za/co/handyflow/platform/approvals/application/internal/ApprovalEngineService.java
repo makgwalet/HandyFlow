@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.approvals.ApprovalCompletedEvent;
 import za.co.handyflow.platform.approvals.ApprovalStepActedEvent;
 import za.co.handyflow.platform.approvals.application.ApprovalFacade;
+import za.co.handyflow.platform.approvals.application.ApproverRule;
 import za.co.handyflow.platform.approvals.domain.model.ApprovalDelegation;
 import za.co.handyflow.platform.approvals.domain.model.ApprovalRequest;
 import za.co.handyflow.platform.approvals.domain.model.ApprovalRule;
@@ -81,6 +82,10 @@ public class ApprovalEngineService implements ApprovalFacade {
     private final ApprovalDelegationRepository delegationRepo;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /** Absent when no module has a rule of its own. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ApproverRule approverRule;
 
     private static final String LOCK_WAIT = "5s";
 
@@ -377,14 +382,22 @@ public class ApprovalEngineService implements ApprovalFacade {
             throw clash();
         }
 
+        boolean ownRule = approverRule != null && approverRule.covers(request.getModule(), request.getEntityType());
+        if (ownRule && "APPROVE".equalsIgnoreCase(decision)) {
+            approverRule.requireMayApprove(request.getTenantId(), request.getEntityId(), actingUserId,
+                    step.getApproverType() == ApprovalStep.ApproverType.ROLE ? step.getApproverValue() : null,
+                    allSteps.stream().filter(s -> s.getStatus() == ApprovalStep.Status.APPROVED && s.getActedBy() != null)
+                            .sorted(java.util.Comparator.comparingInt(ApprovalStep::getStepOrder)).map(ApprovalStep::getActedBy).toList());
+        }
+
         // Finance patch F6: the submitting module can name people who must not act on any step of this request (AP names
         // the person who captured the bill), in the request metadata as "excludedActors": ["<user id>", ...].
-        if (actingUserId != null && excludedActors(request).contains(actingUserId.toString())) {
+        if (!ownRule && actingUserId != null && excludedActors(request).contains(actingUserId.toString())) {
             throw new HandyFlowException("You prepared this item, so someone else must approve it",
                     HttpStatus.FORBIDDEN, "EXCLUDED_ACTOR");
         }
 
-        if (step.isExcludeActorOfPreviousStep()) {
+        if (!ownRule && step.isExcludeActorOfPreviousStep()) {
             allSteps.stream()
                     .filter(s -> s.getStepOrder() == step.getStepOrder() - 1)
                     .findFirst()

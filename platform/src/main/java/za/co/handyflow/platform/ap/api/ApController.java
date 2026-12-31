@@ -99,7 +99,7 @@ public class ApController {
             @PathVariable UUID id,
             @RequestBody UpdateBillRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Bill updated",
-                apService.updateBill(TenantContext.getTenantIdAsObject(), id, req)));
+                apService.updateBill(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/bills/{id}/approve")
@@ -132,7 +132,7 @@ public class ApController {
     @Operation(summary = "Charge a draft or rejected bill to a project and budget line (both empty removes it)")
     public ResponseEntity<ApiResponse<BillResponse>> setBillProject(@PathVariable UUID id, @RequestBody BillProjectRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Saved",
-                apService.setBillProject(TenantContext.getTenantIdAsObject(), id, req.projectId(), req.projectBudgetLineId())));
+                apService.setBillProject(TenantContext.getTenantIdAsObject(), id, req.projectId(), req.projectBudgetLineId(), TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/bills/{id}/cancel")
@@ -149,6 +149,49 @@ public class ApController {
     public ResponseEntity<ApiResponse<BillResponse>> confirmCancel(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Bill cancelled",
                 apService.confirmCancel(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/bills/{id}/reject")
+    @PreAuthorize("hasAuthority('AP_APPROVE')")
+    @Operation(summary = "Reject a bill that waits for approval, with a reason. It can be corrected and approved after all")
+    public ResponseEntity<ApiResponse<BillResponse>> rejectBill(@PathVariable UUID id, @RequestBody(required = false) RejectBillRequest req) {
+        BillResponse bill = apService.rejectBill(TenantContext.getTenantIdAsObject(), id, req == null ? null : req.reason(), TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success("REJECTED".equals(bill.status()) ? "Bill rejected" : "Your rejection is recorded. Somebody else can still approve the bill", bill));
+    }
+
+    @GetMapping("/bills/{id}/next")
+    @PreAuthorize("hasAuthority('AP_READ')")
+    @Operation(summary = "What happens next with a bill, and who may do it")
+    public ResponseEntity<ApiResponse<NextStepResponse>> nextForBill(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(apService.nextForBill(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
+    @GetMapping("/bills/{id}/history")
+    @PreAuthorize("hasAuthority('AP_READ')")
+    @Operation(summary = "What people did to a bill, newest first, with old and new values")
+    public ResponseEntity<ApiResponse<List<BillEventResponse>>> getBillHistory(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(apService.getBillHistory(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @GetMapping("/batches/{id}/next")
+    @PreAuthorize("hasAuthority('AP_READ')")
+    @Operation(summary = "What happens next with a payment batch, and who may do it")
+    public ResponseEntity<ApiResponse<NextStepResponse>> nextForBatch(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(apService.nextForBatch(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
+    @GetMapping("/payment-checks")
+    @PreAuthorize("hasAuthority('AP_READ')")
+    @Operation(summary = "Whether the stricter payment checks are on, and what would stop payments once they are")
+    public ResponseEntity<ApiResponse<PaymentChecksResponse>> getPaymentChecks() {
+        return ResponseEntity.ok(ApiResponse.success(apService.getPaymentChecks(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping("/payment-checks/on")
+    @PreAuthorize("hasAuthority('AP_APPROVE') and hasAuthority('AP_MANAGE')")
+    @Operation(summary = "Switch the stricter payment checks on for this company. Only HandyFlow can switch them off again")
+    public ResponseEntity<ApiResponse<PaymentChecksResponse>> switchPaymentChecksOn() {
+        return ResponseEntity.ok(ApiResponse.success("The stricter payment checks are on", apService.switchPaymentChecksOn(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/bills/{id}/cancel/keep")
@@ -274,7 +317,7 @@ public class ApController {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateRecurringBillTemplateRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Recurring bill template updated",
-                recurringBillService.updateTemplate(TenantContext.getTenantIdAsObject(), id, req)));
+                recurringBillService.updateTemplate(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/recurring-templates/{id}/pause")
@@ -484,15 +527,15 @@ public class ApController {
     }
 
     @GetMapping("/batches/{id}/export")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ','AP_PAY')")   // with the stricter payment checks the service asks for AP_PAY
     @Operation(summary = "Export batch as CSV for bank EFT upload (Nedbank/Standard Bank format)")
     public ResponseEntity<byte[]> exportBatch(@PathVariable UUID id) {
-        String csv = apService.exportBatchCsv(TenantContext.getTenantIdAsObject(), id);
+        ApService.BankFile file = apService.exportBatchCsv(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, "text/csv")
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"eft-batch-" + id + ".csv\"")
-                .body(csv.getBytes());
+                .body(file.content());
     }
 
     @PostMapping("/batches/{id}/cancel")

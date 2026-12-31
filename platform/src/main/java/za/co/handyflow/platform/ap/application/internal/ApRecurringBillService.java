@@ -51,6 +51,7 @@ public class ApRecurringBillService {
     private final ApBillRepository                  billRepo;
     private final NotificationService                notificationService;
     private final TenantAdminRecipients              tenantAdminRecipients;
+    private final ApPaymentSettings                  paymentSettings;
 
     @Transactional(readOnly = true)
     public List<RecurringBillTemplateResponse> getTemplates(TenantId tenantId) {
@@ -72,10 +73,10 @@ public class ApRecurringBillService {
 
     @Transactional
     public RecurringBillTemplateResponse updateTemplate(TenantId tenantId, UUID id,
-                                                        UpdateRecurringBillTemplateRequest req) {
+                                                        UpdateRecurringBillTemplateRequest req, UUID changedBy) {
         ApRecurringBillTemplate t = findTemplate(tenantId, id);
         t.update(req.description(), req.amount(), req.vatAmount(),
-                req.dayOfMonth(), req.leadDays(), req.notes());
+                req.dayOfMonth(), req.leadDays(), req.notes(), changedBy);
         templateRepo.save(t);
         return toResponse(t);
     }
@@ -170,7 +171,9 @@ public class ApRecurringBillService {
                 t.getTenantId(), t.getSupplierId(), t.getSupplierName(),
                 billNumber, t.getNextDueDate().minusDays(t.getLeadDays()), t.getNextDueDate(),
                 t.getCategory(), t.getDescription(), t.getAmount(), t.getVatAmount(),
-                null, null, t.getNotes(), null);
+                null, null, t.getNotes(),
+                // With the stricter checks somebody who made the template, or changed its amount, does not also approve and pay its bills.
+                paymentSettings.strict(t.getTenantId()) ? t.preparedBy() : null);
         billRepo.save(bill);
 
         t.advanceToNextDue(bill.getId());

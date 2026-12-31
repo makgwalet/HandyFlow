@@ -5,6 +5,8 @@ import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { Plus, X, CheckCircle, XCircle, AlertTriangle, Download, Upload, ChevronDown, ChevronUp, Loader2, CreditCard, Send } from "lucide-react"
 import { fetchBankAccounts } from "../../api/bankAccounts"
+import { PaymentChecksPanel, WhoActsNext } from "./Duties"
+import type { PaymentChecks } from "./duties.logic"
 
 interface Bill {
   id: string; supplierName: string; billNumber: string
@@ -20,11 +22,13 @@ interface Batch {
   paymentDate: string | null; paymentRef: string | null
   hasPop: boolean; bills: Bill[] | null
   submittedAt: string | null; paidAt: string | null; createdAt: string
+  madeByName?: string | null; releasedByName?: string | null; confirmedByName?: string | null
+  exportedByName?: string | null; exportedAt?: string | null; exportSha256?: string | null; exportCount?: number
 }
 
 const STATUS: Record<string, { color: string; bg: string; border: string; dot: string; label: string }> = {
   DRAFT:     { color: "var(--hf-text-muted)", bg: "var(--hf-surface-muted)", border: "var(--hf-border)", dot: "var(--hf-border-strong)", label: "Draft" },
-  SUBMITTED: { color: "var(--hf-warning-text)", bg: "var(--hf-warning-soft)", border: "var(--hf-warning-border)", dot: "var(--hf-warning)", label: "Submitted" },
+  SUBMITTED: { color: "var(--hf-warning-text)", bg: "var(--hf-warning-soft)", border: "var(--hf-warning-border)", dot: "var(--hf-warning)", label: "Released" },
   PAID:      { color: "var(--hf-info-text)", bg: "var(--hf-info-soft)", border: "var(--hf-info-border)", dot: "var(--hf-info)", label: "Paid" },
   CANCELLED: { color: "var(--hf-text-faint)", bg: "var(--hf-surface-muted)", border: "var(--hf-border)", dot: "var(--hf-border-strong)", label: "Cancelled" },
 }
@@ -63,6 +67,23 @@ function ConfirmModal({ title, message, confirmLabel, danger = false, loading = 
   )
 }
 
+/** Who made, released and confirmed the batch, and who took its bank file, with the fingerprint to compare the file with. */
+function WhoDidWhat({ batch }: { batch: Batch }) {
+  const steps = [
+    batch.madeByName && `Made by ${batch.madeByName}`,
+    batch.releasedByName && `Released by ${batch.releasedByName}`,
+    batch.confirmedByName && `Confirmed by ${batch.confirmedByName}`,
+    batch.exportedAt && `Bank file taken by ${batch.exportedByName ?? "somebody"} on ${fmtDate(batch.exportedAt)}${(batch.exportCount ?? 1) > 1 ? `, ${batch.exportCount} times in all` : ""}`,
+  ].filter(Boolean)
+  if (steps.length === 0) return null
+  return (
+    <div style={{ fontSize: 12, color: "var(--hf-text-muted)", lineHeight: 1.6 }}>
+      {steps.join(" · ")}
+      {batch.exportSha256 && <div style={{ overflowWrap: "anywhere" }}>SHA-256 of the file: <code>{batch.exportSha256}</code></div>}
+    </div>
+  )
+}
+
 export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void }) {
   const qc = useQueryClient()
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null)
@@ -87,6 +108,7 @@ export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["ap-batches"] })
     qc.invalidateQueries({ queryKey: ["ap-bills"] })
+    qc.invalidateQueries({ queryKey: ["ap-next"] })
     onRefreshSummary()
   }
 
@@ -97,6 +119,10 @@ export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void 
       return r.data?.data ?? r.data
     },
   })
+
+  // With the stricter checks a bank file is there once the batch is released, for somebody who may pay. The server decides; this only leaves the button out.
+  const { data: checks } = useQuery({ queryKey: ["ap-payment-checks"], retry: false, queryFn: async () => { const r = await apiClient.get("/api/v1/ap/payment-checks"); return (r.data?.data ?? r.data ?? null) as PaymentChecks | null } })
+  const mayExport = (batch: Batch) => !checks?.on || (canPay && batch.status === "SUBMITTED")
 
   const { data: approvableBills = [] } = useQuery<Bill[]>({
     queryKey: ["ap-bills-approved"],
@@ -146,7 +172,7 @@ export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void 
   const submitBatch = useMutation({
     mutationFn: () => apiClient.post(`/api/v1/ap/batches/${selectedBatch?.id}/submit`),
     onSuccess: async () => { await loadBatchDetail(selectedBatch!); invalidate(); setShowSubmit(false) },
-    onError: (e: any) => { setShowSubmit(false); setListError(e.response?.data?.message || "Failed to submit") },
+    onError: (e: any) => { setShowSubmit(false); setListError(e.response?.data?.message || "The batch could not be released") },
   })
 
   const confirmPaid = useMutation({
@@ -173,6 +199,9 @@ export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void 
       a.href = URL.createObjectURL(r.data)
       a.download = `eft-${batchNumber}.csv`; a.click()
       setListError("")
+      setBatchDetails(prev => { const next = { ...prev }; delete next[batchId]; return next })
+      if (expandedBatch === batchId) setExpandedBatch(null)
+      invalidate()
     } catch (e: any) {
       // A refused export comes back as a blob; read the server's reason out of it.
       let message = "The bank file could not be made"
@@ -204,6 +233,8 @@ export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void 
         <div role="alert" style={{ marginBottom: 14, padding: "10px 14px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text)" }}>{listError}</div>
       )}
       <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+
+      <PaymentChecksPanel />
 
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
         <button onClick={() => setShowCreate(true)} style={btnP}><Plus size={14} /> Create EFT Batch</button>
@@ -255,7 +286,7 @@ export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void 
                       {canPay && batch.status === "DRAFT" && (
                         <button onClick={e => { e.stopPropagation(); setListError(""); loadBatchDetail(batch).then(() => setShowSubmit(true)) }}
                           style={{ display: "flex", alignItems: "center", gap: 4, padding: "5px 11px", background: "var(--hf-warning-soft)", color: "var(--hf-warning-text)", border: "1px solid var(--hf-warning-border)", borderRadius: 7, fontSize: 11, fontWeight: 700, cursor: "pointer" }}>
-                          <Send size={10} /> Submit
+                          <Send size={10} /> Release
                         </button>
                       )}
                       {canPay && batch.status === "SUBMITTED" && (
@@ -264,10 +295,10 @@ export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void 
                           <CheckCircle size={10} /> Confirm paid
                         </button>
                       )}
-                      <button onClick={e => { e.stopPropagation(); exportBatch(batch.id, batch.batchNumber) }}
+                      {mayExport(batch) && <button aria-label={`Bank file of ${batch.batchNumber}`} title="Bank file" onClick={e => { e.stopPropagation(); exportBatch(batch.id, batch.batchNumber) }}
                         style={{ display: "flex", alignItems: "center", gap: 4, padding: "5px 10px", background: "var(--hf-info-soft)", color: "var(--hf-info-text)", border: "1px solid var(--hf-info-border)", borderRadius: 7, fontSize: 11, cursor: "pointer" }}>
                         <Download size={10} />
-                      </button>
+                      </button>}
                     </div>
                     {expanded ? <ChevronUp size={16} style={{ color: 'var(--hf-text-faint)' }} /> : <ChevronDown size={16} style={{ color: 'var(--hf-text-faint)' }} />}
                   </div>
@@ -292,6 +323,10 @@ export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void 
                           </>
                         )}
                       </div>
+                    </div>
+                    <div style={{ padding: "4px 20px 8px" }}>
+                      <WhoActsNext kind="batches" id={batch.id} state={batch.status} />
+                      <WhoDidWhat batch={batch} />
                     </div>
                     {(() => {
                       const detail = batchDetails[batch.id]
@@ -446,7 +481,7 @@ export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void 
 
       {/* Submit confirm */}
       {showSubmit && selectedBatch && (
-        <ConfirmModal title="Submit batch to bank?" message={`Submit batch ${selectedBatch.batchNumber} with ${selectedBatch.billCount} bills (${fmtR(selectedBatch.totalAmount)}) to the bank? Download the EFT export first to upload to your banking portal.`} confirmLabel="Mark as submitted" loading={submitBatch.isPending} onConfirm={() => submitBatch.mutate()} onCancel={() => setShowSubmit(false)} />
+        <ConfirmModal title={`Release batch ${selectedBatch.batchNumber}?`} message={`You agree that ${selectedBatch.billCount === 1 ? "1 bill" : `${selectedBatch.billCount} bills`} (${fmtR(selectedBatch.totalAmount)}) may be paid. After that, take the bank file and load it at your bank.`} confirmLabel="Release" loading={submitBatch.isPending} onConfirm={() => submitBatch.mutate()} onCancel={() => setShowSubmit(false)} />
       )}
 
       {/* Confirm paid */}

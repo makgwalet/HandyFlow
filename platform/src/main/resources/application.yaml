@@ -257,6 +257,12 @@ handyflow:
     post-modules: ${PAYMENTS_POST_MODULES:}
     # A reversal of more than this many rand waits for a second person. 0: every reversal does.
     reversal-second-person-above: ${PAYMENTS_REVERSAL_SECOND_PERSON_ABOVE:0}
+  # Accounts Payable (docs/ap/PAYMENT_CONTROLS.md).
+  ap:
+    # The day from which the stricter payment checks are on for every company, for example 2027-01-18. Empty: only for companies that switched them on.
+    payment-checks-from: ${AP_PAYMENT_CHECKS_FROM:}
+    # From whom the person who confirms a batch as paid must differ: NONE, RELEASER, or RELEASER_AND_MAKER. The owner decides.
+    confirmer-differs-from: ${AP_CONFIRMER_DIFFERS_FROM:NONE}
   # Free trial length in days, for a new company and for a module it adds later (owner decision D-03: 30). Running trials keep the date they have.
   billing:
     trial-days: ${BILLING_TRIAL_DAYS:30}

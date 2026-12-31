@@ -21,6 +21,11 @@ public interface ApEftBatchRepository extends JpaRepository<ApEftBatch, UUID> {
 
     Optional<ApEftBatch> findByIdAndTenantId(UUID id, TenantId tenantId);
 
+    /** The batch, held until the transaction ends. Take it before the bills in it. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM ApEftBatch b WHERE b.id = :id AND b.tenantId = :tenantId")
+    Optional<ApEftBatch> findForChange(UUID id, TenantId tenantId);
+
     // WHY COALESCE? Returns 0 if no batches exist yet for this tenant.
     @Query("""
         SELECT COALESCE(MAX(CAST(SUBSTRING(b.batchNumber, 5) AS int)), 0)

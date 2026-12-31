@@ -9,6 +9,7 @@ import za.co.handyflow.platform.shared.TenantId;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -196,16 +197,47 @@ public class ApBill {
     }
 
     /**
+     * Changes a bill that is not approved. Empty means: as it was. Returns what changed, old value first; empty when nothing did.
+     */
+    public java.util.Map<String, List<String>> edit(String supplierName, String billNumber, LocalDate billDate, LocalDate dueDate, String category, String description,
+                                                    BigDecimal amount, BigDecimal vatAmount, String notes) {
+        if (!"DRAFT".equals(status) && !"REJECTED".equals(status)) throw new IllegalStateException("Only DRAFT or REJECTED bills can be edited");
+        java.util.Map<String, List<String>> changes = new java.util.LinkedHashMap<>();
+        this.supplierName = changed(changes, "supplierName", this.supplierName, supplierName);
+        this.billNumber   = changed(changes, "billNumber", this.billNumber, billNumber);
+        this.billDate     = changed(changes, "billDate", this.billDate, billDate);
+        this.dueDate      = changed(changes, "dueDate", this.dueDate, dueDate);
+        this.category     = changed(changes, "category", this.category, category);
+        this.description  = changed(changes, "description", this.description, description);
+        this.amount       = changed(changes, "amount", this.amount, amount);
+        this.vatAmount    = changed(changes, "vatAmount", this.vatAmount, vatAmount);
+        this.notes        = changed(changes, "notes", this.notes, notes);
+        if (changes.isEmpty()) return changes;
+        this.totalAmount  = this.amount.add(this.vatAmount);
+        this.updatedAt    = Instant.now();
+        return changes;
+    }
+
+    private static <T> T changed(java.util.Map<String, List<String>> changes, String field, T was, T now) {
+        if (now == null || now.equals(was) || now instanceof BigDecimal n && was instanceof BigDecimal w && n.compareTo(w) == 0) return was;
+        changes.put(field, java.util.Arrays.asList(text(was), text(now)));
+        return now;
+    }
+
+    private static String text(Object value) { return value == null ? null : value instanceof BigDecimal n ? n.toPlainString() : value.toString(); }
+
+    /** Waiting for an approval: nothing is in the ledger yet, so it can still be rejected. */
+    public boolean isWaitingForApproval() { return ("DRAFT".equals(status) || "SECOND_APPROVAL".equals(status)) && journalEntryId == null; }
+
+    /**
      * FIX: backlog 1.1b — genuinely new status, distinct from the
      * existing cancel() action. A rejection means an approver actively
      * reviewed this bill and said no — different from CANCELLED, which
-     * covers unrelated reasons (duplicate entry, wrong supplier). Only
-     * reachable from the same states approve() itself accepts, since
-     * rejection is the other branch of the same decision.
+     * covers unrelated reasons (duplicate entry, wrong supplier). Not for an approved bill, also not when that is overdue: it is in the ledger.
      */
     public void reject(String reason) {
-        if (!"DRAFT".equals(status) && !"OVERDUE".equals(status) && !"SECOND_APPROVAL".equals(status))
-            throw new IllegalStateException("Only DRAFT, OVERDUE, or SECOND_APPROVAL bills can be rejected");
+        if (!isWaitingForApproval())
+            throw new IllegalStateException("Only a bill that waits for approval can be rejected");
         this.status = "REJECTED";
         this.rejectionReason = reason;
         this.updatedAt = Instant.now();

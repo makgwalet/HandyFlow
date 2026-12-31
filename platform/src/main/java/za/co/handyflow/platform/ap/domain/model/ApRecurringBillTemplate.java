@@ -58,6 +58,7 @@ public class ApRecurringBillTemplate {
     private String notes;
 
     @Column(name = "created_by") private UUID createdBy;
+    @Column(name = "amount_changed_by") private UUID amountChangedBy;
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
     @Column(name = "deleted_at") private Instant deletedAt;
@@ -123,9 +124,10 @@ public class ApRecurringBillTemplate {
     public void resume() { this.active = true;  this.updatedAt = Instant.now(); }
 
     public void update(String description, BigDecimal amount, BigDecimal vatAmount,
-                       int dayOfMonth, Integer leadDays, String notes) {
+                       int dayOfMonth, Integer leadDays, String notes, UUID by) {
         if (dayOfMonth < 1 || dayOfMonth > 28)
             throw new IllegalArgumentException("Day of month must be between 1 and 28");
+        if (amount.compareTo(this.amount) != 0 || (vatAmount != null ? vatAmount : BigDecimal.ZERO).compareTo(this.vatAmount) != 0) this.amountChangedBy = by;
         this.description = description;
         this.amount       = amount;
         this.vatAmount    = vatAmount != null ? vatAmount : BigDecimal.ZERO;
@@ -134,4 +136,7 @@ public class ApRecurringBillTemplate {
         this.notes        = notes;
         this.updatedAt    = Instant.now();
     }
+
+    /** Who the bills made from this count as captured by. */
+    public UUID preparedBy() { return amountChangedBy != null ? amountChangedBy : createdBy; }
 }

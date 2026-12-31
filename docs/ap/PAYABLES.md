@@ -1,5 +1,7 @@
 # Accounts Payable: cancelling, batches and bill numbers
 
+Who may approve, reject, release and pay, and the stricter payment checks: `PAYMENT_CONTROLS.md`.
+
 ## Cancelling a bill (V1548)
 
 | Bill | Who | What happens |

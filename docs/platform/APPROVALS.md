@@ -23,7 +23,7 @@ Settings, Security, **Documents without an approval rule** shows what the engine
 
 | Listener | Same event twice, one after the other | A "rejected" event that comes late, after the document was sent in again |
 |---|---|---|
-| Payables: bill | safe | **not safe: the new submission is rejected** |
+| Payables: bill | safe | safe since V1557: it looks at the latest request |
 | Payables: supplier credit note | safe | safe, a rejected one is final |
 | Expenses: claim | safe | **not safe: the new submission is rejected** |
 | Fuel: purchase order, requisition | safe | **not safe: back to draft** |
@@ -50,3 +50,7 @@ Expense claims, customer credit notes and supplier credit notes have no version 
 ## Undo
 
 The columns may stay. Going back to the older code brings the fault back.
+
+## A document that decides itself who may approve
+
+"Not whoever prepared it" and "not whoever approved the step before" are fixed when a request starts, and never give way. A company with one or two people could therefore not finish two steps. A module can answer the question itself (`ApproverRule`), at the moment somebody approves and on every route. Payables does, for bills (docs/ap/PAYMENT_CONTROLS.md). For its documents the two fixed rules are not used.

@@ -9,6 +9,7 @@ import { billFields } from "../../components/capture/capture.logic"
 import { Plus, X, CheckCircle, XCircle, Search, Download, FileText, Upload, AlertTriangle, ChevronRight, DollarSign, Edit3, Paperclip, Loader2, Mail } from "lucide-react"
 import { fetchBankAccounts } from "../../api/bankAccounts"
 import { CancelBillModal, CancelWaiting, CancelledWithJournal } from "./CancelBill"
+import { BillHistory, RejectBillModal, WhoActsNext } from "./Duties"
 interface Bill {
   id: string; supplierId: string | null; supplierName: string
   billNumber: string; billDate: string; dueDate: string
@@ -28,6 +29,8 @@ interface Bill {
   paidAmount?: number; creditedAmount?: number; balance?: number
   cancelReason?: string | null; cancelWaiting?: boolean; cancelAskedAt?: string | null; cancelledAt?: string | null
 }
+/** What the next step and the history depend on. */
+const billState = (b: Bill) => [b.status, b.cancelWaiting, b.batchId, b.totalAmount, b.supplierName, b.billDate, b.dueDate, b.description, b.notes].join("|")
 interface Payment { id: string; amount: number; paidOn: string; reference: string | null; batchId: string | null }
 
 const STATUS: Record<string, { color: string; bg: string; border: string; dot: string; label: string }> = {
@@ -98,6 +101,7 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
   const [showCancel,  setShowCancel]  = useState(false)
   const [showPayModal, setShowPayModal] = useState(false)
   const [showPopUpload, setShowPopUpload] = useState(false)
+  const [showReject, setShowReject] = useState(false)
   const [showAttachUpload, setShowAttachUpload] = useState(false)
   const [error, setError]  = useState("")
   const [remittanceNotice, setRemittanceNotice] = useState("")
@@ -199,6 +203,11 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
     onSuccess: (r: any) => { invalidate(); qc.invalidateQueries({ queryKey: ["ap-cancelled-with-journal"] }); setShowCancel(false); setSelected(r.data?.data ?? r.data) },
   })
 
+  const rejectBill = useMutation({
+    mutationFn: (reason: string) => apiClient.post(`/api/v1/ap/bills/${selected?.id}/reject`, { reason }),
+    onSuccess: r => { invalidate(); setShowReject(false); setSelected((r.data?.data ?? r.data) as Bill) },
+  })
+
   const uploadPop = useMutation({
     mutationFn: () => apiClient.post(`/api/v1/ap/bills/${selected?.id}/pop`, { fileBase64: popFile, fileName: popName }),
     onSuccess: (r: any) => { invalidate(); setShowPopUpload(false); setPopFile(""); setPopName(""); setSelected(r.data?.data ?? r.data) },
@@ -271,7 +280,7 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
       {/* Toolbar */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          {["", "DRAFT", "APPROVED", "OVERDUE", "PAID", "CANCELLED"].map(s => {
+          {["", "DRAFT", "REJECTED", "APPROVED", "OVERDUE", "PAID", "CANCELLED"].map(s => {
             const cfg = STATUS[s]; const active = statusFilter === s
             return (
               <button key={s} onClick={() => setStatus(s)}
@@ -501,14 +510,17 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
 
             {error && <div style={{ marginBottom: 12, padding: "10px 14px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text)" }}>{error}</div>}
 
+            <BillHistory id={selected.id} state={billState(selected)} />
+            <WhoActsNext kind="bills" id={selected.id} state={billState(selected)} />
+
             {/* Actions */}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {selected.status === "DRAFT" && <>
+              {["DRAFT", "REJECTED"].includes(selected.status) && <>
                 <button onClick={() => { setShowEdit(true); setForm({ supplierName: selected.supplierName, billNumber: selected.billNumber, billDate: selected.billDate, dueDate: selected.dueDate, category: selected.category, description: selected.description, amount: String(selected.amount), vatAmount: String(selected.vatAmount), notes: selected.notes ?? "", projectId: selected.projectId ?? "", projectBudgetLineId: selected.projectBudgetLineId ?? "" }); setError("") }}
                   style={{ ...btnS, fontSize: 12, padding: "8px 12px" }}><Edit3 size={12} /> Edit</button>
                 {canApprove && <button onClick={() => setShowApprove(true)}
                   style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px", background: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)", border: "1px solid var(--hf-success-border)", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
-                  <CheckCircle size={14} /> Approve bill
+                  <CheckCircle size={14} /> {selected.status === "REJECTED" ? "Approve after all" : "Approve bill"}
                 </button>}
               </>}
               {canApprove && selected.status === "SECOND_APPROVAL" && (
@@ -516,6 +528,9 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
                   style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px", background: "var(--hf-violet-soft)", color: "var(--hf-violet-text)", border: "1.5px solid var(--hf-violet-border)", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
                   <CheckCircle size={14} /> Give second approval
                 </button>
+              )}
+              {canApprove && ["DRAFT", "SECOND_APPROVAL"].includes(selected.status) && (
+                <button type="button" className="hf-btn secondary" onClick={() => { rejectBill.reset(); setShowReject(true) }}>Reject</button>
               )}
               {canPay && PAYABLE.includes(selected.status) && !selected.batchId && !selected.cancelWaiting && (
                 <button onClick={() => setShowPayModal(true)}
@@ -540,6 +555,8 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
           </div>
         </div>
       )}
+
+      {selected && showReject && <RejectBillModal bill={selected} busy={rejectBill.isPending} error={rejectBill.error} onReject={reason => rejectBill.mutate(reason)} onClose={() => setShowReject(false)} />}
 
       {/* Create / Edit bill modal */}
       {(showCreate || showEdit) && (
