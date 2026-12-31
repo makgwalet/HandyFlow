@@ -24,6 +24,15 @@ The platform part is not "15 x R86": the first five people are free and the othe
 
 ## 3. The rule
 
+**Approved on 31 December 2026 and built (V1547, `PlatformSeats`).** One thing differs from this text: nobody has to be *named*. Who holds a seat follows from the work, so that no second list has to be kept:
+
+| Module | Holds a seat |
+|---|---|
+| Internal Audit | On the team of an audit in Fieldwork or Reporting on the last day of the month |
+| Audit Firm | An active member of the firm, except a read-only inspector |
+| Collections Agency | An active collector; one that is linked to no user is charged by the module but cannot be left out of the platform seats |
+| Recruitment Agency | Added or moved an application, placement or interview, or wrote to a client or candidate, during the month |
+
 > An active person who holds a named seat in a module that charges per seat, and that the company pays for, is not counted as a platform seat.
 
 | Case | Result |
@@ -46,7 +55,9 @@ A company could name everybody as an auditor to avoid platform seats. That costs
 
 Included seats are the exception. A firm with free places in its tier could name office staff there. Those places are paid for, so this is acceptable.
 
-## 5. How to build it
+## 5. How it was planned
+
+Built as `shared.UsageMeter` (with `seats()`) and `shared.SeatCount`; `docs/billing/BILLING_ENGINE.md` says how it works now. History: each month's reading keeps the user IDs, the tier and the price, and the invoice says how many people are left out and by which module. A change during a month is in the module's own history (team of an audit, members of the firm, collectors) and in the billing history.
 
 No new table of seat entitlements. It would repeat what the modules and `tenant_module_subscriptions` already hold, and the two could disagree (common rule 1).
 
@@ -55,7 +66,7 @@ No new table of seat entitlements. It would repeat what the modules and `tenant_
 3. The month's result is kept in `billing_meter_readings` with the number left out per module, so an invoice can be explained later.
 4. The invoice says it: "Extra seats: 7 in use, 5 included (15 people are covered by Auditor Practice)".
 
-**Needed first:** named auditors (Internal Audit) and named recruiters (Recruitment Agency), and collectors linked to their user.
+**Still to do:** link every collector to a user when there is one; the build check on seat prices of section 4.
 
 ## 6. Examples (Starter plan, 5 seats included, extra seat R129)
 
@@ -72,4 +83,4 @@ Every row in section 3; a person in another company with the same email; the own
 
 ## 8. Decision for the owner
 
-Approve the rule in section 3. If not, the prices of the four seat-priced modules should come down, because their customers pay twice.
+Approved on 31 December 2026. Without the rule the prices of the four seat-priced modules would have to come down, because their customers would pay twice.

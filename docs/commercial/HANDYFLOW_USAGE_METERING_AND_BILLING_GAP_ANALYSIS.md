@@ -3,6 +3,14 @@
 31 December 2026, read from the code at commit `920696656`. Read only: nothing was changed or run against customer data.
 Paths are under `platform/src/main/java/za/co/handyflow/platform`.
 
+**Built later the same day (V1547): steps 1 to 6 of section 6.** `docs/billing/BILLING_ENGINE.md`, *Counting usage*, says how it works now. What follows describes the code before that.
+
+| Gap | Now |
+|---|---|
+| G1 to G4, G6 to G11 | Closed. Auditors and recruiters are counted by the work they did instead of being named; the job runs just after the month instead of at 23:30 on its last day |
+| G5, the last month | Closed for a module that is given up. A company that leaves altogether gets no closing invoice by itself: its numbers stay visible under *Usage counted* |
+| G12, storage and messages | Open |
+
 ## 1. Summary
 
 - The billing engine can calculate extra units, but **no module's units are counted for it**. A tier with "+R20 a client" charges the base price only.

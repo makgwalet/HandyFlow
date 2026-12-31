@@ -43,6 +43,7 @@ public class MonthlyBillingRun {
     private final SubscriptionInvoices invoices;
     private final BillingSettings settings;
     private final PlatformStaffFacade staff;
+    private final UsageCounting counting;
 
     @Scheduled(cron = "0 0 6 1-5 * *", zone = "Africa/Johannesburg")
     public void scheduled() {
@@ -54,6 +55,8 @@ public class MonthlyBillingRun {
         int made = 0, sent = 0, nothing = 0;
         BigDecimal total = BigDecimal.ZERO;
         List<String> failed = new ArrayList<>();
+        try { counting.run(month.minusMonths(1)); }   // only what is still missing, for example after a night without a server
+        catch (RuntimeException e) { log.error("[BILLING] usage could not be counted before the run of {}", month, e); }   // a company that needs its number gets no invoice, the others do
         for (UUID tenant : jdbc.queryForList(WHO_SQL, UUID.class, month.atDay(1))) {
             try {
                 InvoiceEngine.Made m = engine.monthly(tenant, month, InvoiceEngine.Actor.SYSTEM);
@@ -74,6 +77,19 @@ public class MonthlyBillingRun {
         if (made > 0 || !failed.isEmpty() || engine.today().getDayOfMonth() == 1) tell(s);
         log.info("[BILLING] {}: {} made, {} sent, {} with nothing to charge, {} failed", month, made, sent, nothing, failed.size());
         return s;
+    }
+
+    /** After the 5th nobody tries again, so a company without its invoice because a number is missing is named every Monday until it is solved. */
+    @Scheduled(cron = "0 30 6 6-31 * MON", zone = "Africa/Johannesburg")
+    public void remind() { lease.runExclusively(LEASE + "-reminder", Duration.ofMinutes(30), () -> waiting(YearMonth.from(engine.today()))); }
+
+    List<String> waiting(YearMonth month) {
+        List<String> out = new ArrayList<>();
+        for (UUID tenant : jdbc.queryForList(WHO_SQL, UUID.class, month.atDay(1))) {
+            try { counting.requireCounted(tenant, month.minusMonths(1)); } catch (HandyFlowException e) { out.add(name(tenant) + ": " + e.getMessage()); }
+        }
+        if (!out.isEmpty()) staff.tell("BILLING_RUN_FAILED", out.size() + (out.size() == 1 ? " company still has" : " companies still have") + " no invoice for " + month.format(InvoiceLines.MONTH), String.join("; ", out.subList(0, Math.min(20, out.size()))), null);
+        return out;
     }
 
     private void tell(Summary s) {

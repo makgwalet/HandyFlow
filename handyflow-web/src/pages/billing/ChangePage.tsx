@@ -32,7 +32,7 @@ export function ChangePage() {
     <section className="hf-bill-panel">
       <StepHeading>{title}</StepHeading>
       <Loaded query={preview} what="the price">{r => {
-        const later = r.changes.find(c => c.status === 'SCHEDULED'), seats = r.impact.find(i => i.kind === 'SEATS')
+        const later = r.changes.find(c => c.status === 'SCHEDULED'), seats = r.impact.find(i => i.kind === 'SEATS'), units = r.impact.find(i => i.kind === 'UNITS')
         return (
           <>
             <p style={{ marginBottom: 14 }}>
@@ -41,6 +41,7 @@ export function ChangePage() {
                 : 'Starts as soon as you confirm.'}
             </p>
             {seats && <Notice tone={seats.limit !== null && seats.used > seats.limit ? 'warn' : 'info'}><span>{seats.limit === null ? `You have ${plural(seats.used, 'person', 'people')}. This plan has no limit.` : seats.used > seats.limit ? `You have ${plural(seats.used, 'person', 'people')} and this plan includes ${seats.limit}. The others are charged as extra people; nobody loses access.` : `You have ${plural(seats.used, 'person', 'people')}. This plan includes ${seats.limit}.`}</span></Notice>}
+            {units && units.limit !== null && <Notice tone={units.used > units.limit ? 'warn' : 'info'}><span>You have {units.used.toLocaleString('en-ZA')} {units.unit}. This tier includes {units.limit.toLocaleString('en-ZA')}.{units.extra ? ` The others cost ${rand(units.extra.incVat)} a month incl. VAT, counted at the end of each month and added to the next invoice. That is not in the price below.` : ''}{units.used > units.limit && !units.extra ? ' You can go on working with the ones above it.' : ''}</span></Notice>}
             <MoneyTable result={r} vatPercent={catalogue.data?.vatPercent} />
 
             {adding && canManage && (

@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.invoicing.InvoiceEngine.Actor;
 import za.co.handyflow.platform.billing.invoicing.SubscriptionInvoices;
+import za.co.handyflow.platform.billing.invoicing.UsageCounting;
 import za.co.handyflow.platform.shared.ApiResponse;
 
 import java.math.BigDecimal;
@@ -31,6 +32,7 @@ import java.util.UUID;
 public class AdminInvoiceController {
 
     private final SubscriptionInvoices invoiceService;
+    private final UsageCounting counting;
 
     // ── Invoice list ──────────────────────────────────────────────────────────
 
@@ -150,6 +152,21 @@ public class AdminInvoiceController {
         invoiceService.recordActiveWorkers(slug, YearMonth.parse(req.month()), req.count(), me());
         return ResponseEntity.ok(ApiResponse.success("Recorded", null));
     }
+
+    @GetMapping("/billing/usage")
+    @PreAuthorize("hasAuthority('ADMIN_BILLING_READ')")
+    @Operation(summary = "What was counted for each company and module in a month, missing numbers first")
+    public ResponseEntity<ApiResponse<List<UsageCounting.Reading>>> usage(@RequestParam YearMonth month) { return ResponseEntity.ok(ApiResponse.success(counting.list(month))); }
+
+    @PutMapping("/tenants/{slug}/usage")
+    @PreAuthorize("hasAuthority('ADMIN_INVOICE_MANAGE')")
+    @Operation(summary = "Enter a number that could not be counted. Refused when it is on an invoice")
+    public ResponseEntity<ApiResponse<Void>> enterUsage(@PathVariable String slug, @Valid @RequestBody UsageRequest r) {
+        counting.enter(slug, r.moduleKey(), YearMonth.parse(r.month()), r.count(), me());
+        return ResponseEntity.ok(ApiResponse.success("Recorded", null));
+    }
+
+    public record UsageRequest(@jakarta.validation.constraints.NotBlank @Size(max = 50) String moduleKey, @NotNull @Pattern(regexp = "\\d{4}-(0[1-9]|1[0-2])") String month, @NotNull @jakarta.validation.constraints.PositiveOrZero Integer count) {}
 
     /** @param amount empty = the whole balance */
     public record PaymentRequest(BigDecimal amount, @Pattern(regexp = "EFT|CARD|DEBIT_ORDER|OTHER") String method, @Size(max = 100) String reference, LocalDate receivedOn) {}

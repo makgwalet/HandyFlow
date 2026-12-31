@@ -49,14 +49,16 @@ public class InvoiceEngine {
     private final BillingSettings settings;
     private final PlatformStaffFacade staff;
     private final Clock clock;
+    private final UsageCounting counting;
 
-    /** The draft invoice for a month. Refuses with INVOICE_EXISTS when the company has one. */
+    /** The draft invoice for a month. Refuses with INVOICE_EXISTS when the company has one, and with USAGE_MISSING when last month was not counted. */
     public Made monthly(UUID tenant, YearMonth month, Actor by) {
         return tx.execute(s -> {
             lock(tenant);
             List<String> already = jdbc.queryForList("SELECT invoice_number FROM billing_invoices WHERE tenant_id = ? AND kind = 'MONTHLY' AND period_start = ? AND status <> 'VOID'",
                     String.class, tenant, month.atDay(1));
             if (!already.isEmpty()) throw exists(already.get(0));
+            counting.requireCounted(tenant, month.minusMonths(1));
             return save(tenant, "MONTHLY", month.atDay(1), null, InvoiceLines.monthly(reader.forMonth(tenant, month), month), by);
         });
     }

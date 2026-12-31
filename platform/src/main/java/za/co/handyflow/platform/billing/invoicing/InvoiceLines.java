@@ -25,9 +25,10 @@ public final class InvoiceLines {
 
     private InvoiceLines() {}
 
-    /** The invoice for a month: that month in advance, last month's extra workers, and anything started or upgraded since that was not charged. */
+    /** The invoice for a month: that month in advance, last month's extra units and workers, and anything started or upgraded since that was not charged. */
     public static List<BillingLine> monthly(BillingState s, YearMonth month) {
         List<BillingLine> lines = new ArrayList<>(recurring(s, month, false));
+        s.counted().forEach(c -> units(c, lines));
         workers(s.workers(), month.minusMonths(1), lines);
         lines.addAll(owed(s, month.plusMonths(1).atDay(1)));
         return lines;
@@ -62,7 +63,7 @@ public final class InvoiceLines {
         Units seats = s.seats();
         if (seats != null && seats.unitPrice() != null) {
             int extra = InvoiceMath.extra(seats.used(), seats.included());
-            if (extra > 0) lines.add(BillingLine.full(Kind.SEATS, null, null, "Extra seats (" + seats.used() + " in use, " + seats.included() + " included)", extra,
+            if (extra > 0) lines.add(BillingLine.full(Kind.SEATS, null, null, "Extra seats (" + seats.used() + " in use, " + seats.included() + " included" + (seats.note() == null ? "" : "; " + seats.note()) + ")", extra,
                     seats.unitPrice(), seats.unitPrice().multiply(BigDecimal.valueOf(extra)), Every.MONTH, first, next, null));
         }
         return lines;
@@ -99,6 +100,16 @@ public final class InvoiceLines {
 
     static String days(LocalDate from, LocalDate start, LocalDate end) {
         return ChronoUnit.DAYS.between(from, end) + " of " + ChronoUnit.DAYS.between(start, end) + " days";
+    }
+
+    /** Never discounted, and always a line of its own beside the tier. */
+    private static void units(BillingState.Counted c, List<BillingLine> lines) {
+        int extra = InvoiceMath.extra(c.used(), c.included());
+        LocalDate first = c.month().atDay(1), next = c.month().plusMonths(1).atDay(1);
+        BigDecimal due = InvoiceMath.prorate(c.unitPrice().multiply(BigDecimal.valueOf(extra)), c.from(), first, next);
+        if (due.signum() == 0) return;
+        lines.add(BillingLine.full(Kind.UNITS, c.moduleKey(), c.tierCode(), c.name() + ": extra " + c.units() + " in " + c.month().format(MONTH) + " (" + c.used() + " counted, " + c.included() + " included" + (c.from().isAfter(first) ? ", " + days(c.from(), first, next) : "") + ")",
+                extra, c.unitPrice(), due, Every.ONCE, first, next, c.id()));
     }
 
     private static void workers(Units w, YearMonth month, List<BillingLine> lines) {

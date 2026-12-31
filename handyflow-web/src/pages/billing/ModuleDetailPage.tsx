@@ -87,6 +87,7 @@ function Detail({ m, s, trialDays, mine }: { m: SoldModule; s: Standing; trialDa
                 <h3>{t.name}{s.tier === t.code && held ? ' (yours)' : ''}</h3>
                 {t.monthly ? <Price money={t.monthly} /> : <span className="hf-bill-muted">Price arranged with HandyFlow</span>}
                 {t.annual && <span className="hf-bill-muted">or {rand(t.annual.incVat)} a year incl. VAT</span>}
+                {t.included != null && t.unitName && <span className="hf-bill-muted">{t.included.toLocaleString('en-ZA')} included ({t.unitName})</span>}
                 {t.unit && t.unitName && <span className="hf-bill-muted">One more {t.unitName}: {rand(t.unit.incVat)} incl. VAT</span>}
               </li>
             ))}

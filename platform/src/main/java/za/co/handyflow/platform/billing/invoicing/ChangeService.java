@@ -65,7 +65,10 @@ public class ChangeService {
         static Line of(BillingLine l) { return new Line(l.description(), l.gross().toPlainString(), l.discountAmount().toPlainString(), l.discountSource(), l.net().toPlainString()); }
     }
 
-    public record Impact(String kind, int used, Integer limit) {}
+    /** @param kind SEATS, or UNITS for what a module is priced by @param unit what is counted, for UNITS @param extra what the units above the limit cost a month, charged afterwards; null when nothing */
+    public record Impact(String kind, int used, Integer limit, String unit, Money extra) {
+        public Impact(String kind, int used, Integer limit) { this(kind, used, limit, null, null); }
+    }
 
     public record Step(UUID id, String kind, String moduleKey, String tier, String effectiveOn, String status) {}
 
@@ -90,6 +93,8 @@ public class ChangeService {
     private final SubscriptionEvents events;
     private final SchedulerLease lease;
     private final ObjectMapper json;
+    private final PlatformSeats seatCount;
+    private final ModuleUsage usage;
     private final Clock clock;
 
     // ── Preview and change ───────────────────────────────────────────────────────
@@ -287,9 +292,9 @@ public class ChangeService {
 
     private List<Impact> impact(UUID tenant, List<Step> steps, LocalDate today) {
         Step plan = steps.stream().filter(x -> InvoiceLines.PLATFORM.equals(x.moduleKey())).findFirst().orElse(null);
-        if (plan == null) return List.of();
+        if (plan == null) return steps.stream().filter(x -> x.tier() != null && !Kind.REMOVE_MODULE.name().equals(x.kind())).map(x -> usage.impact(tenant, x.moduleKey(), x.tier())).filter(java.util.Objects::nonNull).toList();
         List<Integer> limit = jdbc.queryForList(BillingStateReader.INCLUDED_SEATS_SQL, Integer.class, plan.tier(), today);
-        return List.of(new Impact("SEATS", jdbc.queryForObject("SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE'", Integer.class, tenant), limit.isEmpty() ? null : limit.get(0)));
+        return List.of(new Impact("SEATS", seatCount.now(tenant).billable(), limit.isEmpty() ? null : limit.get(0)));
     }
 
     private InvoiceMath.Totals totals(List<BillingLine> lines) { return InvoiceMath.totals(lines, reader.vatFraction()); }

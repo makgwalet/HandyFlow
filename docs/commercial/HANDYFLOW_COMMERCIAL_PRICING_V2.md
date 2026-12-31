@@ -46,7 +46,7 @@ External Audit has no extra price: a company that needs one more audit moves up 
 
 | Module | Counts | Does not count |
 |---|---|---|
-| Internal Audit | A person named as an auditor in the module | The owner or an administrator who only has the rights; people who answer findings; committee members |
+| Internal Audit | A person on the team of an audit that is in Fieldwork or Reporting on the last day of the month | The owner or an administrator who only has the rights; people who answer findings; committee members |
 | External Audit | An engagement, on the day it is started, for one financial period. 12 months back from the invoice | Planned engagements; reopening one for corrections; outside auditors |
 | Accountant | A client whose stage is Active, Onboarding or Offboarding on the last day of the month | Paused and closed clients, archived clients |
 | Auditor Practice | An active firm member | Read-only inspectors; client contacts |
@@ -54,8 +54,8 @@ External Audit has no extra price: a company that needs one more audit moves up 
 | Collections Agency | An active collector | Creditor clients, debtors, portal users |
 | Debt Collection | A case that was open on the last day of the month | Settled, written off and closed cases. Disputed and handed-over cases do count: they are still managed |
 | Legal / Compliance | A legal entity with status Active | Dormant, dissolved and sold ones |
-| Payroll Bureau | A different employee with a payslip in a finalised run with a pay date in the month, once however often paid | Reversed runs, employees not paid |
-| Recruitment Agency | A person named as a recruiter in the module | The owner or an administrator who only has the rights; candidates; client contacts |
+| Payroll Bureau | A different employee with a payslip in a run that was finalised in the month, once however often paid | Reversed runs, employees not paid |
+| Recruitment Agency | A person who worked on an application, placement, interview, client or candidate during the month | The owner or an administrator who only has the rights; candidates; client contacts |
 
 ## 4. Rules for every module
 
@@ -100,9 +100,9 @@ Two months free (pay 10, get 12) is in the price book for the platform plans as 
 | 1 | Hide all ten until they have an approved price | Yes. Selling only: access, trials, records and invoices stay | V1545 |
 | 2 | Accept the prices in section 1 as proposals to test | Yes, as pilot prices. No change for existing customers without an approved plan and notice | Recorded, not approved |
 | 3 | Audit Readiness: A or B | **Open.** Recommendation: B | |
-| 4 | Discounts on extra units | None. The invoice shows them apart from the discounted base | With the metering |
+| 4 | Discounts on extra units | None. The invoice shows them apart from the discounted base | Built (V1547) |
 | 5 | The two new names | Yes: Audit Readiness, Audit Firm. Keys stay | V1545 |
-| 6 | Module-paid seat not charged again | Yes, as one central rule with a history | With the metering |
+| 6 | Module-paid seat not charged again | Yes, as one central rule with a history | Built (V1547) |
 | 7 | Is Zeta Earthmoving a test company, and the three trials tests? | Zeta Earthmoving: yes, a test company. The three trials: **open** | |
 | 8 | Existing customers keep their module price until a date with written notice | Yes | V1546 |
 

@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * What a business has used. Report mode: nothing here blocks anything. Seats are the active people plus invitations
- * still waiting (they hold a seat until accepted, cancelled or expired). Suspended people do not count. Everyone in
+ * still waiting (they hold a seat until accepted, cancelled or expired), without those whose seat in a module is paid for ({@code SeatCount}). Suspended people do not count. Everyone in
  * the users table is internal staff; client and portal people live elsewhere and are not counted.
  */
 @Slf4j
@@ -29,6 +29,9 @@ public class UsageService {
     private final JdbcTemplate jdbc;
     /** The tier and its limits. */
     private final EntitlementSource entitlements;
+    /** Optional so a service built by hand in a test still works. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SeatCount seatCount;
 
     public record Meter(long used, Integer limit, Integer percent, String level) {}
 
@@ -52,7 +55,7 @@ public class UsageService {
         Long quoted = single("SELECT count(*) FROM usage_events WHERE tenant_id = ? AND metric = ? AND period = ?",
                 Long.class, tenantId.getValue(), QUOTES, period);
         long qts = quoted == null ? 0 : quoted;
-        Long active = single("SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND member_type <> 'WORKER'", Long.class, tenantId.getValue());
+        Long active = people(tenantId.getValue());
         Long invited = single("SELECT count(*) FROM user_invitations WHERE tenant_id = ? AND status = 'PENDING' AND expires_at > now()",
                 Long.class, tenantId.getValue());
         long inv = issued == null ? 0 : issued, act = active == null ? 0 : active, pend = invited == null ? 0 : invited;
@@ -84,7 +87,9 @@ public class UsageService {
         boolean current = month.equals(java.time.YearMonth.from(today));
         java.util.function.Function<String, Long> events = metric -> single("SELECT count(*) FROM usage_events WHERE tenant_id = ? AND metric = ? AND period = ?", Long.class, t, metric, period);
         // People are counted now; nobody recorded how many there were in an earlier month.
-        Long seats = !current ? null : single("SELECT (SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND member_type <> 'WORKER') + (SELECT count(*) FROM user_invitations WHERE tenant_id = ? AND status = 'PENDING' AND expires_at > now())", Long.class, t, t);
+        Long seats = !current ? null : people(t);
+        Long invited = seats == null ? null : single("SELECT count(*) FROM user_invitations WHERE tenant_id = ? AND status = 'PENDING' AND expires_at > now()", Long.class, t);
+        if (seats != null && invited != null) seats += invited;
         Long workers = single("SELECT COALESCE((SELECT quantity FROM billing_meter_readings WHERE tenant_id = ? AND meter = 'ACTIVE_WORKERS' AND period = ?), (SELECT NULLIF(count(DISTINCT d.membership_id), 0) FROM worker_activity_days d JOIN users u ON u.id = d.membership_id AND u.member_type = 'WORKER' WHERE d.tenant_id = ? AND d.day >= ? AND d.day <= ?))",
                 Long.class, t, period, t, java.sql.Date.valueOf(month.atDay(1)), java.sql.Date.valueOf(month.atEndOfMonth()));
         return new Meters(period, current, plan.usageTier(), List.of(
@@ -95,6 +100,13 @@ public class UsageService {
                 // Files and messages are kept by many modules and nobody adds them up yet. Saying nothing is better than saying zero.
                 line("STORAGE_MB", "File storage", "MB", null, null, null, false),
                 line("MESSAGES", "Emails and SMS", "messages", null, null, null, true)));
+    }
+
+    /** Active people, without those whose seat in a module is paid for: the same number as on the invoice. */
+    private Long people(java.util.UUID tenant) {
+        if (seatCount == null) return single("SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND member_type <> 'WORKER'", Long.class, tenant);
+        try { return (long) seatCount.now(tenant).billable(); }
+        catch (RuntimeException e) { log.warn("[USAGE] seats not counted for tenant={}: {}", tenant, e.getMessage()); return null; }
     }
 
     private static LocalDate today(boolean current, LocalDate today) { return current ? today : null; }

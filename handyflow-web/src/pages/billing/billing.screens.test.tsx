@@ -17,7 +17,7 @@ const refuse = (status: number, errorCode: string, message: string) => Promise.r
 beforeEach(() => {
   useAuthStore.setState({ user: { permissions: ['BILLING_READ', 'BILLING_MANAGE'] } as never })
   answers = {
-    '/billing/catalogue': sample.catalogue, '/billing/marketplace': sample.marketplace, '/billing/overview': sample.overview, '/usage/meters': sample.usage, '/billing/documents': sample.documents,
+    '/billing/catalogue': sample.catalogue, '/billing/marketplace': sample.marketplace, '/billing/overview': sample.overview, '/usage/meters': sample.usage, '/billing/module-usage': sample.moduleUsage, '/billing/documents': sample.documents,
     '/billing/history': sample.history, '/billing/details': sample.details, '/billing/card': { available: false, method: null }, '/cancel-preview': sample.impact, '/activation-preview': { trialEndsAt: '2027-03-12T08:00:00Z' },
   }
   previews = { REMOVE_MODULE: sample.removal, ADD_MODULE: sample.adding, CHANGE_PLAN: sample.planUp }
@@ -144,6 +144,20 @@ describe('applications', () => {
 })
 
 describe('usage and plan', () => {
+  it('usage: shows what an application uses, what it costs and a cheaper tier, and says so when it is not known', async () => {
+    show('/billing/usage'); await screen.findByText('Applications priced by what you use')
+    expect(text()).toContain('75 active clients'); expect(text()).toMatch(/55 extra ones: R\s?1 265.00 a month incl. VAT if it is the same at the end of the month/)
+    expect(text()).toMatch(/Growth would cost R\s?470.35 less a month/)
+    expect(screen.getByRole('link', { name: 'See what it costs' }).getAttribute('href')).toBe('/billing/change?kind=CHANGE_TIER&module=accountant&tier=GROWTH')
+    expect(text()).toContain('Not knownWe could not count this just now.'); expect(text()).toContain('1 managed caseShown for information. Nothing is charged for it.')
+  })
+
+  it('a tier that includes less says what the others will cost, outside the price', async () => {
+    previews.CHANGE_TIER = { ...sample.adding, impact: [{ kind: 'UNITS', used: 23, limit: 20, unit: 'active clients', extra: { exVat: '60.00', vat: '9.00', incVat: '69.00' } }] }
+    show('/billing/change?kind=CHANGE_TIER&module=fuel&tier=ENTRY'); await screen.findByText(/You have 23 active clients/)
+    expect(text()).toMatch(/This tier includes 20. The others cost R\s?69.00 a month incl. VAT, counted at the end of each month/)
+  })
+
   it('a meter that nobody measures is not shown as zero', async () => {
     show('/billing/usage')
     const storage = (await screen.findByRole('heading', { name: 'File storage' })).closest('li')!

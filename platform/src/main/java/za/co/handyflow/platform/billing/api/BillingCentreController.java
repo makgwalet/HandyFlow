@@ -14,12 +14,14 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.invoicing.BillingRecords;
 import za.co.handyflow.platform.billing.invoicing.Marketplace;
+import za.co.handyflow.platform.billing.invoicing.ModuleUsage;
 import za.co.handyflow.platform.billing.invoicing.SubscriptionCatalogue;
 import za.co.handyflow.platform.billing.invoicing.SubscriptionInvoices;
 import za.co.handyflow.platform.identity.TenantBillingDetails;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 
+import java.util.List;
 import java.util.UUID;
 
 /** What the Billing and Marketplace screens read. Changing the subscription itself is in {@link BillingChangesController}. The company always comes from the token. */
@@ -35,6 +37,7 @@ public class BillingCentreController {
 
     private final SubscriptionCatalogue catalogue;
     private final Marketplace marketplace;
+    private final ModuleUsage usage;
     private final BillingRecords records;
     private final SubscriptionInvoices invoices;
     private final TenantBillingDetails details;
@@ -51,6 +54,11 @@ public class BillingCentreController {
     public ResponseEntity<ApiResponse<Marketplace.View>> marketplace() {
         return ResponseEntity.ok(ApiResponse.success(marketplace.of(tenant())));
     }
+
+    @GetMapping("/module-usage")
+    @PreAuthorize("hasAuthority('BILLING_READ')")
+    @Operation(summary = "What our company uses of each module now, what that costs above its tier, and a cheaper tier when there is one")
+    public ResponseEntity<ApiResponse<List<ModuleUsage.Usage>>> moduleUsage() { return ResponseEntity.ok(ApiResponse.success(usage.of(tenant()))); }
 
     @GetMapping("/history")
     @PreAuthorize("hasAuthority('BILLING_READ')")

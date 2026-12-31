@@ -1,5 +1,5 @@
 // Sample answers of the server for the component tests and the browser tests (e2e/). One company, 10 February 2027. Not used by the app.
-import type { BillingDocument, Catalogue, ChangeResult, Details, HistoryEvent, Marketplace, Money, Overview, Page, RemovalImpact, SoldModule, Standing, Usage } from './billing.api'
+import type { BillingDocument, Catalogue, ChangeResult, Details, HistoryEvent, Marketplace, Money, Overview, Page, RemovalImpact, SoldModule, Standing, Usage, ModuleUsage } from './billing.api'
 
 const cents = (n: number) => n.toFixed(2)
 export const money = (exVat: number, reason: string | null = null): Money => ({ exVat: cents(exVat), vat: cents(Math.round(exVat * 15) / 100), incVat: cents(exVat + Math.round(exVat * 15) / 100), reason })
@@ -57,6 +57,14 @@ export const overview: Overview = {
     { description: 'Task Management', gross: '149.00', discount: '7.45', discountSource: 'VOLUME:3 modules', net: '141.55' }] },
   changes: [{ id: 'c-clinic', kind: 'REMOVE_MODULE', moduleKey: 'clinic', tier: null, effectiveOn: '2027-03-01' }],
 }
+
+const extra = (exVat: string, incVat: string) => ({ exVat, vat: (Number(incVat) - Number(exVat)).toFixed(2), incVat })
+export const moduleUsage: ModuleUsage[] = [
+  { moduleKey: 'accountant', name: 'Accounting Practice', unit: 'active client', units: 'active clients', used: 75, included: 20, percent: 375, tierName: 'Entry', unitPrice: extra('20.00', '23.00'), extra: extra('1100.00', '1265.00'),
+    cheaper: { tierCode: 'GROWTH', tierName: 'Growth', monthly: extra('1190.00', '1368.50'), saves: extra('409.00', '470.35') } },
+  { moduleKey: 'legalcompliance', name: 'Legal', unit: 'legal entity', units: 'legal entities', used: null, included: 3, percent: null, tierName: 'Growth', unitPrice: extra('290.00', '333.50'), extra: null, cheaper: null },
+  { moduleKey: 'debtcollection', name: 'Debt Collection', unit: 'managed case', units: 'managed cases', used: 1, included: null, percent: null, tierName: null, unitPrice: null, extra: null, cheaper: null },
+]
 
 export const usage: Usage = { period: '2027-02', current: true, tier: 'GROWTH', lines: [
   { key: 'SEATS', label: 'People', unit: 'people', used: 12, limit: 20, percent: 60, level: 'NONE', forecast: null, monthly: false },

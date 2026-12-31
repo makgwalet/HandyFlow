@@ -22,6 +22,9 @@ class SubscriptionQueryFacadeImpl implements SubscriptionQueryFacade {
     private final TrialSettings trial;
     private final SubscriptionRepository subscriptionRepository;
     private final PlanRepository planRepository;
+    /** Optional so a service built by hand in a test still works. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SeatCount seatCount;
 
     @Transactional(readOnly = true)
     @Override
@@ -71,7 +74,9 @@ class SubscriptionQueryFacadeImpl implements SubscriptionQueryFacade {
         Subscription sub = subscriptionRepository.findByTenantId(tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Subscription", tenantId.toString()));
-        return sub.getPlan().getMaxUsers();
+        int most = sub.getPlan().getMaxUsers();
+        // Somebody whose seat in a module is paid for does not use up a place in the plan (V1547).
+        return most < 0 || seatCount == null ? most : most + seatCount.now(tenantId.getValue()).covered();
     }
 
     private PlanResponse toPlanResponse(Plan plan) {

@@ -105,7 +105,8 @@ class UsageServiceTest {
     @Test
     void aMeterThatNobodyMeasuresHasNoNumber() {
         answer("SELECT count(*) FROM usage_events", Long.class, 9L);
-        answer("SELECT (SELECT count(*) FROM users", Long.class, 4L);
+        answer("SELECT count(*) FROM users", Long.class, 4L);
+        answer("SELECT count(*) FROM user_invitations", Long.class, 0L);
         limits = Map.of("INVOICES_ISSUED", limit(50, false), "SEATS", limit(5, false));
 
         var m = service.meters(tenant, java.time.YearMonth.of(2027, 2), LocalDate.of(2027, 2, 14));

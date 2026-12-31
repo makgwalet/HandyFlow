@@ -1,6 +1,6 @@
 // src/pages/billing/billing.format.ts — how amounts, dates and states read. Pure, so it is tested without a screen.
 import type { ChipTone } from '../../components/ui/Chip'
-import type { ChangeRequest, HistoryEvent, Meter, ModuleState, RemovalImpact, SoldModule, Standing } from './billing.api'
+import type { ChangeRequest, HistoryEvent, Meter, ModuleState, RemovalImpact, SoldModule, Standing, ModuleUsage } from './billing.api'
 
 export const rand = (amount: string | number) => {
   const n = Number(amount)
@@ -116,6 +116,17 @@ export function lastMonths(now: Date, count = 6): string[] {
 }
 
 /** What to say below the bar. */
+/** What the number of a module means for the invoice, in the order a person asks it. */
+export function moduleUsageNotes(u: ModuleUsage): string[] {
+  if (u.used === null) return ['We could not count this just now. Please look again later.']
+  if (!u.tierName) return ['Shown for information. Nothing is charged for it.']
+  const out: string[] = [u.included === null ? `No limit in ${u.tierName}.` : `${u.tierName} includes ${u.included.toLocaleString('en-ZA')}.`]
+  if (u.extra && u.included !== null) out.push(`${plural(u.used - u.included, 'extra one', 'extra ones')}: ${rand(u.extra.incVat)} a month incl. VAT if it is the same at the end of the month.`)
+  else if (u.unitPrice) out.push(`One more than that costs ${rand(u.unitPrice.incVat)} a month incl. VAT.`)
+  else if (u.included !== null && u.used >= u.included) out.push('You can go on working. If you need more, look at the next tier.')
+  return out
+}
+
 export function meterNote(m: Meter, current: boolean): string {
   if (m.used === null) return m.key === 'SEATS' ? 'We only know how many people there are now.' : m.key === 'ACTIVE_WORKERS' ? 'No count was recorded for this month. Nothing is charged for it.' : 'We do not measure this yet. Nothing is charged for it.'
   const parts: string[] = []

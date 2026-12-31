@@ -1,7 +1,8 @@
 // src/pages/billing/UsagePage.tsx
 import { useState } from 'react'
-import { useUsage } from './billing.api'
-import { lastMonths, meterNote } from './billing.format'
+import { Link } from 'react-router-dom'
+import { useModuleUsage, useUsage, type ModuleUsage } from './billing.api'
+import { lastMonths, meterNote, moduleUsageNotes, rand } from './billing.format'
 import { ButtonLink, Loaded } from './parts'
 
 const monthText = (p: string) => new Date(`${p}-15T12:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -38,6 +39,38 @@ export function UsagePage() {
           })}
         </ul>
       )}</Loaded>
+      {period === months[0] && <Modules />}
     </>
+  )
+}
+
+/** Only for now: a past month is on its invoice. */
+function Modules() {
+  const usage = useModuleUsage()
+  return (
+    <Loaded query={usage} what="what your applications use">{list => list.length === 0 ? null : (
+      <section aria-labelledby="use-apps" style={{ marginTop: 22 }}>
+        <h2 id="use-apps">Applications priced by what you use</h2>
+        <p className="hf-bill-muted" style={{ marginBottom: 12 }}>Counted at the end of each month and charged on the next invoice. Nothing closes when you reach a number, and your tier never changes by itself.</p>
+        <ul className="hf-bill-cards">{list.map(u => <ModuleCard key={u.moduleKey} u={u} />)}</ul>
+      </section>
+    )}</Loaded>
+  )
+}
+
+function ModuleCard({ u }: { u: ModuleUsage }) {
+  const p = u.percent ?? 0, bar = u.used !== null && u.included !== null
+  return (
+    <li className="hf-bill-card">
+      <h3 style={{ margin: 0 }}>{u.name}</h3>
+      <p>{u.used === null ? <span className="hf-bill-big" style={{ fontSize: 18 }}>Not known</span> : <><span className="hf-bill-big">{n(u.used)}</span><span> {u.used === 1 ? u.unit : u.units}</span></>}</p>
+      {bar && (
+        <div className={`hf-bill-bar ${p >= 100 ? 'bad' : p >= 80 ? 'warn' : ''}`} role="meter" aria-label={`${u.name}, ${u.units}`} aria-valuemin={0} aria-valuemax={u.included!} aria-valuenow={Math.min(u.used!, u.included!)} aria-valuetext={`${n(u.used!)} of ${n(u.included!)}`}>
+          <span style={{ width: `${Math.min(100, p)}%` }} />
+        </div>
+      )}
+      {moduleUsageNotes(u).map(t => <p key={t} className="hf-bill-muted">{t}</p>)}
+      {u.cheaper && <p>{u.cheaper.tierName} would cost {rand(u.cheaper.saves.incVat)} less a month incl. VAT. <Link to={`/billing/change?${new URLSearchParams({ kind: 'CHANGE_TIER', module: u.moduleKey, tier: u.cheaper.tierCode })}`}>See what it costs</Link></p>}
+    </li>
   )
 }

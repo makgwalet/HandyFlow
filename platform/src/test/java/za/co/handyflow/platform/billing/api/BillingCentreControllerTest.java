@@ -39,6 +39,7 @@ class BillingCentreControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean SubscriptionCatalogue catalogue;
     @MockitoBean Marketplace marketplace;
+    @MockitoBean za.co.handyflow.platform.billing.invoicing.ModuleUsage usage;
     @MockitoBean BillingRecords records;
     @MockitoBean SubscriptionInvoices invoices;
     @MockitoBean TenantBillingDetails details;
@@ -47,15 +48,15 @@ class BillingCentreControllerTest {
     void onlyTheCatalogueIsPublic() throws Exception {
         when(catalogue.view()).thenReturn(new SubscriptionCatalogue.View("ZAR", "15", 30, List.of(), List.of()));
         mvc.perform(get(BASE + "/catalogue")).andExpect(status().isOk()).andExpect(jsonPath("$.data.vatPercent").value("15"));
-        for (String path : List.of("/marketplace", "/history", "/documents", "/details", "/credit-notes/" + SOME + "/pdf"))
+        for (String path : List.of("/marketplace", "/module-usage", "/history", "/documents", "/details", "/credit-notes/" + SOME + "/pdf"))
             mvc.perform(get(BASE + path)).andExpect(status().is4xxClientError());
-        verifyNoInteractions(marketplace, records, invoices, details);
+        verifyNoInteractions(marketplace, usage, records, invoices, details);
     }
 
     @Test @WithMockUser(authorities = "USER_READ")
     @DisplayName("A colleague without a billing right sees nothing here")
     void withoutARight() throws Exception {
-        for (String path : List.of("/marketplace", "/history", "/documents", "/details")) mvc.perform(get(BASE + path)).andExpect(status().isForbidden());
+        for (String path : List.of("/marketplace", "/module-usage", "/history", "/documents", "/details")) mvc.perform(get(BASE + path)).andExpect(status().isForbidden());
     }
 
     @Test @WithMockUser(authorities = "BILLING_READ")
@@ -64,6 +65,8 @@ class BillingCentreControllerTest {
         when(records.history(any(), anyInt(), anyInt())).thenReturn(new BillingRecords.Page<>(List.of(), 0));
         mvc.perform(get(BASE + "/history?tenantId=" + SOME)).andExpect(status().isOk());
         verify(records).history(TENANT, 0, 25);
+        mvc.perform(get(BASE + "/module-usage?tenantId=" + SOME)).andExpect(status().isOk());
+        verify(usage).of(TENANT);
         mvc.perform(put(BASE + "/details").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
         mvc.perform(post(BASE + "/changes/" + SOME + "/reason").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"x\"}")).andExpect(status().isForbidden());
         when(invoices.creditNotePdfForCompany(TENANT, SOME)).thenThrow(new HandyFlowException("Not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));

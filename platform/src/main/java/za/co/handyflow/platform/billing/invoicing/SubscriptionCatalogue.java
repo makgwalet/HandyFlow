@@ -26,8 +26,8 @@ public class SubscriptionCatalogue {
 
     static final String SEAT = BillingStateReader.SEAT, WORKER = BillingStateReader.WORKER;
 
-    /** @param monthly null when the price is arranged with HandyFlow @param unit price of one more, or null */
-    public record Tier(String code, String name, Money monthly, Money annual, String unitName, Money unit) {}
+    /** @param monthly null when the price is arranged with HandyFlow @param unit price of one more a month, or null @param included how many are in the price; null = no limit or not counted */
+    public record Tier(String code, String name, Money monthly, Money annual, String unitName, Money unit, Integer included) {}
 
     /** @param reason why someone who has the other module may want this one, or null */
     public record Link(String key, String name, String reason) {}
@@ -102,7 +102,7 @@ public class SubscriptionCatalogue {
         return offers.getOrDefault(addOn, List.of()).stream().filter(o -> o.tierCode().equals(tier)).findFirst().map(o -> money(o.unitAmount())).orElse(null);
     }
 
-    private Tier tier(Offer o) { return new Tier(o.tierCode(), o.tierName(), money(o.monthly()), money(o.annual()), o.unitName(), money(o.unitAmount())); }
+    private Tier tier(Offer o) { return new Tier(o.tierCode(), o.tierName(), money(o.monthly()), money(o.annual()), o.unitName(), money(o.unitAmount()), o.unitsIncluded()); }
 
     /** Works-with is true both ways; the reason belongs to the module that is looked at. */
     private static List<Link> linksOf(String key, String kind, List<LinkRow> links, Map<String, String> names) {

@@ -7,6 +7,7 @@ import {
   AlertTriangle, RefreshCw, Search,
 } from 'lucide-react'
 import { PaymentsToHandle } from './PaymentsToHandle'
+import { UsageCounts } from './UsageCounts'
 
 const fmtR    = (n: any) => n != null ? `R ${Number(n).toLocaleString('en-ZA', { minimumFractionDigits: 2 })}` : '—'
 const fmtDate = (d: any) => d ? new Date(d).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
@@ -220,6 +221,7 @@ export function AdminInvoicesPage() {
       </div>
 
       <PaymentsToHandle notify={showToast} />
+      <UsageCounts />
 
       {/* Filters */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>

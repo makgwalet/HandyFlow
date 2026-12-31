@@ -57,6 +57,26 @@ class InvoiceLinesTest {
         InvoiceMath.Totals total(YearMonth m) { return InvoiceMath.totals(lines(m), VAT); }
     }
 
+    @Test @DisplayName("Extra units: their own line, no discount, only the days of the first month, and nothing at or under the included number")
+    void extraUnits() {
+        Company c = new Company().platform("GROWTH", "1299").tier("accountant", "499").flat("fuel", "349").flat("fleet", "499");
+        BillingState s = c.state();
+        List<BillingState.Counted> counted = List.of(unitsOf("accountant", 23, 20, "2026-12-01"), unitsOf("debt", 25, 25, "2026-12-01"), unitsOf("legal", 3, 1, "2026-12-17"));
+        List<BillingLine> lines = InvoiceLines.monthly(new BillingState(s.tenantId(), s.modules(), s.terms(), s.seats(), s.workers(), s.discounts(), s.started(), s.tierDeltas(), s.vatFraction(), counted), JAN);
+        List<BillingLine> units = lines.stream().filter(l -> l.kind() == Kind.UNITS).toList();
+        assertEquals(2, units.size());
+        assertEquals(d("60.00"), units.get(0).net());
+        assertEquals(0, units.get(0).discountAmount().signum());
+        assertEquals(d("499.00"), lines.stream().filter(l -> l.kind() == Kind.MODULE && l.moduleKey().equals("accountant")).findFirst().orElseThrow().gross());
+        assertTrue(lines.stream().anyMatch(l -> l.kind() == Kind.MODULE && l.discountAmount().signum() > 0));
+        assertEquals(d("19.35"), units.get(1).net());   // 2 x R20 for 15 of 31 days
+        assertTrue(units.get(1).description().contains("(3 counted, 1 included, "), units.get(1).description());
+    }
+
+    private static BillingState.Counted unitsOf(String module, int used, int included, String from) {
+        return new BillingState.Counted(UUID.randomUUID(), module, module, "T", "units", used, included, d("20.00"), YearMonth.of(2026, 12), LocalDate.parse(from));
+    }
+
     static Terms terms(String key, String tier, String amount, boolean annual, String start) {
         LocalDate from = LocalDate.parse(start);
         return new Terms(UUID.randomUUID(), key, tier, tier, annual, d(amount), null, null, null, null, from, annual ? from.plusYears(1) : from.plusMonths(1), true);

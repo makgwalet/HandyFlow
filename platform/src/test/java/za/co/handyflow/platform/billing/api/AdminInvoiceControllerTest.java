@@ -40,6 +40,7 @@ class AdminInvoiceControllerTest {
     @Autowired AdminTokenService tokens;
     @Autowired RateLimiter rateLimiter;
     @MockitoBean SubscriptionInvoices invoices;
+    @MockitoBean za.co.handyflow.platform.billing.invoicing.UsageCounting counting;
 
     @BeforeEach void sessions() {
         when(rateLimiter.tryConsume(anyString(), anyInt(), anyLong())).thenReturn(true);
@@ -70,5 +71,19 @@ class AdminInvoiceControllerTest {
         mvc.perform(as("FINANCE", post("/api/v1/admin/credit-notes/" + INVOICE + "/approve"))).andExpect(status().isOk());
         verify(invoices).decideCredit(INVOICE, true, ME);
         mvc.perform(as("FINANCE", put("/api/v1/admin/tenants/zeta/active-workers")).content("{\"month\":\"2027-13\",\"count\":4}")).andExpect(status().isBadRequest());
+    }
+
+    @Test @DisplayName("Usage: READ_ONLY sees the numbers, FINANCE may enter one that is missing")
+    void usage() throws Exception {
+        String one = "/api/v1/admin/tenants/zeta/usage", body = "{\"moduleKey\":\"accountant\",\"month\":\"2027-02\",\"count\":4}";
+        mvc.perform(get("/api/v1/admin/billing/usage?month=2027-02")).andExpect(status().is4xxClientError());
+        mvc.perform(as("READ_ONLY", get("/api/v1/admin/billing/usage?month=2027-02"))).andExpect(status().isOk());
+        verify(counting).list(java.time.YearMonth.of(2027, 2));
+        mvc.perform(as("READ_ONLY", put(one)).content(body)).andExpect(status().isForbidden());
+        mvc.perform(as("FINANCE", put(one)).content(body.replace("4}", "-1}"))).andExpect(status().isBadRequest());
+        mvc.perform(as("FINANCE", put(one)).content(body.replace(",\"count\":4", ""))).andExpect(status().isBadRequest());
+        verify(counting, org.mockito.Mockito.never()).enter(anyString(), anyString(), any(), anyInt(), any());
+        mvc.perform(as("FINANCE", put(one)).content(body)).andExpect(status().isOk());
+        verify(counting).enter("zeta", "accountant", java.time.YearMonth.of(2027, 2), 4, ME);
     }
 }

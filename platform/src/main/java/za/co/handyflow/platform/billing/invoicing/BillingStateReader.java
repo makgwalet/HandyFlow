@@ -6,11 +6,13 @@ import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.admin.DiscountFacade;
 import za.co.handyflow.platform.admin.TierBillingFacade;
 import za.co.handyflow.platform.billing.ModuleRules;
+import za.co.handyflow.platform.billing.invoicing.BillingState.Counted;
 import za.co.handyflow.platform.billing.invoicing.BillingState.Held;
 import za.co.handyflow.platform.billing.invoicing.BillingState.Started;
 import za.co.handyflow.platform.billing.invoicing.BillingState.TierDelta;
 import za.co.handyflow.platform.billing.invoicing.BillingState.Units;
 import za.co.handyflow.platform.shared.BusinessTime;
+import za.co.handyflow.platform.shared.SeatCount;
 import za.co.handyflow.platform.shared.VatRateProvider;
 
 import java.math.BigDecimal;
@@ -51,6 +53,8 @@ class BillingStateReader {
     private final TierBillingFacade tiers;
     private final DiscountFacade discounts;
     private final VatRateProvider vat;
+    private final PlatformSeats seatCount;
+    private final UsageCounting counting;
 
     /** For a month's invoice: the prices in effect on the 1st. */
     BillingState forMonth(UUID tenant, YearMonth month) { return read(tenant, month.atDay(1), month.atEndOfMonth(), month); }
@@ -76,7 +80,20 @@ class BillingStateReader {
                         // the free core has a catalogue price that nobody is charged; only a tier makes it paid
                         .stream().filter(x -> x.tierCode() != null || ModuleRules.kind(x.moduleKey()) == ModuleRules.Kind.PAID).toList(),
                 tiers.owed(tenant).stream().map(o -> new TierDelta(o.subscriptionId(), o.moduleKey(), o.tierName(), o.amount(), o.from(), o.periodStart(), o.periodEnd())).toList(),
-                vat.rateFraction());
+                vat.rateFraction(), counted(tenant, month.minusMonths(1)));
+    }
+
+    private static final String COUNTED_SQL = """
+            SELECT r.id, r.module_key, c.name, r.tier_code, r.quantity, COALESCE(r.units_included, 0) AS included, r.unit_amount, r.paid_from, r.period FROM billing_meter_readings r JOIN module_catalogue c ON c.key = r.module_key
+             WHERE r.tenant_id = ? AND r.period <= ? AND r.charge AND r.quantity > COALESCE(r.units_included, 0)
+               AND NOT EXISTS (SELECT 1 FROM billing_invoice_lines l JOIN billing_invoices i ON i.id = l.invoice_id WHERE l.source_id = r.id AND l.kind = 'UNITS' AND i.status <> 'VOID')
+             ORDER BY r.period, c.sort_order, r.module_key""";
+
+    /** Also of a module that the company has given up since, and of an earlier month that never got an invoice, for example because the company was suspended: that is still owed. */
+    private List<Counted> counted(UUID tenant, YearMonth month) {
+        return jdbc.query(COUNTED_SQL, (rs, i) -> new Counted(rs.getObject("id", UUID.class), rs.getString("module_key"), rs.getString("name"), rs.getString("tier_code"),
+                counting.of(rs.getString("module_key")) == null ? "units" : counting.of(rs.getString("module_key")).units(), rs.getInt("quantity"), rs.getInt("included"), rs.getBigDecimal("unit_amount"), YearMonth.parse(rs.getString("period")),
+                rs.getObject("paid_from", LocalDate.class)), tenant, month.toString());
     }
 
     private static Discounts.Discount locked(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -97,10 +114,12 @@ class BillingStateReader {
             if (limit.isEmpty()) return null;   // nobody decided how many are included, so nothing can be extra
             included = limit.get(0);
         }
-        // Active people only. An invitation holds a seat in the usage meter but is not charged until it is accepted.
-        Integer used = jdbc.queryForObject("SELECT count(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND member_type <> 'WORKER'", Integer.class, tenant);
-        return new Units(used == null ? 0 : used, included, p.perUnit());
+        // Active people only, without those whose seat in a module is paid for. An invitation holds a seat in the usage meter but is not charged until it is accepted.
+        SeatCount.Seats n = seatCount.of(tenant, on);
+        return new Units(n.billable(), included, p.perUnit(), n.covered() == 0 ? null : n.covered() + (n.covered() == 1 ? " person is" : " people are") + " paid for as a seat in " + String.join(" and ", n.byModule().keySet().stream().map(this::moduleName).toList()));
     }
+
+    private String moduleName(String key) { return jdbc.queryForObject("SELECT COALESCE(short_name, name) FROM module_catalogue WHERE key = ?", String.class, key); }
 
     /** People without a web sign-in who used an app on at least one day of the month; somebody with a seat is not charged twice. A reading by HandyFlow staff goes first, for apps that do not count yet (Guard). */
     private static final String WORKERS_SQL = """

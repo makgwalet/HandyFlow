@@ -6,7 +6,7 @@ import { moduleKeys, subscriptionKey } from '../../api/queryKeys'
 /** Text with two decimals, as the server sends it. */
 export interface Money { exVat: string; vat: string; incVat: string; reason?: string | null }
 
-export interface Tier { code: string; name: string; monthly: Money | null; annual: Money | null; unitName: string | null; unit: Money | null }
+export interface Tier { code: string; name: string; monthly: Money | null; annual: Money | null; unitName: string | null; unit: Money | null; included?: number | null }
 export interface ModuleLink { key: string; name: string; reason: string | null }
 export interface SoldModule {
   key: string; name: string; shortName: string; summary: string | null; description: string | null; icon: string | null; colour: string | null
@@ -36,7 +36,7 @@ export interface Overview {
 export interface ChangeRequest { kind: 'ADD_MODULE' | 'CHANGE_TIER' | 'REMOVE_MODULE' | 'CHANGE_PLAN' | 'CHANGE_PERIOD'; moduleKey?: string; tier?: string; plan?: string; period?: string; discountCode?: string }
 export interface ChangeResult {
   quoteId: string; expiresAt: string | null; effective: 'NOW' | 'LATER' | 'MIXED'; current: Money; next: Money; difference: Money; chargeNow: Money; nextLines: Line[]; chargeLines: Line[]
-  changes: (ScheduledChange & { status: string })[]; impact: { kind: string; used: number; limit: number | null }[]; invoiceNumber: string | null
+  changes: (ScheduledChange & { status: string })[]; impact: { kind: string; used: number; limit: number | null; unit?: string | null; extra?: Money | null }[]; invoiceNumber: string | null
 }
 
 export interface RemovalImpact {
@@ -45,6 +45,11 @@ export interface RemovalImpact {
 }
 
 export interface Meter { key: string; label: string; unit: string; used: number | null; limit: number | null; percent: number | null; level: string; forecast: number | null; monthly: boolean }
+/** What the company uses of one module now. `used` is null when it could not be counted, `unitPrice` when one more means the next tier. */
+export interface ModuleUsage {
+  moduleKey: string; name: string; unit: string; units: string; used: number | null; included: number | null; percent: number | null; tierName: string | null
+  unitPrice: Money | null; extra: Money | null; cheaper: { tierCode: string; tierName: string; monthly: Money; saves: Money } | null
+}
 export interface Usage { period: string; current: boolean; tier: string | null; lines: Meter[] }
 
 export interface BillingDocument {
@@ -66,6 +71,7 @@ export const useMarketplace = () => useQuery<Marketplace>({ queryKey: ['billing-
 export const useOverview = () => useQuery<Overview>({ queryKey: ['billing-overview'], queryFn: () => read('/overview') })
 export const useUsage = (period: string | null) =>
   useQuery<Usage>({ queryKey: ['billing-usage', period], queryFn: async () => (await apiClient.get(`/api/v1/usage/meters${period ? `?period=${period}` : ''}`)).data })
+export const useModuleUsage = () => useQuery<ModuleUsage[]>({ queryKey: ['billing-module-usage'], queryFn: () => read('/module-usage') })
 export const useRemovalImpact = (key: string) => useQuery<RemovalImpact>({ queryKey: ['billing-removal', key], queryFn: () => read(`/modules/${encodeURIComponent(key)}/cancel-preview`), staleTime: 0, gcTime: 0 })
 export const useDocuments = (page: number, size: number) => useQuery<Page<BillingDocument>>({ queryKey: ['billing-documents', page, size], queryFn: () => read(`/documents?page=${page}&size=${size}`), placeholderData: p => p })
 export const useHistory = (page: number, size: number) => useQuery<Page<HistoryEvent>>({ queryKey: ['billing-history', page, size], queryFn: () => read(`/history?page=${page}&size=${size}`), placeholderData: p => p })
