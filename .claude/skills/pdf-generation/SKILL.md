@@ -1,6 +1,6 @@
 ---
 name: pdf-generation
-description: Use this skill whenever generating, extending, or modifying a PDF document anywhere in the HandyFlow platform backend — invoices, quotes, payslips, incident reports, certificates, statements, or any new business document a module needs to export. Covers the platform's established iText 7 conventions, tenant branding, South African currency/VAT formatting, and the existing reusable components. Read this before writing any new *PdfService / *PdfGenerator class.
+description: Use this skill whenever generating, extending, or modifying a PDF document anywhere in the HandyFlow platform backend — invoices, quotes, payslips, incident reports, certificates, statements, or any new business document a module needs to export. Covers the shared HTML templates and print engine, tenant branding, South African currency/VAT formatting, and the existing reusable components. Read this before writing any new *PdfService / *PdfGenerator class.
 ---
 
 # HandyFlow PDF Generation
@@ -16,133 +16,29 @@ larger. Before writing a line of PDF code:
 
 1. Search for an existing generator producing a visually similar document
    (`find src/main/java -iname "*Pdf*.java"`).
-2. Check whether `SecurityPdfBrandingHelper` (security module) already
-   covers your branded-header need — see below.
+2. Check whether `RecordDocument` or an existing template already covers it, see below.
 3. Only write new layout code for what's genuinely new to your document.
 
-## Library: iText 7, not OpenPDF
+## Library: the shared HTML engine. Never iText, no new OpenPDF
 
-`pom.xml` standardises on **iText 7** (`com.itextpdf:itext7-core:7.2.5`) and
-it's what the large majority of PDF generators use. **OpenPDF**
-(`com.github.librepdf:openpdf`, package `com.lowagie.text.*`) exists only as
-a legacy dependency used by the `projects` and `tasks` modules — don't start
-new work with it. If you're touching an OpenPDF-based file for an unrelated
-fix, leave the library choice alone; don't mix libraries in one file.
+iText 7 is AGPL and must not come back; the build refuses it once the last old document is approved (`docs/platform/PRINTED_DOCUMENTS.md`). OpenPDF
+(`com.lowagie.text.*`) draws some older documents and is being replaced module by module: do not start new work with it.
 
-```java
-import com.itextpdf.kernel.geom.PageSize;
-import com.itextpdf.kernel.pdf.PdfDocument;
-import com.itextpdf.kernel.pdf.PdfWriter;
-import com.itextpdf.layout.Document;
+New documents go through `za.co.handyflow.platform.shared.document.DocumentRenderer` (Thymeleaf + OpenHTMLtoPDF):
 
-ByteArrayOutputStream baos = new ByteArrayOutputStream();
-Document doc = new Document(new PdfDocument(new PdfWriter(baos)), PageSize.A4);
-doc.setMargins(0, 0, 40, 0); // full-bleed header, standard footer margin
-// ... build sections ...
-doc.close();
-return baos.toByteArray();
-```
+- A record of facts (statement, register, export, summary): build a `RecordDocument` (heading and blocks) and print it with
+  `printer.pdf(RecordDocument.TEMPLATE, page.model())`. No new template. `ClinicRecordPages`, `CrmRecordPages` and `EventRecordPages` are examples.
+- An invoice, credit note or receipt: the templates `invoice`, `credit-note`, `statement`, `receipt` in `resources/documents`.
+- Something with its own look: a new template on `documents/fragments.html`.
 
-## Fonts — always embed, never rely on system fonts
+Keep what a document says in a pure class that takes finished values and has no repository, clock or PDF library, so it can be tested alone.
+Fonts are embedded for you (Liberation Sans, Serif, Mono; they hold the letters of all South African languages).
+CSS is 2.1: tables, not flex or grid. Do not name a property `band`, `bor` or `shl` (operators in the template language), and do not use one-letter class names.
 
-The platform ships `LiberationSans-Regular.ttf` and `LiberationSans-Bold.ttf`
-under `src/main/resources/fonts/`. Load them from the classpath and force
-embedding — a PDF that references a non-embedded font can render
-inconsistently (or with missing glyphs) on a machine that doesn't have it:
+## Tenant branding
 
-```java
-import com.itextpdf.io.font.PdfEncodings;
-import com.itextpdf.kernel.font.PdfFont;
-import com.itextpdf.kernel.font.PdfFontFactory;
-import com.itextpdf.kernel.font.PdfFontFactory.EmbeddingStrategy;
-
-PdfFont regular = PdfFontFactory.createFont(
-        Objects.requireNonNull(getClass().getResourceAsStream("/fonts/LiberationSans-Regular.ttf"))
-                .readAllBytes(),
-        PdfEncodings.WINANSI, EmbeddingStrategy.FORCE_EMBEDDED);
-PdfFont bold = PdfFontFactory.createFont(
-        Objects.requireNonNull(getClass().getResourceAsStream("/fonts/LiberationSans-Bold.ttf"))
-                .readAllBytes(),
-        PdfEncodings.WINANSI, EmbeddingStrategy.FORCE_EMBEDDED);
-```
-
-Do not introduce a third font family without a real design reason — it adds
-another set of TTFs to embed and a visual inconsistency across tenant
-documents.
-
-## Brand colours — reuse the platform's actual tokens
-
-`InvoicePdfService` already defines the exact same brand palette the
-frontend (`handyflow-web/README.md`) documents as its design tokens. Reuse
-these constants (copy them, don't invent new hex values) so every PDF looks
-like it belongs to the same product as the web app:
-
-```java
-private static final DeviceRgb NAVY       = new DeviceRgb(0x1B, 0x3A, 0x6B); // primary
-private static final DeviceRgb TEAL       = new DeviceRgb(0x0D, 0x94, 0x88); // accent/CTA
-private static final DeviceRgb TEAL_LIGHT = new DeviceRgb(0xCC, 0xFB, 0xF1);
-private static final DeviceRgb WHITE      = new DeviceRgb(0xFF, 0xFF, 0xFF);
-private static final DeviceRgb LIGHT_GRAY = new DeviceRgb(0xF8, 0xFA, 0xFC); // page bg
-private static final DeviceRgb MID_GRAY   = new DeviceRgb(0xE2, 0xE8, 0xF0); // borders
-private static final DeviceRgb TEXT_GRAY  = new DeviceRgb(0x64, 0x74, 0x8B); // secondary text
-private static final DeviceRgb TEXT_DARK  = new DeviceRgb(0x0F, 0x17, 0x2A); // body text
-```
-
-These are the tenant's *brand* colours only in the loose sense that this is
-HandyFlow's own brand — true **tenant-specific** branding (a tenant's own
-colours/logo on their documents) is a real gap: see "Known duplication and
-gaps" below. Don't hardcode a tenant's name or assume `HandyFlow` should
-appear prominently — see the branding section next.
-
-## Tenant branding — logo, name, and the data-URI gotcha
-
-Get tenant details through `TenantFacade` (identity module's public API),
-never by reaching into `identity`'s internal repository:
-
-```java
-TenantDetails tenant = tenantFacade.findTenantDetails(tenantId)
-        .orElseThrow(() -> new ResourceNotFoundException("Tenant", tenantId.toString()));
-```
-
-**Critical gotcha, confirmed in three separate PDF services
-(`PdfReportService`, `QuotePdfService`, `SecurityPdfBrandingHelper`):**
-`TenantDetails.logoUrl()` is stored as a **data URI**
-(`data:<mime>;base64,<data>`), not a real HTTP(S) URL. Loading it as a URL
-directly will fail. Always branch on the prefix:
-
-```java
-private byte[] decodeLogoBytes(String logoUrl) throws Exception {
-    if (logoUrl.startsWith("data:")) {
-        int commaIdx = logoUrl.indexOf(',');
-        if (commaIdx < 0) throw new IllegalArgumentException("Malformed data URI");
-        return java.util.Base64.getDecoder().decode(logoUrl.substring(commaIdx + 1));
-    }
-    try (var in = new URL(logoUrl).openStream()) {
-        return in.readAllBytes();
-    }
-}
-```
-
-Always null-check and try/catch logo loading — a missing or malformed logo
-must degrade to a text-only header, never fail the whole document:
-
-```java
-try {
-    return new Image(ImageDataFactory.create(decodeLogoBytes(tenant.logoUrl())))
-            .setMaxHeight(36).setAutoScale(false);
-} catch (Exception ex) {
-    log.warn("Could not load tenant logo tenant={}: {}", tenant.slug(), ex.getMessage());
-    return null; // caller renders company name only
-}
-```
-
-**If your module already has 2+ PDF generators needing a branded header**,
-reuse or extend `za.co.handyflow.platform.security.application.internal.SecurityPdfBrandingHelper`
-as your reference implementation (it's the one existing example of exactly
-this being extracted out of copy-paste, with its own doc comment explaining
-when that extraction was worth it — read it before deciding whether to copy
-its pattern into your module or, if this is the third+ module needing it,
-propose promoting it to `shared`).
+`DocumentBranding.of(name, colour, logoUrl, footer, poweredBy)` with `TenantFacade.findTenantDetails` and `findBrandColor`. The logo is stored as a data
+URI; the class accepts only a real PNG, JPEG or GIF, never fetches an address, and leaves a damaged one out. Never fail a document over a logo.
 
 ## Currency — South African Rand, and a real encoding trap
 
@@ -157,14 +53,7 @@ private String formatZar(BigDecimal value) {
 }
 ```
 
-**Why not the `en-ZA` locale formatter:** it renders group separators as a
-non-breaking space (`\u00A0`), which is outside the WinAnsi font encoding
-used when embedding LiberationSans. Rendered through a WinAnsi-encoded font,
-that character can come out wrong or missing. A handful of existing PDF
-generators (`Emp201PdfGenerator`, `PayslipPdfGenerator`, `ApPdfGenerator`)
-still use the `en-ZA` `NumberFormat` — don't copy that pattern into new
-code; if you're touching one of those files anyway, flag it rather than
-silently leaving inconsistent currency rendering across tenant documents.
+**Why not the `en-ZA` locale formatter:** it changes with the Java version and puts a non-breaking space between thousands, so the same amount can print and compare differently.
 
 ## VAT — never hardcode the rate
 
@@ -201,13 +90,7 @@ addFooter(...)          // small, right-aligned, muted: "Generated by X — <tim
 
 ## Multi-page tables
 
-For any table that can grow unbounded (line items, guard attendance rows,
-etc.), make sure the header row repeats on every page — iText 7's `Table`
-does this via a dedicated header row added with `table.addHeaderCell(...)`
-before the body rows, or `table.setSkipFirstHeader(false)` if you want the
-header on page 1 too. Test with a document that genuinely spans 3+ pages,
-not just a 2-3 row example — a common bug is a header that repeats
-correctly at 2 pages but breaks mid-row at 3+.
+The heading row of a `RecordDocument.Table` (or of `table.lines` with a `thead`) repeats on every page and a row is never cut in two. Test with a document of 30 pages, not with 3 rows.
 
 ## REST endpoint convention
 
@@ -246,15 +129,7 @@ anything beyond standard formatting.
 ## Known duplication and gaps (don't silently re-introduce them)
 
 - **53 PDF generator classes**, most with their own copy of header/logo/
-  currency-formatting logic. `SecurityPdfBrandingHelper` is the only
-  existing attempt at extraction, and it's module-local. A cross-module
-  `PdfBrandingEngine` in `shared` is real future platform work, not done —
-  don't block a normal feature PR on doing that refactor, but don't add a
-  54th independent copy of the same header logic either.
-- **True per-tenant branding** (a tenant's own accent colour, not just their
-  logo) doesn't exist yet — every PDF uses HandyFlow's own NAVY/TEAL
-  palette regardless of tenant. Out of scope for a single document's PDF
-  work; flag it if a tenant-facing request specifically asks for it.
+  currency-formatting logic. Use the shared engine; do not add another copy of the header logic.
 - **Missing documents by module** (from `HandyFlow_Complete_Gap_Analysis.md`,
   "PDF Generation" section) — check there before assuming a document type
   doesn't exist yet. Highest-value confirmed gaps: PO PDF (SCM — blocks

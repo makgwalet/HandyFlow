@@ -1,0 +1,26 @@
+Sample Family Practice
+12 Example Street, Testville, 0001
+Tel 000 000 0000 · Practice no. 0000000
+Prescription
+Date issued: 31 December 2026
+Prescriber
+Name Dr. Renée Müller
+HPCSA no. MP 0000000
+Practice no. 0000000
+Specialty General practice
+Patient
+Full name Zoë Ñkosi-Müller
+ID number 0000000000000
+Date of birth 1 January 1990
+Medicines prescribed
+# Medicine Directions Qty Repeats
+1 Examplamine 5 mg tablets (Sch 0) · 1 tablet twice a day for 7 days. Take with food and 14 0
+NAPPI 700000 a full glass of water
+2 Examplamine 10 mg tablets (Sch 1) · 1 tablet twice a day for 7 days 14 1
+NAPPI 700001
+Prescriber's signature
+Dr. Renée Müller
+HPCSA MP 0000000 · Practice no. 0000000
+This prescription is valid for 30 days from the date of issue. Issued under the Medicines and Related Substances Act
+(Act 101 of 1965).
+No. SN-000123 · Verify code ABCD-1234 at https://example.test/verify-document

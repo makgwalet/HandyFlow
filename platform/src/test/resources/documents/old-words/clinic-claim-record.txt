@@ -1,0 +1,21 @@
+CLAIM SUBMISSION RECORD
+Sample Family Practice
+This is a record of what was submitted to the medical aid scheme, generated from the practice's own claim data — not a copy of
+the scheme's own acknowledgement.
+Patient: Zoë Ñkosi-Müller Submitted: 14 December 2026
+Scheme: Sample Medical Scheme Reference: REF-0001
+Member number: 000000000 Status: PARTIALLY_PAID
+Dependent code: 01
+Practitioner: Dr. Renée Müller HPCSA: MP 0000000
+Rejection reason: Line 2: tariff not on the member's benefit option
+CLAIM LINES
+Type Tariff ICD-10 Description Qty Unit price Gross
+CONSULTATION 0190 Z00.0 Consultation, 15 to 30 minutes 1 R 120.00 R 120.00
+PROCEDURE 0191 — Dressing of a small wound with sterile 1 R 157.00 R 157.00
+material
+MEDICINE 7000002 — Sample medicine 500 mg tablets 20 R 194.00 R 3,880.00
+CONSUMABLE 0193 Z00.0 Consumables – gloves & gauze 1 R 231.00 R 231.00
+Gross amount R 4,388.00
+Scheme portion R 3,510.40
+Patient portion R 877.60
+Generated from the practice's records at the time of printing. Contact the practice for any discrepancy with the scheme's own records.

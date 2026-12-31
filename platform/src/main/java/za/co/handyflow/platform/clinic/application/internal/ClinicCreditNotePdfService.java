@@ -50,6 +50,8 @@ public class ClinicCreditNotePdfService {
     private final ClinicClaimRepository claimRepo;
     private final ClinicPatientRepository patientRepo;
     private final TenantFacade tenantFacade;
+    private final za.co.handyflow.platform.shared.document.ApprovedLook look;
+    private final za.co.handyflow.platform.shared.document.DocumentRenderer printer;
 
     @Transactional(readOnly = true)
     public byte[] generate(TenantId tenantId, UUID patientId, UUID creditNoteId) {
@@ -62,6 +64,9 @@ public class ClinicCreditNotePdfService {
                 .orElseThrow(() -> new ResourceNotFoundException("Visit", note.claimId().toString()));
         TenantDetails tenant = tenantFacade.findTenantDetails(tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant", tenantId.toString()));
+        if (look.isNew(za.co.handyflow.platform.shared.document.PrintedDocument.CLINIC_CREDIT_NOTE)) {
+            return printer.pdf(za.co.handyflow.platform.shared.document.RecordDocument.TEMPLATE, ClinicRecordPages.creditNote(ClinicRecordPages.brand(tenant, tenantFacade.findBrandColor(tenantId).orElse(null)), tenant.companyName(), note, patient, claim).model());
+        }
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             PdfDocument pdf = new PdfDocument(new PdfWriter(out));

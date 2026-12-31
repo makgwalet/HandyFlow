@@ -1,0 +1,42 @@
+HandyFlow Events — Close-out pack
+Sample Heritage Day Gala – Évening
+EVT-0001 | 20 February 2027, 18:30 | Sample Hall, Testville
+INTERIM position — event is IN_PROGRESS, figures are not final
+1. Attendance reconciliation
+Registered (live) 320
+Checked in 284
+Registered but not checked in 36
+Walk-ins (registered at the door) 12
+Cancelled registrations 9
+Tickets transferred to another person 4
+Attendance rate 88.8%
+2. Registrations by ticket tier
+Tier Price Sold Of Checked in List value
+VIP R950.00 80 100 71 R76,000.00
+Standard R950.00 80 100 71 R76,000.00
+Student R950.00 80 100 71 R76,000.00
+List value is price x tickets sold. Amounts staff recorded as received: R251,500.00 (not reconciled to a payment provider).
+3. Budget vs actual
+Budget status: APPROVED
+Line Planned Committed Invoiced Paid Variance
+Budget line 1 (CATERING) R50,000.00 R48,000.00 R48,000.00 R30,000.00 R-2,000.00
+Budget line 2 (CATERING) R50,000.00 R48,000.00 R48,000.00 R30,000.00 R-2,000.00
+Budget line 3 (CATERING) R50,000.00 R48,000.00 R48,000.00 R30,000.00 R-2,000.00
+TOTAL R200,000.00 R192,000.00 R192,000.00 R120,000.00 R-8,000.00
+Forecast final cost R208,000.00
+Still to pay R72,000.00
+Cost per registered guest R650.00
+Cost per guest who attended n/a
+Variance = planned minus forecast; negative means over budget. Amounts are as recorded (VAT inclusive or exclusive, consistently) and are
+tracked here, not in the accounting ledger.
+4. Supplier balances
+Supplier No. Committed Invoiced Paid Outstanding
+Sample supplier 1 CC 2 R48,000.00 R48,000.00 R30,000.00 R18,000.00
+Sample supplier 2 CC 2 R48,000.00 R48,000.00 R30,000.00 R0.00
+Sample supplier 3 CC 2 R48,000.00 R48,000.00 R30,000.00 R18,000.00
+5. Close-out checklist
+Result Check Detail
+PASS Every guest is accounted for Nothing open
+OPEN All suppliers are paid R18,000.00 is still to be paid to 2 suppliers
+Some checks are still open — see the items marked OPEN.
+Generated 31 December 2026, 12:00 from live HandyFlow data. Contains no personal information about guests.

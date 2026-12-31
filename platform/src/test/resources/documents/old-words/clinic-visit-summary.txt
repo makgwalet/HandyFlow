@@ -1,0 +1,27 @@
+Sample Family Practice
+12 Example Street, Testville, 0001
+Tel 000 000 0000 · Practice no. 0000000
+Visit summary
+Date issued: 31 December 2026
+Patient Zoë Ñkosi-Müller
+Date of birth 1 January 1990
+Visit date 31 December 2026
+Practitioner Dr. Renée Müller
+Vitals
+Weight Height Blood pressure Pulse Temperature O2 saturation
+71.5 kg 168 cm 128/82 74 bpm 36.8 °C 98 %
+Chief complaint
+Invented complaint
+Diagnosis
+Invented diagnosis
+ICD-10 codes
+I10
+Treatment plan
+Invented plan
+Follow-up
+Follow-up recommended in 14 days.
+Addenda (added after signing)
+Correction · 30 Dec 2026 10:00 · Sample Nurse
+Invented addendum 1.
+This summary is provided for the patient's own records. It does not replace advice from your treating practitioner.
+No. SN-000123 · Verify code ABCD-1234 at https://example.test/verify-document

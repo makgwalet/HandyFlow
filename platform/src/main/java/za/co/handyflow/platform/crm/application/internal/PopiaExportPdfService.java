@@ -81,6 +81,8 @@ public class PopiaExportPdfService {
     private final CustomerRepository         customerRepository;
     private final CustomerActivityRepository activityRepository;
     private final JdbcTemplate               jdbc;
+    private final za.co.handyflow.platform.shared.document.ApprovedLook look;
+    private final za.co.handyflow.platform.shared.document.DocumentRenderer printer;
 
     @Transactional
     public void generatePdf(TenantId tenantId, UUID customerId, UUID requestedBy, OutputStream out)
@@ -95,7 +97,11 @@ public class PopiaExportPdfService {
         // gives, and the exact query PopiaExportService itself uses.
         var activities = activityRepository.findAllByCustomer(tenantId, customerId);
 
-        writeDocument(customer, activities, requestedBy, out);
+        if (look.isNew(za.co.handyflow.platform.shared.document.PrintedDocument.CRM_POPIA_EXPORT)) {
+            out.write(printer.pdf(za.co.handyflow.platform.shared.document.RecordDocument.TEMPLATE, CrmRecordPages.popiaExport(customer, activities, resolveUserLabel(requestedBy), Instant.now()).model()));
+        } else {
+            writeDocument(customer, activities, requestedBy, out);
+        }
 
         // Same audit-trail guarantee as the JSON export — every export,
         // regardless of format, must itself be a provable, queryable event.

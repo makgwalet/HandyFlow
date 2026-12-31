@@ -1,0 +1,23 @@
+Sample Family Practice
+12 Example Street, Testville, 0001
+Tel 000 000 0000 · Practice no. 0000000
+Medical certificate
+Date issued: 31 December 2026
+Patient
+Full name Zoë Ñkosi-Müller
+ID number 0000000000000
+Date of birth 1 January 1990
+Gender Female
+Certificate of illness
+This is to certify that the above-named patient was examined on 30 December 2026 and was found to be unfit for
+duty.
+Unfit from 30 December 2026
+Unfit until 3 January 2027
+Diagnosis / clinical impression
+Invented diagnosis text
+Notes
+Light duty is possible after 3 January 2027.
+Yours faithfully,
+Dr. Renée Müller
+HPCSA MP 0000000 · Practice no. 0000000 · General practice
+No. SN-000123 · Verify code ABCD-1234 at https://example.test/verify-document

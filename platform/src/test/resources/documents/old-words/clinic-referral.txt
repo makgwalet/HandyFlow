@@ -1,0 +1,25 @@
+Sample Family Practice
+12 Example Street, Testville, 0001
+Tel 000 000 0000 · Practice no. 0000000
+Referral letter
+31 December 2026
+Dr. Sample Specialist (Cardiology)
+Re: Zoë Ñkosi-Müller (DOB 1 January 1990)
+Urgency: urgent
+I am referring the above patient for your assessment and management.
+Reason for referral
+Invented clinical text for a sample. Sentence 1 stands in for what a practitioner would write here and carries no
+clinical meaning. Sentence 2 stands in for what a practitioner would write here and carries no clinical meaning.
+Chief complaint
+Invented complaint
+Diagnosis
+Invented diagnosis
+ICD-10 codes
+I10, E11.9
+Treatment to date
+Invented treatment
+Please do not hesitate to contact the practice for any further clinical information.
+Kind regards,
+Dr. Renée Müller
+HPCSA MP 0000000 · Practice no. 0000000 · General practice
+No. SN-000123 · Verify code ABCD-1234 at https://example.test/verify-document

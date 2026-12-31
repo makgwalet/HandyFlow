@@ -60,6 +60,9 @@ import java.time.format.DateTimeFormatter;
 @RequiredArgsConstructor
 public class EventTicketPdfService {
 
+    private final za.co.handyflow.platform.shared.document.ApprovedLook look;
+    private final za.co.handyflow.platform.shared.document.DocumentRenderer printer;
+
     private static final DeviceRgb BRAND_NAVY = new DeviceRgb(27, 58, 107);
     private static final DeviceRgb MID_GREY   = new DeviceRgb(148, 163, 184);
     private static final DeviceRgb LIGHT_BG   = new DeviceRgb(248, 250, 252);
@@ -70,6 +73,7 @@ public class EventTicketPdfService {
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
     public byte[] generateTicket(Event event, EventGuest guest, String tierName) {
+        if (look.isNew(za.co.handyflow.platform.shared.document.PrintedDocument.EVENT_TICKET)) return printer.pdf(za.co.handyflow.platform.shared.document.RecordDocument.TEMPLATE, EventRecordPages.ticket(event, guest, tierName).model());
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try {
             PdfDocument pdf = new PdfDocument(new PdfWriter(baos));

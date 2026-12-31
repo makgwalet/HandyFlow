@@ -59,6 +59,8 @@ public class ClinicLabSummaryPdfService {
     private final ClinicPatientRepository patientRepo;
     private final TenantFacade tenantFacade;
     private final ObjectMapper objectMapper;
+    private final za.co.handyflow.platform.shared.document.ApprovedLook look;
+    private final za.co.handyflow.platform.shared.document.DocumentRenderer printer;
 
     private static final DeviceRgb BRAND_DARK = new DeviceRgb(15, 76, 92);
     private static final DeviceRgb TEAL       = new DeviceRgb(13, 148, 136);
@@ -79,6 +81,10 @@ public class ClinicLabSummaryPdfService {
         String logoUrl = tenantFacade.findTenantDetails(tenantId).map(t -> t.logoUrl()).orElse(null);
 
         List<Map<String, Object>> markers = parseMarkers(result.getParsedMarkersJson(), resultId);
+
+        if (look.isNew(za.co.handyflow.platform.shared.document.PrintedDocument.CLINIC_LAB_SUMMARY)) {
+            return printer.pdf(za.co.handyflow.platform.shared.document.RecordDocument.TEMPLATE, ClinicRecordPages.labSummary(ClinicRecordPages.brand(tenantFacade.findTenantDetails(tenantId).orElse(null), tenantFacade.findBrandColor(tenantId).orElse(null)), companyName, result, patient, markers).model());
+        }
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             PdfDocument pdfDoc = new PdfDocument(new PdfWriter(baos));

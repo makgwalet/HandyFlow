@@ -56,6 +56,8 @@ public class ClinicClaimSubmissionPdfService {
     private final ClinicPatientRepository patientRepo;
     private final ClinicPractitionerRepository practitionerRepo;
     private final TenantFacade tenantFacade;
+    private final za.co.handyflow.platform.shared.document.ApprovedLook look;
+    private final za.co.handyflow.platform.shared.document.DocumentRenderer printer;
 
     private static final DeviceRgb BRAND_DARK = new DeviceRgb(15, 76, 92);
     private static final DeviceRgb TEAL       = new DeviceRgb(13, 148, 136);
@@ -79,6 +81,10 @@ public class ClinicClaimSubmissionPdfService {
                 : null;
         String companyName = tenantFacade.findTenantDetails(tenantId).map(t -> t.companyName()).orElse("");
         String logoUrl = tenantFacade.findTenantDetails(tenantId).map(t -> t.logoUrl()).orElse(null);
+
+        if (look.isNew(za.co.handyflow.platform.shared.document.PrintedDocument.CLINIC_CLAIM_RECORD)) {
+            return printer.pdf(za.co.handyflow.platform.shared.document.RecordDocument.TEMPLATE, ClinicRecordPages.claimRecord(ClinicRecordPages.brand(tenantFacade.findTenantDetails(tenantId).orElse(null), tenantFacade.findBrandColor(tenantId).orElse(null)), companyName, claim, patient, practitioner).model());
+        }
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             PdfDocument pdfDoc = new PdfDocument(new PdfWriter(baos));

@@ -1,0 +1,14 @@
+Sample Family Practice
+12 Example Street, Testville, 0001
+Tel 000 000 0000 · Practice no. 0000000
+31 December 2026
+The Human Resources Manager
+Sample Trading (Pty) Ltd
+Re: Zoë Ñkosi-Müller (DOB 1 January 1990)
+Fitness for work
+Invented clinical text for a sample. Sentence 1 stands in for what a practitioner would write here and carries no
+clinical meaning. Sentence 2 stands in for what a practitioner would write here and carries no clinical meaning.
+Kind regards,
+Dr. Renée Müller
+HPCSA MP 0000000
+No. SN-000123 · Verify code ABCD-1234 at https://example.test/verify-document

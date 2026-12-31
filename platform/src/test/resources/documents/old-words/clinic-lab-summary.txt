@@ -1,0 +1,14 @@
+LAB RESULT SUMMARY
+Sample Family Practice
+Patient: Zoë Ñkosi-Müller Collected: 10 December 2026
+Reference: LAB-0001 Source: Sample Laboratory
+RESULTS
+Marker Value Unit Reference range Flag
+Haemoglobin 13.8 g/dL 12.0 - 15.5 N
+HbA1c 9.1 % < 6.5 H
+Potassium 3.1 mmol/L 3.5 - 5.1 L
+Creatinine 71 µmol/L 45 - 90 —
+INTERPRETATION
+Invented text. HbA1c is above the range on the report.
+Repeat the potassium test within one week.
+This summary is provided for the patient's own records. Always discuss results with your treating practitioner before acting on them.

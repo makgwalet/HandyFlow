@@ -1,0 +1,26 @@
+STATEMENT OF ACCOUNT
+Sample Family Practice
+Patient: Zoë Ñkosi-Müller Generated: 31 December 2026
+Period: 1 Jan 26 – 31 Dec 26 000 000 0000
+BALANCE OWING
+R 784.00
+CLAIMS / VISITS
+Date Scheme Gross Scheme paid Patient portion Status
+5 Jan 26 Sample Medical Scheme R 450.00 R 225.00 R 225.00 PAID
+8 Jan 26 Sample Medical Scheme R 503.00 R 251.50 R 251.50 PARTIALLY_PAID
+11 Jan 26 Sample Medical Scheme R 556.00 R 278.00 R 278.00 PARTIALLY_PAID
+14 Jan 26 Sample Medical Scheme R 609.00 R 304.50 R 304.50 PAID
+PAYMENTS RECEIVED
+Date Method Amount Reference
+9 Jan 26 CARD R 150.00 —
+15 Jan 26 EFT R 150.00 PAY-1002
+Total patient portion R 1,059.00
+Less credit notes - R 25.00
+Total paid R 300.00
+Less money handed back - R 50.00
+Balance owing R 784.00
+HANDED BACK TO YOU
+Date Amount
+2 Nov 26 R 50.00
+Total handed back: R 50.00. It has been taken off the amount shown as paid.
+Please remit payment for any outstanding balance at your earliest convenience. Contact the practice with any queries.

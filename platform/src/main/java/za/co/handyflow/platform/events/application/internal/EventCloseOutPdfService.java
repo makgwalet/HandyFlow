@@ -13,6 +13,7 @@ import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Table;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import za.co.handyflow.platform.events.domain.model.Event;
@@ -44,7 +45,11 @@ import java.util.Locale;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 class EventCloseOutPdfService {
+
+    private final za.co.handyflow.platform.shared.document.ApprovedLook look;
+    private final za.co.handyflow.platform.shared.document.DocumentRenderer printer;
 
     private static final DeviceRgb NAVY    = new DeviceRgb(27, 58, 107);
     private static final DeviceRgb GREY    = new DeviceRgb(100, 116, 139);
@@ -58,6 +63,7 @@ class EventCloseOutPdfService {
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Locale.ENGLISH);
 
     byte[] generate(Event event, RegistrationDashboardResponse registration, CloseOutResponse closeOut) {
+        if (look.isNew(za.co.handyflow.platform.shared.document.PrintedDocument.EVENT_CLOSE_OUT)) return printer.pdf(za.co.handyflow.platform.shared.document.RecordDocument.TEMPLATE, EventRecordPages.closeOut(event, registration, closeOut, java.time.Instant.now()).model());
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try {
             PdfDocument pdf = new PdfDocument(new PdfWriter(baos));

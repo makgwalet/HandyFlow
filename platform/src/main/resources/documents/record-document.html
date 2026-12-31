@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<!-- A record of facts: heading and blocks. Filled by Thymeleaf from RecordDocument ("doc") and DocumentBranding ("brand"). All text is escaped. -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.title()}">Document</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style th:if="${doc.small()}">@page { size: A5; margin: 11mm 11mm 12mm 11mm; } .doc-title { font-size: 19pt; }</style>
+<style th:unless="${doc.pageNumbers()}">@page { @bottom-right { content: none; } }</style>
+<style>
+  .rec p { font-size: 10pt; margin: 0 0 7pt; white-space: pre-line; word-wrap: break-word; }
+  .rec .plain { }
+  .rec .strong { font-weight: 700; }
+  .rec .good { color: #166534; font-weight: 700; }
+  .rec .warn { color: #B45309; font-weight: 700; }
+  .rec .bad { color: #B91C1C; font-weight: 700; }
+  .rec p.small { font-size: 8pt; margin-bottom: 4pt; }
+  .rec .centred { text-align: center; margin-top: 14pt; }
+  .rec h1, .rec h2, .rec h3 { margin: 0; font-weight: 700; page-break-after: avoid; }
+  .rec h1 { font-size: 15pt; margin: 4pt 0 6pt; }
+  .rec h2 { font-size: 11pt; margin: 11pt 0 4pt; }
+  .rec h3 { font-size: 10pt; margin: 8pt 0 2pt; }
+  .label, .rec .lines th { text-transform: none; letter-spacing: 0; }
+  .label { font-size: 8pt; }
+  .rec .totals { font-size: 10pt; }
+  .band { padding: 13pt 14pt; margin-bottom: 12pt; }
+  .band .doc-title { font-size: 18pt; }
+  .under { margin-top: 3pt; }
+  .line { border-bottom: 1pt solid #CBD5E1; margin: 9pt 0 11pt; }
+  .pairs { margin-bottom: 8pt; font-size: 9.5pt; }
+  .pairs td { padding: 2.5pt 8pt 2.5pt 0; word-wrap: break-word; white-space: pre-line; }
+  .pairs td.k { width: 32%; color: #6B7280; }
+  .pairs td.kk { width: 60%; }
+  .pairs.lined td { padding: 5pt 6pt; border-bottom: 0.6pt solid #E5E7EB; }
+  .facts { margin-bottom: 11pt; font-size: 10pt; }
+  .facts td { width: 50%; padding: 2pt 0; word-wrap: break-word; }
+  .facts .v { font-size: 11pt; }
+  .rec .lines { margin-top: 0; margin-bottom: 9pt; table-layout: fixed; }
+  .rec .lines td, .rec .lines th { word-wrap: break-word; }
+  .rec .lines th { font-size: 8pt; letter-spacing: 0; color: #374151; padding: 4pt 5pt; }
+  .rec .lines td { white-space: pre-line; padding: 3.5pt 5pt; }
+  .rec .wide td { font-size: 8pt; }
+  .head-right .doc-title { font-size: 16pt; white-space: nowrap; }
+  .rec .lines .figure { text-align: right; }
+  .rec .lines tr.total td { border-top: 1.2pt solid #111827; border-bottom: none; font-weight: 700; }
+  .amount { padding: 10pt 12pt; margin: 9pt 0 11pt; page-break-inside: avoid; }
+  .amount .v { font-size: 20pt; font-weight: 700; }
+  .notice { background: #F3F6FA; padding: 6pt 8pt; margin: 8pt 0; }
+  .code { text-align: center; background: #F8FAFC; border: 1pt solid #E2E8F0; padding: 12pt; margin-bottom: 9pt; page-break-inside: avoid; }
+  .code img { width: 130pt; height: 130pt; }
+  .sign { font-size: 10pt; margin-top: 12pt; margin-bottom: 10pt; page-break-inside: avoid; page-break-before: avoid; }
+  .sign .space { height: 30pt; }
+  .sign img { height: 44pt; }
+  .sign .who { font-size: 10.5pt; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="footer" th:text="${doc.footer()}"></div>
+
+<div th:if="${doc.head() != null and doc.head().onColour()}" class="band accent-bg">
+  <div class="doc-title" th:text="${doc.head().title()}">Title</div>
+  <div class="under" th:each="l : ${doc.head().lines()}" th:text="${l}">Line</div>
+</div>
+
+<th:block th:if="${doc.head() != null and !doc.head().onColour()}">
+  <div class="bar accent-bg"></div>
+  <table th:if="${doc.head().hasName()}">
+    <tr>
+      <td th:style="${doc.head().hasTitle()} ? 'width:50%' : ''">
+        <img th:if="${brand.hasLogo()}" class="logo" th:src="${brand.logoDataUri()}" alt=""/>
+        <div th:class="${brand.hasLogo()} ? 'company' : 'company-big accent-text'" th:text="${doc.head().name()}">Business</div>
+        <div class="muted" th:each="l : ${doc.head().lines()}" th:text="${l}">Line</div>
+      </td>
+      <td th:if="${doc.head().hasTitle()}" class="right head-right"><div class="doc-title accent-text" th:text="${doc.head().title()}">DOCUMENT</div></td>
+    </tr>
+  </table>
+  <th:block th:unless="${doc.head().hasName()}">
+    <div class="muted strong" th:if="${doc.head().hasAbove()}" th:text="${doc.head().above()}">Above</div>
+    <div class="doc-title accent-text" th:text="${doc.head().title()}">Title</div>
+    <div class="muted under" th:each="l : ${doc.head().lines()}" th:text="${l}">Line</div>
+  </th:block>
+  <div class="line"></div>
+</th:block>
+
+<div class="rec">
+<th:block th:each="b : ${doc.blocks()}" th:switch="${b.kind()}">
+  <th:block th:case="'section'">
+    <h1 th:if="${b.level() == 1}" class="accent-text" th:text="${b.text()}">Title</h1>
+    <h2 th:if="${b.level() == 2}" th:text="${b.text()}">Section</h2>
+    <h3 th:if="${b.level() == 3}" th:text="${b.text()}">Part</h3>
+  </th:block>
+  <p th:case="'text'" th:class="${b.css() + (b.small() ? ' small' : '') + (b.centred() ? ' centred' : '')}" th:text="${b.text()}">Text</p>
+  <table th:case="'pairs'" th:class="${b.lined() ? 'pairs lined' : 'pairs'}">
+    <tr th:each="r : ${b.rows()}"><td th:class="${b.valuesRight() ? 'kk' : 'k'}" th:text="${r.label()}">Label</td><td th:class="${b.valuesRight() ? 'num strong' : ''}" th:text="${r.value()}">Value</td></tr>
+  </table>
+  <table th:case="'facts'" class="facts">
+    <tr th:each="p : ${b.pairs()}">
+      <td th:each="f,i : ${p}" th:class="${i.index == 1 and p[0].label() == null ? 'right' : ''}"><th:block th:if="${f != null}"><div class="label" th:if="${f.label() != null}" th:text="${f.label()}">LABEL</div><div th:class="${(f.label() != null ? 'v' : '') + (f.strong() ? ' strong' : '')}" th:text="${f.text()}">Fact</div></th:block></td>
+    </tr>
+  </table>
+  <table th:case="'table'" th:class="${b.columns().size() > 6 ? 'lines wide' : 'lines'}">
+    <thead><tr><th th:each="c : ${b.columns()}" th:class="${c.right() ? 'figure' : ''}" th:style="${'width:' + c.width() + '%'}" th:text="${c.label()}">Column</th></tr></thead>
+    <tbody>
+      <tr th:if="${b.isBlank()}"><td class="muted" th:colspan="${b.columns().size()}" th:text="${b.empty()}">Nothing</td></tr>
+      <tr th:each="row : ${b.rows()}"><td th:each="c,i : ${row}" th:class="${c.css() + (b.columns()[i.index].right() ? ' figure' : '')}" th:text="${c.text()}">Cell</td></tr>
+      <tr th:if="${b.hasTotal()}" class="total"><td th:each="c,i : ${b.total()}" th:class="${b.columns()[i.index].right() ? 'figure' : ''}" th:text="${c.text()}">Total</td></tr>
+    </tbody>
+  </table>
+  <div th:case="'amount'" class="amount accent-soft"><div class="label" th:text="${b.label()}">LABEL</div><div class="v accent-text" th:text="${b.value()}">R 0.00</div></div>
+  <table th:case="'totals'" class="totals-wrap"><tr><td style="width:50%"></td><td>
+    <table class="totals"><tr th:each="r,i : ${b.rows()}" th:class="${b.lastIsResult() and i.last ? 'grand' : ''}"><td th:text="${r.label()}">Label</td><td class="num" th:text="${r.value()}">R 0.00</td></tr></table>
+  </td></tr></table>
+  <div th:case="'notice'" th:class="${'notice ' + b.css()}" th:text="${b.text()}">Notice</div>
+  <div th:case="'code'" class="code"><img th:src="${b.imageDataUri()}" alt=""/><div class="muted" th:text="${b.caption()}">Caption</div></div>
+  <div th:case="'signature'" class="sign">
+    <div th:if="${b.hasClosing()}" th:text="${b.closing()}">Closing</div>
+    <img th:if="${b.hasImage()}" th:src="${b.image()}" alt=""/><div th:unless="${b.hasImage()}" class="space"></div>
+    <div class="who" th:text="${b.name()}">Name</div>
+    <div class="muted" th:if="${b.hasLine()}" th:text="${b.line()}">Line</div>
+  </div>
+  <div th:case="'rule'" class="line"></div>
+  <div th:case="'gap'" th:style="${'height:' + b.points() + 'pt'}"></div>
+</th:block>
+</div>
+</body>
+</html>

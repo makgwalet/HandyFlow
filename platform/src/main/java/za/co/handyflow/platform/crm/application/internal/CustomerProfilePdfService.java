@@ -93,6 +93,8 @@ public class CustomerProfilePdfService {
 
     private final CustomerRepository         customerRepository;
     private final CustomerActivityRepository activityRepository;
+    private final za.co.handyflow.platform.shared.document.ApprovedLook look;
+    private final za.co.handyflow.platform.shared.document.DocumentRenderer printer;
 
     @Transactional(readOnly = true)
     public void generateProfile(TenantId tenantId, UUID customerId, OutputStream out)
@@ -106,7 +108,11 @@ public class CustomerProfilePdfService {
                 PageRequest.of(0, TIMELINE_LIMIT, Sort.by("createdAt").descending())
         ).getContent();
 
-        writeDocument(customer, activities, out);
+        if (look.isNew(za.co.handyflow.platform.shared.document.PrintedDocument.CRM_CUSTOMER_PROFILE)) {
+            out.write(printer.pdf(za.co.handyflow.platform.shared.document.RecordDocument.TEMPLATE, CrmRecordPages.profile(customer, activities, java.time.Instant.now()).model()));
+        } else {
+            writeDocument(customer, activities, out);
+        }
 
         log.info("[CRM] Profile PDF generated for customer={} tenant={}", customerId, tenantId);
     }

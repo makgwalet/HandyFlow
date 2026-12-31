@@ -49,15 +49,16 @@ public class ClinicLetterPdfService {
     }
 
     public byte[] generate(TenantId t, UUID patientId, UUID consultationId, String title, String body, String recipientName, String recipientCompany, UUID signedBy) {
-        return renderer.render(prepare(t, patientId, consultationId, title, body, recipientName, recipientCompany, signedBy, null, null).model());
+        return renderer.forType("LETTER").render(prepare(t, patientId, consultationId, title, body, recipientName, recipientCompany, signedBy, null, null).model());
     }
 
     /** Makes the letter, numbers it and records it, in one transaction: if the letter cannot be made, no number is used. {@code signedBy}: the practitioner who signs (wins over the visit's doctor). */
     public Issued issue(TenantId t, UUID patientId, UUID consultationId, String title, String body, String recipientName, String recipientCompany,
                         UUID signedBy, UUID letterheadId, UUID by) {
         Prepared p = prepare(t, patientId, consultationId, title, body, recipientName, recipientCompany, signedBy, letterheadId, null);
-        return issued.issue(t.getValue(), "LETTER", p.patientId(), consultationId, null, p.letterheadId(), p.issuerName(), renderer.name(), p.snapshot(), by,
-                stamp -> renderer.render(withStamp(p.model(), stamp)));
+        DocumentRenderer r = renderer.forType("LETTER");
+        return issued.issue(t.getValue(), "LETTER", p.patientId(), consultationId, null, p.letterheadId(), p.issuerName(), r.name(), p.snapshot(), by,
+                stamp -> r.render(withStamp(p.model(), stamp)));
     }
 
     static DocumentModel withStamp(DocumentModel m, Stamp stamp) {

@@ -1,0 +1,21 @@
+Sample Family Practice
+12 Example Street, Testville, 0001
+Tel 000 000 0000 · Practice no. 0000000
+Record of consent
+Date issued: 31 December 2026
+Patient
+Full name Zoë Ñkosi-Müller
+ID number 0000000000000
+Date of birth 1 January 1990
+Consent
+Consent for Sharing information with the medical aid
+Decision Given
+How it was given Written
+Recorded by Sample Receptionist
+Recorded on 30 December 2026 09:15
+A copy of the consent decision as the practice recorded it on the date shown.
+Patient or legal guardian
+Name, signature and date
+Sample Receptionist
+Signature and date
+No. SN-000123 · Verify code ABCD-1234 at https://example.test/verify-document

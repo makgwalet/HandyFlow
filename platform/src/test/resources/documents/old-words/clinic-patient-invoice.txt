@@ -1,0 +1,15 @@
+PATIENT INVOICE
+Sample Family Practice
+Patient: Zoë Ñkosi-Müller Date: 31 December 2026
+ID: 0000000000000 Practitioner: Dr. Renée Müller
+Scheme: Sample Medical Scheme
+Description Gross Scheme Patient
+Consultation, 15 to 30 minutes R 120.00 R 96.00 R 24.00
+Dressing of a small wound with sterile material R 157.00 R 125.60 R 31.40
+Sample medicine 500 mg tablets R 3,880.00 R 3,104.00 R 776.00
+Consumables – gloves & gauze R 231.00 R 184.80 R 46.20
+Gross amount R 4,388.00
+Paid by scheme R 3,510.40
+AMOUNT DUE FROM PATIENT
+R 877.60
+This invoice reflects your portion after your medical aid scheme's contribution, if any.

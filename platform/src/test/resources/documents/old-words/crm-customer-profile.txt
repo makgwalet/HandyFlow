@@ -1,0 +1,20 @@
+Customer Profile
+HandyFlow CRM
+Customer Information
+Name Zoë Ñkosi-Müller
+Type LEAD
+Status ACTIVE
+Email sample@example.test
+Phone 000 000 0000
+VAT Number —
+Added 2 March 2025
+Address 1 Sample Street, Testville, Mthatha, Eastern Cape, 0000
+Tags
+sample wholesale
+Notes
+Prefers a call after 14:00.
+Second line of the note.
+Activity Timeline (last 1 entries)
+Date Event Note / Detail
+2 Mar 2025, 10:00 Customer created Invented note 1.
+Generated 31 Dec 2026, 12:00 · HandyFlow CRM · Confidential

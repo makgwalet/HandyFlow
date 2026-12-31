@@ -58,6 +58,8 @@ public class ClinicPatientInvoicePdfService {
     private final ClinicPatientRepository patientRepo;
     private final ClinicPractitionerRepository practitionerRepo;
     private final TenantFacade tenantFacade;
+    private final za.co.handyflow.platform.shared.document.ApprovedLook look;
+    private final za.co.handyflow.platform.shared.document.DocumentRenderer printer;
 
     private static final DeviceRgb NAVY  = new DeviceRgb(0x1B, 0x3A, 0x6B);
     private static final DeviceRgb TEAL  = new DeviceRgb(0x0D, 0x94, 0x88);
@@ -77,6 +79,10 @@ public class ClinicPatientInvoicePdfService {
                 : null;
         TenantDetails tenant = tenantFacade.findTenantDetails(tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant", tenantId.toString()));
+
+        if (look.isNew(za.co.handyflow.platform.shared.document.PrintedDocument.CLINIC_PATIENT_INVOICE)) {
+            return printer.pdf(za.co.handyflow.platform.shared.document.RecordDocument.TEMPLATE, ClinicRecordPages.invoice(ClinicRecordPages.brand(tenant, tenantFacade.findBrandColor(tenantId).orElse(null)), tenant.companyName(), claim, patient, practitioner, LocalDate.now()).model());
+        }
 
         try {
             ByteArrayOutputStream baos = new ByteArrayOutputStream();

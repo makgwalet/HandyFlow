@@ -7,4 +7,7 @@ public interface DocumentRenderer {
     String name();
 
     byte[] render(DocumentModel model);
+
+    /** The renderer for one type of issued document ({@code SICK_NOTE}, {@code LETTER} and so on), where they differ. */
+    default DocumentRenderer forType(String type) { return this; }
 }
