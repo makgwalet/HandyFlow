@@ -183,7 +183,7 @@ class MarketingConsentServiceTest {
     @Test void opt_in_import_and_opt_out_each_append_one_evidence_row() {
         var p = pref("a@x.test", true);
         service.recordOptIn(tenant, p, "FORM", "ticked the box", staff);
-        service.recordImportDeclaration(tenant, p, "IMPORT", staff);
+        service.recordImportDeclaration(tenant, p, "IMPORT", "File \"a.csv\"", staff);
         service.recordOptOut(tenant, p, "EMAIL_UNSUBSCRIBE_LINK");
 
         var cap = ArgumentCaptor.forClass(MktConsentEvidence.class);

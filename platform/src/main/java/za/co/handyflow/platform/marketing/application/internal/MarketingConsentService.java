@@ -17,9 +17,12 @@ import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,6 +31,8 @@ import java.util.UUID;
  *
  * - {@link #evaluate} is the ONE eligibility decision, used at launch, again before every send, and by journeys.
  * - Suppression is per tenant + address; the unique active-row index makes concurrent suppressions harmless.
+ * - Every unsubscribe is a suppression (UNSUBSCRIBED). An import or a staff opt-in never reverses it; the person can, through a
+ *   public form that is confirmed by email ({@link #liftForPerson}). Bounces, complaints and staff entries stay closed to the form.
  * - Lifting a suppression never re-opts the contact in: they must opt in again, with fresh evidence.
  * - {@code mkt_consent_evidence} is append-only: every opt-in, opt-out, import declaration and
  *   suppression change adds a row, and rows are never updated or deleted.
@@ -42,6 +47,9 @@ public class MarketingConsentService {
     public static final String BLOCKED_NOT_OPTED_IN = "contact has not opted in to email marketing";
     public static final String BLOCKED_NO_CONTACT   = "contact record not found";
     public static final String BLOCKED_BAD_ADDRESS  = "invalid email address";
+
+    /** Why an UNSUBSCRIBED entry was lifted when the person came back through a public form. */
+    public static final String LIFTED_BY_PERSON = "asked by the person";
 
     private static final int MAX_EVIDENCE_CHARS = 2000;
     private static final Set<String> SUPPRESSION_REASONS = Set.of(
@@ -99,6 +107,24 @@ public class MarketingConsentService {
         return out;
     }
 
+    /** The active suppression of each of these addresses that has one: address to reason. */
+    @Transactional(readOnly = true)
+    public Map<String, String> activeReasonsAmong(TenantId tenantId, Collection<String> emails) {
+        Map<String, String> out = new HashMap<>();
+        List<String> lower = emails.stream().map(MarketingConsentService::normalise).filter(x -> x != null).distinct().toList();
+        for (int i = 0; i < lower.size(); i += 1000) {
+            suppressionRepo.findActiveAmong(tenantId, lower.subList(i, Math.min(i + 1000, lower.size())))
+                    .forEach(s -> out.put(s.getEmail(), s.getReason()));
+        }
+        return out;
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<MktSuppressionEntry> active(TenantId tenantId, String email) {
+        String e = normalise(email);
+        return e == null ? Optional.empty() : suppressionRepo.findActive(tenantId, e);
+    }
+
     @Transactional(readOnly = true)
     public long countActiveSuppressions(TenantId tenantId) {
         return suppressionRepo.countActive(tenantId);
@@ -114,7 +140,8 @@ public class MarketingConsentService {
 
     /**
      * Idempotent: suppressing an address that is already actively suppressed returns the existing entry
-     * and writes no second evidence row.
+     * and writes no second evidence row. One exception: a bounce or a complaint takes the place of an
+     * unsubscribe, because the person can lift only the unsubscribe through a public form.
      */
     @Transactional
     public MktSuppressionEntry suppress(TenantId tenantId, String email, String reason,
@@ -131,6 +158,14 @@ public class MarketingConsentService {
                 reason, source, note, by);
         MktSuppressionEntry entry = suppressionRepo.findActive(tenantId, e)
                 .orElseThrow(() -> new IllegalStateException("Suppression for " + e + " vanished after insert"));
+        if (inserted == 0 && MktSuppressionEntry.REASON_UNSUBSCRIBED.equals(entry.getReason())
+                && (MktSuppressionEntry.REASON_COMPLAINT.equals(reason) || MktSuppressionEntry.REASON_HARD_BOUNCE.equals(reason))) {
+            entry.lift(by, "replaced by " + reason);
+            suppressionRepo.saveAndFlush(entry);
+            inserted = suppressionRepo.insertIfAbsent(UUID.randomUUID(), tenantId.getValue(), e, reason, source, note, by);
+            entry = suppressionRepo.findActive(tenantId, e)
+                    .orElseThrow(() -> new IllegalStateException("Suppression for " + e + " vanished after insert"));
+        }
         if (inserted > 0) {
             evidenceRepo.save(MktConsentEvidence.record(tenantId, null, e, MktConsentEvidence.SUPPRESSION_ADDED,
                     source, clip(reason + (note == null || note.isBlank() ? "" : ": " + note)), by));
@@ -160,6 +195,22 @@ public class MarketingConsentService {
         return entry;
     }
 
+    /**
+     * The person asked to come back through a public form and confirmed it by email. Lifts an unsubscribe only.
+     * @return whether there was one to lift
+     */
+    @Transactional
+    public boolean liftForPerson(TenantId tenantId, String email, String source) {
+        MktSuppressionEntry entry = active(tenantId, email).orElse(null);
+        if (entry == null || !MktSuppressionEntry.REASON_UNSUBSCRIBED.equals(entry.getReason())) return false;
+        entry.lift(null, LIFTED_BY_PERSON);
+        suppressionRepo.saveAndFlush(entry);
+        evidenceRepo.save(MktConsentEvidence.record(tenantId, null, entry.getEmail(),
+                MktConsentEvidence.SUPPRESSION_LIFTED, source, LIFTED_BY_PERSON, null));
+        log.info("Suppression lifted for {} (tenant={}): {}", entry.getEmail(), tenantId, LIFTED_BY_PERSON);
+        return true;
+    }
+
     // ── Consent evidence ──────────────────────────────────────────────────────
 
     @Transactional
@@ -170,10 +221,10 @@ public class MarketingConsentService {
 
     /** Bulk import where the uploader declares they hold permission; the declaration itself is the evidence. */
     @Transactional
-    public void recordImportDeclaration(TenantId tenantId, MktContactPreference pref, String source, UUID by) {
+    public void recordImportDeclaration(TenantId tenantId, MktContactPreference pref, String source, String file, UUID by) {
         evidenceRepo.save(MktConsentEvidence.record(tenantId, pref.getId(), pref.getEmail(),
                 MktConsentEvidence.IMPORT_DECLARATION, source,
-                "Uploader declared that this contact has given permission to receive marketing email.", by));
+                clip("Uploader declared that this contact has given permission to receive marketing email. " + file), by));
     }
 
     @Transactional

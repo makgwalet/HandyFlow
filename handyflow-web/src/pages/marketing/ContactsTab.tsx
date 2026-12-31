@@ -1,5 +1,5 @@
 // src/pages/marketing/ContactsTab.tsx
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import {
@@ -33,6 +33,16 @@ const EVENT_LABEL: Record<string, { label: string; color: string; bg: string }> 
   SUPPRESSION_ADDED:  { label: 'Suppression added',        color: '#B91C1C', bg: '#FEF2F2' },
   SUPPRESSION_LIFTED: { label: 'Suppression lifted',       color: '#475569', bg: '#F1F5F9' },
 }
+
+/** Why an address of a file was not taken. The codes are the reasons of the suppression list, and INVALID. */
+const LEFT_OUT: Record<string, string> = {
+  UNSUBSCRIBED: 'Unsubscribed. They can come back through a public sign-up form',
+  COMPLAINT:    'Marked an email as spam',
+  HARD_BOUNCE:  'The address does not exist or refuses email',
+  MANUAL:       'Put on the suppression list by your staff',
+  INVALID:      'Not a valid email address',
+}
+interface ImportResult { rows: number; imported: number; leftOut: { email: string; reason: string }[] }
 
 type StatusFilter = 'ALL' | 'OPTED_IN' | 'NOT_OPTED_IN' | 'SUPPRESSED'
 
@@ -69,6 +79,9 @@ export default function ContactsTab() {
   const [importCSV, setImportCSV]           = useState('')
   const [importDeclared, setImportDeclared] = useState(false)
   const [importError, setImportError]       = useState('')
+  const [importFile, setImportFile]         = useState('')
+  const [importResult, setImportResult]     = useState<ImportResult | null>(null)
+  const declarationRef                      = useRef<HTMLSpanElement>(null)
 
   const [historyContact, setHistoryContact] = useState<any>(null)
 
@@ -144,27 +157,30 @@ export default function ContactsTab() {
   const parsed = useMemo(() => {
     const lines = importCSV.split(/\r?\n/).filter(l => l.trim())
     const body = lines.length > 0 && !lines[0].includes('@') ? lines.slice(1) : lines
-    const valid: { email: string; name: string | null; emailOptedIn: boolean }[] = []
-    let invalid = 0
-    body.forEach(l => {
+    // The server gets every row, also the wrong ones: its answer says what was left out, and its record of the file has the true row count.
+    const rows = body.map(l => {
       const [email, name, opt] = parseCsvLine(l)
-      if (!email || !EMAIL_RE.test(email)) { invalid++; return }
-      valid.push({ email, name: name || null, emailOptedIn: ['true', '1', 'yes'].includes((opt || '').toLowerCase()) })
+      return { email: email ?? '', name: name || null, emailOptedIn: ['true', '1', 'yes'].includes((opt || '').toLowerCase()) }
     })
-    return { valid, invalid }
+    const valid = rows.filter(x => EMAIL_RE.test(x.email))
+    return { rows, valid, invalid: rows.length - valid.length }
   }, [importCSV])
 
   const importOptedInCount = parsed.valid.filter(c => c.emailOptedIn).length
-  const tooMany            = parsed.valid.length > MAX_IMPORT_ROWS
-  const needsDeclaration   = importOptedInCount > 0
+  const tooMany            = parsed.rows.length > MAX_IMPORT_ROWS
+  const needsDeclaration   = parsed.rows.some(c => c.emailOptedIn)
   const canImport          = parsed.valid.length > 0 && !tooMany && (!needsDeclaration || importDeclared)
 
   const importContacts = useMutation({
-    mutationFn: () => apiClient.post('/api/v1/marketing/contacts/import', { contacts: parsed.valid, optInSource: 'IMPORT' }),
-    onSuccess: (r: any) => {
+    mutationFn: () => apiClient.post('/api/v1/marketing/contacts/import', {
+      contacts: parsed.rows, optInSource: 'IMPORT', fileName: importFile || null,
+      // Word for word what the uploader ticked.
+      declaration: needsDeclaration && importDeclared ? declarationRef.current?.textContent?.replace(/\s+/g, ' ').trim() : null,
+    }),
+    onSuccess: r => {
       refreshAll()
-      setShowImport(false); setImportCSV(''); setImportDeclared(false); setImportError('')
-      showToast(r.data?.message ?? 'Contacts imported.')
+      setImportCSV(''); setImportFile(''); setImportDeclared(false); setImportError('')
+      setImportResult(r.data.data)
     },
     onError: (e: any) => setImportError(e.response?.data?.message || 'Import failed'),
   })
@@ -181,6 +197,12 @@ export default function ContactsTab() {
     },
     onError: (e: any) => showToast(e.response?.status === 403 ? 'Exporting contacts needs the Marketing admin permission.' : 'Export failed', false),
   })
+
+  const chooseFile = async (file: File | undefined) => {
+    if (!file) return
+    setImportCSV(await file.text()); setImportFile(file.name); setImportDeclared(false); setImportError('')
+  }
+  const closeImport = () => { setShowImport(false); setImportResult(null) }
 
   const optInValid = EMAIL_RE.test(optIn.email.trim()) && optIn.evidence.trim().length >= 5
   const setFilter = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(0) }
@@ -250,7 +272,7 @@ export default function ContactsTab() {
             style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', background: '#F1F5F9', color: '#374151', border: '1px solid #E2E8F0', borderRadius: 8, fontSize: 13, cursor: 'pointer' }}>
             <Download size={13} /> {exportCSV.isPending ? 'Exporting…' : 'Export CSV'}
           </button>
-          <button onClick={() => { setShowImport(true); setImportError('') }} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', background: '#F1F5F9', color: '#374151', border: '1px solid #E2E8F0', borderRadius: 8, fontSize: 13, cursor: 'pointer' }}>
+          <button onClick={() => { setShowImport(true); setImportResult(null); setImportError('') }} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', background: '#F1F5F9', color: '#374151', border: '1px solid #E2E8F0', borderRadius: 8, fontSize: 13, cursor: 'pointer' }}>
             <Plus size={13} /> Import CSV
           </button>
           <button onClick={() => syncCRM.mutate()} disabled={syncCRM.isPending}
@@ -424,9 +446,10 @@ export default function ContactsTab() {
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(2px)' }}>
           <div style={{ background: '#fff', borderRadius: 16, padding: 28, width: 560, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.22)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Import contacts (CSV)</h3>
-              <button onClick={() => setShowImport(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', display: 'flex' }}><X size={18} /></button>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{importResult ? 'Import finished' : 'Import contacts (CSV)'}</h3>
+              <button aria-label="Close" onClick={closeImport} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', display: 'flex' }}><X size={18} /></button>
             </div>
+            {importResult ? <ImportOutcome result={importResult} onClose={closeImport} /> : <>
             <div style={{ marginBottom: 14 }}>
               <label style={lbl}>CSV format</label>
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px', fontFamily: 'monospace', fontSize: 12, color: '#374151', marginBottom: 8 }}>
@@ -435,15 +458,17 @@ export default function ContactsTab() {
                 nomvula@example.co.za,Nomvula Radebe,false
               </div>
               <div style={{ fontSize: 11, color: '#94A3B8', marginBottom: 8 }}>
-                Max {MAX_IMPORT_ROWS.toLocaleString()} rows. Suppressed and invalid addresses are skipped automatically. Only rows marked <code>true</code> are opted in.
+                Max {MAX_IMPORT_ROWS.toLocaleString()} rows. Anyone who unsubscribed, bounced or complained is left out, and so are invalid addresses. You see who and why at the end. Only rows marked <code>true</code> are opted in.
               </div>
-              <label style={lbl}>Paste CSV data *</label>
-              <textarea value={importCSV} onChange={e => setImportCSV(e.target.value)} rows={8} placeholder="Paste your CSV content here..."
+              <label style={lbl} htmlFor="mkt-import-file">Choose a file</label>
+              <input id="mkt-import-file" type="file" accept=".csv,text/csv" onChange={e => { void chooseFile(e.target.files?.[0]) }} style={{ fontSize: 13, marginBottom: 12, display: 'block' }} />
+              <label style={lbl} htmlFor="mkt-import-csv">Or paste CSV data</label>
+              <textarea id="mkt-import-csv" value={importCSV} onChange={e => setImportCSV(e.target.value)} rows={8} placeholder="Paste your CSV content here..."
                 style={{ ...inp, fontFamily: 'monospace', fontSize: 12, resize: 'vertical' }} />
               {importCSV.trim() && (
                 <div style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>
                   {parsed.valid.length} valid · {importOptedInCount} to opt in
-                  {parsed.invalid > 0 && <span style={{ color: '#D97706' }}> · {parsed.invalid} invalid row{parsed.invalid === 1 ? '' : 's'} will be skipped</span>}
+                  {parsed.invalid > 0 && <span style={{ color: '#D97706' }}> · {parsed.invalid} invalid row{parsed.invalid === 1 ? '' : 's'} will be left out</span>}
                   {tooMany && <span style={{ color: '#DC2626' }}> · over the {MAX_IMPORT_ROWS.toLocaleString()} row limit</span>}
                 </div>
               )}
@@ -452,7 +477,7 @@ export default function ContactsTab() {
             {needsDeclaration && (
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', background: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: 8, fontSize: 12, color: '#92400E', marginBottom: 14, cursor: 'pointer', lineHeight: 1.5 }}>
                 <input type="checkbox" checked={importDeclared} onChange={e => setImportDeclared(e.target.checked)} style={{ marginTop: 2 }} />
-                <span><strong>POPIA declaration:</strong> I confirm that each of the {importOptedInCount} contact{importOptedInCount === 1 ? '' : 's'} marked as opted in has given
+                <span ref={declarationRef}><strong>POPIA declaration:</strong> I confirm that each of the {importOptedInCount} contact{importOptedInCount === 1 ? '' : 's'} marked as opted in has given
                   explicit consent to receive marketing from this business, and that I hold records of that consent. This declaration is stored against each contact.
                   I am not importing a purchased list.</span>
               </label>
@@ -460,12 +485,13 @@ export default function ContactsTab() {
 
             {importError && <div style={{ marginBottom: 12, padding: '8px 12px', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, fontSize: 13, color: '#DC2626' }}>{importError}</div>}
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-              <button onClick={() => setShowImport(false)} style={{ padding: '9px 18px', border: '1px solid #E2E8F0', borderRadius: 8, background: '#fff', fontSize: 14, cursor: 'pointer' }}>Cancel</button>
+              <button onClick={closeImport} style={{ padding: '9px 18px', border: '1px solid #E2E8F0', borderRadius: 8, background: '#fff', fontSize: 14, cursor: 'pointer' }}>Cancel</button>
               <button disabled={!canImport || importContacts.isPending} onClick={() => importContacts.mutate()}
                 style={{ padding: '9px 22px', background: '#1B3A6B', color: '#fff', border: 'none', borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer', opacity: !canImport ? 0.5 : 1 }}>
                 {importContacts.isPending ? 'Importing...' : `Import ${parsed.valid.length} contacts`}
               </button>
             </div>
+            </>}
           </div>
         </div>
       )}
@@ -479,6 +505,32 @@ export default function ContactsTab() {
           <button onClick={() => setToast(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: toast.ok ? '#166534' : '#DC2626', marginLeft: 4, display: 'flex', padding: 0 }}><X size={14} /></button>
         </div>
       )}
+    </div>
+  )
+}
+
+/** What became of the file: how many were taken, and each address that was left out with the reason. */
+function ImportOutcome({ result, onClose }: { result: ImportResult; onClose: () => void }) {
+  const reasons = Object.keys(LEFT_OUT).filter(k => result.leftOut.some(l => l.reason === k))
+  return (
+    <div>
+      <p style={{ margin: '0 0 14px', fontSize: 14, color: 'var(--hf-text)' }}>
+        <strong>{result.imported}</strong> contact{result.imported === 1 ? '' : 's'} imported from {result.rows} row{result.rows === 1 ? '' : 's'}.
+        {result.leftOut.length > 0 && <> <strong>{result.leftOut.length}</strong> left out:</>}
+      </p>
+      {reasons.map(k => {
+        const people = result.leftOut.filter(l => l.reason === k)
+        return (
+          <details key={k} open={people.length <= 10} style={{ border: '1px solid var(--hf-border)', borderRadius: 8, padding: '10px 12px', marginBottom: 8, fontSize: 13 }}>
+            <summary style={{ cursor: 'pointer', color: 'var(--hf-text)' }}><strong>{people.length}</strong> · {LEFT_OUT[k]}</summary>
+            <ul style={{ margin: '8px 0 0', paddingLeft: 18, maxHeight: 180, overflowY: 'auto', color: 'var(--hf-text-muted)' }}>
+              {people.map(p => <li key={p.email}>{p.email || '(empty)'}</li>)}
+            </ul>
+          </details>)
+      })}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+        <button onClick={onClose} style={{ padding: '9px 22px', background: 'var(--hf-accent-solid)', color: 'var(--hf-text-on-solid)', border: 'none', borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Done</button>
+      </div>
     </div>
   )
 }

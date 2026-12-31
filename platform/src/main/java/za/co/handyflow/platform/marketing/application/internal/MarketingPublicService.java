@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 import za.co.handyflow.platform.marketing.domain.model.MktContactPreference;
+import za.co.handyflow.platform.marketing.domain.model.MktSuppressionEntry;
 import za.co.handyflow.platform.marketing.domain.repository.MktContactPreferenceRepository;
 import za.co.handyflow.platform.marketing.dto.FormDtos.*;
 import za.co.handyflow.platform.shared.*;
@@ -28,7 +29,8 @@ import java.util.regex.Pattern;
 /**
  * Unauthenticated flows: signup form, double opt-in confirmation and the preference centre.
  * Rules: nothing is opted in until the emailed confirmation is POSTed; the form never reveals whether an
- * address is already known or suppressed; suppression is never bypassed.
+ * address is already known or suppressed. Someone who unsubscribed may come back here, and only here;
+ * a bounce, a complaint and an entry by staff are never bypassed.
  */
 @Slf4j
 @Service
@@ -62,7 +64,7 @@ public class MarketingPublicService {
                 topicsOf(f.tenantId(), f.topicIds()));
     }
 
-    /** Always completes silently for honeypot hits, known subscribers and suppressed addresses. */
+    /** Always completes silently for honeypot hits, known subscribers and addresses that may not come back by themselves. */
     @Transactional
     public void submit(String slug, SubmitRequest req, String ip) {
         if (!req.consent()) throw new HandyFlowException("Please tick the box to confirm you agree.", HttpStatus.BAD_REQUEST, "CONSENT_REQUIRED");
@@ -79,9 +81,10 @@ public class MarketingPublicService {
         }
 
         TenantId tid = TenantId.of(f.tenantId());
-        if (consentService.isSuppressed(tid, email)) return;
+        Optional<MktSuppressionEntry> entry = consentService.active(tid, email);
+        if (entry.isPresent() && !mayComeBack(entry.get())) return;
         Optional<MktContactPreference> existing = preferenceRepo.findByTenantIdAndEmail(tid, email);
-        if (existing.isPresent() && existing.get().isEmailOptedIn()) return;
+        if (entry.isEmpty() && existing.isPresent() && existing.get().isEmailOptedIn()) return;
 
         String name = f.collectName() && req.name() != null ? req.name().replaceAll("\\p{Cntrl}", " ").trim() : null;
         if (name != null && name.length() > 150) name = name.substring(0, 150);
@@ -129,8 +132,13 @@ public class MarketingPublicService {
         if (((Timestamp) r.get("expires_at")).toInstant().isBefore(Instant.now())) {
             throw new HandyFlowException("This confirmation link has expired. Please sign up again.", HttpStatus.GONE, "CONFIRM_EXPIRED");
         }
-        if (consentService.isSuppressed(tid, email)) {
+        Optional<MktSuppressionEntry> entry = consentService.active(tid, email);
+        if (entry.isPresent() && !mayComeBack(entry.get())) {
             throw new HandyFlowException("This subscription can't be completed. Please contact " + business + " directly.", HttpStatus.CONFLICT, "CONTACT_SUPPRESSED");
+        }
+        // A request from before the unsubscribe is not a wish to come back.
+        if (entry.isPresent() && ((Timestamp) r.get("created_at")).toInstant().isBefore(entry.get().getCreatedAt())) {
+            throw new HandyFlowException("You unsubscribed after this link was sent. Please sign up again.", HttpStatus.GONE, "CONFIRM_EXPIRED");
         }
         // Claim the request first so a double-click can't run this twice.
         int claimed = named.update("UPDATE mkt_optin_requests SET confirmed_at = now() WHERE id = :id AND confirmed_at IS NULL",
@@ -142,7 +150,7 @@ public class MarketingPublicService {
                 + (r.get("ip") != null ? " from IP " + r.get("ip") : "") + "; confirmed by email link " + Instant.now()
                 + ". Consent wording shown: \"" + r.get("consent_text") + "\"", 1000);
 
-        var pref = marketing.optIn(tid, null, email, (String) r.get("name"), "WEB_FORM", evidence);
+        var pref = marketing.optInByPerson(tid, email, (String) r.get("name"), evidence);
 
         List<UUID> formTopics = uuids((String) r.get("form_topics"));
         Set<UUID> picked = new HashSet<>(uuids((String) r.get("picked")));
@@ -150,6 +158,8 @@ public class MarketingPublicService {
 
         return new ConfirmResult(business, false, tokenFor(tid, email));
     }
+
+    private static boolean mayComeBack(MktSuppressionEntry s) { return MktSuppressionEntry.REASON_UNSUBSCRIBED.equals(s.getReason()); }
 
     // ── Preference centre ────────────────────────────────────────────────────
 

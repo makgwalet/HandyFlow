@@ -84,15 +84,14 @@ public class MarketingController {
 
     @PostMapping("/contacts/import")
     @PreAuthorize("hasAuthority('MARKETING_ADMIN')")
-    @Operation(summary = "Import contacts — POPIA: only import contacts that have given consent. Suppressed and invalid addresses are skipped.")
-    public ResponseEntity<ApiResponse<Integer>> importContacts(
+    @Operation(summary = "Import contacts — POPIA: only import contacts that have given consent. Suppressed and invalid addresses are left out; the result names each one with the reason.")
+    public ResponseEntity<ApiResponse<ImportContactsResult>> importContacts(
             @Valid @RequestBody ImportContactsRequest req) {
         ImportContactsResult result = marketingService.importContacts(
                 TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(), req);
         String message = result.imported() + " contacts imported"
-                + (result.skippedSuppressed() > 0 ? ", " + result.skippedSuppressed() + " skipped (suppressed)" : "")
-                + (result.skippedInvalid() > 0 ? ", " + result.skippedInvalid() + " skipped (invalid email)" : "");
-        return ResponseEntity.ok(ApiResponse.success(message, result.imported()));
+                + (result.leftOut().isEmpty() ? "" : ", " + result.leftOut().size() + " left out");
+        return ResponseEntity.ok(ApiResponse.success(message, result));
     }
 
     @PostMapping("/contacts/sync-crm")

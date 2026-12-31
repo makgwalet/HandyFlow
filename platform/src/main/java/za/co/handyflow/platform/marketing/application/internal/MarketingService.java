@@ -64,6 +64,7 @@ public class MarketingService {
     private static final int    IN_CLAUSE_CHUNK    = 1_000;
     private static final String AUDIENCE_ALL       = "ALL_OPTED_IN";
     private static final String AUDIENCE_SEGMENT   = "SEGMENT";
+    private static final String WEB_FORM           = "WEB_FORM";
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private static final Set<String> COUNTER_COLUMNS = Set.of("open_count", "click_count");
@@ -114,20 +115,39 @@ public class MarketingService {
         if (!isValidEmail(normalised)) {
             throw new HandyFlowException("Invalid email address", HttpStatus.BAD_REQUEST, "INVALID_EMAIL");
         }
-        if (consentService.isSuppressed(tenantId, normalised)) {
-            throw new HandyFlowException(
-                    "This address is on the suppression list (unsubscribed, complained or bounced) and "
+        consentService.active(tenantId, normalised).ifPresent(s -> {
+            throw new HandyFlowException(MktSuppressionEntry.REASON_UNSUBSCRIBED.equals(s.getReason())
+                    ? "This person unsubscribed, so staff cannot opt them in. They can come back through one of your public sign-up forms, which they confirm by email."
+                    : "This address is on the suppression list (complained, bounced or added by staff) and "
                             + "cannot be opted in. Lift the suppression with a documented reason first.",
                     HttpStatus.CONFLICT, "CONTACT_SUPPRESSED");
-        }
+        });
+        return switchOn(tenantId, actingUser, normalised, name, source, evidence, false);
+    }
 
+    /**
+     * The person confirmed a public form by email. It is new consent, and the only way back after an unsubscribe.
+     * A bounce, a complaint and an entry by staff stay: the caller has refused those already.
+     */
+    @Transactional
+    public ContactPreferenceResponse optInByPerson(TenantId tenantId, String email, String name, String evidence) {
+        boolean cameBack = consentService.liftForPerson(tenantId, email, WEB_FORM);
+        if (consentService.isSuppressed(tenantId, email)) {
+            throw new HandyFlowException("This address is on the suppression list.", HttpStatus.CONFLICT, "CONTACT_SUPPRESSED");
+        }
+        return switchOn(tenantId, null, normaliseEmail(email), name, WEB_FORM, evidence, cameBack);
+    }
+
+    /** @param again record the consent as new, also when the contact was still switched on */
+    private ContactPreferenceResponse switchOn(TenantId tenantId, UUID actingUser, String normalised,
+                                               String name, String source, String evidence, boolean again) {
         String cleanSource = cleanSource(source);
         MktContactPreference pref = preferenceRepo
                 .findByTenantIdAndEmail(tenantId, normalised)
                 .orElseGet(() -> MktContactPreference.create(
                         tenantId, "SUBSCRIBER", null, normalised, name, false, cleanSource));
 
-        boolean wasAlreadyOptedIn = pref.isEmailOptedIn();
+        boolean wasAlreadyOptedIn = pref.isEmailOptedIn() && !again;
         if (!wasAlreadyOptedIn) {
             pref.optIn(cleanSource);
         }
@@ -149,16 +169,25 @@ public class MarketingService {
                     "Import is limited to " + MAX_IMPORT_ROWS + " contacts at a time",
                     HttpStatus.BAD_REQUEST, "IMPORT_TOO_LARGE");
         }
+        String declaration = trimToNull(req.declaration());
+        if (declaration == null && req.contacts().stream().anyMatch(ImportContactsRequest.ContactEntry::emailOptedIn)) {
+            throw new HandyFlowException("Tick the declaration: the file asks to opt people in.",
+                    HttpStatus.BAD_REQUEST, "DECLARATION_REQUIRED");
+        }
         String source = cleanSource(req.optInSource() != null ? req.optInSource() : "IMPORT");
-        Set<String> suppressed = consentService.activeSuppressedEmails(tenantId);
+        String fileName = trimToNull(req.fileName());
+        UUID importId = UUID.randomUUID();
+        String file = (fileName == null ? "Pasted rows" : "File \"" + fileName + "\"") + ", import " + importId + ".";
+        Map<String, String> suppressed = consentService.activeReasonsAmong(tenantId,
+                req.contacts().stream().map(ImportContactsRequest.ContactEntry::email).filter(Objects::nonNull).toList());
 
         Map<String, ImportContactsRequest.ContactEntry> byEmail = new LinkedHashMap<>();
         Map<String, Boolean> wantsOptIn = new HashMap<>();
-        int invalid = 0, skippedSuppressed = 0;
+        Map<String, String> leftOut = new LinkedHashMap<>();
         for (ImportContactsRequest.ContactEntry entry : req.contacts()) {
             String email = normaliseEmail(entry.email());
-            if (!isValidEmail(email)) { invalid++; continue; }
-            if (suppressed.contains(email)) { skippedSuppressed++; continue; }
+            if (!isValidEmail(email)) { leftOut.put(email == null ? "" : clip(email, 320), ImportContactsResult.INVALID); continue; }
+            if (suppressed.containsKey(email)) { leftOut.put(email, suppressed.get(email)); continue; }
             byEmail.putIfAbsent(email, entry);
             wantsOptIn.merge(email, entry.emailOptedIn(), Boolean::logicalOr);
         }
@@ -176,16 +205,23 @@ public class MarketingService {
             boolean wasAlreadyOptedIn = pref.isEmailOptedIn();
             if (wantsOptIn.getOrDefault(email, false) && !wasAlreadyOptedIn) {
                 pref.optIn(source);
-                consentService.recordImportDeclaration(tenantId, pref, source, actingUser);
+                consentService.recordImportDeclaration(tenantId, pref, source, file, actingUser);
                 grantCrmConsent(tenantId, pref, source);
             }
             toSave.add(pref);
         }
         preferenceRepo.saveAll(toSave);
 
-        log.info("Import tenant={} imported={} suppressedSkipped={} invalidSkipped={}",
-                tenantId, byEmail.size(), skippedSuppressed, invalid);
-        return new ImportContactsResult(byEmail.size(), skippedSuppressed, invalid);
+        Map<String, Long> why = leftOut.values().stream().collect(Collectors.groupingBy(r -> r, TreeMap::new, Collectors.counting()));
+        jdbc.update("""
+            INSERT INTO mkt_contact_imports (id, tenant_id, uploaded_by, file_name, row_count, imported_count, left_out_count, left_out_reasons, declaration)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, importId, tenantId.getValue(), actingUser, fileName, req.contacts().size(), byEmail.size(), leftOut.size(),
+                why.isEmpty() ? null : why.entrySet().stream().map(e -> e.getKey() + " " + e.getValue()).collect(Collectors.joining(", ")), declaration);
+
+        log.info("Import={} tenant={} rows={} imported={} leftOut={}", importId, tenantId, req.contacts().size(), byEmail.size(), why);
+        return new ImportContactsResult(importId, req.contacts().size(), byEmail.size(),
+                leftOut.entrySet().stream().map(e -> new ImportContactsResult.LeftOut(e.getKey(), e.getValue())).toList());
     }
 
     @Transactional
@@ -540,6 +576,8 @@ public class MarketingService {
         preferenceRepo.save(pref);
 
         consentService.recordOptOut(tenantId, pref, "EMAIL_UNSUBSCRIBE_LINK");
+        // On the list, or the next import would switch the contact on again.
+        consentService.suppress(tenantId, pref.getEmail(), MktSuppressionEntry.REASON_UNSUBSCRIBED, "EMAIL_UNSUBSCRIBE_LINK", null, null);
 
         cascadeSuppressionToCampaigns(tenantId, pref.getEmail(), pref.getId(),
                 "SUPPRESSED: recipient unsubscribed");
@@ -851,6 +889,10 @@ public class MarketingService {
     private static boolean isValidEmail(String email) {
         return email != null && email.length() <= 320 && EMAIL_PATTERN.matcher(email).matches();
     }
+
+    private static String trimToNull(String s) { return s == null || s.isBlank() ? null : s.trim(); }
+
+    private static String clip(String s, int n) { return s.length() > n ? s.substring(0, n) : s; }
 
     private static String cleanSource(String source) {
         if (source == null || source.isBlank()) return "MANUAL";

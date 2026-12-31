@@ -38,6 +38,15 @@ public interface MktSuppressionEntryRepository extends JpaRepository<MktSuppress
     List<String> findActiveEmailsAmong(@Param("tenantId") TenantId tenantId,
                                        @Param("emails") Collection<String> emails);
 
+    /** The active entries themselves, for a caller that must say why an address is left out. */
+    @Query("""
+        SELECT s FROM MktSuppressionEntry s
+        WHERE s.tenantId = :tenantId AND s.channel = 'EMAIL' AND s.liftedAt IS NULL
+          AND s.email IN :emails
+        """)
+    List<MktSuppressionEntry> findActiveAmong(@Param("tenantId") TenantId tenantId,
+                                              @Param("emails") Collection<String> emails);
+
     @Query("""
         SELECT s FROM MktSuppressionEntry s
         WHERE s.tenantId = :tenantId
