@@ -85,4 +85,24 @@ class ApControllerDutiesTest {
         when(ap.exportBatchCsv(eq(TENANT), eq(ID), any())).thenReturn(new ApService.BankFile("EFT-0001", "a,b\n".getBytes(), "00"));
         mvc.perform(get(AP + "/batches/" + ID + "/export")).andExpect(status().isOk()).andExpect(content().string("a,b\n"));
     }
+
+    @Test @WithMockUser(authorities = {"BILLING_READ", "BILLING_MANAGE"})
+    @DisplayName("The Billing rights open nothing in Payables")
+    void billingRights() throws Exception {
+        for (String page : List.of("/summary", "/aging", "/bills", "/batches", "/supplier-banking", "/credit-notes", "/recurring-templates", "/bills/" + ID, "/batches/" + ID + "/export"))
+            mvc.perform(get(AP + page)).andExpect(status().isForbidden());
+        for (String step : List.of("/bills/" + ID + "/cancel", "/batches/" + ID + "/cancel")) mvc.perform(post(AP + step)).andExpect(status().isForbidden());
+        verifyNoInteractions(ap, banking, credits, recurring);
+    }
+
+    @Test @DisplayName("No method of the controller names a Billing right")
+    void nowhere() {
+        for (var m : ApController.class.getDeclaredMethods()) {
+            var rule = m.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+            if (java.lang.reflect.Modifier.isPublic(m.getModifiers())) {
+                org.junit.jupiter.api.Assertions.assertNotNull(rule, m.getName());
+                org.junit.jupiter.api.Assertions.assertFalse(rule.value().contains("BILLING_"), m.getName());
+            }
+        }
+    }
 }

@@ -252,6 +252,14 @@ class PayAloneIntegrationTest {
         assertEquals(List.of("Ben X"), api.nextForBill(waiting).getBody().getData().people());
     }
 
+    @Test @DisplayName("The Billing rights open nothing here")
+    void billingRights() {
+        UUID id = bill("1"), owner = person(t, "Bea", "BILLING_READ,BILLING_MANAGE");
+        as(owner);
+        for (Executable step : List.<Executable>of(() -> api.getBill(id), () -> api.getSummary(), () -> api.getSupplierBanking(), () -> change(id, "5"), () -> bill("2"), () -> api.cancelBill(id, new CancelBillRequest("Captured twice"))))
+            assertThrows(AccessDeniedException.class, step);
+    }
+
     // ── The one check ─────────────────────────────────────────────────────────
 
     @Test @DisplayName("No bank details, unchecked bank details, and a hold at Supply Chain stop a batch and a single payment alike")

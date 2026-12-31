@@ -65,7 +65,7 @@ A bill that somebody already approved in the Approvals inbox, and that waits for
 
 ## Billing rights
 
-`BILLING_ACCESS_TO_PAYABLES.sql` lists who gets into Payables with BILLING_READ or BILLING_MANAGE and would lose it. Read it first; the removal is a separate change.
+BILLING_READ and BILLING_MANAGE open nothing in Payables any more. `BILLING_ACCESS_TO_PAYABLES.sql` lists who had access through them only: give those people AP_READ or AP_MANAGE, or leave it, on purpose.
 
 ## Proposal: one inbox for everything that waits (not built)
 

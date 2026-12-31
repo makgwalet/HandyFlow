@@ -19,13 +19,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Security fix: all endpoints used BILLING_READ/BILLING_MANAGE.
- * AP is a distinct module — the correct permissions are AP_READ and AP_MANAGE
- * (seeded in V34__ap_permissions.sql). Using BILLING_* permissions means anyone
- * with billing access can also manage AP, which are separate concerns.
- *
- * hasAnyAuthority() is used to remain backward-compatible with tenants that
- * already have BILLING_* grants configured while the AP_* grants propagate.
+ * Accounts Payable has rights of its own (AP_*). The Billing rights, which are about the company's HandyFlow subscription, open nothing here
+ * (docs/ap/BILLING_ACCESS_TO_PAYABLES.sql lists who had access through them).
  */
 @RestController
 @RequestMapping("/api/v1/ap")
@@ -44,7 +39,7 @@ public class ApController {
     // ── Summary ───────────────────────────────────────────────────────────────
 
     @GetMapping("/summary")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "AP dashboard summary — outstanding, overdue, due this week/month")
     public ResponseEntity<ApiResponse<ApSummaryResponse>> getSummary() {
         return ResponseEntity.ok(ApiResponse.success(
@@ -52,7 +47,7 @@ public class ApController {
     }
 
     @GetMapping("/aging")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "AP aging report — outstanding bills (APPROVED + OVERDUE) bucketed by days overdue, same 30/60/90 boundaries as Accounting's AR aging")
     public ResponseEntity<ApiResponse<ApAgingReportResponse>> getAgingReport() {
         return ResponseEntity.ok(ApiResponse.success(
@@ -62,7 +57,7 @@ public class ApController {
     // ── Bills ─────────────────────────────────────────────────────────────────
 
     @GetMapping("/bills")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "List bills — filter by status: DRAFT | APPROVED | PAID | OVERDUE | CANCELLED")
     public ResponseEntity<ApiResponse<Page<BillResponse>>> getBills(
             @RequestParam(required = false) String status,
@@ -72,7 +67,7 @@ public class ApController {
     }
 
     @GetMapping("/bills/{id}")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "Get bill detail")
     public ResponseEntity<ApiResponse<BillResponse>> getBill(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(
@@ -80,7 +75,7 @@ public class ApController {
     }
 
     @PostMapping("/bills")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Create a new supplier bill")
     public ResponseEntity<ApiResponse<BillResponse>> createBill(
             @Valid @RequestBody CreateBillRequest req) {
@@ -93,7 +88,7 @@ public class ApController {
     }
 
     @PutMapping("/bills/{id}")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Update a DRAFT bill")
     public ResponseEntity<ApiResponse<BillResponse>> updateBill(
             @PathVariable UUID id,
@@ -128,7 +123,7 @@ public class ApController {
     public record BillProjectRequest(UUID projectId, UUID projectBudgetLineId) {}
 
     @PutMapping("/bills/{id}/project")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Charge a draft or rejected bill to a project and budget line (both empty removes it)")
     public ResponseEntity<ApiResponse<BillResponse>> setBillProject(@PathVariable UUID id, @RequestBody BillProjectRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Saved",
@@ -136,7 +131,7 @@ public class ApController {
     }
 
     @PostMapping("/bills/{id}/cancel")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Cancel a bill, with the reason. A bill that is approved stays until a second person agrees (cancelWaiting)")
     public ResponseEntity<ApiResponse<BillResponse>> cancelBill(@PathVariable UUID id, @RequestBody(required = false) CancelBillRequest req) {
         BillResponse bill = apService.cancelBill(TenantContext.getTenantIdAsObject(), id, req != null ? req.reason() : null, TenantContext.getCurrentUserId());
@@ -195,7 +190,7 @@ public class ApController {
     }
 
     @PostMapping("/bills/{id}/cancel/keep")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Keep a bill that somebody asked to cancel")
     public ResponseEntity<ApiResponse<BillResponse>> keepBill(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("The bill stays",
@@ -203,14 +198,14 @@ public class ApController {
     }
 
     @GetMapping("/reports/cancelled-with-journal")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "Cancelled bills whose journal still counts in the ledger, with the correction for each. Posts nothing")
     public ResponseEntity<ApiResponse<List<CancelledBillWithJournal>>> cancelledWithJournal() {
         return ResponseEntity.ok(ApiResponse.success(cancelledBills.list(TenantContext.getTenantIdAsObject())));
     }
 
     @GetMapping("/bills/{id}/payments")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "Payments made against a bill (finance patch F10: a bill can be paid in parts)")
     public ResponseEntity<ApiResponse<List<BillPaymentResponse>>> billPayments(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(apService.getPayments(TenantContext.getTenantIdAsObject(), id)));
@@ -219,21 +214,21 @@ public class ApController {
     // ── Supplier credit notes (finance patch F10) ─────────────────────────────
 
     @GetMapping("/credit-notes")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "Credit notes received from suppliers, with the credit still held on each")
     public ResponseEntity<ApiResponse<List<ApCreditNoteResponse>>> creditNotes() {
         return ResponseEntity.ok(ApiResponse.success(creditNoteService.list(TenantContext.getTenantIdAsObject())));
     }
 
     @GetMapping("/credit-notes/{id}")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "One supplier credit note, with the bills it was applied to")
     public ResponseEntity<ApiResponse<ApCreditNoteResponse>> creditNote(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(creditNoteService.get(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @PostMapping("/credit-notes")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Capture a supplier's credit note. Large ones wait for approval; small ones are issued at once")
     public ResponseEntity<ApiResponse<ApCreditNoteResponse>> createCreditNote(@RequestBody CreateApCreditNoteRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Credit note captured",
@@ -270,7 +265,7 @@ public class ApController {
     // ── Evidence uploads ──────────────────────────────────────────────────────
 
     @PostMapping("/bills/{id}/attachment")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Upload supplier invoice document (PDF/image as base64)")
     public ResponseEntity<ApiResponse<BillResponse>> uploadAttachment(
             @PathVariable UUID id,
@@ -280,7 +275,7 @@ public class ApController {
     }
 
     @PostMapping("/bills/{id}/pop")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Upload proof of payment for a bill")
     public ResponseEntity<ApiResponse<BillResponse>> uploadBillPop(
             @PathVariable UUID id,
@@ -293,7 +288,7 @@ public class ApController {
     // ── Recurring Bill Templates ─────────────────────────────────────────────
 
     @GetMapping("/recurring-templates")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "List recurring bill templates")
     public ResponseEntity<ApiResponse<List<RecurringBillTemplateResponse>>> getRecurringTemplates() {
         return ResponseEntity.ok(ApiResponse.success(
@@ -301,7 +296,7 @@ public class ApController {
     }
 
     @PostMapping("/recurring-templates")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Create a recurring bill template — generates a DRAFT bill automatically each month, leadDays before the due date")
     public ResponseEntity<ApiResponse<RecurringBillTemplateResponse>> createRecurringTemplate(
             @Valid @RequestBody CreateRecurringBillTemplateRequest req) {
@@ -311,7 +306,7 @@ public class ApController {
     }
 
     @PutMapping("/recurring-templates/{id}")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Update a recurring bill template")
     public ResponseEntity<ApiResponse<RecurringBillTemplateResponse>> updateRecurringTemplate(
             @PathVariable UUID id,
@@ -321,7 +316,7 @@ public class ApController {
     }
 
     @PostMapping("/recurring-templates/{id}/pause")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Pause a recurring bill template — stops generating new bills until resumed")
     public ResponseEntity<ApiResponse<RecurringBillTemplateResponse>> pauseRecurringTemplate(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Template paused",
@@ -329,7 +324,7 @@ public class ApController {
     }
 
     @PostMapping("/recurring-templates/{id}/resume")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Resume a paused recurring bill template")
     public ResponseEntity<ApiResponse<RecurringBillTemplateResponse>> resumeRecurringTemplate(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Template resumed",
@@ -337,7 +332,7 @@ public class ApController {
     }
 
     @PostMapping("/recurring-templates/{id}/generate-now")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Generate a bill from this template immediately, without waiting for the daily schedule — useful for testing or an urgent one-off need")
     public ResponseEntity<ApiResponse<BillResponse>> generateRecurringBillNow(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Bill generated",
@@ -347,7 +342,7 @@ public class ApController {
     // ── Supplier Banking ─────────────────────────────────────────────────────
 
     @GetMapping("/suppliers/banking")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "List configured supplier banking details, used by the EFT batch CSV export")
     public ResponseEntity<ApiResponse<List<SupplierBankingResponse>>> getSupplierBanking() {
         return ResponseEntity.ok(ApiResponse.success(
@@ -355,7 +350,7 @@ public class ApController {
     }
 
     @GetMapping("/suppliers/known-names")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "Distinct supplier names seen across existing bills — for picking a name to attach banking details to, avoiding a typo'd mismatch")
     public ResponseEntity<ApiResponse<List<String>>> getKnownSupplierNames() {
         return ResponseEntity.ok(ApiResponse.success(
@@ -405,7 +400,7 @@ public class ApController {
     // ── PDFs ──────────────────────────────────────────────────────────────────
 
     @GetMapping("/bills/{id}/remittance")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "Download remittance advice PDF for a directly-paid bill — 400 if the bill isn't PAID")
     public ResponseEntity<byte[]> downloadBillRemittance(@PathVariable UUID id) {
         byte[] pdf = apPdfGenerator.generateBillRemittance(TenantContext.getTenantIdAsObject(), id);
@@ -416,7 +411,7 @@ public class ApController {
     }
 
     @PostMapping("/bills/{id}/send-remittance")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Email the remittance advice PDF to the supplier — requires an email configured on the Suppliers tab, and the bill must be PAID")
     public ResponseEntity<ApiResponse<Void>> sendBillRemittance(@PathVariable UUID id) {
         remittanceEmailService.sendBillRemittance(TenantContext.getTenantIdAsObject(), id);
@@ -424,7 +419,7 @@ public class ApController {
     }
 
     @GetMapping("/batches/{id}/advice")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "Download a human-readable batch payment advice PDF for internal sign-off")
     public ResponseEntity<byte[]> downloadBatchAdvice(@PathVariable UUID id) {
         byte[] pdf = apPdfGenerator.generateBatchAdvice(TenantContext.getTenantIdAsObject(), id);
@@ -435,7 +430,7 @@ public class ApController {
     }
 
     @GetMapping("/batches/{id}/remittance")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "Download remittance advice PDF for one supplier's bills within this batch")
     public ResponseEntity<byte[]> downloadBatchRemittance(
             @PathVariable UUID id, @RequestParam String supplierName) {
@@ -448,7 +443,7 @@ public class ApController {
     }
 
     @PostMapping("/batches/{id}/send-remittance")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Email one supplier's remittance advice PDF for this batch — requires an email configured on the Suppliers tab")
     public ResponseEntity<ApiResponse<Void>> sendBatchRemittance(
             @PathVariable UUID id, @RequestParam String supplierName) {
@@ -457,7 +452,7 @@ public class ApController {
     }
 
     @GetMapping("/suppliers/statement")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "Download a supplier statement PDF — matched by supplier name, since supplierId is frequently unset")
     public ResponseEntity<byte[]> downloadSupplierStatement(@RequestParam String supplierName) {
         byte[] pdf = apPdfGenerator.generateSupplierStatement(
@@ -471,7 +466,7 @@ public class ApController {
     // ── EFT Batches ───────────────────────────────────────────────────────────
 
     @GetMapping("/batches")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "List EFT batches")
     public ResponseEntity<ApiResponse<Page<BatchResponse>>> getBatches(Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success(
@@ -479,7 +474,7 @@ public class ApController {
     }
 
     @GetMapping("/batches/{id}")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @PreAuthorize("hasAuthority('AP_READ')")
     @Operation(summary = "Get EFT batch detail with all included bills")
     public ResponseEntity<ApiResponse<BatchResponse>> getBatch(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(
@@ -487,7 +482,7 @@ public class ApController {
     }
 
     @PostMapping("/batches")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Create EFT batch — group approved bills for bulk bank payment")
     public ResponseEntity<ApiResponse<BatchResponse>> createBatch(
             @Valid @RequestBody CreateBatchRequest req) {
@@ -516,7 +511,7 @@ public class ApController {
     }
 
     @PostMapping("/batches/{id}/pop")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Upload proof of payment / remittance advice for the batch")
     public ResponseEntity<ApiResponse<BatchResponse>> uploadBatchPop(
             @PathVariable UUID id,
@@ -527,7 +522,7 @@ public class ApController {
     }
 
     @GetMapping("/batches/{id}/export")
-    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ','AP_PAY')")   // with the stricter payment checks the service asks for AP_PAY
+    @PreAuthorize("hasAnyAuthority('AP_READ','AP_PAY')")   // with the stricter payment checks the service asks for AP_PAY
     @Operation(summary = "Export batch as CSV for bank EFT upload (Nedbank/Standard Bank format)")
     public ResponseEntity<byte[]> exportBatch(@PathVariable UUID id) {
         ApService.BankFile file = apService.exportBatchCsv(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId());
@@ -539,7 +534,7 @@ public class ApController {
     }
 
     @PostMapping("/batches/{id}/cancel")
-    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAuthority('AP_MANAGE')")
     @Operation(summary = "Cancel a DRAFT or SUBMITTED batch — releases bills back to approved state")
     public ResponseEntity<ApiResponse<BatchResponse>> cancelBatch(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Batch cancelled",
