@@ -2,6 +2,7 @@ package za.co.handyflow.platform.recruiter.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -61,6 +62,9 @@ public class RecruiterService {
     private final CvStorage                          cvStorage;
     private final RecruiterApprovalService           approvalService;
     private final RecruiterOutboxService             outbox;
+
+    @Value("${app.frontend.url:" + FrontendLinks.DEFAULT + "}")
+    private String frontendUrl;
 
     private static final Map<String, String> STAGE_LABELS = Map.of(
             "APPLIED",    "Application Received",
@@ -346,7 +350,7 @@ public class RecruiterService {
                     HttpStatus.BAD_REQUEST, "DUPLICATE_APPLICATION");
         }
 
-        String cvReference = req.cvBase64() != null ? storeCv(req.cvBase64(), req.cvFileName()) : null;
+        String cvReference = req.cvBase64() != null ? storeCv(tenantId, req.cvBase64(), req.cvFileName()) : null;
 
         RecApplicant applicant = existing.orElseGet(() -> RecApplicant.create(tenantId,
                 req.firstName().trim(), req.lastName().trim(), email,
@@ -354,7 +358,7 @@ public class RecruiterService {
                 req.portfolioUrl(), cvReference, req.cvFileName()));
 
         // Update CV if provided
-        if (cvReference != null) applicant.updateCv(cvReference, req.cvFileName());
+        if (cvReference != null) replaceCv(applicant, cvReference, req.cvFileName());
         applicantRepo.save(applicant);
 
         RecApplication application = RecApplication.create(tenantId, jobId,
@@ -410,7 +414,7 @@ public class RecruiterService {
         if (profileProblem != null) throw new HandyFlowException(profileProblem, HttpStatus.BAD_REQUEST, "INVALID_PROFILE");
         applicant.updateProfile(req.phone(), req.location(),
                 req.linkedinUrl(), req.portfolioUrl());
-        if (req.cvBase64() != null) applicant.updateCv(storeCv(req.cvBase64(), req.cvFileName()), req.cvFileName());
+        if (req.cvBase64() != null) replaceCv(applicant, storeCv(applicant.getTenantId(), req.cvBase64(), req.cvFileName()), req.cvFileName());
         applicantRepo.save(applicant);
     }
 
@@ -468,7 +472,7 @@ public class RecruiterService {
     public byte[] getCvBytes(TenantId tenantId, UUID applicationId) {
         RecApplication app = applicationRepo.findByIdAndTenantId(applicationId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Application", applicationId.toString()));
-        RecApplicant applicant = applicantRepo.findById(app.getApplicantId())
+        RecApplicant applicant = applicantRepo.findById(app.getApplicantId()).filter(a -> tenantId.equals(a.getTenantId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Applicant", app.getApplicantId().toString()));
 
         if (applicant.getCvUrl() == null || applicant.getCvUrl().isBlank()) {
@@ -478,14 +482,14 @@ public class RecruiterService {
 
         String raw = applicant.getCvUrl();
 
-        // New-style: a CvStorage reference (e.g. "local://<uuid>.pdf").
+        // New-style: a CvStorage reference (e.g. "store://<key>").
         // CvStorage.retrieve() throws IllegalArgumentException for
         // anything it doesn't recognize as its own reference format —
         // used here to detect "this isn't one of mine" and fall through
         // to the legacy path, rather than every caller needing its own
         // prefix-sniffing logic.
         try {
-            return cvStorage.retrieve(raw);
+            return cvStorage.retrieve(tenantId, raw);
         } catch (IllegalArgumentException notAReference) {
             // Fall through — likely a legacy row written before CvStorage
             // existed, where cv_url holds the raw base64 PDF directly.
@@ -508,12 +512,19 @@ public class RecruiterService {
         }
     }
 
-    private String storeCv(String base64, String fileName) {
+    /** The newer CV takes the place of the older one, whose file goes: nobody could open it any more, and it would outlive the person's removal. */
+    private void replaceCv(RecApplicant applicant, String reference, String fileName) {
+        String old = applicant.getCvUrl();
+        applicant.updateCv(reference, fileName);
+        if (old != null && !old.equals(reference)) cvStorage.replaced(applicant.getTenantId(), old);
+    }
+
+    private String storeCv(TenantId tenantId, String base64, String fileName) {
         try {
             byte[] bytes = java.util.Base64.getDecoder().decode(base64);
             String problem = RecruiterSecurityRules.cvProblem(bytes, fileName);
             if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "CV_INVALID");
-            return cvStorage.store(bytes, fileName);
+            return cvStorage.store(tenantId, bytes);
         } catch (IllegalArgumentException e) {
             log.error("Failed to decode uploaded CV base64: {}", e.getMessage());
             throw new HandyFlowException("The uploaded CV file could not be read",
@@ -1283,7 +1294,7 @@ public class RecruiterService {
         outbox.enqueue(app.getTenantId(), app.getId(), "CONFIRMATION", a.getEmail(), mail.subject(), mail.body());
     }
 
-    private static String portalUrl(RecApplicant a) { return "https://app.handyflow.co.za/careers/track/" + a.getPortalToken(); }
+    private String portalUrl(RecApplicant a) { return FrontendLinks.to(frontendUrl, "/careers/track/" + a.getPortalToken()); }
 
     private void notifyApplicantStageChange(RecApplication app, String stage, TenantId tenantId) {
         applicantRepo.findById(app.getApplicantId()).ifPresent(applicant -> {

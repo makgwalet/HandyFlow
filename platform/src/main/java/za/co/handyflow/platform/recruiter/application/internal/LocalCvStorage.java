@@ -1,94 +1,57 @@
 package za.co.handyflow.platform.recruiter.application.internal;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import za.co.handyflow.platform.shared.HandyFlowException;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
- * Dev-phase CvStorage implementation — writes to local disk instead of an
- * object store. Active by default (matchIfMissing = true) since there is
- * no S3 or equivalent infrastructure yet. Swap to a real implementation
- * later per CvStorage's own class Javadoc — this class shouldn't need to
- * change, just stop being the active @ConditionalOnProperty match.
- * <p>
- * IMPORTANT, NOT AN OVERSIGHT — FLAGGING LOUDLY: local disk storage does
- * NOT survive a redeploy on most hosting setups (ephemeral filesystems),
- * and does not work at all across multiple app instances behind a load
- * balancer — each instance only sees files written to its own disk. Fine
- * for single-instance local/dev use. Genuinely not fine for production.
- * Do not treat this as "storage is solved" when production deployment
- * planning happens — it isn't, yet.
+ * The folder on the disk of one server where CVs were written until V1544. It is still read, so that a CV opens until it has been moved,
+ * and written to only with recruiter.cv-storage.provider=local, on a developer's computer.
  */
-@Slf4j
 @Component
-@ConditionalOnProperty(name = "recruiter.cv-storage.provider", havingValue = "local", matchIfMissing = true)
-public class LocalCvStorage implements CvStorage {
+public class LocalCvStorage {
 
-    private static final String PREFIX = "local://";
+    static final String PREFIX = "local://";
 
-    private final Path storageDir;
+    private final Path folder;
 
-    public LocalCvStorage(@Value("${recruiter.cv-storage.local-path:./data/cv-storage}") String localPath) {
-        this.storageDir = Path.of(localPath);
-        try {
-            Files.createDirectories(storageDir);
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not create CV storage directory: " + localPath, e);
-        }
-        log.info("LocalCvStorage active — storing CVs under {}", storageDir.toAbsolutePath());
+    public LocalCvStorage(@Value("${recruiter.cv-storage.local-path:./data/cv-storage}") String folder) { this.folder = Path.of(folder); }
+
+    static boolean owns(String reference) { return reference != null && reference.startsWith(PREFIX); }
+
+    /** The name on disk is made here: nothing that a person typed goes into the path. */
+    String write(byte[] bytes) throws IOException {
+        String name = UUID.randomUUID() + ".pdf";
+        Files.createDirectories(folder);
+        Files.write(folder.resolve(name), bytes);
+        return PREFIX + name;
     }
 
-    @Override
-    public String store(byte[] bytes, String fileName) {
-        // Always .pdf — CVs are documented as PDF-only end to end
-        // (SubmitApplicationRequest.cvBase64's own comment, and the
-        // frontend's file picker only accepts application/pdf). The
-        // original fileName is intentionally not used to build the path —
-        // nothing user-controlled goes into the on-disk path, which rules
-        // out path-traversal via a crafted filename entirely.
-        String storedName = UUID.randomUUID() + ".pdf";
-        try {
-            Files.write(storageDir.resolve(storedName), bytes);
-        } catch (IOException e) {
-            log.error("Failed to write CV to local storage: {}", e.getMessage(), e);
-            throw new HandyFlowException("Failed to store CV",
-                    HttpStatus.INTERNAL_SERVER_ERROR, "CV_STORE_FAILED");
-        }
-        return PREFIX + storedName;
+    /** Null when this server does not have the file. */
+    byte[] read(String reference) throws IOException {
+        Path p = path(reference);
+        return Files.isRegularFile(p) ? Files.readAllBytes(p) : null;
     }
 
-    @Override
-    public byte[] retrieve(String reference) {
-        if (reference == null || !reference.startsWith(PREFIX)) {
-            throw new IllegalArgumentException("Not a local storage reference: " + reference);
-        }
-        String storedName = reference.substring(PREFIX.length());
-        try {
-            return Files.readAllBytes(storageDir.resolve(storedName));
-        } catch (IOException e) {
-            log.error("Failed to read CV from local storage, reference={}: {}", reference, e.getMessage());
-            throw new HandyFlowException("Stored CV could not be read",
-                    HttpStatus.INTERNAL_SERVER_ERROR, "CV_READ_FAILED");
-        }
+    void delete(String reference) throws IOException { Files.deleteIfExists(path(reference)); }
+
+    /** A reference for every file in the folder. */
+    List<String> all() throws IOException {
+        if (!Files.isDirectory(folder)) return List.of();
+        try (Stream<Path> files = Files.list(folder)) { return files.filter(Files::isRegularFile).map(p -> PREFIX + p.getFileName()).sorted().toList(); }
     }
 
-    @Override
-    public void delete(String reference) {
-        if (reference == null || !reference.startsWith(PREFIX)) return;
-        try {
-            Files.deleteIfExists(storageDir.resolve(reference.substring(PREFIX.length())));
-        } catch (IOException e) {
-            log.error("Failed to delete CV from local storage, reference={}: {}", reference, e.getMessage());
-            throw new HandyFlowException("Stored CV could not be deleted",
-                    HttpStatus.INTERNAL_SERVER_ERROR, "CV_DELETE_FAILED");
-        }
+    Path folder() { return folder.toAbsolutePath().normalize(); }
+
+    private Path path(String reference) throws IOException {
+        Path p = folder.resolve(reference.substring(PREFIX.length())).normalize();
+        if (!folder.normalize().equals(p.getParent())) throw new IOException("Not a file of the CV folder");
+        return p;
     }
 }

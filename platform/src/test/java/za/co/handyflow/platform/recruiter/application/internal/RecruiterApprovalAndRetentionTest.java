@@ -253,7 +253,7 @@ class RecruiterApprovalAndRetentionTest {
         assertThat(a.getLinkedinUrl()).isNull();
         assertThat(a.getCvUrl()).isNull();
         assertThat(a.getPortalToken().equals(oldToken)).isFalse();
-        verify(cv).delete("local://a.pdf");
+        verify(cv).delete(tenant, "local://a.pdf", "The details of the applicant were removed");
         verify(applicants).save(a);
         assertThat(sqls.stream().anyMatch(q -> q.startsWith("UPDATE rec_applications SET notes = NULL"))).isTrue();
         assertThat(sqls.stream().anyMatch(q -> q.startsWith("UPDATE rec_interviews SET notes = NULL"))).isTrue();
@@ -279,7 +279,7 @@ class RecruiterApprovalAndRetentionTest {
         assertThat(r.refused().get(2).reason()).contains("No such applicant");
         assertThat(live.isAnonymised()).isFalse();
         assertThat(live.getCvUrl()).isEqualTo("local://b.pdf");
-        verify(cv, never()).delete(anyString());
+        verify(cv, never()).delete(any(), anyString(), anyString());
         verify(applicants, never()).save(any());
     }
 
@@ -289,9 +289,10 @@ class RecruiterApprovalAndRetentionTest {
         RecApplicant a = applicant(ago(14), "local://a.pdf");
         when(applications.findByApplicantId(a.getId())).thenReturn(List.of(application(a, "WITHDRAWN", ago(13))));
         CvStorage broken = new CvStorage() {
-            public String store(byte[] bytes, String fileName) { return null; }
-            public byte[] retrieve(String reference) { return null; }
-            public void delete(String reference) { throw new IllegalStateException("disk"); }
+            public String store(TenantId t, byte[] bytes) { return null; }
+            public byte[] retrieve(TenantId t, String reference) { return null; }
+            public void replaced(TenantId t, String reference) { }
+            public void delete(TenantId t, String reference, String reason) { throw new IllegalStateException("disk"); }
         };
 
         RemovalResult r = new RecruiterRetentionService(applicants, applications, approvals, broken, jdbc).remove(tenant, List.of(a.getId()), maker, NOW);

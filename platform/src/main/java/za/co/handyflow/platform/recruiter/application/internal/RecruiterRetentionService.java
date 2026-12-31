@@ -70,7 +70,7 @@ public class RecruiterRetentionService {
             if (problem != null) { refused.add(new Refused(id, problem)); continue; }
             boolean hadCv = a.getCvUrl() != null;
             try {
-                cvStorage.delete(a.getCvUrl());
+                cvStorage.delete(tenantId, a.getCvUrl(), "The details of the applicant were removed");
             } catch (RuntimeException e) {
                 refused.add(new Refused(id, "The CV file could not be deleted, so nothing was removed. Try again."));
                 continue;

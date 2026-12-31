@@ -21,6 +21,7 @@ import za.co.handyflow.platform.recruiter.domain.repository.RecInterviewPanelist
 import za.co.handyflow.platform.recruiter.domain.repository.RecInterviewRepository;
 import za.co.handyflow.platform.recruiter.domain.repository.RecJobRepository;
 import za.co.handyflow.platform.shared.EmailService;
+import za.co.handyflow.platform.shared.FrontendLinks;
 import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -44,7 +45,7 @@ import java.util.UUID;
  * small duplicated fetchUserEmail() helper rather than depending on
  * RecruiterService, matching the same "duplication costs less than
  * coupling" tradeoff already made twice this session
- * (RecruiterPdfGenerator, LocalCvStorage).
+ * (RecruiterPdfGenerator).
  * <p>
  * WHY REUSE NotificationType.INTERVIEW_SCHEDULED RATHER THAN A DEDICATED
  * INTERVIEW_REMINDER TYPE? That enum lives in the notifications module,
@@ -90,6 +91,9 @@ public class InterviewReminderScheduler {
     @Value("${recruiter.interview-reminder.hours-before:24}")
     private int hoursBefore;
 
+    @Value("${app.frontend.url:" + FrontendLinks.DEFAULT + "}")
+    private String frontendUrl;
+
     @Scheduled(cron = "0 0 * * * *") // top of every hour
     public void sendUpcomingInterviewReminders() {
         lease.runExclusively(LOCK, java.time.Duration.ofMinutes(10), this::sweep);
@@ -134,7 +138,7 @@ public class InterviewReminderScheduler {
         // Applicant
         if (applicant != null && applicant.getEmail() != null) {
             try {
-                String portalUrl = "https://app.handyflow.co.za/careers/track/" + applicant.getPortalToken();
+                String portalUrl = FrontendLinks.to(frontendUrl, "/careers/track/" + applicant.getPortalToken());
                 String locationLine = interview.getLocation() != null && !interview.getLocation().isBlank()
                         ? "<br>" + ("VIDEO".equals(interview.getInterviewType()) ? "Meeting link" : "Venue")
                         + ": <strong>" + interview.getLocation() + "</strong>"
