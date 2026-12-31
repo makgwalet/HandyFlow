@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -39,6 +40,7 @@ import java.util.concurrent.Future;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** One series of invoice numbers for each company, against a real database, also when many people invoice at once. Needs Docker; skipped, not failed, without it. */
 @SpringBootTest
@@ -177,6 +179,14 @@ class InvoiceNumbersIntegrationTest {
         bureau.cancelFeeNote(TenantId.of(t), id, "Billed the wrong month");
         assertEquals("ZETA-PFN-00002", feeNote(client, run));
         assertEquals("CANCELLED ZETA-PFN-00001", jdbc.queryForObject("SELECT status || ' ' || invoice_number FROM pay_fee_notes WHERE id = ?", String.class, id));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("UPDATE pay_fee_notes SET invoice_number = ? WHERE tenant_id = ? AND id <> ?", first, t, id));
+    }
+
+    @Test @DisplayName("The database itself refuses a second invoice with the same number")
+    void theDatabaseRefusesARepeat() {
+        String number = agencyInvoice(t, agencyClient(t));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("INSERT INTO reca_invoices (tenant_id, client_id, invoice_number, description, invoice_date, due_date, subtotal, vat_amount, total) "
+                + "VALUES (?, ?, ?, 'Again', ?, ?, 100, 0, 100)", t, agencyClient(t), number, today, today));
     }
 
     @Test @DisplayName("Internal numbers that count the rows also give each of ten people their own")

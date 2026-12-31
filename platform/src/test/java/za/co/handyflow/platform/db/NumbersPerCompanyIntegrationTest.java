@@ -26,14 +26,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Each company numbers its own records from 1 (V1542). Needs Docker; skipped, not failed, without it. */
+/** Each company numbers its own records from 1 (V1542), and an invoice number exists once in a company (V1551). Needs Docker; skipped, not failed, without it. */
 @Testcontainers(disabledWithoutDocker = true)
 class NumbersPerCompanyIntegrationTest {
 
     @Container static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16-alpine");
 
     private static final Map<String, String> NUMBERED = Map.of("fm_work_orders", "work_order_number", "fm_invoices", "invoice_number",
-            "fm_credit_notes", "credit_note_number", "facility_work_orders", "work_order_number", "bk_invoices", "invoice_number");
+            "fm_credit_notes", "credit_note_number", "facility_work_orders", "work_order_number", "bk_invoices", "invoice_number",
+            "reca_invoices", "invoice_number", "pay_fee_notes", "invoice_number", "lp_invoices", "invoice_number", "insbrok_commission_invoices", "invoice_number", "lease_transactions", "invoice_number");
 
     @BeforeAll static void migrate() {
         Flyway.configure().dataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword()).locations("classpath:db/migration").outOfOrder(true)
@@ -107,6 +108,40 @@ class NumbersPerCompanyIntegrationTest {
         assertEquals(List.of(), wrong);
     }
 
+    /** The same question as NumberKeysTest, asked of the finished database. */
+    @Test void everyInvoiceAndCreditNoteNumberExistsOnceInACompany() throws SQLException {
+        Map<String, Boolean> once = new java.util.TreeMap<>();
+        try (Connection c = open(); Statement s = c.createStatement(); ResultSet r = s.executeQuery("""
+                SELECT t.relname, a.attname, pg_get_indexdef(i.indexrelid), pg_get_expr(i.indpred, i.indrelid)
+                FROM pg_attribute a JOIN pg_class t ON t.oid = a.attrelid LEFT JOIN pg_index i ON i.indrelid = t.oid AND i.indisunique AND i.indisvalid
+                WHERE t.relkind = 'r' AND t.relnamespace = 'public'::regnamespace AND a.attnum > 0 AND NOT a.attisdropped
+                  AND EXISTS (SELECT 1 FROM pg_attribute x WHERE x.attrelid = t.oid AND x.attname = 'tenant_id' AND NOT x.attisdropped)""")) {
+            while (r.next()) {
+                String table = r.getString(1), column = r.getString(2), def = r.getString(3);
+                if (!NumberKeys.isInvoiceNumber(table, column) || NumberKeys.NOT_ITS_OWN.containsKey(table + "." + column)) continue;
+                String cols = def == null ? "" : def.replaceAll(" WHERE .*$", "").replaceAll("^[^(]*\\(|\\)$", "");
+                once.merge(table + "." + column, NumberKeys.onceInCompany(column, List.of(cols.split(", ")), r.getString(4)), Boolean::logicalOr);
+            }
+        }
+        assertTrue(once.size() >= 20, "numbers read: " + once.keySet());
+        assertEquals(List.of(), once.entrySet().stream().filter(e -> !e.getValue()).map(Map.Entry::getKey).toList());
+    }
+
+    /** Repeats from before V1551 stay as they are; the number itself cannot be used again, and a settled one goes back into the key. */
+    @Test void anOldRepeatStaysAndItsNumberIsRefusedToANewInvoice() throws SQLException {
+        try (Connection c = open(); Statement s = c.createStatement()) {
+            UUID mine = UUID.randomUUID();
+            for (String table : List.of("reca_invoices", "pay_fee_notes", "lp_invoices", "insbrok_commission_invoices", "lease_transactions")) {
+                insert(c, table, "invoice_number", mine, "OLD-1");
+                insert(c, table, "invoice_number", mine, "TMP-1");
+                assertEquals(1, s.executeUpdate("UPDATE " + table + " SET number_repeated = TRUE, invoice_number = 'OLD-1' WHERE tenant_id = '" + mine + "' AND invoice_number = 'TMP-1'"));
+                assertThrows(SQLException.class, () -> insert(c, table, "invoice_number", mine, "OLD-1"), table);
+                assertThrows(SQLException.class, () -> s.executeUpdate("UPDATE " + table + " SET number_repeated = FALSE WHERE tenant_id = '" + mine + "' AND number_repeated"), table);
+                assertEquals(1, s.executeUpdate("UPDATE " + table + " SET number_repeated = FALSE, invoice_number = 'OLD-1/2' WHERE tenant_id = '" + mine + "' AND number_repeated"));
+            }
+        }
+    }
+
     @Test void theNewKeysAreReadyAndTheOldOnesAreGone() throws SQLException {
         try (Connection c = open(); Statement s = c.createStatement()) {
             ResultSet r = s.executeQuery("SELECT count(*) FILTER (WHERE x.relname LIKE '%\\_tenant\\_number' AND i.indisvalid AND i.indisunique), count(*) FILTER (WHERE x.relname NOT LIKE '%\\_tenant\\_number') "
@@ -137,12 +172,13 @@ class NumbersPerCompanyIntegrationTest {
     /** A row with this number and a filler in every other column that must have a value. */
     private static void insert(Connection c, String table, String numberColumn, UUID company, String number) throws SQLException {
         StringBuilder names = new StringBuilder("tenant_id, " + numberColumn), values = new StringBuilder("'" + company + "', '" + number + "'");
+        if (table.equals("reca_invoices")) { names.append(", kind"); values.append(", 'TEMP'"); }   // one for a placement needs the placement
         try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '" + table
                 + "' AND is_nullable = 'NO' AND column_default IS NULL AND column_name NOT IN ('tenant_id', '" + numberColumn + "')")) {
             while (r.next()) {
                 names.append(", ").append(r.getString(1));
                 String type = r.getString(2);
-                values.append(type.equals("uuid") ? ", gen_random_uuid()" : type.equals("date") || type.startsWith("timestamp") ? ", now()" : type.startsWith("char") || type.equals("text") ? ", 'x'" : r.getString(1).contains("vat") ? ", 0" : ", 1");   // an amount without VAT adds up
+                values.append(r.getString(1).equals("tx_type") ? ", 'CHARGE'" : type.equals("uuid") ? ", gen_random_uuid()" : type.equals("date") || type.startsWith("timestamp") ? ", now()" : type.startsWith("char") || type.equals("text") ? ", 'x'" : r.getString(1).contains("vat") ? ", 0" : ", 1");   // an amount without VAT adds up
             }
         }
         try (Statement s = c.createStatement()) { s.executeUpdate("INSERT INTO " + table + " (" + names + ") VALUES (" + values + ")"); }

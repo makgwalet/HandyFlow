@@ -77,9 +77,38 @@ class NumberKeysTest {
             assertEquals(List.of(), read(sql).wrong(), sql);
     }
 
+    @Test void everyInvoiceAndCreditNoteNumberExistsOnceInACompany() throws IOException {
+        assertEquals(List.of(), migrations().canRepeat(), "Add a unique key on (tenant_id, number). A number that the table only copies from another record goes on the list NOT_ITS_OWN in NumberKeys, with the reason");
+    }
+
+    @Test void theListOfCopiedNumbersHoldsNothingThatIsGone() throws IOException {
+        Schema s = migrations();
+        assertEquals(List.of(), NumberKeys.NOT_ITS_OWN.keySet().stream().filter(k -> !s.tables.getOrDefault(k.split("\\.")[0], Set.of()).contains(k.split("\\.")[1])).sorted().toList());
+    }
+
+    @Test void anInvoiceTableWithoutTheRightKeyIsFound() {
+        String table = "CREATE TABLE job_invoices (id UUID PRIMARY KEY, tenant_id UUID NOT NULL, client_id UUID, status TEXT, number_repeated BOOLEAN, invoice_number TEXT";
+        for (String sql : List.of(
+                table + ");",
+                table + ", UNIQUE (client_id, invoice_number));",
+                table + ", UNIQUE (tenant_id, client_id, invoice_number));",
+                table + "); CREATE UNIQUE INDEX uq_ji ON job_invoices (tenant_id, invoice_number) WHERE status <> 'CANCELLED';",
+                table + "); CREATE UNIQUE INDEX uq_ji ON job_invoices (tenant_id, invoice_number); DROP INDEX uq_ji;",
+                "CREATE TABLE job_credit_notes (id UUID, tenant_id UUID, number INTEGER);"))
+            assertEquals(1, read(sql).canRepeat().size(), sql);
+        for (String sql : List.of(
+                table + ", UNIQUE (tenant_id, invoice_number));",
+                table + "); CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_ji ON job_invoices (tenant_id, invoice_number) WHERE NOT number_repeated;",
+                table + "); CREATE UNIQUE INDEX uq_ji ON job_invoices (tenant_id, invoice_number) WHERE invoice_number IS NOT NULL;",
+                "CREATE TABLE vat_rates (id UUID, tenant_id UUID, number INTEGER);"))
+            assertEquals(List.of(), read(sql).canRepeat(), sql);
+    }
+
     // ── reading SQL ───────────────────────────────────────────────────────────
 
-    private record Key(String table, List<String> columns) {}
+    private record Key(String table, List<String> columns, String where) {
+        Key(String table, List<String> columns) { this(table, columns, null); }
+    }
 
     private static final class Schema {
         final Map<String, Set<String>> tables = new HashMap<>();
@@ -91,6 +120,16 @@ class NumberKeysTest {
                 if (!tables.getOrDefault(k.table, Set.of()).contains("tenant_id")) return;
                 String bad = NumberKeys.wrong(k.table, k.columns);
                 if (bad != null) out.add(name + " on " + bad);
+            });
+            return out;
+        }
+
+        /** Invoice and credit note numbers that the database would accept twice in one company. */
+        List<String> canRepeat() {
+            List<String> out = new ArrayList<>();
+            new TreeMap<>(tables).forEach((table, columns) -> {
+                if (columns.contains("tenant_id")) columns.stream().filter(c -> NumberKeys.isInvoiceNumber(table, c) && !NumberKeys.NOT_ITS_OWN.containsKey(table + "." + c)).sorted()
+                        .filter(c -> keys.values().stream().noneMatch(k -> k.table.equals(table) && NumberKeys.onceInCompany(c, k.columns, k.where))).forEach(c -> out.add(table + "." + c));
             });
             return out;
         }
@@ -119,7 +158,11 @@ class NumberKeysTest {
         Schema s = new Schema();
         for (Matcher m = EVENT.matcher(sql); m.find(); ) {
             if (m.group(1) != null) { if (!s.tables.containsKey(m.group(1))) table(s, m.group(1), inside(sql, m.end())); }
-            else if (m.group(2) != null) s.keys.putIfAbsent(m.group(2), new Key(m.group(3), words(inside(sql, m.end()))));
+            else if (m.group(2) != null) {
+                String cols = inside(sql, m.end());
+                Matcher where = Pattern.compile("^ ?(?:include ?\\([^)]*\\) ?)?where ([^;]*)").matcher(sql).region(Math.min(sql.length(), m.end() + cols.length() + 1), sql.length()).useAnchoringBounds(true);
+                s.keys.putIfAbsent(m.group(2), new Key(m.group(3), words(cols), where.find() ? where.group(1) : null));
+            }
             else if (m.group(4) != null) alter(s, m.group(4), m.group(5));
             else if (m.group(6) != null) for (String n : m.group(6).split(",")) s.keys.remove(n.trim().split(" ")[0].replace("public.", ""));
             else { s.tables.remove(m.group(7)); s.keys.values().removeIf(k -> k.table.equals(m.group(7))); }
@@ -140,11 +183,11 @@ class NumberKeysTest {
             if (r.group(1) != null) {
                 Set<String> cols = s.tables.remove(table);
                 if (cols != null) s.tables.put(r.group(4), cols);
-                s.keys.replaceAll((n, k) -> k.table.equals(table) ? new Key(r.group(4), k.columns) : k);
+                s.keys.replaceAll((n, k) -> k.table.equals(table) ? new Key(r.group(4), k.columns, k.where) : k);
             } else if (r.group(2) != null) { Key k = s.keys.remove(r.group(2)); if (k != null) s.keys.put(r.group(4), k); }
             else {
                 if (s.tables.getOrDefault(table, new HashSet<>()).remove(r.group(3))) s.tables.get(table).add(r.group(4));
-                s.keys.replaceAll((n, k) -> k.table.equals(table) ? new Key(table, k.columns.stream().map(c -> c.equals(r.group(3)) ? r.group(4) : c).toList()) : k);
+                s.keys.replaceAll((n, k) -> k.table.equals(table) ? new Key(table, k.columns.stream().map(c -> c.equals(r.group(3)) ? r.group(4) : c).toList(), k.where) : k);
             }
             return;
         }

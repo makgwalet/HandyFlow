@@ -709,6 +709,8 @@ public class PayrollBureauService {
         try {
             feeNoteRepo.saveAndFlush(feeNote);
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            if (String.valueOf(e.getMessage()).contains("uq_pay_fee_notes_tenant_number"))
+                throw new HandyFlowException("Fee note number " + invoiceNumber + " is already used. Try again.", HttpStatus.CONFLICT, "NUMBER_TAKEN");
             throw new HandyFlowException("This pay run has just been billed by someone else.", HttpStatus.CONFLICT, "FEE_NOTE_EXISTS");
         }
 
