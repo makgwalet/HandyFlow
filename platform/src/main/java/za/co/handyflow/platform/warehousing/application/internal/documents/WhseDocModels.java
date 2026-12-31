@@ -50,7 +50,19 @@ public final class WhseDocModels {
     public record Invoice(String number, String status, LocalDate invoiceDate, LocalDate dueDate, LocalDate firstDay, LocalDate lastDay,
                           String site, Party billedTo, String clientVatNumber, List<SummaryLine> charges, BigDecimal subtotal,
                           BigDecimal vat, BigDecimal total, BigDecimal paid, BigDecimal goodsStorage, BigDecimal positionFees, List<StorageLine> storage, List<PositionLine> positions,
-                          List<HandlingLine> handling, String handlingNote, boolean minimumApplied) {}
+                          List<HandlingLine> handling, String handlingNote, boolean minimumApplied, String vatType, BigDecimal vatRate) {
+        /** An invoice from before the company's VAT setting counted in every module. */
+        public Invoice(String number, String status, LocalDate invoiceDate, LocalDate dueDate, LocalDate firstDay, LocalDate lastDay,
+                       String site, Party billedTo, String clientVatNumber, List<SummaryLine> charges, BigDecimal subtotal,
+                       BigDecimal vat, BigDecimal total, BigDecimal paid, BigDecimal goodsStorage, BigDecimal positionFees, List<StorageLine> storage, List<PositionLine> positions,
+                       List<HandlingLine> handling, String handlingNote, boolean minimumApplied) {
+            this(number, status, invoiceDate, dueDate, firstDay, lastDay, site, billedTo, clientVatNumber, charges, subtotal, vat, total, paid, goodsStorage, positionFees,
+                    storage, positions, handling, handlingNote, minimumApplied, null, null);
+        }
+
+        /** Whether the document shows net, VAT and total. */
+        public boolean showsVat() { return vat != null && vat.signum() > 0 || vatType != null && !"NOT_REGISTERED".equals(vatType); }
+    }
 
     // ── packing slip ──────────────────────────────────────────────────────────
 

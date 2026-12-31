@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.legalpractice.application.internal;
 
+import za.co.handyflow.platform.legalpractice.domain.model.LpInvoice;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -43,6 +44,7 @@ public class LpAccountingPoster {
 
     private static final String AR_ACCOUNT_CODE = "1100";
     private static final String REVENUE_ACCOUNT_CODE = "4000";
+    private static final String VAT_ACCOUNT_CODE = "2100";
 
     private final AccountingFacade accountingFacade;
 
@@ -51,7 +53,23 @@ public class LpAccountingPoster {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.billing.Seams seams;
 
-    public void postInvoiceRevenue(TenantId tenantId, String invoiceNumber, BigDecimal amount) {
+    /**
+     * A payment on an invoice, already applied to it. The VAT in it goes to output VAT and the rest to revenue; over all payments the VAT adds up to the invoice's VAT.
+     * An invoice from before the company's VAT setting counted here is posted as it always was, in one amount.
+     */
+    public void postPayment(TenantId tenantId, LpInvoice invoice, BigDecimal amount) {
+        if (invoice.getVatType() == null || invoice.getVatAmount().signum() == 0) { postInvoiceRevenue(tenantId, invoice.getInvoiceNumber(), amount); return; }
+        BigDecimal paid = invoice.getAmountPaid();
+        post(tenantId, invoice.getInvoiceNumber(), amount, vatIn(invoice, paid).subtract(vatIn(invoice, paid.subtract(amount))));
+    }
+
+    private static BigDecimal vatIn(LpInvoice i, BigDecimal paid) {
+        return i.getVatAmount().multiply(paid.min(i.getTotalAmount())).divide(i.getTotalAmount(), 2, java.math.RoundingMode.HALF_UP);
+    }
+
+    public void postInvoiceRevenue(TenantId tenantId, String invoiceNumber, BigDecimal amount) { post(tenantId, invoiceNumber, amount, BigDecimal.ZERO); }
+
+    private void post(TenantId tenantId, String invoiceNumber, BigDecimal amount, BigDecimal vat) {
         if (seams != null && seams.skip(tenantId, "accounting", "legalpractice:invoice")) return;
         try {
             List<AccountResponse> accounts = accountingFacade.getAccounts(tenantId);
@@ -63,19 +81,26 @@ public class LpAccountingPoster {
                 return;
             }
 
-            List<CreateJournalEntryRequest.JournalLineRequest> lines = List.of(
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            arAccountId, "Legal fees — " + invoiceNumber, amount, null),
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            revenueAccountId, "Legal fees — " + invoiceNumber, null, amount)
-            );
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = new java.util.ArrayList<>();
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(arAccountId, "Legal fees — " + invoiceNumber, amount, null));
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, "Legal fees — " + invoiceNumber, null, amount.subtract(vat)));
+            java.util.UUID key = java.util.UUID.randomUUID();
+            if (vat.signum() > 0) {
+                UUID vatAccountId = findAccountId(accounts, VAT_ACCOUNT_CODE);
+                if (vatAccountId == null) {
+                    accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("legalpractice", "payment-revenue", key), "Legal fees — " + invoiceNumber,
+                            "Chart of Accounts is missing account " + VAT_ACCOUNT_CODE + " (output VAT)");
+                    return;
+                }
+                lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, "VAT output — " + invoiceNumber, null, vat));
+            }
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
                     LocalDate.now(), "Legal fees — " + invoiceNumber, invoiceNumber, "MANUAL", lines);
 
             // Finance patch F4: own transaction, failures queued in Accounting. No payment record id exists yet, so the key
             // is a fresh id per payment: it makes a retry from the queue safe, but not a second click (see finance backlog).
             JournalEntryResponse entry = accountingFacade.postOnceOrRecord(tenantId,
-                    PostingKeys.of("legalpractice", "payment-revenue", java.util.UUID.randomUUID()), req);
+                    PostingKeys.of("legalpractice", "payment-revenue", key), req);
         } catch (Exception e) {
             log.error("Failed to post GL journal for invoice={} tenant={}: {}",
                     invoiceNumber, tenantId, e.getMessage(), e);

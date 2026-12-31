@@ -52,7 +52,7 @@ class BkBillingControllerTest {
         LocalDate issue = LocalDate.now();
         return new BkInvoiceResponse(UUID.randomUUID(), UUID.randomUUID(), "INV-00001", issue.minusMonths(1), issue,
                 issue, issue.plusDays(30), new BigDecimal("1000.00"), BigDecimal.ZERO, new BigDecimal("1000.00"),
-                BigDecimal.ZERO, new BigDecimal("1000.00"), "DRAFT", Instant.now());
+                BigDecimal.ZERO, new BigDecimal("1000.00"), "DRAFT", Instant.now(), null, null, null);
     }
 
     @Test
@@ -71,7 +71,7 @@ class BkBillingControllerTest {
     @WithMockUser(authorities = "BOOKKEEPING_ADMIN")
     @DisplayName("POST clients/{id}/invoices/generate with BOOKKEEPING_ADMIN returns 201")
     void generateInvoiceWithAdminReturns201() throws Exception {
-        when(billingService.generateInvoice(any(), any(), any(), any())).thenReturn(testResponse());
+        when(billingService.generateInvoice(any(), any(), any(), any(), any())).thenReturn(testResponse());
 
         mvc.perform(post(BASE + "/clients/" + UUID.randomUUID() + "/invoices/generate").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)

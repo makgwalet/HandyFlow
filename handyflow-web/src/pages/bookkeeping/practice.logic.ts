@@ -4,7 +4,7 @@ import { money } from "./bookkeeping.logic"
 export interface Journal { reversesEntryId?: string | null; reversedByEntryId?: string | null; reversalReason?: string | null; id: string; entryNumber: string; entryDate: string; description: string | null; reference: string | null; entryType: string; status: string; totalDebit: number; totalCredit: number; lines: { id: string; accountId: string; description: string | null; debitAmount: number; creditAmount: number }[] }
 export interface TimeEntry { id: string; practitionerName: string | null; entryDate: string; activityType: string; description: string | null; hours: number; hourlyRate: number; lineTotal: number; billable: boolean; status: string; invoiceId: string | null }
 export interface Agreement { id: string; billingType: string; monthlyFee: number | null; hourlyRate: number | null; startDate: string; endDate: string | null; status: string }
-export interface BkInvoice { id: string; invoiceNumber: string; periodStart: string; periodEnd: string; issueDate: string; dueDate: string; total: number; amountPaid: number; balance: number; status: string }
+export interface BkInvoice { id: string; invoiceNumber: string; periodStart: string; periodEnd: string; issueDate: string; dueDate: string; subtotal?: number; vatAmount?: number; vatType?: string | null; vatRate?: number | null; total: number; amountPaid: number; balance: number; status: string }
 export interface Grant { id: string; inviteEmail: string; status: string; acceptedAt: string | null; invitedAt: string }
 
 export const ACCOUNT_TYPES = [{ value: "ASSET", label: "Asset" }, { value: "LIABILITY", label: "Liability" }, { value: "EQUITY", label: "Equity" }, { value: "REVENUE", label: "Income" }, { value: "EXPENSE", label: "Expense" }]

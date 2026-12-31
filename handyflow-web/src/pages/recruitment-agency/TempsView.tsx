@@ -3,6 +3,7 @@
 // Temp staffing: who is out on a temp assignment, their weekly hours, which weeks wait for approval, and what approved hours
 // are worth to bill. Capturing hours needs placement rights; approving and invoicing need billing rights. Invoicing takes every
 // approved week not yet billed for a client and puts it on one invoice (which then shows with the agency's other invoices).
+import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
 import { useEffect, useState } from "react"
 import { Card } from "../../components/DashboardBits"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
@@ -235,13 +236,14 @@ function RejectModal({ item, onClose, onDone }: { item: PendingTimesheet; onClos
 function InvoiceModal({ item, onClose, onDone }: { item: ClientBillable; onClose: () => void; onDone: (invoiceNumber: string) => void }) {
   const [date, setDate] = useState(iso(new Date()))
   const [due, setDue] = useState("")
-  const [vat, setVat] = useState(true)
+  const [tick, setTick] = useState(true)
+  const vat = useInvoiceVat({ day: date, lines: ["Temp staff"], supplies: ["TEMP_STAFF"] })
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const create = async () => {
     setSaving(true); setError("")
     try {
-      const inv = await recruitmentAgencyApi.invoiceTempClient(item.clientId, { invoiceDate: date, dueDate: due || null, includeVat: vat, throughWeekStart: null })
+      const inv = await recruitmentAgencyApi.invoiceTempClient(item.clientId, { invoiceDate: date, dueDate: due || null, includeVat: tick, throughWeekStart: null, ...vat.body })
       onDone(inv.invoiceNumber)
     } catch (e: any) { setError(e?.response?.status === 403 ? "You do not have permission to invoice." : msg(e, "Could not create the invoice")); setSaving(false) }
   }
@@ -252,10 +254,11 @@ function InvoiceModal({ item, onClose, onDone }: { item: ClientBillable; onClose
         <Field label="Invoice date"><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <Field label="Due date (empty: the client's payment terms)"><input type="date" value={due} onChange={e => setDue(e.target.value)} style={inputStyle} /></Field>
       </div>
-      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5, color: INK, marginBottom: 8 }}><input type="checkbox" checked={vat} onChange={e => setVat(e.target.checked)} /> Add VAT</label>
+      {vat.view}
+      {!vat.on && <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5, color: INK, marginBottom: 8 }}><input type="checkbox" checked={tick} onChange={e => setTick(e.target.checked)} /> Add VAT</label>}
       <div style={{ fontSize: 11.5, color: FAINT, marginBottom: 8 }}>The invoice is a draft until you send it. It names each temp and their hours. A credit note later does not put weeks back to be invoiced again.</div>
       {error && <ErrorBox text={error} />}
-      <ModalActions><button onClick={onClose} style={btnSecondary}>Cancel</button><button onClick={create} disabled={saving} style={btnPrimary}>{saving ? "Creating…" : "Create invoice"}</button></ModalActions>
+      <ModalActions><button onClick={onClose} style={btnSecondary}>Cancel</button><button onClick={create} disabled={saving || !!vat.problem} style={btnPrimary}>{saving ? "Creating…" : "Create invoice"}</button></ModalActions>
     </Modal>
   )
 }

@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.bookkeeping.application.internal;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -25,6 +26,7 @@ import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -53,8 +55,7 @@ import java.util.UUID;
  * </ol>
  * DELIBERATE SIMPLIFICATIONS (flagged, not silently guessed):
  * <ul>
- *   <li>VAT is left at zero — same open question flagged on every other
- *       provider module's own invoice in this codebase.</li>
+ *   <li>VAT follows the company's setting on the issue date ({@link InvoiceVat}).</li>
  *   <li>Payment terms are a flat 30 days from issue date.</li>
  *   <li>If more than one RETAINER agreement is somehow active for a client
  *       at the same time, the first one returned is used — a data-hygiene
@@ -69,6 +70,7 @@ public class BkBillingService {
 
     private static final String AR_ACCOUNT_CODE = "1100";
     private static final String REVENUE_ACCOUNT_CODE = "4000";
+    private static final String VAT_ACCOUNT_CODE = "2100";
     private static final int DEFAULT_PAYMENT_TERMS_DAYS = 30;
 
     private final BkInvoiceRepository invoiceRepository;
@@ -78,6 +80,7 @@ public class BkBillingService {
     private final BkNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
     private final AuditTrailFacade trail;
+    private final InvoiceVat vat;
 
     // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
@@ -95,7 +98,7 @@ public class BkBillingService {
     }
 
     @Transactional
-    public BkInvoiceResponse generateInvoice(TenantId tenantId, UUID clientId, LocalDate periodStart, LocalDate periodEnd) {
+    public BkInvoiceResponse generateInvoice(TenantId tenantId, UUID clientId, LocalDate periodStart, LocalDate periodEnd, List<InvoiceVat.Lower> lowerVat) {
         BkClient client = clientRepository.findActiveById(tenantId, clientId)
                 .orElseThrow(() -> new ResourceNotFoundException("BkClient", clientId.toString()));
         if (periodEnd.isBefore(periodStart)) {
@@ -128,10 +131,12 @@ public class BkBillingService {
             throw new IllegalStateException("Nothing to bill for this client in this period");
         }
 
-        String invoiceNumber = numberGenerator.nextInvoiceNumber(tenantId);
         LocalDate issueDate = LocalDate.now();
+        InvoiceVat.Result tax = vat.one(tenantId, issueDate, InvoiceVat.Before.none(), lowerVat, InvoiceVat.Supply.BOOKKEEPING, subtotal);
+        String invoiceNumber = numberGenerator.nextInvoiceNumber(tenantId);
         BkInvoice invoice = BkInvoice.create(tenantId, clientId, invoiceNumber, periodStart, periodEnd,
-                issueDate, issueDate.plusDays(DEFAULT_PAYMENT_TERMS_DAYS), subtotal, BigDecimal.ZERO);
+                issueDate, issueDate.plusDays(DEFAULT_PAYMENT_TERMS_DAYS), subtotal, tax.vat());
+        invoice.recordVat(tax);
         invoice = invoiceRepository.save(invoice);
 
         for (BkTimeEntry entry : billableTimeEntries) {
@@ -209,9 +214,17 @@ public class BkBillingService {
                         "Chart of Accounts is missing account " + AR_ACCOUNT_CODE + " or " + REVENUE_ACCOUNT_CODE);
                 return false;
             }
-            List<CreateJournalEntryRequest.JournalLineRequest> lines = List.of(
-                    new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, "Void of bookkeeping invoice " + invoice.getInvoiceNumber(), invoice.getTotal(), null),
-                    new CreateJournalEntryRequest.JournalLineRequest(arAccountId, "Void of bookkeeping invoice " + invoice.getInvoiceNumber(), null, invoice.getTotal()));
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, "Void of bookkeeping invoice " + invoice.getInvoiceNumber(), invoice.getSubtotal(), null));
+            if (invoice.getVatAmount().signum() > 0) {
+                UUID vatAccountId = findAccountByCode(accounts, VAT_ACCOUNT_CODE);
+                if (vatAccountId == null) {
+                    accountingFacade.recordPostingFailure(tenantId, source, "Bookkeeping invoice " + invoice.getInvoiceNumber() + " voided", "Chart of Accounts is missing account " + VAT_ACCOUNT_CODE + " (output VAT)");
+                    return false;
+                }
+                lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, "Void VAT — " + invoice.getInvoiceNumber(), invoice.getVatAmount(), null));
+            }
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(arAccountId, "Void of bookkeeping invoice " + invoice.getInvoiceNumber(), null, invoice.getTotal()));
             accountingFacade.postOnceOrRecord(tenantId, source, new CreateJournalEntryRequest(LocalDate.now(),
                     "Void of bookkeeping invoice " + invoice.getInvoiceNumber(), invoice.getInvoiceNumber() + "-VOID", "MANUAL", lines));
             return true;
@@ -245,13 +258,20 @@ public class BkBillingService {
                 return;
             }
 
-            List<CreateJournalEntryRequest.JournalLineRequest> lines = List.of(
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            arAccountId, "Bookkeeping invoice " + invoice.getInvoiceNumber() + " — " + client.getTradingName(),
-                            invoice.getTotal(), null),
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            revenueAccountId, "Bookkeeping services revenue — " + client.getTradingName(),
-                            null, invoice.getTotal()));
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(
+                    arAccountId, "Bookkeeping invoice " + invoice.getInvoiceNumber() + " — " + client.getTradingName(), invoice.getTotal(), null));
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(
+                    revenueAccountId, "Bookkeeping services revenue — " + client.getTradingName(), null, invoice.getSubtotal()));
+            if (invoice.getVatAmount().signum() > 0) {
+                UUID vatAccountId = findAccountByCode(accounts, VAT_ACCOUNT_CODE);
+                if (vatAccountId == null) {
+                    accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("bookkeeping", "invoice-issued", invoice.getId()),
+                            "Bookkeeping invoice " + invoice.getInvoiceNumber(), "Chart of Accounts is missing account " + VAT_ACCOUNT_CODE + " (output VAT)");
+                    return;
+                }
+                lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, "VAT output — " + invoice.getInvoiceNumber(), null, invoice.getVatAmount()));
+            }
 
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
                     LocalDate.now(), "Bookkeeping invoice " + invoice.getInvoiceNumber(),
@@ -278,6 +298,6 @@ public class BkBillingService {
     private BkInvoiceResponse toResponse(BkInvoice i) {
         return new BkInvoiceResponse(i.getId(), i.getClientId(), i.getInvoiceNumber(), i.getPeriodStart(), i.getPeriodEnd(),
                 i.getIssueDate(), i.getDueDate(), i.getSubtotal(), i.getVatAmount(), i.getTotal(), i.getAmountPaid(),
-                i.balance(), i.getStatus(), i.getCreatedAt());
+                i.balance(), i.getStatus(), i.getCreatedAt(), i.getVatType(), i.getVatRate(), i.getVatReason());
     }
 }

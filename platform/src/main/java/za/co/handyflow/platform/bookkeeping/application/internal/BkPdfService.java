@@ -1,5 +1,8 @@
 package za.co.handyflow.platform.bookkeeping.application.internal;
 
+import za.co.handyflow.platform.identity.TenantFacade;
+import za.co.handyflow.platform.identity.TenantDetails;
+import za.co.handyflow.platform.shared.InvoiceVat;
 import com.lowagie.text.*;
 import com.lowagie.text.Font;
 import com.lowagie.text.Rectangle;
@@ -41,6 +44,7 @@ public class BkPdfService {
     private final BkPeriodRepository periodRepository;
     private final BkJournalEntryRepository journalEntryRepository;
     private final BkAccountRepository accountRepository;
+    private final TenantFacade tenants;
 
     @Transactional(readOnly = true)
     public byte[] generateInvoicePdf(TenantId tenantId, UUID invoiceId) {
@@ -62,12 +66,14 @@ public class BkPdfService {
             Font totalFont = new Font(Font.HELVETICA, 13, Font.BOLD, BRAND_COLOR);
 
             document.add(new Paragraph(profile != null ? profile.getPracticeName() : "Bookkeeping Practice", companyFont));
-            document.add(new Paragraph("Invoice", titleFont));
+            boolean tax = InvoiceVat.taxInvoice(invoice.getVatType());
+            document.add(new Paragraph(tax ? "Tax invoice" : "Invoice", titleFont));
             document.add(new Paragraph(invoice.getInvoiceNumber(), new Font(Font.HELVETICA, 12, Font.NORMAL, Color.DARK_GRAY)));
             document.add(Chunk.NEWLINE);
 
             PdfPTable headerTable = new PdfPTable(2);
             headerTable.setWidthPercentage(100);
+            if (tax) addRow(headerTable, "Our VAT number", tenants.findTenantDetails(tenantId).map(TenantDetails::vatNumber).orElse("-"), labelFont, valueFont);
             addRow(headerTable, "Bill to", client != null ? client.getTradingName() : "-", labelFont, valueFont);
             addRow(headerTable, "Period", invoice.getPeriodStart() + " to " + invoice.getPeriodEnd(), labelFont, valueFont);
             addRow(headerTable, "Issue date", invoice.getIssueDate().toString(), labelFont, valueFont);
@@ -79,7 +85,8 @@ public class BkPdfService {
             PdfPTable lineTable = new PdfPTable(2);
             lineTable.setWidthPercentage(100);
             addRow(lineTable, "Bookkeeping services", "R " + invoice.getSubtotal(), labelFont, valueFont);
-            addRow(lineTable, "VAT", "R " + invoice.getVatAmount(), labelFont, valueFont);
+            String vat = InvoiceVat.label(invoice.getVatType(), invoice.getVatRate());
+            if (vat != null || invoice.getVatType() == null) addRow(lineTable, vat == null ? "VAT" : vat, "R " + invoice.getVatAmount(), labelFont, valueFont);
             document.add(lineTable);
             document.add(Chunk.NEWLINE);
 

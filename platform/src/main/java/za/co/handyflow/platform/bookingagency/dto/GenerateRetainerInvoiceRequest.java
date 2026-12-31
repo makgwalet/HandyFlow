@@ -11,8 +11,11 @@ public record GenerateRetainerInvoiceRequest(
         @NotNull LocalDate periodEnd,
         @NotNull LocalDate invoiceDate,
         @NotNull LocalDate dueDate,
+        /** Only for a company whose VAT setting does not count in every module yet; ignored otherwise. Kept for one release. */
         boolean includeVat,
-        List<ExtraLineRequest> extraLines
+        List<ExtraLineRequest> extraLines,
+        /** Zero-rate or exempt lines, by the number they have in the preview (extra lines come after those), with a reason. */
+        List<za.co.handyflow.platform.shared.InvoiceVat.Lower> lowerVat
 ) {
     public record ExtraLineRequest(String description, BigDecimal quantity, BigDecimal unitPrice) {}
 }

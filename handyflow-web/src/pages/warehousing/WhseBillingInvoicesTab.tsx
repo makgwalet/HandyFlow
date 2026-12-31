@@ -7,9 +7,8 @@
 // revenue, or rejects it, which gives the storage days back. Where nobody
 // else can approve, the server allows the preparer to approve and records
 // an audited sole-approver exception. recordPayment is MANAGE/ADMIN and is confirmed
-// "internal tracking only — does not post a second GL journal." VAT is
-// hardcoded to R0 server-side pending a confirmed SA VAT treatment (see
-// WhseBillingService's own inline comment) — surfaced here, not hidden.
+// "internal tracking only — does not post a second GL journal." VAT follows
+// the company's setting; for storage it waits for the tax adviser.
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { FileText, X, Download, CreditCard, Check } from "lucide-react"
@@ -19,10 +18,12 @@ import { useAuthStore } from "../../store/auth.store"
 import { WHSE_ACCENT, WHSE_ACCENT_TEXT } from "./constants"
 import WhseAccrualBackfill from "./WhseAccrualBackfill"
 import WhseInvoiceCharges from "./WhseInvoiceCharges"
+import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
+import { VatNote } from "../../components/vat/VatNotes"
 
 interface BillingInvoiceResponse {
   id: string; clientId: string; invoiceNumber: string; periodStart: string; periodEnd: string
-  invoiceDate: string; dueDate: string; storageFee: number; handlingFee: number; vatAmount: number
+  invoiceDate: string; dueDate: string; storageFee: number; handlingFee: number; vatAmount: number; vatType?: string | null; vatRate?: number | null
   subtotal: number; total: number; amountPaid: number; balance: number
   status: "DRAFT" | "SENT" | "PARTIAL" | "PAID" | "REJECTED"; sentAt: string | null; paidAt: string | null
   storageMinimumTopup?: number; storageLocationFees?: number; preparedBy?: string | null
@@ -43,8 +44,10 @@ function GenerateModal({ clientId, onClose }: { clientId: string; onClose: () =>
   const qc = useQueryClient()
   const [periodEnd, setPeriodEnd] = useState(new Date().toISOString().slice(0, 10))
 
+  const vat = useInvoiceVat({ lines: ["storage", "handling"], supplies: ["WAREHOUSE_STORAGE", "WAREHOUSE_HANDLING"] })
+
   const generate = useMutation({
-    mutationFn: async () => apiClient.post(`/api/v1/warehousing/clients/${clientId}/billing-invoices/generate`, { periodEnd }),
+    mutationFn: async () => apiClient.post(`/api/v1/warehousing/clients/${clientId}/billing-invoices/generate`, { periodEnd, ...vat.body }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["whse-invoices", clientId] }); onClose() },
   })
 
@@ -59,8 +62,9 @@ function GenerateModal({ clientId, onClose }: { clientId: string; onClose: () =>
           Prepares an invoice for storage + handling fees from the end of the last invoiced period (or client onboarding, if this is the first invoice) through the date below. Nothing is posted until another person approves it; if it is rejected, the storage days can be billed again.
         </p>
         <div><label style={labelStyle}>Bill through *</label><input type="date" style={inputStyle} value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} /></div>
+        {vat.view}
         {generate.isError && <p style={{ color: "var(--hf-danger-text)", fontSize: 12, marginTop: 12 }}>{(generate.error as any)?.response?.data?.message ?? "Could not generate this invoice"}</p>}
-        <button onClick={() => generate.mutate()} disabled={!periodEnd || generate.isPending}
+        <button onClick={() => generate.mutate()} disabled={!periodEnd || !!vat.problem || generate.isPending}
           style={{ marginTop: 18, width: "100%", padding: "11px", borderRadius: 8, border: "none", background: WHSE_ACCENT, color: "var(--hf-text-on-solid)", fontSize: 13.5, fontWeight: 700, cursor: "pointer", opacity: (!periodEnd || generate.isPending) ? 0.6 : 1 }}>
           {generate.isPending ? "Preparing…" : "Prepare invoice for approval"}
         </button>
@@ -222,6 +226,7 @@ export default function WhseBillingInvoicesTab({ clientId }: { clientId: string 
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <div style={{ textAlign: "right" }}>
                     <p style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text)", margin: 0 }}>{fmtMoney(inv.total)}</p>
+                    <VatNote invoice={inv} />
                     {inv.balance > 0 && inv.status !== "DRAFT" && inv.status !== "REJECTED" && <p style={{ fontSize: 11, color: "var(--hf-warning-text)", margin: 0 }}>{fmtMoney(inv.balance)} outstanding</p>}
                   </div>
                   <button onClick={() => downloadInvoice(inv)} title="Download invoice PDF" aria-label={`Download invoice ${inv.invoiceNumber}`}

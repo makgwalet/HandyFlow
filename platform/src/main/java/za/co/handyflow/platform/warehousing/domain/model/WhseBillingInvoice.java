@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.warehousing.domain.model;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -108,6 +109,24 @@ public class WhseBillingInvoice {
 
     @Column(name = "sole_exception", nullable = false)
     private boolean soleException;
+
+    /** STANDARD, ZERO_RATED, EXEMPT, NOT_REGISTERED or MIXED; null on an invoice made before the company's VAT setting counted in every module. */
+    @Column(name = "vat_type", length = 20) private String vatType;
+    @Column(name = "vat_rate", precision = 5, scale = 2) private BigDecimal vatRate;
+    /** Why a line is zero-rated or exempt. */
+    @Column(name = "vat_reason", length = 300) private String vatReason;
+    @Column(name = "storage_vat_type", length = 20) private String storageVatType;
+    @Column(name = "handling_vat_type", length = 20) private String handlingVatType;
+
+    /** Keeps how the VAT was worked out. Set once, when the invoice is made. */
+    public void recordVat(InvoiceVat.Result vat) {
+        this.vatType = vat.type();
+        this.vatRate = vat.rate();
+        this.vatReason = vat.reason();
+        InvoiceVat.Type s = vat.lines().get(0).type(), h = vat.lines().get(1).type();
+        this.storageVatType = s == null ? null : s.name();
+        this.handlingVatType = h == null ? null : h.name();
+    }
 
     public static WhseBillingInvoice create(UUID tenantId, UUID clientId, String invoiceNumber,
                                              LocalDate periodStart, LocalDate periodEnd, LocalDate invoiceDate,

@@ -67,28 +67,6 @@ public class FeeNoteLine {
         return l;
     }
 
-    /**
-     * Fixed-fee line — description and amount supplied directly.
-     */
-    // NOTE: confirmed via full-repo search this factory has zero callers
-    // anywhere (production or test) — the fixed-fee subtotal path in
-    // AccountantService.createFeeNote() uses req.fixedFee() directly as
-    // the FeeNote's own subtotal and never builds a line item through
-    // here. Left untouched rather than half-fixed dead code; flagging
-    // for whoever eventually wires a real caller to this factory.
-    public static FeeNoteLine fixedFee(UUID feeNoteId, String description,
-                                       BigDecimal amount, boolean includeVat, int order) {
-        FeeNoteLine l = new FeeNoteLine();
-        l.feeNoteId   = feeNoteId;
-        l.description = description;
-        l.quantity    = BigDecimal.ONE;
-        l.unitPrice   = amount;
-        l.vatRate     = includeVat ? new BigDecimal("15.00") : BigDecimal.ZERO;
-        l.amount      = amount;
-        l.lineOrder   = order;
-        return l;
-    }
-
     /** VAT portion of this line. */
     public BigDecimal vatAmount() {
         return amount.multiply(vatRate.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP))

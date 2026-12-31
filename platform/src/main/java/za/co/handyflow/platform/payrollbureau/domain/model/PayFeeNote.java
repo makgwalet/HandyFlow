@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.payrollbureau.domain.model;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -78,6 +79,19 @@ public class PayFeeNote {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    /** STANDARD, ZERO_RATED, EXEMPT, NOT_REGISTERED or MIXED; null on an invoice made before the company's VAT setting counted in every module. */
+    @Column(name = "vat_type", length = 20) private String vatType;
+    @Column(name = "vat_rate", precision = 5, scale = 2) private BigDecimal vatRate;
+    /** Why a line is zero-rated or exempt. */
+    @Column(name = "vat_reason", length = 300) private String vatReason;
+
+    /** Keeps how the VAT was worked out. Set once, when the invoice is made. */
+    public void recordVat(InvoiceVat.Result vat) {
+        this.vatType = vat.type();
+        this.vatRate = vat.rate();
+        this.vatReason = vat.reason();
+    }
 
     public static PayFeeNote create(UUID tenantId, UUID payClientId, String invoiceNumber,
                                     LocalDate invoiceDate, LocalDate dueDate,

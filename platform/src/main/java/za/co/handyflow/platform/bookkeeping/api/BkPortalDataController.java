@@ -118,7 +118,7 @@ public class BkPortalDataController {
     private BkInvoiceResponse toResponse(BkInvoice i) {
         return new BkInvoiceResponse(i.getId(), i.getClientId(), i.getInvoiceNumber(), i.getPeriodStart(), i.getPeriodEnd(),
                 i.getIssueDate(), i.getDueDate(), i.getSubtotal(), i.getVatAmount(), i.getTotal(), i.getAmountPaid(),
-                i.balance(), i.getStatus(), i.getCreatedAt());
+                i.balance(), i.getStatus(), i.getCreatedAt(), i.getVatType(), i.getVatRate(), i.getVatReason());
     }
 
     private BkTimeEntryResponse toResponse(BkTimeEntry t) {

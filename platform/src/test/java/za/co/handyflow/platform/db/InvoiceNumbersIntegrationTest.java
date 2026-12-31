@@ -98,7 +98,7 @@ class InvoiceNumbersIntegrationTest {
     }
 
     private String agencyInvoice(UUID company, UUID client) {
-        return agency.issueTempInvoice(TenantId.of(company), client, "Temp hours", hundred, today, today.plusDays(30), false).invoiceNumber();
+        return agency.issueTempInvoice(TenantId.of(company), client, "Temp hours", hundred, today, today.plusDays(30), false, null).invoiceNumber();
     }
 
     private UUID bureauClient() {
@@ -114,7 +114,7 @@ class InvoiceNumbersIntegrationTest {
         return id;
     }
 
-    private String feeNote(UUID client, UUID run) { return bureau.generateFeeNote(TenantId.of(t), client, new CreatePayFeeNoteRequest(run, today, today.plusDays(30), false)).invoiceNumber(); }
+    private String feeNote(UUID client, UUID run) { return bureau.generateFeeNote(TenantId.of(t), client, new CreatePayFeeNoteRequest(run, today, today.plusDays(30), false, null)).invoiceNumber(); }
 
     private UUID firmClient() {
         UUID id = UUID.randomUUID();
@@ -123,7 +123,7 @@ class InvoiceNumbersIntegrationTest {
     }
 
     private String firmInvoice(UUID client) {
-        return firm.generateInvoice(TenantId.of(t), new GenerateInvoiceRequest(client, null, null, null, hundred, today.plusDays(30), "Advice", null)).invoiceNumber();
+        return firm.generateInvoice(TenantId.of(t), new GenerateInvoiceRequest(client, null, null, null, hundred, today.plusDays(30), "Advice", null, null)).invoiceNumber();
     }
 
     private UUID creditor() {

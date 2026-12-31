@@ -6,6 +6,8 @@ import { Alert, Button, EmptyState, Field, Sheet, Skeleton, StatusBadge, errorTe
 import { invoiceTotals, rand } from "./grid.logic"
 import { billingSummary, canCredit, canUseCredit, canVoid, creditFormError, creditOnAccountNote, mostCreditUsable, hasBillingTerms, localDate, monthPeriod, parseExtraLines, parseMoney, type ExtraLineRow } from "./bookingAgency.logic"
 import type { BookAgencyClient, BookAgencyInvoice, ClientStatement, CreditNote, InvoiceLine, InvoicePreview } from "../../types/bookingAgency.types"
+import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
+import { vatText } from "../../components/vat/companyVat"
 
 /** The client's retainer invoices: what is owed, what is paid, and the next thing to do on each. */
 export function InvoicesTab({ client, onEditClient, onNotice }: { client: BookAgencyClient; onEditClient: () => void; onNotice: (m: string) => void }) {
@@ -211,7 +213,7 @@ function LinesDialog({ invoice, onClose }: { invoice: BookAgencyInvoice; onClose
           ))}
         </div>
       )}
-      <p className="ba-hint" style={{ marginTop: 10 }}>Subtotal {rand(invoice.subtotal)} · VAT {rand(invoice.vatAmount)} · Total {rand(invoice.total)}</p>
+      <p className="ba-hint" style={{ marginTop: 10 }}>Subtotal {rand(invoice.subtotal)} · {invoice.vatType && !(invoice.vatAmount > 0) ? vatText(invoice) : <>VAT {rand(invoice.vatAmount)}</>} · Total {rand(invoice.total)}</p>
     </Sheet>
   )
 }
@@ -302,14 +304,15 @@ function GenerateDialog({ client, onClose, onDone }: { client: BookAgencyClient;
   const subtotal = (preview?.subtotal ?? 0) + extraTotal
   // The server refuses an invoice that has no lines, or whose total is not above zero. Mirror that so the button says why it is off.
   const ownProblem = preview && preview.lines.length === 0 && parsed.lines.length === 0 ? "There is nothing to invoice yet. Set billing terms on the client or add a line." : null
+  const vat = useInvoiceVat({ day: period.invoiceDate, lines: [...(preview?.lines ?? []), ...parsed.lines].map(l => l.description), supplies: ["BOOKING_AGENCY"] })
   const already = preview?.problem?.startsWith("This client has already") ?? false
-  const blocked = !preview || parsed.error != null || subtotal <= 0 || already
+  const blocked = !preview || parsed.error != null || subtotal <= 0 || already || vat.problem != null
 
   const setRow = (i: number, k: keyof ExtraLineRow, v: string) => setExtras(p => p.map((r, j) => j === i ? { ...r, [k]: v } : r))
   const save = async () => {
     setSaving(true); setError("")
     try {
-      await bookingAgencyApi.generateInvoice(client.id, { periodStart: period.periodStart, periodEnd: period.periodEnd, invoiceDate: period.invoiceDate, dueDate: period.dueDate, includeVat, extraLines: parsed.lines })
+      await bookingAgencyApi.generateInvoice(client.id, { periodStart: period.periodStart, periodEnd: period.periodEnd, invoiceDate: period.invoiceDate, dueDate: period.dueDate, includeVat, extraLines: parsed.lines, ...vat.body })
       onDone()
     } catch (e) { setError(errorText(e, "Could not generate the invoice")) } finally { setSaving(false) }
   }
@@ -337,7 +340,7 @@ function GenerateDialog({ client, onClose, onDone }: { client: BookAgencyClient;
               {parsed.lines.map((l, i) => <tr key={`x${i}`}><td>{l.description}</td><td>{l.quantity}</td><td>{rand(l.unitPrice)}</td><td>{rand(l.quantity * l.unitPrice)}</td></tr>)}
             </tbody>
           </table>
-          <p style={{ marginTop: 8 }}><b>Subtotal {rand(subtotal)}</b>{includeVat ? " plus VAT" : ", no VAT"}</p>
+          <p style={{ marginTop: 8 }}><b>Subtotal {rand(subtotal)}</b>{vat.on ? "" : includeVat ? " plus VAT" : ", no VAT"}</p>
         </>
       )}
       <div className="ba-h3" style={{ marginTop: 14 }}>Extra lines (optional)</div>
@@ -351,7 +354,8 @@ function GenerateDialog({ client, onClose, onDone }: { client: BookAgencyClient;
         </div>
       ))}
       {extras.length < 20 && <Button size="sm" onClick={() => setExtras(p => [...p, { description: "", quantity: "1", unitPrice: "" }])}><Plus size={14} />Add a line</Button>}
-      <label className="ba-row-flex" style={{ marginTop: 12 }}><input type="checkbox" checked={includeVat} onChange={e => setIncludeVat(e.target.checked)} />Add VAT (untick if your agency is not VAT registered)</label>
+      {vat.view}
+      {!vat.on && <label className="ba-row-flex" style={{ marginTop: 12 }}><input type="checkbox" checked={includeVat} onChange={e => setIncludeVat(e.target.checked)} />Add VAT (untick if your agency is not VAT registered)</label>}
       <p className="ba-hint" style={{ marginTop: 10 }}>It is created as a draft. Nothing goes to the client until you press Send.</p>
     </Sheet>
   )

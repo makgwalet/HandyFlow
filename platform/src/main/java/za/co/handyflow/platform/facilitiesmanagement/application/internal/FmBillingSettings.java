@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.facilitiesmanagement.application.internal;
 
+import za.co.handyflow.platform.shared.CompanyVat;
 import za.co.handyflow.platform.facilitiesmanagement.domain.model.FmProfile;
 
 import java.math.BigDecimal;
@@ -26,6 +27,11 @@ public record FmBillingSettings(boolean vatRegistered, BigDecimal vatRate, int p
         return profile.map(p -> new FmBillingSettings(p.isVatRegistered(), p.getVatRate(), p.getPaymentTermsDays(),
                         p.getArAccountCode(), p.getRevenueAccountCode(), p.getVatAccountCode(), p.getBankAccountCode()))
                 .orElseGet(FmBillingSettings::defaults);
+    }
+
+    /** The company's own VAT setting in place of this module's, once it counts in every module. */
+    public FmBillingSettings with(CompanyVat.Status company) {
+        return !company.on() ? this : new FmBillingSettings(company.registered(), company.ratePercent(), paymentTermsDays, arAccountCode, revenueAccountCode, vatAccountCode, bankAccountCode);
     }
 
     /** The VAT rate actually applied to new invoices: the configured rate when registered, otherwise zero. */

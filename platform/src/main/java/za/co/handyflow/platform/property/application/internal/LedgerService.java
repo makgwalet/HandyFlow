@@ -18,7 +18,7 @@ import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.TenantSequenceService;
-import za.co.handyflow.platform.shared.VatRateProvider;
+import za.co.handyflow.platform.shared.InvoiceVat;
 
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -41,7 +41,7 @@ public class LedgerService {
 
     private final JdbcTemplate jdbc;
     private final AccountingFacade accountingFacade;
-    private final VatRateProvider vatRates;
+    private final InvoiceVat companyVat;
     private final TenantSequenceService sequences;
     private final PropertyScopeService scope;
     private final org.springframework.transaction.PlatformTransactionManager txManager;
@@ -246,7 +246,7 @@ public class LedgerService {
         BigDecimal net = RentEngine.money(excl);
         if (net.signum() <= 0) throw bad("A charge must be more than zero.", "AMOUNT");
         boolean standard = !"DEPOSIT".equals(type) && "STANDARD".equals(vatOverride != null ? vatOverride : lease.vat());   // a deposit is not a supply
-        BigDecimal vat = RentEngine.vat(net, vatRates.ratePercent(), standard);
+        BigDecimal vat = RentEngine.vat(net, companyVat.tickedRate(tenantId, LocalDate.now(), standard), standard);
         BigDecimal gross = net.add(vat);
         UUID id = UUID.randomUUID();
         String ref = "RENT".equals(type) && year != null ? "RENT-" + year + String.format("%02d", month) : type;

@@ -53,7 +53,7 @@ public final class TempDtos {
     public record PendingTimesheet(TimesheetResponse timesheet, String candidateName, String clientName, String roleTitle) {}
 
     /** Which client to invoice and how. {@code throughWeekStart} (optional) leaves out weeks that start after it. */
-    public record InvoiceTempRequest(LocalDate invoiceDate, LocalDate dueDate, boolean includeVat, LocalDate throughWeekStart) {}
+    public record InvoiceTempRequest(LocalDate invoiceDate, LocalDate dueDate, boolean includeVat, LocalDate throughWeekStart, java.util.List<za.co.handyflow.platform.shared.InvoiceVat.Lower> lowerVat) {}
 
     /** Approved hours per client that are not invoiced yet. */
     public record ClientBillable(UUID clientId, String clientName, int weeks, BigDecimal hours, BigDecimal billAmount, BigDecimal payAmount,

@@ -15,7 +15,7 @@ import za.co.handyflow.platform.recruitmentagency.dto.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
-import za.co.handyflow.platform.shared.VatRateProvider;
+import za.co.handyflow.platform.shared.InvoiceVat;
 import za.co.handyflow.platform.accounting.application.AccountingFacade;
 import za.co.handyflow.platform.accounting.application.PostingKeys;
 import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
@@ -64,14 +64,7 @@ public class RecruitmentAgencyService {
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.billing.Seams seams;
-    // FIX (VAT sweep, module 2): replaces a hardcoded
-    // subtotal.multiply(new BigDecimal("0.15")) fallback below for the
-    // placement invoice's VAT calculation. NOTE: this module also has a
-    // defaultFeePct() helper defaulting to "15.00" — that one is the
-    // agency's placement-fee commission percentage, an unrelated
-    // business concept that coincidentally shares the same numeral;
-    // confirmed via its own doc comment and left untouched.
-    private final VatRateProvider vatRateProvider;
+    private final InvoiceVat vat;
     private final RecAgencyCvAccessLogRepository cvAccessRepo;
     private final RecAgencySubmissionGate submissionGate;
     private final RecAgencyFeeResolver feeResolver;
@@ -516,9 +509,7 @@ public class RecruitmentAgencyService {
             throw new HandyFlowException("This placement carries no fee (for example a free replacement), so there is nothing to invoice",
                     HttpStatus.BAD_REQUEST, "NO_FEE");
         }
-        BigDecimal vatAmount = req.includeVat()
-                ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
+        InvoiceVat.Result tax = vat.one(tenantId, req.invoiceDate(), InvoiceVat.Before.ticked(req.includeVat()), req.lowerVat(), InvoiceVat.Supply.PLACEMENT, subtotal);
 
         String invoiceNumber = nextInvoiceNumber(tenantId);
 
@@ -529,10 +520,11 @@ public class RecruitmentAgencyService {
                 req.dueDate() == null ? feeResolver.paymentTermsDays(tenantId.getValue(), placement.getClientId(), req.invoiceDate()) : null);
 
         RecAgencyInvoice invoice = RecAgencyInvoice.create(tenantId.getValue(), placement.getClientId(),
-                placementId, invoiceNumber, description, req.invoiceDate(), dueDate, subtotal, vatAmount);
+                placementId, invoiceNumber, description, req.invoiceDate(), dueDate, subtotal, tax.vat());
+        invoice.recordVat(tax);
         invoiceRepo.save(invoice);
 
-        postInvoiceRevenueJournal(tenantId, invoice, subtotal, vatAmount);
+        postInvoiceRevenueJournal(tenantId, invoice, subtotal, tax.vat());
 
         log.info("Generated recruitment agency invoice={} client={} placement={} amount={}",
                 invoiceNumber, placement.getClientId(), placementId, invoice.getTotal());
@@ -548,19 +540,18 @@ public class RecruitmentAgencyService {
      */
     @Transactional
     public AgencyInvoiceResponse issueTempInvoice(TenantId tenantId, UUID clientId, String description, BigDecimal subtotal,
-                                                  LocalDate invoiceDate, LocalDate dueDate, boolean includeVat) {
+                                                  LocalDate invoiceDate, LocalDate dueDate, boolean includeVat, List<InvoiceVat.Lower> lowerVat) {
         clientRepo.findActiveById(tenantId.getValue(), clientId)
                 .orElseThrow(() -> new ResourceNotFoundException("AgencyClient", clientId.toString()));
         if (subtotal == null || subtotal.signum() <= 0) throw new IllegalArgumentException("There is nothing to invoice");
-        BigDecimal vatAmount = includeVat
-                ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
+        InvoiceVat.Result tax = vat.one(tenantId, invoiceDate, InvoiceVat.Before.ticked(includeVat), lowerVat, InvoiceVat.Supply.TEMP_STAFF, subtotal);
         String invoiceNumber = nextInvoiceNumber(tenantId);
         LocalDate due = RecAgencyFeeRules.dueDate(invoiceDate, dueDate,
                 dueDate == null ? feeResolver.paymentTermsDays(tenantId.getValue(), clientId, invoiceDate) : null);
-        RecAgencyInvoice invoice = RecAgencyInvoice.createTemp(tenantId.getValue(), clientId, invoiceNumber, description, invoiceDate, due, subtotal, vatAmount);
+        RecAgencyInvoice invoice = RecAgencyInvoice.createTemp(tenantId.getValue(), clientId, invoiceNumber, description, invoiceDate, due, subtotal, tax.vat());
+        invoice.recordVat(tax);
         invoiceRepo.save(invoice);
-        postInvoiceRevenueJournal(tenantId, invoice, subtotal, vatAmount);
+        postInvoiceRevenueJournal(tenantId, invoice, subtotal, tax.vat());
         log.info("Generated temp staffing invoice={} client={} amount={}", invoiceNumber, clientId, invoice.getTotal());
         return toInvoiceResponse(invoice);
     }
@@ -825,7 +816,8 @@ public class RecruitmentAgencyService {
                 inv.getInvoiceDate(), inv.getDueDate(), inv.getSubtotal(), inv.getVatAmount(),
                 inv.getTotal(), inv.getAmountPaid(), inv.balance(), inv.getStatus(),
                 inv.getSentAt(), inv.getPaidAt(), inv.getPlacementId(),
-                inv.getCreditedAmount(), inv.refundDue(), inv.isCreditNoteRequired(), inv.getCreditNoteReason());
+                inv.getCreditedAmount(), inv.refundDue(), inv.isCreditNoteRequired(), inv.getCreditNoteReason(),
+                inv.getVatType(), inv.getVatRate(), inv.getVatReason());
     }
 
     private PortalAccessGrantResponse toGrantResponse(RecPortalAccessGrant g) {

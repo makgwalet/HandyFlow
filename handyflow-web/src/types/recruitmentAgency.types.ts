@@ -103,6 +103,8 @@ export interface AgencyInvoice {
   dueDate: string
   subtotal: number
   vatAmount: number
+  vatType?: string | null
+  vatRate?: number | null
   total: number
   amountPaid: number
   balance: number

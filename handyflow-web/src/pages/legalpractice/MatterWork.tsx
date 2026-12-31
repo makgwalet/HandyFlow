@@ -1,4 +1,5 @@
 // What is recorded against one matter: time, expenses (disbursements) and key dates, plus raising an invoice from the unbilled work.
+import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
@@ -250,8 +251,10 @@ function InvoiceDialog({ matter, onClose }: { matter: Matter; onClose: () => voi
   const problem = generateProblem(tItems, dItems, form)
   const subtotal = billable(tItems, dItems, fee)
   const toggle = (set: Set<string>, id: string, setter: (s: Set<string>) => void) => { const n = new Set(set); n.has(id) ? n.delete(id) : n.add(id); setter(n) }
+  const vat = useInvoiceVat({ lines: ["Legal fees"], supplies: ["LEGAL"] })
   const gen = useMutation({
     mutationFn: () => apiClient.post(`${BASE}/invoices/generate`, {
+      ...vat.body,
       clientId: matter.clientId, matterId: matter.id, timeEntryIds: [...pickT], disbursementIds: [...pickD],
       fixedFeeAmount: tItems.length + dItems.length === 0 ? Number(fee) : null, dueDate: due || null, description: desc.trim() || null, notes: notes.trim() || null,
     }),
@@ -262,7 +265,7 @@ function InvoiceDialog({ matter, onClose }: { matter: Matter; onClose: () => voi
   const none = !loading && (time.data ?? []).length + (disb.data ?? []).length === 0
   return (
     <Dialog title={`Raise invoice for ${matter.matterNumber}`} onClose={onClose} width={680}
-      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || gen.isPending} onClick={() => { setErr(""); gen.mutate() }}>{gen.isPending ? "Raising…" : "Raise invoice"}</Btn></>}>
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || !!vat.problem || gen.isPending} onClick={() => { setErr(""); gen.mutate() }}>{gen.isPending ? "Raising…" : "Raise invoice"}</Btn></>}>
       {(time.isError || disb.isError) && <ErrorLine text="Could not load the unbilled work." />}
       {loading ? <div style={muted}>Loading…</div> : none ? <div style={{ ...muted, marginBottom: 10 }}>Nothing unbilled on this matter.{matter.billingType === "FIXED_FEE" ? " You can still bill the fixed fee below." : ""}</div> : (<>
         {(time.data ?? []).length > 0 && <>
@@ -287,6 +290,7 @@ function InvoiceDialog({ matter, onClose }: { matter: Matter; onClose: () => voi
       <Input label="Description" value={desc} onChange={setDesc} />
       <Input label="Notes" value={notes} onChange={setNotes} />
       <div style={{ fontSize: 13, marginTop: 4 }}>Before VAT: <b>{money(subtotal)}</b></div>
+      {vat.view}
       {problem && <div style={muted}>{problem}</div>}
       {err && <ErrorLine text={err} />}
     </Dialog>

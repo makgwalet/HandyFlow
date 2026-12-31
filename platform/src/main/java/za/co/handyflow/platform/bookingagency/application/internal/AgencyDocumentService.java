@@ -55,9 +55,9 @@ public class AgencyDocumentService {
         BookAgencyInvoice inv = invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
                 .orElseThrow(() -> new ResourceNotFoundException("BookAgencyInvoice", invoiceId.toString()));
         BookAgencyClient client = client(tenantId, inv.getClientId());
-        Supplier supplier = supplier(tenantId);
+        Supplier supplier = supplier(tenantId, inv);
         List<AgencyDocumentModel.LineFact> lines = lineRepo.findByInvoice(invoiceId).stream()
-                .map(l -> new AgencyDocumentModel.LineFact(l.getDescription(), l.getUnit(), l.getQuantity(), l.getUnitPrice(), l.getAmount())).toList();
+                .map(l -> new AgencyDocumentModel.LineFact(l.getDescription(), l.getUnit(), l.getQuantity(), l.getUnitPrice(), l.getAmount(), l.getVatType(), l.getVatRate())).toList();
         var doc = AgencyDocumentModel.invoice(new AgencyDocumentModel.InvoiceFacts(inv.getInvoiceNumber(), inv.getDescription(), inv.getInvoiceDate(), inv.getDueDate(),
                 inv.getPeriodStart(), inv.getPeriodEnd(), inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.getStatus(), inv.getVoidReason(), lines, inv.netCredit()),
                 supplier, customer(client));
@@ -71,7 +71,7 @@ public class AgencyDocumentService {
         BookAgencyInvoice inv = invoiceRepo.findByTenantAndId(tenantId.getValue(), note.getInvoiceId())
                 .orElseThrow(() -> new ResourceNotFoundException("BookAgencyInvoice", note.getInvoiceId().toString()));
         BookAgencyClient client = client(tenantId, note.getClientId());
-        Supplier supplier = supplier(tenantId);
+        Supplier supplier = supplier(tenantId, inv);
         var doc = AgencyDocumentModel.creditNote(new AgencyDocumentModel.CreditFacts(note.getCreditNumber(), note.getIssueDate(), inv.getInvoiceNumber(), inv.getInvoiceDate(),
                 note.getReason(), note.getSubtotal(), note.getVatAmount(), note.getTotal()), supplier, customer(client));
         return renderer.pdf("booking-agency-credit-note", Map.of("doc", doc, "brand", branding(tenantId, supplier)));
@@ -130,6 +130,14 @@ public class AgencyDocumentService {
 
     private static Customer customer(BookAgencyClient c) {
         return new Customer(c.getTradingName(), c.getContactName(), c.getContactEmail(), c.getContactPhone());
+    }
+
+    /** An invoice made with the company's VAT setting shows the number from the company's details; the agency's own field is for the older ones. */
+    private Supplier supplier(TenantId tenantId, BookAgencyInvoice inv) {
+        Supplier s = supplier(tenantId);
+        if (inv.getVatType() == null) return s;
+        String number = "NOT_REGISTERED".equals(inv.getVatType()) ? null : tenantFacade.findTenantDetails(tenantId).map(TenantDetails::vatNumber).orElse(null);
+        return new Supplier(s.name(), s.registrationNumber(), s.email(), s.phone(), s.address(), number, s.bankName(), s.bankAccountHolder(), s.bankAccountNumber(), s.bankBranchCode(), s.terms());
     }
 
     Supplier supplier(TenantId tenantId) {

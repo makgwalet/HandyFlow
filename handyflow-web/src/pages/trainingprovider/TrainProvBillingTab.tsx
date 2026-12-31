@@ -10,18 +10,18 @@
 // (ADMIN-only, RecordPaymentRequest{amount}), GET /invoices/{id}/pdf.
 //
 // Real GL posting happens on generate (AR debit 1100 / Revenue credit
-// 4000 via AccountingFacade, try/catch-swallow) — confirmed in the
-// status doc's own §2.3. VAT is computed server-side; this tab doesn't
-// assume a rate, it just renders whatever vatAmount comes back.
+// 4000, VAT credit 2100 via AccountingFacade). VAT follows the company's setting.
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { FileText, X, Download, CreditCard, Send } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { TRAINPROV_ACCENT, TRAINPROV_ACCENT_TEXT } from "./constants"
+import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
+import { VatNote } from "../../components/vat/VatNotes"
 
 interface InvoiceResponse {
   id: string; clientId: string; invoiceNumber: string; periodStart: string; periodEnd: string
-  issueDate: string; dueDate: string; delegateCount: number; subtotal: number; vatAmount: number
+  issueDate: string; dueDate: string; delegateCount: number; subtotal: number; vatAmount: number; vatType?: string | null; vatRate?: number | null
   total: number; amountPaid: number; balance: number; status: "DRAFT" | "SENT" | "PARTIAL" | "PAID"; createdAt: string
 }
 interface InvoicePage { content: InvoiceResponse[] }
@@ -38,8 +38,10 @@ function GenerateModal({ clientId, onClose }: { clientId: string; onClose: () =>
   const qc = useQueryClient()
   const [periodEnd, setPeriodEnd] = useState(new Date().toISOString().slice(0, 10))
 
+  const vat = useInvoiceVat({ lines: ["Training"], supplies: ["TRAINING"] })
+
   const generate = useMutation({
-    mutationFn: async () => apiClient.post(`/api/v1/training-provider/clients/${clientId}/invoices/generate`, { periodEnd }),
+    mutationFn: async () => apiClient.post(`/api/v1/training-provider/clients/${clientId}/invoices/generate`, { periodEnd, ...vat.body }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["trainprov-invoices", clientId] }); onClose() },
   })
 
@@ -54,8 +56,9 @@ function GenerateModal({ clientId, onClose }: { clientId: string; onClose: () =>
           Bills every not-yet-invoiced billable enrollment for this client through the date below, and posts revenue to the GL immediately. The invoice is created as DRAFT — use "Send" afterwards to mark it sent.
         </p>
         <div><label style={labelStyle}>Bill through *</label><input type="date" style={inputStyle} value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} /></div>
+        {vat.view}
         {generate.isError && <p style={{ color: "var(--hf-danger-text)", fontSize: 12, marginTop: 12 }}>{(generate.error as any)?.response?.data?.message ?? "Could not generate this invoice"}</p>}
-        <button onClick={() => generate.mutate()} disabled={!periodEnd || generate.isPending}
+        <button onClick={() => generate.mutate()} disabled={!periodEnd || !!vat.problem || generate.isPending}
           style={{ marginTop: 18, width: "100%", padding: "11px", borderRadius: 8, border: "none", background: TRAINPROV_ACCENT, color: "var(--hf-text-on-solid)", fontSize: 13.5, fontWeight: 700, cursor: "pointer", opacity: (!periodEnd || generate.isPending) ? 0.6 : 1 }}>
           {generate.isPending ? "Generating…" : "Generate invoice"}
         </button>
@@ -148,6 +151,7 @@ export default function TrainProvBillingTab({ clientId }: { clientId: string }) 
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <div style={{ textAlign: "right" }}>
                     <p style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text)", margin: 0 }}>{fmtMoney(inv.total)}</p>
+                    <VatNote invoice={inv} />
                     {inv.balance > 0 && <p style={{ fontSize: 11, color: "var(--hf-warning-text)", margin: 0 }}>{fmtMoney(inv.balance)} outstanding</p>}
                   </div>
                   <button onClick={() => downloadPdf(inv)} title="Download PDF" style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 7, padding: 6, cursor: "pointer" }}>

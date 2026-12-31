@@ -158,6 +158,6 @@ public class PayrollBureauPortalDataService {
     private PayFeeNoteResponse toFeeNoteResponse(PayFeeNote f) {
         return new PayFeeNoteResponse(f.getId(), f.getInvoiceNumber(), f.getInvoiceDate(), f.getDueDate(),
                 f.getSubtotal(), f.getVatAmount(), f.getTotal(), f.getAmountPaid(), f.balance(),
-                f.getStatus(), f.getSentAt(), f.getPaidAt(), null, null);
+                f.getStatus(), f.getSentAt(), f.getPaidAt(), null, null, f.getVatType(), f.getVatRate(), f.getVatReason());
     }
 }

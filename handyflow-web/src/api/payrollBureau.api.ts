@@ -8,6 +8,7 @@
 // having a docType field — if the backend expects a different param
 // name or a JSON body alongside the file part, this will 400 and need
 // adjusting against the real CreatePayEmployeeDocumentRequest.
+import type { LowerVat } from "../components/vat/companyVat"
 import { apiClient } from "./client"
 import type { AccessRow, CertificateRelease, ReleaseRequest } from "../types/payEmployeeAccess.types"
 import type { FilingOverview, EvidenceFile, EvidenceKind, EvidenceOutcome } from "../types/payFilingEvidence.types"
@@ -130,7 +131,7 @@ export const payrollBureauApi = {
   // Billing
   getFeeNotes: (clientId: string, page = 0) =>
     apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/fee-notes?page=${page}`).then(r => r.data as PageResponse<PayFeeNote>),
-  generateFeeNote: (clientId: string, body: { payRunId: string; invoiceDate: string; dueDate: string; includeVat: boolean }) =>
+  generateFeeNote: (clientId: string, body: { payRunId: string; invoiceDate: string; dueDate: string; includeVat: boolean; lowerVat?: LowerVat[] }) =>
     apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/fee-notes`, body).then(r => r.data as PayFeeNote),
   sendFeeNote: (feeNoteId: string) =>
     apiClient.post(`/api/v1/payroll-bureau/fee-notes/${feeNoteId}/send`).then(r => r.data as PayFeeNote),

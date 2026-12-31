@@ -8,6 +8,7 @@ import { Btn, Dialog, Empty, ErrorLine, Input, Pager, Pick, Pill, ReasonDialog, 
 import { BASE, useLookups } from "./lookups"
 import type { Agreement } from "./AgreementsTab"
 import { BILL_BASES, needsBillingSetup, CREDIT_STATUS, INVOICE_STATUS, PAY_METHODS, billWho, creditActions, creditBody, creditProblem, dueNote, emptyCredit, emptyGenerate, emptyPay, generateBody, generateProblem, glNote, invoiceActions, labelOf, payBody, payProblem, type BillWho, type CreditForm, type GenerateForm, type PayForm } from "./fm.logic"
+import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
 
 interface Invoice { id: string; clientId: string; invoiceNumber: string; periodStart: string; periodEnd: string; issueDate: string | null; dueDate: string | null; subtotal: number; vatAmount: number; total: number; amountPaid: number; balance: number; status: string; vatRate: number | null; glStatus: string | null; glLastError: string | null; agreementId: string | null; creditedAmount: number | null; taxInvoice: boolean; clientName: string | null }
 interface Payment { id: string; amount: number; paymentDate: string; method: string | null; reference: string | null; createdAt: string; glStatus: string | null }
@@ -84,19 +85,21 @@ function GenerateDialog({ clientId, onClose, onDone }: { clientId: string; onClo
   const ags = useQuery({ enabled: f.basis === "RETAINER", queryKey: ["fm-agreements-active", clientId], queryFn: async () => pageOf<Agreement>(await apiClient.get(`${BASE}/service-agreements`, { params: { clientId, size: 100 } })).content })
   const retainers = (ags.data ?? []).filter(a => a.status === "ACTIVE" && a.billingType === "RETAINER")
   const problem = generateProblem(f)
+  const vat = useInvoiceVat({ lines: ["Facilities"], supplies: ["FACILITIES"] })
   const go = useMutation({
-    mutationFn: async () => (await apiClient.post<Invoice>(`${BASE}/clients/${clientId}/invoices/generate`, generateBody(f))).data,
+    mutationFn: async () => (await apiClient.post<Invoice>(`${BASE}/clients/${clientId}/invoices/generate`, { ...generateBody(f), ...vat.body })).data,
     onSuccess: i => { toast.success("Invoice prepared as a draft"); onDone(i.id); onClose() }, onError: async e => setErr(await errorText(e, "Could not prepare the invoice")),
   })
   return (
-    <Dialog title="Prepare an invoice" onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || go.isPending} onClick={() => { setErr(""); go.mutate() }}>{go.isPending ? "Preparing…" : "Prepare draft"}</Btn></>}>
+    <Dialog title="Prepare an invoice" onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || !!vat.problem || go.isPending} onClick={() => { setErr(""); go.mutate() }}>{go.isPending ? "Preparing…" : "Prepare draft"}</Btn></>}>
       <Pick label="Invoice for" value={f.basis} onChange={v => setF(s => ({ ...s, basis: v }))} options={BILL_BASES} />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
         <Input label="Period starts" type="date" value={f.periodStart} onChange={v => setF(s => ({ ...s, periodStart: v }))} />
         <Input label="Period ends" type="date" value={f.periodEnd} onChange={v => setF(s => ({ ...s, periodEnd: v }))} />
       </div>
       {f.basis === "RETAINER" && <Pick label="Retainer" value={f.agreementId} onChange={v => setF(s => ({ ...s, agreementId: v }))} blank={retainers.length > 1 ? "Choose a retainer…" : "The client's retainer"} options={retainers.map(a => [a.id, a.name || "Untitled"] as const)} />}
-      <div style={muted}>The invoice is a draft until someone with approval rights approves it. Only then does it reach the ledger. VAT is added when the supplier is registered.</div>
+      <div style={muted}>The invoice is a draft until someone with approval rights approves it. Only then does it reach the ledger.{vat.on ? "" : " VAT is added when the supplier is registered."}</div>
+      {vat.view}
       {problem && <div style={muted}>{problem}</div>}
       {err && <ErrorLine text={err} />}
     </Dialog>
@@ -134,7 +137,7 @@ function InvoiceView({ id, who, onClose, onChanged }: { id: string; who: BillWho
       {g && <Row k="Ledger"><Pill tone={g.tone}>{g.label}</Pill>{i.glLastError ? <span style={muted}> {i.glLastError}</span> : null}</Row>}
       <div style={{ textAlign: "right", lineHeight: 1.7, margin: "12px 0" }}>
         <div style={muted}>Subtotal {money(i.subtotal)}</div>
-        <div style={muted}>VAT{i.vatRate != null ? ` (${Math.round(i.vatRate * 100 * 100) / 100}%)` : ""} {money(i.vatAmount)}{i.taxInvoice ? "" : " · not a tax invoice"}</div>
+        <div style={muted}>VAT{i.vatRate != null ? ` (${Number(i.vatRate)}%)` : ""} {money(i.vatAmount)}{i.taxInvoice ? "" : " · not a tax invoice"}</div>
         <div style={{ fontWeight: 700, fontSize: 16 }}>Total {money(i.total)}</div>
         {(i.creditedAmount ?? 0) > 0 && <div style={muted}>Credited {money(i.creditedAmount)}</div>}
         <div style={muted}>Paid {money(i.amountPaid)}</div>

@@ -23,6 +23,8 @@ import { required, validateSaId, validateTaxNumber, validateEmail, validatePhone
   validatePositiveNumber, validateDayOfMonth, type FieldErrors } from "./validation"
 import { StatusBadge, Table, Empty, Modal, Field, FieldError, ErrorBox, ModalActions } from "./ui"
 import { fmtR, fmtD, NAVY, NAVY_TEXT, BORDER, CANVAS, INK, MUTED, FAINT, inputStyle, errorInputStyle, btnPrimary, btnPrimarySmall, btnSecondary, btnLink, rowStyle, cellStyle, card, pageTitle } from "./uiStyles"
+import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
+import { VatNote } from "../../components/vat/VatNotes"
 
 type Tab = "service" | "inputs" | "employees" | "groups" | "components" | "payruns" | "sars" | "deadlines" | "feenotes" | "portal"
 
@@ -1145,6 +1147,7 @@ function PayRunsTab({ client }: { client: PayClient }) {
 }
 
 function GenerateFeeNoteModal({ client, payRun, onClose, onGenerated }: { client: PayClient; payRun: PayRun; onClose: () => void; onGenerated: () => void }) {
+  const vat = useInvoiceVat({ lines: ["Payroll fee"], supplies: ["PAYROLL"] })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
 
@@ -1154,7 +1157,7 @@ function GenerateFeeNoteModal({ client, payRun, onClose, onGenerated }: { client
       const today = new Date().toISOString().slice(0, 10)
       const due = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10)
       await payrollBureauApi.generateFeeNote(client.id, {
-        payRunId: payRun.id, invoiceDate: today, dueDate: due, includeVat: true,
+        payRunId: payRun.id, invoiceDate: today, dueDate: due, includeVat: true, ...(vat.body.lowerVat ? { lowerVat: vat.body.lowerVat.map(l => ({ ...l, line: null })) } : {}),   // the run and the fixed charges alike
       })
       onGenerated()
     } catch (e: any) {
@@ -1167,8 +1170,9 @@ function GenerateFeeNoteModal({ client, payRun, onClose, onGenerated }: { client
       <p style={{ fontSize: 13, color: MUTED, marginBottom: 14 }}>
         Generates your bureau fee invoice for this processed pay run ({payRun.employeeCount} employees). See it in the Invoices tab once created.
       </p>
+      {vat.view}
       {error && <ErrorBox text={error} />}
-      <ModalActions onClose={onClose} onSubmit={submit} saving={saving} submitLabel="Generate" />
+      <ModalActions onClose={onClose} onSubmit={vat.problem ? () => setError(vat.problem ?? "") : submit} saving={saving} submitLabel="Generate" />
     </Modal>
   )
 }
@@ -1300,7 +1304,7 @@ function FeeNotesTab({ client }: { client: PayClient }) {
             <tr key={f.id} style={rowStyle}>
               <td style={cellStyle}>{f.invoiceNumber}</td>
               <td style={cellStyle}>{fmtD(f.invoiceDate)}</td>
-              <td style={cellStyle}>{fmtR(f.total)}</td>
+              <td style={cellStyle}>{fmtR(f.total)}<VatNote invoice={f} /></td>
               <td style={cellStyle}>{fmtR(f.balance)}</td>
               <td style={cellStyle}><StatusBadge status={f.status} /></td>
               <td style={cellStyle}>

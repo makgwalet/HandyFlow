@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.trainingprovider.application.internal;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import com.lowagie.text.*;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
@@ -137,7 +138,7 @@ public class TrainProvPdfService {
 
     // ── Client invoice ──────────────────────────────────────────────────────
 
-    public byte[] generateInvoice(TrainProvInvoice invoice, TrainProvClient client, String providerName) {
+    public byte[] generateInvoice(TrainProvInvoice invoice, TrainProvClient client, String providerName, String providerVatNumber) {
         Document document = new Document(PageSize.A4, 40, 40, 50, 50);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {
@@ -151,7 +152,10 @@ public class TrainProvPdfService {
             Font boldFont = new Font(Font.HELVETICA, 11, Font.BOLD, Color.BLACK);
 
             document.add(new Paragraph(providerName, metaFont));
-            document.add(new Paragraph("Tax Invoice " + invoice.getInvoiceNumber(), titleFont));
+            // Until the company's VAT setting counts here no VAT was charged, so those were never tax invoices, whatever the page used to say.
+            boolean tax = InvoiceVat.taxInvoice(invoice.getVatType());
+            if (tax && providerVatNumber != null) document.add(new Paragraph("VAT No. " + providerVatNumber, metaFont));
+            document.add(new Paragraph((tax ? "Tax invoice " : "Invoice ") + invoice.getInvoiceNumber(), titleFont));
             document.add(new Paragraph(" "));
             document.add(new Paragraph("Bill to: " + client.getTradingName(), bodyFont));
             if (client.getAddress() != null) document.add(new Paragraph(client.getAddress(), bodyFont));
@@ -169,7 +173,8 @@ public class TrainProvPdfService {
 
             addSummaryRow(table, "Delegates trained", String.valueOf(invoice.getDelegateCount()), bodyFont, bodyFont);
             addSummaryRow(table, "Subtotal", "R " + invoice.getSubtotal(), bodyFont, bodyFont);
-            addSummaryRow(table, "VAT", "R " + invoice.getVatAmount(), bodyFont, bodyFont);
+            String vat = InvoiceVat.label(invoice.getVatType(), invoice.getVatRate());
+            if (vat != null || invoice.getVatType() == null) addSummaryRow(table, vat == null ? "VAT" : vat, "R " + invoice.getVatAmount(), bodyFont, bodyFont);
             addSummaryRow(table, "Total", "R " + invoice.getTotal(), boldFont, boldFont);
             addSummaryRow(table, "Paid to date", "R " + invoice.getAmountPaid(), bodyFont, bodyFont);
             addSummaryRow(table, "Balance due", "R " + invoice.balance(), boldFont, boldFont);

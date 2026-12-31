@@ -21,5 +21,6 @@ public record InsBrokCommissionInvoiceResponse(
         BigDecimal creditedAmount,
         String status,
         Instant sentAt,
-        Instant paidAt
+        Instant paidAt,
+        String vatType, BigDecimal vatRate, String vatReason
 ) {}

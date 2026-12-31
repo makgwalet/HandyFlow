@@ -20,5 +20,6 @@ public record InvoiceResponse(
         BigDecimal amountPaid,
         BigDecimal balance,
         String status,
-        Instant createdAt
+        Instant createdAt,
+        String vatType, BigDecimal vatRate, String vatReason
 ) {}

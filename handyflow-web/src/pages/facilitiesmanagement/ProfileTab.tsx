@@ -8,6 +8,7 @@ import { Btn, Empty, ErrorLine, Field, SectionTitle, card, errorText, inp, muted
 import { Input } from "../insurance/parts"
 import { BASE } from "./lookups"
 import { emptyProfile, missingLedgerCodes, profileBody, profileForm, profileProblem, type ProfileData, type ProfileForm } from "./fm.logic"
+import { OwnVatNote } from "../../components/vat/VatNotes"
 
 interface Account { accountCode: string; accountName: string }
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -71,6 +72,7 @@ export default function ProfileTab() {
       </div>
       <div style={{ ...card, marginBottom: 16 }}>
         <div style={{ fontWeight: 700, marginBottom: 8 }}>VAT and payment terms</div>
+        <OwnVatNote />
         <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, marginBottom: 10 }}>
           <input type="checkbox" checked={f.vatRegistered} disabled={!canEdit} onChange={e => set("vatRegistered", e.target.checked)} />We are registered for VAT
         </label>

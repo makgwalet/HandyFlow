@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.warehousing.application.internal.documents;
 
+import java.math.BigDecimal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import za.co.handyflow.platform.warehousing.application.internal.documents.WhseDocModels.*;
@@ -24,6 +25,18 @@ class WhseDocumentsTest {
         assertTrue(noVat.contains("<div class=\"doc-title\">Invoice</div>"));
         assertTrue(noVat.contains("No VAT has been charged on this invoice."));
         assertTrue(invoiceHtml(CO, invoice("APPROVED", "150.00", "0", "810.00")).contains("<div class=\"doc-title\">Invoice</div>"));
+    }
+
+    @Test
+    @DisplayName("made with the company's VAT setting: zero-rated is still a tax invoice that shows its VAT, not registered is an invoice without a VAT line")
+    void vatFromTheCompanySetting() {
+        java.util.function.Function<String, String> html = type -> { var i = invoice("SENT", "0", "0", "810.00"); return invoiceHtml(VAT_CO, new WhseDocModels.Invoice(i.number(), i.status(), i.invoiceDate(), i.dueDate(),
+                i.firstDay(), i.lastDay(), i.site(), i.billedTo(), null, i.charges(), i.subtotal(), i.vat(), i.total(), i.paid(), i.goodsStorage(), i.positionFees(), i.storage(), i.positions(), i.handling(),
+                i.handlingNote(), i.minimumApplied(), type, BigDecimal.ZERO)); };
+        assertTrue(html.apply("ZERO_RATED").contains("<div class=\"doc-title\">Tax invoice</div>"));
+        assertTrue(html.apply("ZERO_RATED").contains("VAT, zero-rated"));
+        assertTrue(html.apply("NOT_REGISTERED").contains("<div class=\"doc-title\">Invoice</div>"));
+        assertFalse(html.apply("NOT_REGISTERED").contains("Subtotal excl. VAT"));
     }
 
     @Test

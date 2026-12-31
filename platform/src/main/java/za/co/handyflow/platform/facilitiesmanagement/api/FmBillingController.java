@@ -96,7 +96,7 @@ public class FmBillingController {
         featureGuard.requireModule("facilitiesmanagement");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Invoice prepared",
                 billingService.generateInvoice(TenantContext.getTenantIdAsObject(), clientId, request.periodStart(), request.periodEnd(),
-                        request.agreementId(), request.basis())));
+                        request.agreementId(), request.basis(), request.lowerVat())));
     }
 
     @PostMapping("/invoices/{id}/approve")

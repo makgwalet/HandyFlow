@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.warehousing.application.internal.documents;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import za.co.handyflow.platform.shared.document.DocumentBranding;
 import za.co.handyflow.platform.shared.document.DocumentFormat;
 import za.co.handyflow.platform.warehousing.application.internal.WhseZpl;
@@ -93,7 +94,7 @@ public final class WhseDocuments {
 
     /** SARS lets a document call itself a tax invoice only when tax is charged by a supplier with a VAT number. */
     static boolean isTaxInvoice(Company co, Invoice inv) {
-        return nz(inv.vat()).signum() > 0 && !blank(co.vatNumber());
+        return (inv.vatType() == null ? nz(inv.vat()).signum() > 0 : InvoiceVat.taxInvoice(inv.vatType())) && !blank(co.vatNumber());
     }
 
     static String invoiceWatermark(String status) {
@@ -151,7 +152,7 @@ public final class WhseDocuments {
 
         b.append(section("01", "Charges", null));
         b.append("<table class=\"grid\"><thead><tr><th>Description</th><th style=\"width:34%\">Period</th><th class=\"n\" style=\"width:20%\">")
-                .append(nz(inv.vat()).signum() > 0 ? "Amount excl. VAT" : "Amount").append("</th></tr></thead><tbody>");
+                .append(inv.showsVat() ? "Amount excl. VAT" : "Amount").append("</th></tr></thead><tbody>");
         for (SummaryLine l : inv.charges()) {
             b.append("<tr><td class=\"d\">").append(esc(l.label())).append("</td><td class=\"muted\">").append(esc(period(inv.firstDay(), inv.lastDay())))
                     .append("</td><td class=\"n b\">").append(esc(money(l.amount()))).append("</td></tr>");
@@ -159,9 +160,9 @@ public final class WhseDocuments {
         b.append("</tbody></table>");
 
         List<Sum> sums = new ArrayList<>();
-        if (nz(inv.vat()).signum() > 0) {
+        if (inv.showsVat()) {
             sums.add(new Sum("Subtotal excl. VAT", money(inv.subtotal()), false));
-            sums.add(new Sum("VAT" + vatRate(inv.subtotal(), inv.vat()), money(inv.vat()), false));
+            sums.add(new Sum(inv.vatType() == null ? "VAT" + vatRate(inv.subtotal(), inv.vat()) : InvoiceVat.label(inv.vatType(), inv.vatRate()), money(inv.vat()), false));
             sums.add(new Sum("Total incl. VAT", money(inv.total()), paid.signum() == 0));
         } else {
             sums.add(new Sum("Total", money(inv.total()), paid.signum() == 0));

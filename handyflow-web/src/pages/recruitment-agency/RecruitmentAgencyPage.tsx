@@ -13,6 +13,8 @@ import { ApplicationsPanel } from "./ApplicationsPanel"
 import { RoleInterviewsPanel } from "./InterviewsPanel"
 import { useReceivingAccounts } from "../invoicing/dialogs"
 import { useNavigate } from "react-router-dom"
+import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
+import { VatNote } from "../../components/vat/VatNotes"
 
 export const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 export const fmtD = (d: any) => (d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—")
@@ -635,13 +637,14 @@ function ReplacementButton({ placement }: { placement: Placement }) {
 function GenerateInvoiceButton({ placement }: { placement: Placement }) {
   const [generating, setGenerating] = useState(false)
   const [done, setDone] = useState(false)
+  const vat = useInvoiceVat({ lines: ["Placement fee"], supplies: ["PLACEMENT"] })
 
   const generate = async () => {
     setGenerating(true)
     try {
       const today = new Date().toISOString().slice(0, 10)
       // No due date is sent: the client's agreement payment terms decide it (30 days when there is no agreement).
-      await recruitmentAgencyApi.generateInvoice(placement.id, { invoiceDate: today, includeVat: true })
+      await recruitmentAgencyApi.generateInvoice(placement.id, { invoiceDate: today, includeVat: true, ...vat.body })
       setDone(true)
     } catch (e: any) {
       alert(e.response?.data?.message ?? "Failed to generate invoice")
@@ -649,7 +652,7 @@ function GenerateInvoiceButton({ placement }: { placement: Placement }) {
   }
 
   if (done) return <div style={{ marginTop: 8, fontSize: 12, color: "var(--hf-success-text-strong)", fontWeight: 600 }}>✓ Invoice generated — see the Invoices tab</div>
-  return <button onClick={generate} disabled={generating} style={{ ...btnSecondary, marginTop: 8 }}>{generating ? "Generating…" : "Generate Invoice"}</button>
+  return <>{vat.view}<button onClick={generate} disabled={generating || !!vat.problem} style={{ ...btnSecondary, marginTop: 8 }}>{generating ? "Generating…" : "Generate Invoice"}</button></>
 }
 
 function SubmitCandidateModal({ requisitionId, onClose, onSubmitted }: { requisitionId: string; onClose: () => void; onSubmitted: () => void }) {
@@ -753,7 +756,7 @@ function InvoicesTab({ client }: { client: AgencyClient }) {
             <tr key={inv.id} style={rowStyle}>
               <td style={cellStyle}>{inv.invoiceNumber}</td>
               <td style={cellStyle}>{inv.description}</td>
-              <td style={cellStyle}>{fmtR(inv.total)}</td>
+              <td style={cellStyle}>{fmtR(inv.total)}<VatNote invoice={inv} /></td>
               <td style={cellStyle}>
                 {fmtR(inv.balance)}
                 {!!inv.creditedAmount && <div style={{ fontSize: 11, color: MUTED }}>Credited {fmtR(inv.creditedAmount)}</div>}

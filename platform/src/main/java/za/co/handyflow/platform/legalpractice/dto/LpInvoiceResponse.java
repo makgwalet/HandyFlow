@@ -21,5 +21,6 @@ public record LpInvoiceResponse(
         String status,
         String notes,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        String vatType, BigDecimal vatRate, String vatReason
 ) {}

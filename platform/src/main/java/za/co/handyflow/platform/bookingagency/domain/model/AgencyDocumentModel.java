@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.bookingagency.domain.model;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import za.co.handyflow.platform.shared.document.DocumentFormat;
 
 import java.math.BigDecimal;
@@ -63,7 +64,12 @@ public final class AgencyDocumentModel {
     }
 
     /** One invoice line as stored. */
-    public record LineFact(String description, String unit, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount) {}
+    public record LineFact(String description, String unit, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount, String vatType, BigDecimal vatRate) {
+        public LineFact(String description, String unit, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount) { this(description, unit, quantity, unitPrice, amount, null, null); }
+
+        /** The VAT column: "15%", "0%" or "exempt"; {@code whole} on an invoice whose VAT was worked out as one amount. */
+        String vat(String whole) { return vatType == null ? whole : "EXEMPT".equals(vatType) ? "exempt" : DocumentFormat.percent(vatRate); }
+    }
 
     static String quantityText(BigDecimal q) {
         if (q == null) return "1";
@@ -72,16 +78,18 @@ public final class AgencyDocumentModel {
     }
 
     public static InvoiceDoc invoice(InvoiceFacts f, Supplier s, Customer c) {
-        boolean hasVat = f.vatAmount() != null && f.vatAmount().signum() > 0;
-        boolean taxInvoice = hasVat && has(s.vatNumber());
+        // An invoice of a registered company shows its VAT also when that is nil.
+        String type = f.lines() == null ? null : f.lines().stream().map(LineFact::vatType).filter(java.util.Objects::nonNull).distinct().reduce((a, b) -> InvoiceVat.MIXED).orElse(null);
+        boolean hasVat = type == null ? f.vatAmount() != null && f.vatAmount().signum() > 0 : !"NOT_REGISTERED".equals(type);
+        boolean taxInvoice = (type == null ? hasVat : InvoiceVat.taxInvoice(type)) && has(s.vatNumber());
         String heading = taxInvoice ? "TAX INVOICE" : "INVOICE";
         BigDecimal paid = nz(f.amountPaid());
         boolean voided = InvoiceRules.VOID.equals(f.status());
         BigDecimal credited = nz(f.credited());
         BigDecimal balance = voided ? BigDecimal.ZERO : nz(f.total()).subtract(paid).subtract(credited).max(BigDecimal.ZERO);
 
-        String vatRate = hasVat && nz(f.subtotal()).signum() > 0
-                ? DocumentFormat.percent(f.vatAmount().multiply(BigDecimal.valueOf(100)).divide(f.subtotal(), 0, RoundingMode.HALF_UP))
+        String vatRate = type != null ? DocumentFormat.percent(f.lines().stream().map(LineFact::vatRate).max(BigDecimal::compareTo).orElseThrow())
+                : hasVat && nz(f.subtotal()).signum() > 0 ? DocumentFormat.percent(f.vatAmount().multiply(BigDecimal.valueOf(100)).divide(f.subtotal(), 0, RoundingMode.HALF_UP))
                 : "0%";
         String desc = has(f.description()) ? f.description() : "Monthly retainer";
         String sub = f.periodStart() != null && f.periodEnd() != null
@@ -92,7 +100,7 @@ public final class AgencyDocumentModel {
         } else {
             boolean first = true;
             for (LineFact l : f.lines()) {
-                lines.add(new Line(l.description(), first ? sub : null, quantityText(l.quantity()), l.unit(), DocumentFormat.number(l.unitPrice(), 2), vatRate,
+                lines.add(new Line(l.description(), first ? sub : null, quantityText(l.quantity()), l.unit(), DocumentFormat.number(l.unitPrice(), 2), l.vat(vatRate),
                         DocumentFormat.number(l.amount(), 2)));
                 first = false;
             }
@@ -100,7 +108,7 @@ public final class AgencyDocumentModel {
 
         List<Row> totals = new ArrayList<>();
         totals.add(new Row("Subtotal", DocumentFormat.money(f.subtotal())));
-        if (hasVat) totals.add(new Row("VAT " + vatRate, DocumentFormat.money(f.vatAmount())));
+        if (hasVat) totals.add(new Row(type != null && f.vatAmount().signum() == 0 ? InvoiceVat.label(type, BigDecimal.ZERO) : "VAT " + vatRate, DocumentFormat.money(f.vatAmount())));
         List<Row> adjust = new ArrayList<>();
         if (credited.signum() > 0) adjust.add(new Row("Credited", DocumentFormat.money(credited.negate())));
         if (paid.signum() > 0) adjust.add(new Row("Paid", DocumentFormat.money(paid.negate())));

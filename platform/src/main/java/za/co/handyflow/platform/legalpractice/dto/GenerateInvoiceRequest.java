@@ -21,5 +21,7 @@ public record GenerateInvoiceRequest(
         java.math.BigDecimal fixedFeeAmount,
         LocalDate dueDate,
         String description,
-        String notes
+        String notes,
+        /** Zero-rate or exempt the invoice, with a reason. */
+        List<za.co.handyflow.platform.shared.InvoiceVat.Lower> lowerVat
 ) {}

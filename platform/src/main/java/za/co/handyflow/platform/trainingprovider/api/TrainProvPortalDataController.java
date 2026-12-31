@@ -115,6 +115,6 @@ public class TrainProvPortalDataController {
     private InvoiceResponse toResponse(TrainProvInvoice i) {
         return new InvoiceResponse(i.getId(), i.getClientId(), i.getInvoiceNumber(), i.getPeriodStart(), i.getPeriodEnd(),
                 i.getIssueDate(), i.getDueDate(), i.getDelegateCount(), i.getSubtotal(), i.getVatAmount(), i.getTotal(),
-                i.getAmountPaid(), i.balance(), i.getStatus(), i.getCreatedAt());
+                i.getAmountPaid(), i.balance(), i.getStatus(), i.getCreatedAt(), i.getVatType(), i.getVatRate(), i.getVatReason());
     }
 }

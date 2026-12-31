@@ -10,6 +10,8 @@ vi.mock("../../api/client", () => ({
   apiClient: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), delete: (...a: unknown[]) => del(...a), put: vi.fn(), patch: vi.fn() },
 }))
 
+vi.mock("../../components/ui/ask", () => ({ ask: async () => true }))
+
 import VatSettingsSection from "./VatSettingsSection"
 
 afterEach(cleanup)
@@ -85,5 +87,20 @@ describe("VAT setting", () => {
     await screen.findByText(/VAT registered, 15%/)
     fireEvent.click(screen.getByText("Save VAT change"))
     expect((await screen.findByRole("alert")).textContent).toMatch(/already a VAT change/)
+  })
+
+  it("lets the setting count in every module only after a status was saved, and says what still waits", async () => {
+    const modules = (on: boolean) => ({ data: { data: { on, registered: on, ratePercent: 15, statusSet: true, open: ["TRAINING"] } } })
+    get.mockImplementation(async (u: string) => u.endsWith("/all-modules") ? modules(false) : { data: { data: overview() } })
+    mount()
+    expect((await screen.findByText("Switch on") as HTMLButtonElement).disabled).toBe(true)
+    cleanup()
+    get.mockImplementation(async (u: string) => u.endsWith("/all-modules") ? modules(false) : { data: { data: overview({ configured: true }) } })
+    post.mockResolvedValue(modules(true))
+    mount()
+    fireEvent.click(await screen.findByText("Switch on"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/invoicing/vat-settings/all-modules", { on: true }))
+    expect(await screen.findByText(/tax adviser/)).toBeTruthy()
+    expect(screen.getByText("Switch off")).toBeTruthy()
   })
 })

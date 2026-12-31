@@ -93,7 +93,7 @@ public class BookingAgencyPortalDataService {
                 .map(inv -> new BookAgencyInvoiceResponse(inv.getId(), inv.getInvoiceNumber(), inv.getDescription(),
                         inv.getPeriodStart(), inv.getPeriodEnd(), inv.getInvoiceDate(), inv.getDueDate(),
                         inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.netCredit(), inv.balance(),
-                        inv.getStatus(), inv.getSentAt(), inv.getPaidAt(), null, null))
+                        inv.getStatus(), inv.getSentAt(), inv.getPaidAt(), null, null, inv.getVatType(), inv.getVatRate(), inv.getVatReason()))
                 .toList();
     }
 

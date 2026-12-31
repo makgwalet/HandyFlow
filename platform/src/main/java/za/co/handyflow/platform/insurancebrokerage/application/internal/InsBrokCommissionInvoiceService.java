@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.insurancebrokerage.application.internal;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -62,6 +63,7 @@ public class InsBrokCommissionInvoiceService {
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final InsBrokSettingsService settingsService;
     private final InsBrokHistoryService history;
+    private final InvoiceVat vat;
 
     // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
@@ -113,17 +115,18 @@ public class InsBrokCommissionInvoiceService {
         String description = "Commission on policy " + (policy.getPolicyNumber() != null ? policy.getPolicyNumber()
                 : policy.getId()) + " (" + ratePct + "% of premium R" + premium + ")";
         LocalDate invoiceDate = LocalDate.now();
-        // VAT comes from the company's own setting (0 until an admin sets it); the treatment is for the brokerage's tax adviser to confirm.
-        BigDecimal vatAmount = InsBrokRules.vat(commission, settingsService.vatRatePct(tenantId));
+        // The brokerage's own rate (0 until an admin sets it) until its VAT setting counts in every module.
+        InvoiceVat.Result tax = vat.one(tenantId, invoiceDate, InvoiceVat.Before.rate(settingsService.vatRatePct(tenantId)), null, InvoiceVat.Supply.INSURANCE_COMMISSION, commission);
 
         InsBrokCommissionInvoice invoice = InsBrokCommissionInvoice.create(tenantId.getValue(), client.getId(),
                 policy.getId(), invoiceNumber, description, invoiceDate, invoiceDate.plusDays(30), commission,
-                vatAmount);
+                tax.vat());
+        invoice.recordVat(tax);
         invoice = repository.save(invoice);
         invoice.markSent();
         invoice = repository.save(invoice);
 
-        postCommissionRevenueJournal(tenantId, invoice, commission, vatAmount);
+        postCommissionRevenueJournal(tenantId, invoice, commission, tax.vat());
         history.record(tenantId, "COMMISSION_INVOICE", invoice.getId(), "ISSUED", "Commission invoice " + invoiceNumber + " issued for R" + invoice.getTotal());
 
         log.info("[InsuranceBrokerage] Commission invoice {} issued tenant={} client={} policy={} amount={}",

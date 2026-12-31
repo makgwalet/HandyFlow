@@ -72,7 +72,7 @@ class TrainProvBillingControllerTest {
     @DisplayName("POST generate with TRAININGPROVIDER_ADMIN returns 201")
     void generateInvoiceWithAdminReturns201() throws Exception {
         UUID clientId = UUID.randomUUID();
-        when(billingService.generateInvoice(any(), any(), any())).thenReturn(testInvoice(clientId));
+        when(billingService.generateInvoice(any(), any(), any(), any())).thenReturn(testInvoice(clientId));
 
         mvc.perform(post(BASE + "/clients/" + clientId + "/invoices/generate").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)

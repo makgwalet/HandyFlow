@@ -61,7 +61,7 @@ class FmBillingControllerTest {
                 issue, issue.plusDays(30), new BigDecimal("1000.00"), BigDecimal.ZERO, new BigDecimal("1000.00"),
                 BigDecimal.ZERO, new BigDecimal("1000.00"), "DRAFT", Instant.now(),
                 BigDecimal.ZERO, UUID.randomUUID(), null, null, "NOT_POSTED", null, null,
-                BigDecimal.ZERO, false, null, null, null, null, null, null);
+                BigDecimal.ZERO, false, null, null, null, null, null, null, null, null);
     }
 
     private FmCreditNoteResponse creditNoteResponse() {
@@ -88,7 +88,7 @@ class FmBillingControllerTest {
     @WithMockUser(authorities = "FACILITIESMANAGEMENT_BILLING_MANAGE")
     @DisplayName("POST clients/{id}/invoices/generate with FACILITIESMANAGEMENT_BILLING_MANAGE returns 201")
     void generateInvoiceWithBillingManageReturns201() throws Exception {
-        when(billingService.generateInvoice(any(), any(), any(), any(), any(), any())).thenReturn(testResponse());
+        when(billingService.generateInvoice(any(), any(), any(), any(), any(), any(), any())).thenReturn(testResponse());
 
         mvc.perform(post(BASE + "/clients/" + UUID.randomUUID() + "/invoices/generate").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -103,7 +103,7 @@ class FmBillingControllerTest {
     @WithMockUser(authorities = "FACILITIESMANAGEMENT_ADMIN")
     @DisplayName("POST clients/{id}/invoices/generate with FACILITIESMANAGEMENT_ADMIN returns 201")
     void generateInvoiceWithAdminReturns201() throws Exception {
-        when(billingService.generateInvoice(any(), any(), any(), any(), any(), any())).thenReturn(testResponse());
+        when(billingService.generateInvoice(any(), any(), any(), any(), any(), any(), any())).thenReturn(testResponse());
 
         mvc.perform(post(BASE + "/clients/" + UUID.randomUUID() + "/invoices/generate").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)

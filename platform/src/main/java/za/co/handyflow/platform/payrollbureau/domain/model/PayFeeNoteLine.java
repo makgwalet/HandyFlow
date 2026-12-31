@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.payrollbureau.domain.model;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -34,6 +35,21 @@ public class PayFeeNoteLine {
 
     @Column(name = "charge_id")
     private UUID chargeId;
+
+    @Column(name = "vat_type", length = 20) private String vatType;
+    @Column(name = "vat_rate", precision = 5, scale = 2) private BigDecimal vatRate;
+    @Column(name = "vat_amount", precision = 15, scale = 2) private BigDecimal vatAmount;
+    @Column(name = "vat_reason", length = 300) private String vatReason;
+
+    /** The VAT of this line. Nothing on an invoice made the old way, where the VAT is one amount for the whole. */
+    public PayFeeNoteLine vat(InvoiceVat.LineVat vat) {
+        if (vat.type() == null) return this;
+        this.vatType = vat.type().name();
+        this.vatRate = vat.ratePercent();
+        this.vatAmount = vat.vat();
+        this.vatReason = vat.reason();
+        return this;
+    }
 
     /** The minimum fee for a run, charged when the per-employee total is below it. */
     public static PayFeeNoteLine minimumFee(UUID feeNoteId, String payRunNumber, int employeeCount, BigDecimal minimum) {

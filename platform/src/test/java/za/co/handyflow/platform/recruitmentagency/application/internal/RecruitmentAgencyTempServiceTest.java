@@ -207,7 +207,7 @@ class RecruitmentAgencyTempServiceTest {
 
     private za.co.handyflow.platform.recruitmentagency.dto.AgencyInvoiceResponse invoiceResponse(UUID id) {
         return new za.co.handyflow.platform.recruitmentagency.dto.AgencyInvoiceResponse(id, "RAI00001", "d", LocalDate.now(), LocalDate.now(),
-                BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, "DRAFT", null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, false, null);
+                BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, "DRAFT", null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, false, null, null, null, null);
     }
 
     @Test
@@ -218,14 +218,14 @@ class RecruitmentAgencyTempServiceTest {
         var w2 = approvedWeek(a, MONDAY, "4", "320.00");
         when(timesheets.findUninvoicedForUpdate(any(), any(), any())).thenReturn(List.of(w1, w2));
         UUID invoiceId = UUID.randomUUID();
-        when(agencyService.issueTempInvoice(any(), any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(invoiceResponse(invoiceId));
+        when(agencyService.issueTempInvoice(any(), any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenReturn(invoiceResponse(invoiceId));
 
-        var r = service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(LocalDate.of(2026, 12, 4), null, true, null));
+        var r = service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(LocalDate.of(2026, 12, 4), null, true, null, null));
 
         assertThat(r.id()).isEqualTo(invoiceId);
         var subtotal = org.mockito.ArgumentCaptor.forClass(BigDecimal.class);
         var description = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(agencyService).issueTempInvoice(any(), any(), description.capture(), subtotal.capture(), any(), any(), org.mockito.ArgumentMatchers.eq(true));
+        verify(agencyService).issueTempInvoice(any(), any(), description.capture(), subtotal.capture(), any(), any(), org.mockito.ArgumentMatchers.eq(true), any());
         assertThat(subtotal.getValue()).isEqualByComparingTo("960.00");
         assertThat(description.getValue()).contains("Sipho Dlamini (12 h)").startsWith("Temp staffing, 23 Nov 2026 to 6 Dec 2026");
         assertThat(w1.getInvoiceId()).isEqualTo(invoiceId);
@@ -237,21 +237,21 @@ class RecruitmentAgencyTempServiceTest {
         var a = existing(LocalDate.of(2026, 11, 1), null);
         when(assignments.findForTenant(tenant.getValue(), "")).thenReturn(List.of(a));
         when(timesheets.findUninvoicedForUpdate(any(), any(), any())).thenReturn(List.of());
-        assertThatThrownBy(() -> service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(LocalDate.now(), null, true, null)))
+        assertThatThrownBy(() -> service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(LocalDate.now(), null, true, null, null)))
                 .hasMessageContaining("no approved hours");
-        verify(agencyService, never()).issueTempInvoice(any(), any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+        verify(agencyService, never()).issueTempInvoice(any(), any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any());
     }
 
     @Test
     void aClientWithNoTempAssignmentsCannotBeInvoiced() {
         when(assignments.findForTenant(tenant.getValue(), "")).thenReturn(List.of());
-        assertThatThrownBy(() -> service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(LocalDate.now(), null, true, null)))
+        assertThatThrownBy(() -> service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(LocalDate.now(), null, true, null, null)))
                 .hasMessageContaining("no temp assignments");
     }
 
     @Test
     void theInvoiceDateIsRequired() {
-        assertThatThrownBy(() -> service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(null, null, true, null)))
+        assertThatThrownBy(() -> service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(null, null, true, null, null)))
                 .hasMessageContaining("invoice date");
     }
 

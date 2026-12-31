@@ -43,7 +43,7 @@ class WhseBillingApprovalTest {
         service = new WhseBillingService(invoices, mock(WhseInventoryRepository.class), accruals, mock(WhseItemRepository.class),
                 mock(WhseInboundShipmentLineRepository.class), mock(WhseOutboundOrderRepository.class),
                 mock(WhseOutboundOrderLineRepository.class), mock(WhseClientService.class), mock(WhseProfileService.class),
-                mock(WhseNumberGenerator.class), accounting, duties, mock(WhseTariffService.class),
+                mock(WhseNumberGenerator.class), accounting, duties, za.co.handyflow.platform.vat.InvoiceVatTest.OFF, mock(WhseTariffService.class),
                 mock(za.co.handyflow.platform.warehousing.domain.repository.WhseLocationAccrualRepository.class));
         invoice = WhseBillingInvoice.create(tenant, client, "WHI00001", LocalDate.now().minusMonths(1), LocalDate.now(),
                 LocalDate.now(), LocalDate.now().plusDays(30), new BigDecimal("300"), new BigDecimal("100"), BigDecimal.ZERO);
@@ -113,6 +113,6 @@ class WhseBillingApprovalTest {
     @DisplayName("a second invoice cannot be prepared while one waits for approval")
     void oneDraftAtATime() {
         when(invoices.countAwaitingApproval(tenant, client)).thenReturn(1L);
-        assertThrows(IllegalStateException.class, () -> service.generateInvoice(t(), client, LocalDate.now(), maker));
+        assertThrows(IllegalStateException.class, () -> service.generateInvoice(t(), client, LocalDate.now(), maker, null));
     }
 }

@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.facilitiesmanagement.application.internal;
 
+import za.co.handyflow.platform.shared.CompanyVat;
+import za.co.handyflow.platform.shared.InvoiceVat;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -69,6 +71,8 @@ public class FmBillingService {
     private final FmAccessPolicy accessPolicy;
     private final FmAuditService auditService;
     private final FmAlerts alerts;
+    private final InvoiceVat vat;
+    private final CompanyVat company;
 
     // ── Reads ────────────────────────────────────────────────────────────────
 
@@ -110,7 +114,7 @@ public class FmBillingService {
      */
     @Transactional
     public FmInvoiceResponse generateInvoice(TenantId tenantId, UUID clientId, LocalDate periodStart, LocalDate periodEnd,
-                                             UUID agreementId, String basis) {
+                                             UUID agreementId, String basis, List<InvoiceVat.Lower> lowerVat) {
         accessPolicy.scope(tenantId).requireClient(clientId);
         clientRepository.findActiveById(tenantId, clientId)
                 .orElseThrow(() -> new ResourceNotFoundException("FmClient", clientId.toString()));
@@ -146,12 +150,14 @@ public class FmBillingService {
             throw new IllegalStateException("Nothing to bill for this client in this period");
         }
 
-        BigDecimal vatAmount = settings.vatOn(subtotal);
-        String invoiceNumber = numberGenerator.nextInvoiceNumber(tenantId);
         LocalDate issueDate = FmTime.today();
+        InvoiceVat.Result tax = vat.one(tenantId, issueDate, InvoiceVat.Before.rate(settings.effectiveVatRate()), lowerVat, InvoiceVat.Supply.FACILITIES, subtotal);
+        BigDecimal vatAmount = tax.vat();
+        String invoiceNumber = numberGenerator.nextInvoiceNumber(tenantId);
         FmInvoice invoice = FmInvoice.create(tenantId, clientId, invoiceNumber, periodStart, periodEnd, issueDate,
-                issueDate.plusDays(settings.paymentTermsDays()), subtotal, vatAmount, settings.effectiveVatRate(),
+                issueDate.plusDays(settings.paymentTermsDays()), subtotal, vatAmount, tax.type() == null ? settings.effectiveVatRate() : tax.rate(),
                 TenantContext.getCurrentUserId(), retainer != null ? retainer.getId() : null);
+        invoice.recordVat(tax);
         snapshotParties(tenantId, invoice);
         invoice = invoiceRepository.save(invoice);
 
@@ -316,7 +322,9 @@ public class FmBillingService {
     private void snapshotParties(TenantId tenantId, FmInvoice invoice) {
         Optional<FmProfile> profile = profileRepository.findByTenant(tenantId);
         FmBillingSettings settings = FmBillingSettings.resolve(profile);
-        String supplierVat = settings.vatRegistered() ? profile.map(FmProfile::getVatNumber).orElse(null) : null;
+        // An invoice made with the company's setting shows the company's number, and only when it is a tax invoice.
+        String supplierVat = invoice.getVatType() != null ? (InvoiceVat.taxInvoice(invoice.getVatType()) ? company.at(tenantId, invoice.getIssueDate()).vatNumber() : null)
+                : settings.vatRegistered() ? profile.map(FmProfile::getVatNumber).orElse(null) : null;
         FmClient client = clientRepository.findActiveById(tenantId, invoice.getClientId())
                 .orElseThrow(() -> new ResourceNotFoundException("FmClient", invoice.getClientId().toString()));
         invoice.snapshotParties(profile.map(FmProfile::getCompanyName).orElse(null), supplierVat,
@@ -358,6 +366,6 @@ public class FmBillingService {
                 i.getVatRate(), i.getPreparedByUserId(), i.getApprovedByUserId(), i.getApprovedAt(),
                 i.getGlStatus(), i.getGlLastError(), i.getAgreementId(),
                 i.getCreditedAmount(), i.isTaxInvoice(), i.getSupplierName(), i.getSupplierVatNumber(), i.getSupplierAddress(),
-                i.getClientName(), i.getClientVatNumber(), i.getClientAddress());
+                i.getClientName(), i.getClientVatNumber(), i.getClientAddress(), i.getVatType(), i.getVatReason());
     }
 }

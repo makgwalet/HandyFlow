@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.trainingprovider.application.internal;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -18,6 +19,7 @@ import za.co.handyflow.platform.trainingprovider.domain.repository.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -42,8 +44,7 @@ import java.util.UUID;
  *       the session regardless of whether the delegate finished it.
  *       Only a CANCELLED enrollment (withdrawn before the session)
  *       is excluded.</li>
- *   <li>VAT is left at zero — same open question flagged on every
- *       other provider module's own invoice in this codebase.</li>
+ *   <li>VAT follows the company's setting on the issue date ({@link InvoiceVat}); how training fees are taxed waits for the tax adviser.</li>
  *   <li>First invoice's period start, with no prior invoice for this
  *       client, defaults to a one-month lookback from periodEnd —
  *       flagged as a fallback, not a confirmed business rule, same
@@ -57,6 +58,7 @@ public class TrainProvBillingService {
 
     private static final String AR_ACCOUNT_CODE = "1100";
     private static final String REVENUE_ACCOUNT_CODE = "4000";
+    private static final String VAT_ACCOUNT_CODE = "2100";
     private static final int DEFAULT_PAYMENT_TERMS_DAYS = 30;
 
     private final TrainProvInvoiceRepository invoiceRepository;
@@ -66,6 +68,7 @@ public class TrainProvBillingService {
     private final TrainProvClientRepository clientRepository;
     private final TrainProvNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
+    private final InvoiceVat vat;
 
     // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
@@ -73,7 +76,7 @@ public class TrainProvBillingService {
     private za.co.handyflow.platform.billing.Seams seams;
 
     @Transactional
-    public TrainProvInvoice generateInvoice(TenantId tenantId, UUID clientId, LocalDate periodEnd) {
+    public TrainProvInvoice generateInvoice(TenantId tenantId, UUID clientId, LocalDate periodEnd, List<InvoiceVat.Lower> lowerVat) {
         TrainProvClient client = clientRepository.findActiveById(tenantId, clientId)
                 .orElseThrow(() -> new ResourceNotFoundException("TrainProvClient", clientId.toString()));
 
@@ -93,9 +96,11 @@ public class TrainProvBillingService {
             subtotal = subtotal.add(course.getPricePerDelegate());
         }
 
+        InvoiceVat.Result tax = vat.one(tenantId, LocalDate.now(), InvoiceVat.Before.none(), lowerVat, InvoiceVat.Supply.TRAINING, subtotal);
         String invoiceNumber = numberGenerator.nextInvoiceNumber(tenantId);
         TrainProvInvoice invoice = TrainProvInvoice.create(tenantId, clientId, invoiceNumber, periodStart, periodEnd,
-                LocalDate.now(), LocalDate.now().plusDays(DEFAULT_PAYMENT_TERMS_DAYS), billable.size(), subtotal, BigDecimal.ZERO);
+                LocalDate.now(), LocalDate.now().plusDays(DEFAULT_PAYMENT_TERMS_DAYS), billable.size(), subtotal, tax.vat());
+        invoice.recordVat(tax);
         invoice = invoiceRepository.save(invoice);
 
         for (TrainProvEnrollment enrollment : billable) {
@@ -160,13 +165,20 @@ public class TrainProvBillingService {
                 return;
             }
 
-            List<CreateJournalEntryRequest.JournalLineRequest> lines = List.of(
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            arAccountId, "Training invoice " + invoice.getInvoiceNumber() + " — " + client.getTradingName(),
-                            invoice.getTotal(), null),
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            revenueAccountId, "Training revenue — " + client.getTradingName(),
-                            null, invoice.getTotal()));
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(
+                    arAccountId, "Training invoice " + invoice.getInvoiceNumber() + " — " + client.getTradingName(), invoice.getTotal(), null));
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(
+                    revenueAccountId, "Training revenue — " + client.getTradingName(), null, invoice.getSubtotal()));
+            if (invoice.getVatAmount().signum() > 0) {
+                UUID vatAccountId = findAccountByCode(accounts, VAT_ACCOUNT_CODE);
+                if (vatAccountId == null) {
+                    accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("trainingprovider", "invoice-issued", invoice.getId()),
+                            "Training provider invoice " + invoice.getInvoiceNumber(), "Chart of Accounts is missing account " + VAT_ACCOUNT_CODE + " (output VAT)");
+                    return;
+                }
+                lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, "VAT output — " + invoice.getInvoiceNumber(), null, invoice.getVatAmount()));
+            }
 
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
                     LocalDate.now(), "Training provider invoice " + invoice.getInvoiceNumber(),

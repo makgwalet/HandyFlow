@@ -20,5 +20,6 @@ public record AgencyInvoiceResponse(
         UUID id, String invoiceNumber, String description, LocalDate invoiceDate, LocalDate dueDate,
         BigDecimal subtotal, BigDecimal vatAmount, BigDecimal total, BigDecimal amountPaid,
         BigDecimal balance, String status, Instant sentAt, Instant paidAt, UUID placementId,
-        BigDecimal creditedAmount, BigDecimal refundDue, boolean creditNoteRequired, String creditNoteReason
+        BigDecimal creditedAmount, BigDecimal refundDue, boolean creditNoteRequired, String creditNoteReason,
+        String vatType, BigDecimal vatRate, String vatReason
 ) {}

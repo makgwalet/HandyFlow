@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.bookingagency.domain.model;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -41,6 +42,21 @@ public class BookAgencyInvoiceLine {
 
     @Column(name = "amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal amount;
+
+    @Column(name = "vat_type", length = 20) private String vatType;
+    @Column(name = "vat_rate", precision = 5, scale = 2) private BigDecimal vatRate;
+    @Column(name = "vat_amount", precision = 15, scale = 2) private BigDecimal vatAmount;
+    @Column(name = "vat_reason", length = 300) private String vatReason;
+
+    /** The VAT of this line. Nothing on an invoice made the old way, where the VAT is one amount for the whole. */
+    public BookAgencyInvoiceLine vat(InvoiceVat.LineVat vat) {
+        if (vat.type() == null) return this;
+        this.vatType = vat.type().name();
+        this.vatRate = vat.ratePercent();
+        this.vatAmount = vat.vat();
+        this.vatReason = vat.reason();
+        return this;
+    }
 
     public static BookAgencyInvoiceLine of(UUID tenantId, UUID invoiceId, int lineNo, BillingRules.Line l) {
         BookAgencyInvoiceLine x = new BookAgencyInvoiceLine();

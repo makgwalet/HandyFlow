@@ -86,7 +86,7 @@ class FmBillingServiceTest {
     private final FmAlerts alerts = new FmAlerts(null, null);
 
     private final FmBillingService service = new FmBillingService(invoiceRepo, paymentRepo, clientRepo, agreementRepo,
-            workOrderRepo, profileRepo, numbers, gl, policy, auditService, alerts);
+            workOrderRepo, profileRepo, numbers, gl, policy, auditService, alerts, za.co.handyflow.platform.vat.InvoiceVatTest.OFF, (t, d) -> za.co.handyflow.platform.shared.CompanyVat.Status.OFF);
 
     private static BigDecimal bd(String v) { return new BigDecimal(v); }
 

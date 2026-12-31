@@ -7,6 +7,8 @@ import { dateText, errorOf, money, rowsOf } from "./bookkeeping.logic"
 import { canVoid, invoiceStatus, monthRange, paymentProblem, periodProblem, voidBody, voidedMessage, voidReasonProblem, type BkInvoice } from "./practice.logic"
 import ClientScope from "./ClientScope"
 import { btn, card, danger, field, muted, primary, right, td, th } from "./ui"
+import { useInvoiceVat } from "../../components/vat/useInvoiceVat"
+import { VatNote } from "../../components/vat/VatNotes"
 
 export default function InvoicesTab() { return <ClientScope>{id => <Invoices clientId={id} />}</ClientScope> }
 
@@ -21,7 +23,8 @@ function Invoices({ clientId }: { clientId: string }) {
   const { data = [] } = useQuery<BkInvoice[]>({ queryKey: ["bk-invoices", clientId], queryFn: async () => rowsOf<BkInvoice>(await apiClient.get(`${base}/invoices?clientId=${clientId}&size=50&sort=issueDate,desc`)) })
   const refresh = () => { setError(null); qc.invalidateQueries({ queryKey: ["bk-invoices"] }); qc.invalidateQueries({ queryKey: ["bk-unbilled"] }); qc.invalidateQueries({ queryKey: ["bk-time"] }) }
   const fail = (e: any) => setError(errorOf(e))
-  const generate = useMutation({ mutationFn: () => apiClient.post(`${base}/clients/${clientId}/invoices/generate`, { periodStart: range[0], periodEnd: range[1] }), onSuccess: refresh, onError: fail })
+  const vat = useInvoiceVat({ lines: ["Bookkeeping"], supplies: ["BOOKKEEPING"] })
+  const generate = useMutation({ mutationFn: () => apiClient.post(`${base}/clients/${clientId}/invoices/generate`, { periodStart: range[0], periodEnd: range[1], ...vat.body }), onSuccess: refresh, onError: fail })
   const send = useMutation({ mutationFn: (id: string) => apiClient.post(`${base}/invoices/${id}/send`), onSuccess: refresh, onError: fail })
   const pay = useMutation({ mutationFn: (id: string) => apiClient.post(`${base}/invoices/${id}/payments`, { amount: Number(amount) }), onSuccess: () => { setPaying(null); setAmount(""); refresh() }, onError: fail })
   const voidIt = useMutation({
@@ -46,10 +49,11 @@ function Invoices({ clientId }: { clientId: string }) {
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <label style={muted}>From <input aria-label="Period from" type="date" value={range[0]} onChange={e => setRange([e.target.value, range[1]])} style={field} /></label>
             <label style={muted}>To <input aria-label="Period to" type="date" value={range[1]} onChange={e => setRange([range[0], e.target.value])} style={field} /></label>
-            <button style={primary} disabled={!!periodIssue || generate.isPending} onClick={() => generate.mutate()}>Generate</button>
+            <button style={primary} disabled={!!periodIssue || !!vat.problem || generate.isPending} onClick={() => generate.mutate()}>Generate</button>
             {periodIssue && <span style={muted}>{periodIssue}</span>}
           </div>
-          <p style={{ ...muted, marginBottom: 0 }}>Uses the client's agreement: a retainer is one flat fee; time and materials bills the unbilled time in the period. VAT is not added yet.</p>
+          {vat.view}
+          <p style={{ ...muted, marginBottom: 0 }}>Uses the client's agreement: a retainer is one flat fee; time and materials bills the unbilled time in the period.{vat.on ? "" : " VAT is not added yet."}</p>
         </div>
       )}
       {note && <div role="status" style={card}>{note}</div>}
@@ -62,7 +66,7 @@ function Invoices({ clientId }: { clientId: string }) {
             <tbody>{data.map(i => (
               <tr key={i.id} style={{ borderTop: "1px solid var(--hf-border)" }}>
                 <td style={{ ...td, fontFamily: "monospace" }}>{i.invoiceNumber}</td><td style={td}>{dateText(i.periodStart)} – {dateText(i.periodEnd)}</td><td style={td}>{dateText(i.dueDate)}</td>
-                <td style={{ ...td, ...right }}>{money(i.total)}</td><td style={{ ...td, ...right }}>{money(i.balance)}</td><td style={td}>{invoiceStatus(i.status)}</td>
+                <td style={{ ...td, ...right }}>{money(i.total)}<VatNote invoice={i} /></td><td style={{ ...td, ...right }}>{money(i.balance)}</td><td style={td}>{invoiceStatus(i.status)}</td>
                 <td style={{ ...td, ...right }}>
                   <button style={btn} onClick={() => pdf(i)}>PDF</button>{" "}
                   {isAdmin && i.status === "DRAFT" && <button style={btn} disabled={send.isPending} onClick={() => send.mutate(i.id)}>Send</button>}

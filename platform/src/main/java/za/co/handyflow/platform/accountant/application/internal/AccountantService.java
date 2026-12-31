@@ -18,7 +18,7 @@ import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.TenantContext;
-import za.co.handyflow.platform.shared.VatRateProvider;
+import za.co.handyflow.platform.shared.InvoiceVat;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -63,9 +63,7 @@ public class AccountantService {
     private String frontendUrl;
 
     private final AccountantPostingService posting;
-    // FIX (VAT sweep, module 2): replaces a hardcoded
-    // subtotal.multiply(new BigDecimal("0.15")) fallback below.
-    private final VatRateProvider vatRateProvider;
+    private final InvoiceVat invoiceVat;
 
 
     // ── L2: Client portfolio ──────────────────────────────────────────────────
@@ -744,9 +742,8 @@ public class AccountantService {
             throw new HandyFlowException("There is nothing to bill: no unbilled time and no fixed fee.", HttpStatus.BAD_REQUEST, "NOTHING_TO_BILL");
         FeeNoteRules.checkNew(req.invoiceDate(), req.dueDate(), subtotal);
 
-        BigDecimal vatAmount = req.includeVat()
-                ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
+        BigDecimal vatRate = invoiceVat.tickedRate(tenantId, req.invoiceDate(), req.includeVat());
+        BigDecimal vatAmount = InvoiceVat.of(subtotal, vatRate);
 
         String invoiceNumber = feeNoteNumberGen.next(tenantId, req.invoiceDate());
         FeeNote feeNote = FeeNote.create(tenantId.getValue(), req.clientId(), invoiceNumber,
@@ -756,12 +753,12 @@ public class AccountantService {
             // One line that adds up to the total. Any time ticked is covered by the fixed fee.
             String desc = req.notes() != null && !req.notes().isBlank() ? req.notes().trim() : "Professional fees";
             feeNote.getLines().add(FeeNoteLine.fixedFeeAtRate(feeNote.getId(), desc, subtotal,
-                    req.includeVat() ? vatRateProvider.ratePercent() : BigDecimal.ZERO, 0));
+                    vatRate, 0));
             for (TimeEntry e : entries) { e.markBilled(feeNote.getId()); timeEntryRepo.save(e); }
         } else {
             int order = 0;
             for (TimeEntry e : entries) {
-                feeNote.getLines().add(buildFeeNoteLine(feeNote.getId(), e, req.includeVat(), order++));
+                feeNote.getLines().add(FeeNoteLine.forTimeEntry(feeNote.getId(), e, vatRate.signum() > 0, vatRate, order++));
                 e.markBilled(feeNote.getId());
                 timeEntryRepo.save(e);
             }
@@ -784,13 +781,12 @@ public class AccountantService {
         findActive(tenantId, clientId);
         clientAccess.require(tenantId, clientId);
         FeeNoteRules.checkNew(invoiceDate, dueDate, amount);
-        BigDecimal vatAmount = includeVat
-                ? amount.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
+        BigDecimal vatRate = invoiceVat.tickedRate(tenantId, invoiceDate, includeVat);
+        BigDecimal vatAmount = InvoiceVat.of(amount, vatRate);
         String invoiceNumber = feeNoteNumberGen.next(tenantId, invoiceDate);
         FeeNote feeNote = FeeNote.create(tenantId.getValue(), clientId, invoiceNumber, invoiceDate, dueDate, amount, vatAmount);
         feeNote.getLines().add(FeeNoteLine.fixedFeeAtRate(feeNote.getId(), description, amount,
-                includeVat ? vatRateProvider.ratePercent() : BigDecimal.ZERO, 0));
+                vatRate, 0));
         feeNoteRepo.save(feeNote);
         log.info("Generated scheduled fee note={} client={} amount={}", invoiceNumber, clientId, feeNote.getTotal());
         return toFeeNoteResponse(feeNote);
@@ -1198,9 +1194,6 @@ public class AccountantService {
                 p.getPaymentMethod(), p.getReference(), p.getNotes(), p.getRecordedByName(), p.getCreatedAt());
     }
 
-    private FeeNoteLine buildFeeNoteLine(UUID feeNoteId, TimeEntry e, boolean includeVat, int order) {
-        return FeeNoteLine.forTimeEntry(feeNoteId, e, includeVat, vatRateProvider.ratePercent(), order);
-    }
 
     // ── Practice profile ──────────────────────────────────────────────────────
 

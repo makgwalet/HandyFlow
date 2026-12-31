@@ -110,6 +110,7 @@ public class InsBrokCommissionInvoiceController {
     private InsBrokCommissionInvoiceResponse toResponse(InsBrokCommissionInvoice i) {
         return new InsBrokCommissionInvoiceResponse(i.getId(), i.getClientId(), i.getPolicyId(), i.getInvoiceNumber(),
                 i.getDescription(), i.getInvoiceDate(), i.getDueDate(), i.getSubtotal(), i.getVatAmount(), i.getTotal(),
-                i.getAmountPaid(), i.balance(), i.getCreditedAmount(), i.getStatus(), i.getSentAt(), i.getPaidAt());
+                i.getAmountPaid(), i.balance(), i.getCreditedAmount(), i.getStatus(), i.getSentAt(), i.getPaidAt(),
+                i.getVatType(), i.getVatRate(), i.getVatReason());
     }
 }

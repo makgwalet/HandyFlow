@@ -1,4 +1,5 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
+import type { LowerVat } from "../components/vat/companyVat"
 import { apiClient } from "./client"
 import type { PublicInterview, InterviewResultInput, CandidateTimeline, ClientFeedback, ClientFeedbackInput, Assessment, AssessmentInput, TempInvoiceRow, TempAssignment, TempAssignmentInput, Timesheet, PendingTimesheet, ClientBillable, CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
@@ -179,7 +180,7 @@ export const recruitmentAgencyApi = {
     apiClient.post(`/api/v1/recruitment-agency/temp/assignments/${assignmentId}/timesheets/${weekStart}/reject`, { reason }).then(r => r.data as Timesheet),
   getPendingTimesheets: () =>
     apiClient.get(`/api/v1/recruitment-agency/temp/timesheets/pending`).then(r => r.data as PendingTimesheet[]),
-  invoiceTempClient: (clientId: string, body: { invoiceDate: string; dueDate: string | null; includeVat: boolean; throughWeekStart: string | null }) =>
+  invoiceTempClient: (clientId: string, body: { invoiceDate: string; dueDate: string | null; includeVat: boolean; lowerVat?: LowerVat[]; throughWeekStart: string | null }) =>
     apiClient.post(`/api/v1/recruitment-agency/temp/clients/${clientId}/invoice`, body).then(r => r.data as AgencyInvoice),
   getTempInvoices: () =>
     apiClient.get(`/api/v1/recruitment-agency/temp/invoices`).then(r => r.data as TempInvoiceRow[]),
@@ -211,7 +212,7 @@ export const recruitmentAgencyApi = {
 
 
   // Billing
-  generateInvoice: (placementId: string, body: { invoiceDate: string; dueDate?: string; includeVat: boolean }) =>
+  generateInvoice: (placementId: string, body: { invoiceDate: string; dueDate?: string; includeVat: boolean; lowerVat?: LowerVat[] }) =>
     apiClient.post(`/api/v1/recruitment-agency/placements/${placementId}/invoice`, body).then(r => r.data as AgencyInvoice),
   getInvoices: (clientId: string, page = 0) =>
     apiClient.get(`/api/v1/recruitment-agency/clients/${clientId}/invoices?page=${page}`).then(r => r.data as PageResponse<AgencyInvoice>),

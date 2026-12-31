@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.warehousing.application.internal;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -123,13 +124,14 @@ public class WhseBillingService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private WhseActivityInvoiceService activityInvoicing;
     private final SeparationOfDutiesChecker duties;
+    private final InvoiceVat vat;
     private final WhseTariffService tariffService;
     private final za.co.handyflow.platform.warehousing.domain.repository.WhseLocationAccrualRepository locationAccrualRepository;
 
     public static final String APPROVE_PERMISSION = "WAREHOUSING_BILLING_APPROVE";
 
     public WhseBillingInvoice generateInvoice(TenantId tenantId, UUID clientId, LocalDate periodEnd) {
-        return generateInvoice(tenantId, clientId, periodEnd, null);
+        return generateInvoice(tenantId, clientId, periodEnd, null, null);
     }
 
     /**
@@ -137,7 +139,7 @@ public class WhseBillingService {
      * {@link #approveInvoice}; the accrual days it covers are reserved meanwhile.
      */
     @Transactional
-    public WhseBillingInvoice generateInvoice(TenantId tenantId, UUID clientId, LocalDate periodEnd, UUID preparedBy) {
+    public WhseBillingInvoice generateInvoice(TenantId tenantId, UUID clientId, LocalDate periodEnd, UUID preparedBy, List<InvoiceVat.Lower> lowerVat) {
         if (invoiceRepository.countAwaitingApproval(tenantId.getValue(), clientId) > 0) {
             throw new IllegalStateException("An invoice for this client is already waiting for approval. Approve or reject it first.");
         }
@@ -191,12 +193,15 @@ public class WhseBillingService {
         } else {
             handlingFee = computeHandlingFee(tenantId, clientId, client, profile, periodStart);
         }
-        BigDecimal vatAmount = BigDecimal.ZERO; // VAT-on-invoice treatment is a real question this session should not guess at — see module status doc
 
-        String invoiceNumber = numberGenerator.nextInvoiceNumber(tenantId);
         LocalDate invoiceDate = LocalDate.now();
+        // Line 1 is storage, line 2 is handling.
+        InvoiceVat.Result tax = vat.on(tenantId, invoiceDate, InvoiceVat.Before.none(), lowerVat, List.of(
+                new InvoiceVat.Line(InvoiceVat.Supply.WAREHOUSE_STORAGE, storageFee), new InvoiceVat.Line(InvoiceVat.Supply.WAREHOUSE_HANDLING, handlingFee)));
+        String invoiceNumber = numberGenerator.nextInvoiceNumber(tenantId);
         WhseBillingInvoice invoice = WhseBillingInvoice.create(tenantId.getValue(), clientId, invoiceNumber,
-                periodStart, periodEnd, invoiceDate, invoiceDate.plusDays(30), storageFee, handlingFee, vatAmount);
+                periodStart, periodEnd, invoiceDate, invoiceDate.plusDays(30), storageFee, handlingFee, tax.vat());
+        invoice.recordVat(tax);
         invoice.preparedBy(preparedBy);
         invoice.recordMinimumTopUp(minimumTopUp);
         invoice.recordLocationFees(locationFees);

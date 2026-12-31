@@ -93,6 +93,24 @@ class AgencyDocumentModelTest {
         assertEquals("booking", d.lines().get(1).unit());
     }
 
+    /** Made with the company's VAT setting: each line shows its own VAT, and only a registered company's document is a tax invoice. */
+    @Test void linesWithTheirOwnVat() {
+        java.util.function.BiFunction<String, String, InvoiceDoc> made = (type, vat) -> AgencyDocumentModel.invoice(new InvoiceFacts("INV-9", "x", LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 8), null, null,
+                new BigDecimal("200.00"), new BigDecimal(vat), new BigDecimal(vat).add(new BigDecimal("200.00")), BigDecimal.ZERO, "SENT", null,
+                List.of(line("STANDARD".equals(type) ? "15.00" : "0.00", type), line("0.00", "STANDARD".equals(type) ? "EXEMPT" : type))), agency("4123456789"), GLOW);
+        InvoiceDoc mixed = made.apply("STANDARD", "15.00");
+        assertEquals("TAX INVOICE 15% exempt VAT 15%", mixed.heading() + " " + mixed.lines().get(0).vat() + " " + mixed.lines().get(1).vat() + " " + mixed.totalRows().get(1).label());
+        InvoiceDoc zero = made.apply("ZERO_RATED", "0.00");
+        assertEquals("TAX INVOICE VAT, zero-rated", zero.heading() + " " + zero.totalRows().get(1).label());
+        assertEquals("INVOICE", made.apply("EXEMPT", "0.00").heading());
+        InvoiceDoc none = made.apply("NOT_REGISTERED", "0.00");
+        assertEquals("INVOICE false 1", none.heading() + " " + none.showVat() + " " + none.totalRows().size());
+    }
+
+    private static AgencyDocumentModel.LineFact line(String rate, String type) {
+        return new AgencyDocumentModel.LineFact("Service", "month", BigDecimal.ONE, new BigDecimal("100.00"), new BigDecimal("100.00"), type, new BigDecimal(rate));
+    }
+
     @Test void fractionalQuantitiesKeepTheirDecimals() {
         assertEquals("2.5", AgencyDocumentModel.quantityText(new BigDecimal("2.50")));
         assertEquals("100", AgencyDocumentModel.quantityText(new BigDecimal("100.00")));

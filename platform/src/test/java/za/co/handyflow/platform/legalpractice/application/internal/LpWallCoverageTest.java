@@ -238,7 +238,7 @@ class LpWallCoverageTest {
         wallMatter(d1);
         denied(() -> billing.getInvoice(firm, onD1.getId()));
         denied(() -> billing.markSent(firm, onD1.getId()));
-        denied(() -> billing.generateInvoice(firm, new GenerateInvoiceRequest(dlamini.getId(), d1.getId(), null, null, bd("500"), null, "Fixed fee", null)));
+        denied(() -> billing.generateInvoice(firm, new GenerateInvoiceRequest(dlamini.getId(), d1.getId(), null, null, bd("500"), null, "Fixed fee", null, null)));
         assertTrue(saved.isEmpty());
         assertEquals("INV-1", onD1.getInvoiceNumber());
     }

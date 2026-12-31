@@ -65,6 +65,6 @@ public class CollAgencyCommissionInvoiceController {
     private CommissionInvoiceResponse toResponse(CollAgencyCommissionInvoice i) {
         return new CommissionInvoiceResponse(i.getId(), i.getClientId(), i.getInvoiceNumber(), i.getDescription(),
                 i.getInvoiceDate(), i.getDueDate(), i.getSubtotal(), i.getVatAmount(), i.getTotal(),
-                i.getAmountPaid(), i.balance(), i.getStatus(), i.getSentAt(), i.getPaidAt());
+                i.getAmountPaid(), i.balance(), i.getStatus(), i.getSentAt(), i.getPaidAt(), i.getVatType(), i.getVatRate(), i.getVatReason());
     }
 }

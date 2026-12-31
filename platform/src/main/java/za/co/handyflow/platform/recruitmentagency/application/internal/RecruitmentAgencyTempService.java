@@ -213,7 +213,7 @@ public class RecruitmentAgencyTempService {
         }
         String description = RecAgencyTempRules.invoiceDescription(weeks.get(0).getWeekStart(), weeks.get(weeks.size() - 1).getWeekStart(), hoursByTemp);
 
-        AgencyInvoiceResponse invoice = agencyService.issueTempInvoice(tenantId, clientId, description, subtotal, req.invoiceDate(), req.dueDate(), req.includeVat());
+        AgencyInvoiceResponse invoice = agencyService.issueTempInvoice(tenantId, clientId, description, subtotal, req.invoiceDate(), req.dueDate(), req.includeVat(), req.lowerVat());
         for (RecAgencyTimesheet t : weeks) {
             t.markInvoiced(invoice.id());
             timesheets.save(t);

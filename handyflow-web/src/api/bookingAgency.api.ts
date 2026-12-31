@@ -9,6 +9,7 @@ import type {
   BookAgencyClient, BookAgencyResource, BookAgencyOffering, BookAgencyBooking, PortalAccessGrant,
   WeeklyHours, DayHours, Closure, Availability, ClientStatement, AgencyPrivacy, AccessLogEntry, AgencyMessage, AgencyInteraction, InteractionSummary, Rulebook, RulebookOverview, RulebookSave, ClientLookup, ReminderLog } from "../types/bookingAgency.types"
 import type { BookAgencyInvoice, CreditNote, ExtraInvoiceLine, InvoiceLine, InvoicePreview } from "../types/bookingAgency.types";
+import type { LowerVat } from "../components/vat/companyVat"
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
 
@@ -88,7 +89,7 @@ export const bookingAgencyApi = {
     apiClient.post(`/api/v1/booking-agency/clients/${clientId}/portal-invites/${grantId}/revoke`).then(r => r.data as PortalAccessGrant),
 
 
- generateInvoice: (clientId: string, body: { periodStart: string; periodEnd: string; invoiceDate: string; dueDate: string; includeVat: boolean; extraLines?: ExtraInvoiceLine[] }) =>
+ generateInvoice: (clientId: string, body: { periodStart: string; periodEnd: string; invoiceDate: string; dueDate: string; includeVat: boolean; lowerVat?: LowerVat[]; extraLines?: ExtraInvoiceLine[] }) =>
       apiClient.post(`/api/v1/booking-agency/clients/${clientId}/invoices`, body).then(r => r.data as BookAgencyInvoice),
   previewInvoice: (clientId: string, periodStart: string, periodEnd: string) =>
       apiClient.get(`/api/v1/booking-agency/clients/${clientId}/invoice-preview?periodStart=${periodStart}&periodEnd=${periodEnd}`).then(r => r.data as InvoicePreview),

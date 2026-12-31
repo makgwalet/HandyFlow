@@ -110,6 +110,7 @@ public class RecruitmentAgencyPortalDataService {
                 inv.getInvoiceDate(), inv.getDueDate(), inv.getSubtotal(), inv.getVatAmount(),
                 inv.getTotal(), inv.getAmountPaid(), inv.balance(), inv.getStatus(),
                 inv.getSentAt(), inv.getPaidAt(), inv.getPlacementId(),
-                inv.getCreditedAmount(), inv.refundDue(), false, null); // the agency's internal credit-note reason is never sent
+                inv.getCreditedAmount(), inv.refundDue(), false, null, // the agency's internal credit-note reason is never sent
+                inv.getVatType(), inv.getVatRate(), inv.getVatReason());
     }
 }

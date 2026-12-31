@@ -12,7 +12,7 @@ import za.co.handyflow.platform.property.domain.model.RentEngine;
 import za.co.handyflow.platform.property.dto.LedgerDtos.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
-import za.co.handyflow.platform.shared.VatRateProvider;
+import za.co.handyflow.platform.shared.InvoiceVat;
 
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -33,7 +33,7 @@ public class BillingRunService {
 
     private final LedgerService ledger;
     private final JdbcTemplate jdbc;
-    private final VatRateProvider vatRates;
+    private final InvoiceVat companyVat;
     private final PlatformTransactionManager txManager;
 
     private record Planned(String chargeType, String description, BigDecimal excl, String vatOverride, LocalDate due, String note) {}
@@ -42,12 +42,13 @@ public class BillingRunService {
         check(year, month);
         List<BillingLine> lines = new ArrayList<>();
         int fresh = 0, skipped = 0;
+        BigDecimal rate = companyVat.tickedRate(tenantId, LocalDate.now(), true);
         BigDecimal te = BigDecimal.ZERO, tv = BigDecimal.ZERO, tg = BigDecimal.ZERO;
         for (LeaseRow lease : ledger.billableLeases(tenantId, year, month)) {
             for (Planned p : plan(lease, year, month, false)) {
                 boolean exists = exists(lease.id(), p, year, month);
                 boolean standard = "STANDARD".equals(p.vatOverride() != null ? p.vatOverride() : lease.vat());
-                BigDecimal vat = RentEngine.vat(p.excl(), vatRates.ratePercent(), standard);
+                BigDecimal vat = RentEngine.vat(p.excl(), rate, standard);
                 BigDecimal gross = p.excl().add(vat);
                 lines.add(new BillingLine(lease.id(), lease.lessee(), lease.unitLabel(), p.chargeType(), p.description(), p.excl(), vat, gross,
                         p.due(), exists ? "SKIPPED" : "NEW", exists ? "Already charged" : p.note()));

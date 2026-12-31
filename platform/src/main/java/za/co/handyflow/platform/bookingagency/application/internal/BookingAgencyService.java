@@ -18,7 +18,7 @@ import za.co.handyflow.platform.bookingagency.dto.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
-import za.co.handyflow.platform.shared.VatRateProvider;
+import za.co.handyflow.platform.shared.InvoiceVat;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -72,9 +72,7 @@ public class BookingAgencyService {
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.billing.Seams seams;
-    // FIX (VAT sweep, module 2): replaces a hardcoded
-    // subtotal.multiply(new BigDecimal("0.15")) fallback below.
-    private final VatRateProvider vatRateProvider;
+    private final InvoiceVat vat;
 
     @Value("${app.frontend.url:http://localhost:5173}")
     private String frontendUrl;
@@ -575,24 +573,23 @@ public class BookingAgencyService {
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "NOTHING_TO_INVOICE");
 
         BigDecimal subtotal = BillingRules.subtotal(lines);
-        BigDecimal vatAmount = req.includeVat()
-                ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
+        InvoiceVat.Result tax = vat.on(tenantId, req.invoiceDate(), InvoiceVat.Before.ticked(req.includeVat()), req.lowerVat(),
+                lines.stream().map(l -> new InvoiceVat.Line(InvoiceVat.Supply.BOOKING_AGENCY, l.amount())).toList());
 
         // One running number for the whole agency: a VAT tax invoice needs a serial number that is never used twice.
         String invoiceNumber = "BAI" + String.format("%05d", sequenceService.nextValue(tenantId, "BOOKINGAGENCY_INVOICE"));
         String description = BillingRules.description(BillingRules.hasRetainer(client.getMonthlyRetainerAmount()), monthLabel);
 
         BookAgencyInvoice invoice = BookAgencyInvoice.create(tenantId.getValue(), clientId, invoiceNumber,
-                description, req.periodStart(), req.periodEnd(), req.invoiceDate(), req.dueDate(), subtotal, vatAmount);
+                description, req.periodStart(), req.periodEnd(), req.invoiceDate(), req.dueDate(), subtotal, tax.vat());
+        invoice.recordVat(tax);
         invoiceRepo.save(invoice);
-        int n = 1;
-        for (BillingRules.Line l : lines) lineRepo.save(BookAgencyInvoiceLine.of(tenantId.getValue(), invoice.getId(), n++, l));
+        for (int n = 1; n <= lines.size(); n++) lineRepo.save(BookAgencyInvoiceLine.of(tenantId.getValue(), invoice.getId(), n, lines.get(n - 1)).vat(tax.lines().get(n - 1)));
 
         // FIX: backlog 1.6 — was previously nothing here; a whole
         // retainer invoice's worth of revenue never reached the general
         // ledger.
-        postInvoiceRevenueJournal(tenantId, invoice, subtotal, vatAmount);
+        postInvoiceRevenueJournal(tenantId, invoice, subtotal, tax.vat());
 
         log.info("Generated booking agency invoice={} client={} period={} lines={} amount={}",
                 invoiceNumber, clientId, monthLabel, lines.size(), invoice.getTotal());
@@ -622,7 +619,8 @@ public class BookingAgencyService {
         invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
                 .orElseThrow(() -> new ResourceNotFoundException("BookAgencyInvoice", invoiceId.toString()));
         return lineRepo.findByInvoice(invoiceId).stream()
-                .map(l -> new InvoiceLineResponse(l.getDescription(), l.getUnit(), l.getQuantity(), l.getUnitPrice(), l.getAmount())).toList();
+                .map(l -> new InvoiceLineResponse(l.getDescription(), l.getUnit(), l.getQuantity(), l.getUnitPrice(), l.getAmount(),
+                        l.getVatType(), l.getVatRate(), l.getVatAmount(), l.getVatReason())).toList();
     }
 
     private long billableBookings(UUID clientId, LocalDate from, LocalDate to) {
@@ -664,7 +662,7 @@ public class BookingAgencyService {
     }
 
     private InvoiceLineResponse toLineResponse(BillingRules.Line l) {
-        return new InvoiceLineResponse(l.description(), l.unit(), l.quantity(), l.unitPrice(), l.amount());
+        return new InvoiceLineResponse(l.description(), l.unit(), l.quantity(), l.unitPrice(), l.amount(), null, null, null, null);
     }
 
     private static String monthLabel(LocalDate d) {
@@ -1129,6 +1127,6 @@ public class BookingAgencyService {
                 inv.getPeriodStart(), inv.getPeriodEnd(), inv.getInvoiceDate(), inv.getDueDate(),
                 inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.netCredit(), inv.balance(),
                 inv.getStatus(), inv.getSentAt(), inv.getPaidAt(), inv.getVoidReason(),
-                inv.getTotal().subtract(inv.getCreditedAmount()));
+                inv.getTotal().subtract(inv.getCreditedAmount()), inv.getVatType(), inv.getVatRate(), inv.getVatReason());
     }
 }

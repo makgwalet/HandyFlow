@@ -19,7 +19,7 @@ import za.co.handyflow.platform.accountant.dto.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
-import za.co.handyflow.platform.shared.VatRateProvider;
+import za.co.handyflow.platform.shared.InvoiceVat;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -41,7 +41,7 @@ class AccountantJournalAndFeeNoteTest {
     @Mock FeeNoteNumberGenerator feeNoteNumberGen;
     @Mock AccPaymentReceivedRepository paymentRepo;
     @Mock AccountantPostingService posting;
-    @Spy VatRateProvider vatRateProvider = new VatRateProvider(new BigDecimal("15.00"));
+    @Spy InvoiceVat invoiceVat = za.co.handyflow.platform.vat.InvoiceVatTest.OFF;
     @InjectMocks AccountantService service;
 
     TenantId tenant = TenantId.generate();

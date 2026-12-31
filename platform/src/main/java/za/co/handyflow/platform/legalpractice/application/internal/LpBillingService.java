@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.legalpractice.application.internal;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -17,7 +18,6 @@ import za.co.handyflow.platform.legalpractice.dto.LpInvoiceResponse;
 import za.co.handyflow.platform.legalpractice.dto.RecordInvoicePaymentRequest;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
-import za.co.handyflow.platform.shared.VatRateProvider;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -50,10 +50,7 @@ public class LpBillingService {
     private final LpDisbursementRepository disbursementRepo;
     private final LpClientRepository clientRepo;
     private final LpAccountingPoster accountingPoster;
-    // FIX (VAT sweep, module 2): replaces LpInvoice's own private
-    // VAT_RATE constant (flat 0.15, not configurable) — see LpInvoice's
-    // own Javadoc for the fuller reasoning.
-    private final VatRateProvider vatRateProvider;
+    private final InvoiceVat vat;
     private final LpWallGuard walls;
     private final TenantNumberingFacade numbering;
 
@@ -112,10 +109,12 @@ public class LpBillingService {
                     "Nothing to bill — supply timeEntryIds/disbursementIds, or a positive fixedFeeAmount");
         }
 
+        LocalDate issued = LocalDate.now();
+        // Before the switch every firm was charged VAT, registered or not.
+        InvoiceVat.Result tax = vat.one(tenantId, issued, InvoiceVat.Before.ticked(true), req.lowerVat(), InvoiceVat.Supply.LEGAL, subtotal);
         String invoiceNumber = nextInvoiceNumber(tenantId);
         LpInvoice invoice = LpInvoice.create(tenantId, req.clientId(), req.matterId(), invoiceNumber,
-                req.description(), LocalDate.now(), req.dueDate(), subtotal, req.notes(),
-                vatRateProvider.rateFraction());
+                req.description(), issued, req.dueDate(), subtotal, req.notes(), tax);
         invoiceRepo.save(invoice);
 
         for (LpTimeEntry entry : timeEntries) {
@@ -153,7 +152,7 @@ public class LpBillingService {
         invoice.applyPayment(req.amount());
         invoiceRepo.save(invoice);
 
-        accountingPoster.postInvoiceRevenue(tenantId, invoice.getInvoiceNumber(), req.amount());
+        accountingPoster.postPayment(tenantId, invoice, req.amount());
 
         log.info("Recorded payment of {} against legal practice invoice={} tenant={}", req.amount(), invoiceId, tenantId);
         return toResponse(invoice);
@@ -207,6 +206,6 @@ public class LpBillingService {
         return new LpInvoiceResponse(i.getId(), i.getClientId(), i.getMatterId(), i.getInvoiceNumber(),
                 i.getDescription(), i.getIssueDate(), i.getDueDate(), i.getSubtotal(), i.getVatAmount(),
                 i.getTotalAmount(), i.getAmountPaid(), i.getOutstandingBalance(), i.getStatus(), i.getNotes(),
-                i.getCreatedAt(), i.getUpdatedAt());
+                i.getCreatedAt(), i.getUpdatedAt(), i.getVatType(), i.getVatRate(), i.getVatReason());
     }
 }

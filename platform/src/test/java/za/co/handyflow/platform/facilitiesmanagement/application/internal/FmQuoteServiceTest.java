@@ -65,7 +65,7 @@ class FmQuoteServiceTest {
     private final FmAuditService auditService = new FmAuditService(null) {
         @Override public void record(TenantId t, String action, String type, UUID id, String details) { audit.add(action); }
     };
-    private final FmQuoteService service = new FmQuoteService(quoteRepo, lineRepo, clientRepo, siteRepo, assetRepo, woRepo, profileRepo, numbers, policy, auditService);
+    private final FmQuoteService service = new FmQuoteService(quoteRepo, lineRepo, clientRepo, siteRepo, assetRepo, woRepo, profileRepo, numbers, policy, (t, d) -> za.co.handyflow.platform.shared.CompanyVat.Status.OFF, auditService);
 
     { TenantContext.setUserId(UUID.randomUUID().toString()); }
 

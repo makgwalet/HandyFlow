@@ -48,7 +48,7 @@ class RecruitmentAgencyHardeningTest {
     void setUp() {
         service = new RecruitmentAgencyService(mock(RecAgencyProfileRepository.class), clients, requisitions, candidates, placements, history,
                 mock(TenantSequenceService.class), mock(FileStorageService.class), invoices, payments, mock(EmailService.class),
-                mock(RecPortalAccessGrantRepository.class), evidence, mock(AccountingFacade.class), mock(VatRateProvider.class), cvTrail, gate,
+                mock(RecPortalAccessGrantRepository.class), evidence, mock(AccountingFacade.class), za.co.handyflow.platform.vat.InvoiceVatTest.OFF, cvTrail, gate,
                 new za.co.handyflow.platform.recruitmentagency.application.internal.RecAgencyFeeResolver(
                         mock(za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyClientAgreementRepository.class)),
                 mock(za.co.handyflow.platform.identity.TenantNumberingFacade.class));

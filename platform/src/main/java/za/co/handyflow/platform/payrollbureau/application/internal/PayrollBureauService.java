@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.payrollbureau.application.internal;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import lombok.RequiredArgsConstructor;
 import za.co.handyflow.platform.identity.TenantNumberingFacade;
 import za.co.handyflow.platform.payrollbureau.domain.rules.NotificationRules;
@@ -27,7 +28,6 @@ import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
-import za.co.handyflow.platform.shared.VatRateProvider;
 
 import org.springframework.http.HttpStatus;
 
@@ -83,9 +83,7 @@ public class PayrollBureauService {
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.billing.Seams seams;
-    // FIX (VAT sweep, module 2): replaces a hardcoded
-    // subtotal.multiply(new BigDecimal("0.15")) fallback below.
-    private final VatRateProvider vatRateProvider;
+    private final InvoiceVat vat;
     private final PayEmployeeChangeService changeService;
     private final PayslipDeliveryRepository deliveryRepo;
     private final PayGroupService groupService;
@@ -697,14 +695,16 @@ public class PayrollBureauService {
         java.math.BigDecimal subtotal = runFee.amount();
         for (PayClientCharge c : dueCharges) subtotal = subtotal.add(c.getAmount());
         subtotal = subtotal.setScale(2, java.math.RoundingMode.HALF_UP);
-        java.math.BigDecimal vatAmount = req.includeVat()
-                ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, java.math.RoundingMode.HALF_UP)
-                : java.math.BigDecimal.ZERO;
+        // Line 1 is the run, then the fixed charges in the order of the price list.
+        List<InvoiceVat.Line> sold = new ArrayList<>(List.of(new InvoiceVat.Line(InvoiceVat.Supply.PAYROLL, runFee.amount())));
+        for (PayClientCharge c : dueCharges) sold.add(new InvoiceVat.Line(InvoiceVat.Supply.PAYROLL, c.getAmount()));
+        InvoiceVat.Result tax = vat.on(tenantId, req.invoiceDate(), InvoiceVat.Before.ticked(req.includeVat()), req.lowerVat(), sold);
 
         // One series for the whole bureau (V1550). Each client had its own before, so two clients both got PFN00001 from the same seller.
         String invoiceNumber = numbering.next(tenantId, "PAYROLLBUREAU_FEENOTE", "PFN");
         PayFeeNote feeNote = PayFeeNote.create(tenantId.getValue(), payClientId, invoiceNumber,
-                req.invoiceDate(), req.dueDate(), subtotal, vatAmount);
+                req.invoiceDate(), req.dueDate(), subtotal, tax.vat());
+        feeNote.recordVat(tax);
         feeNote.linkToRun(run.getId());
         try {
             feeNoteRepo.saveAndFlush(feeNote);
@@ -714,14 +714,14 @@ public class PayrollBureauService {
             throw new HandyFlowException("This pay run has just been billed by someone else.", HttpStatus.CONFLICT, "FEE_NOTE_EXISTS");
         }
 
-        feeNoteLineRepo.save(runFee.minimumApplied()
+        feeNoteLineRepo.save((runFee.minimumApplied()
                 ? PayFeeNoteLine.minimumFee(feeNote.getId(), run.getPayRunNumber(), employees, runFee.amount())
-                : PayFeeNoteLine.forPayRun(feeNote.getId(), run.getPayRunNumber(), employees, client.getPerEmployeeFee()));
-        for (PayClientCharge c : dueCharges) feeNoteLineRepo.save(PayFeeNoteLine.forCharge(feeNote.getId(), c));
+                : PayFeeNoteLine.forPayRun(feeNote.getId(), run.getPayRunNumber(), employees, client.getPerEmployeeFee())).vat(tax.lines().get(0)));
+        for (int i = 0; i < dueCharges.size(); i++) feeNoteLineRepo.save(PayFeeNoteLine.forCharge(feeNote.getId(), dueCharges.get(i)).vat(tax.lines().get(i + 1)));
 
         // FIX: backlog 1.6 — was previously nothing here; a whole fee
         // note's worth of revenue never reached the general ledger.
-        postFeeNoteRevenueJournal(tenantId, feeNote, subtotal, vatAmount);
+        postFeeNoteRevenueJournal(tenantId, feeNote, subtotal, tax.vat());
 
         log.info("Generated payroll bureau fee note={} client={} payRun={} amount={}",
                 invoiceNumber, payClientId, run.getPayRunNumber(), feeNote.getTotal());
@@ -1264,7 +1264,8 @@ public class PayrollBureauService {
     private PayFeeNoteResponse toFeeNoteResponse(PayFeeNote f) {
         return new PayFeeNoteResponse(f.getId(), f.getInvoiceNumber(), f.getInvoiceDate(), f.getDueDate(),
                 f.getSubtotal(), f.getVatAmount(), f.getTotal(), f.getAmountPaid(), f.balance(),
-                f.getStatus(), f.getSentAt(), f.getPaidAt(), f.getPayRunId(), f.getCancelReason());
+                f.getStatus(), f.getSentAt(), f.getPaidAt(), f.getPayRunId(), f.getCancelReason(),
+                f.getVatType(), f.getVatRate(), f.getVatReason());
     }
 
     private PortalAccessGrantResponse toGrantResponse(PayPortalAccessGrant g) {

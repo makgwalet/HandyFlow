@@ -11,6 +11,7 @@ import { BASE } from "./lookups"
 import { vatRateProblem } from "./commission.logic"
 import { adviserScopeNote } from "./adviser.logic"
 import { CREDIT_ON_CANCEL_NOTE } from "./commission.logic"
+import { OwnVatNote } from "../../components/vat/VatNotes"
 
 export default function VatSetting() {
   const qc = useQueryClient()
@@ -29,6 +30,7 @@ export default function VatSetting() {
     <div style={{ ...card, marginBottom: 12 }}>
       <div style={{ fontWeight: 700, marginBottom: 4 }}>Commission invoice settings</div>
       <div style={{ ...muted, marginBottom: 10, lineHeight: 1.5 }}>Added to commission invoices raised from now on. Leave at 0 until your tax adviser has confirmed how VAT applies to your commission. Invoices already raised are not changed.</div>
+      <OwnVatNote but="INSURANCE_COMMISSION" />
       <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
         <Input label="VAT rate (%)" type="number" min="0" max="100" step="0.01" value={rate} onChange={v => { setRate(v); setErr("") }} />
         <Btn kind="primary" disabled={!!problem || save.isPending} onClick={() => { setErr(""); save.mutate() }}>{save.isPending ? "Saving…" : "Save"}</Btn>

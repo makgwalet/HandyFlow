@@ -14,5 +14,6 @@ public record FmInvoiceResponse(
         String glStatus, String glLastError, UUID agreementId,
         BigDecimal creditedAmount, boolean taxInvoice,
         String supplierName, String supplierVatNumber, String supplierAddress,
-        String clientName, String clientVatNumber, String clientAddress
+        String clientName, String clientVatNumber, String clientAddress,
+        String vatType, String vatReason
 ) {}

@@ -67,7 +67,7 @@ public class TrainProvBillingController {
     @Operation(summary = "Generate an invoice covering every not-yet-invoiced billable enrollment for this client — ADMIN only")
     public ResponseEntity<ApiResponse<InvoiceResponse>> generate(@PathVariable UUID clientId, @Valid @RequestBody GenerateInvoiceRequest req) {
         featureGuard.requireModule("trainingprovider");
-        TrainProvInvoice invoice = billingService.generateInvoice(TenantContext.getTenantIdAsObject(), clientId, req.periodEnd());
+        TrainProvInvoice invoice = billingService.generateInvoice(TenantContext.getTenantIdAsObject(), clientId, req.periodEnd(), req.lowerVat());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Invoice generated", toResponse(invoice)));
     }
 
@@ -94,11 +94,16 @@ public class TrainProvBillingController {
         TenantId tenantId = TenantContext.getTenantIdAsObject();
         TrainProvInvoice invoice = billingService.get(tenantId, id);
         TrainProvClient client = clientService.get(tenantId, invoice.getClientId());
-        byte[] pdf = pdfService.generateInvoice(invoice, client, fetchProviderName(tenantId));
+        byte[] pdf = pdfService.generateInvoice(invoice, client, fetchProviderName(tenantId), vatNumber(tenantId));
         return ResponseEntity.ok()
                 .header("Content-Type", "application/pdf")
                 .header("Content-Disposition", "attachment; filename=\"" + invoice.getInvoiceNumber() + ".pdf\"")
                 .body(pdf);
+    }
+
+    private String vatNumber(TenantId tenantId) {
+        var v = jdbc.queryForList("SELECT vat_number FROM tenants WHERE id = ? AND vat_number <> ''", String.class, tenantId.getValue());
+        return v == null || v.isEmpty() ? null : v.get(0);
     }
 
     private String fetchProviderName(TenantId tenantId) {
@@ -114,6 +119,6 @@ public class TrainProvBillingController {
     private InvoiceResponse toResponse(TrainProvInvoice i) {
         return new InvoiceResponse(i.getId(), i.getClientId(), i.getInvoiceNumber(), i.getPeriodStart(), i.getPeriodEnd(),
                 i.getIssueDate(), i.getDueDate(), i.getDelegateCount(), i.getSubtotal(), i.getVatAmount(), i.getTotal(),
-                i.getAmountPaid(), i.balance(), i.getStatus(), i.getCreatedAt());
+                i.getAmountPaid(), i.balance(), i.getStatus(), i.getCreatedAt(), i.getVatType(), i.getVatRate(), i.getVatReason());
     }
 }

@@ -29,7 +29,7 @@ public class PropertyOwnerService {
     private final LedgerService ledger;
     private final FieldEncryptionService encryption;
     private final TenantSequenceService sequences;
-    private final VatRateProvider vatRates;
+    private final InvoiceVat companyVat;
     private final PropertyOwnerGlService gl;
     private final PropertyOwnerBankService bank;
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
@@ -193,7 +193,7 @@ public class PropertyOwnerService {
         BigDecimal bf = jdbc.query("""
                 SELECT carried_forward FROM property_owner_statements WHERE owner_id = ? AND status <> 'DRAFT' AND (period_year, period_month) < (?, ?) ORDER BY period_year DESC, period_month DESC LIMIT 1""",
                 rs -> rs.next() ? rs.getBigDecimal(1) : BigDecimal.ZERO, ownerId, year, month);
-        var r = OwnerStatementRules.compute(collected, (BigDecimal) o.get("commission_pct"), (Boolean) o.get("commission_vat"), vatRates.ratePercent(), expenses,
+        var r = OwnerStatementRules.compute(collected, (BigDecimal) o.get("commission_pct"), (Boolean) o.get("commission_vat"), companyVat.tickedRate(t, LocalDate.now(), true), expenses,
                 (BigDecimal) o.get("reserve_per_month"), bf);
 
         String detail;

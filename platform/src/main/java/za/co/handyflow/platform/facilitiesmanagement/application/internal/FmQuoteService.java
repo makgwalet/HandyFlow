@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.facilitiesmanagement.application.internal;
 
+import za.co.handyflow.platform.shared.CompanyVat;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -39,6 +40,7 @@ public class FmQuoteService {
     private final FmProfileRepository profileRepository;
     private final FmNumberGenerator numberGenerator;
     private final FmAccessPolicy accessPolicy;
+    private final CompanyVat company;
     private final FmAuditService auditService;
 
     @Transactional(readOnly = true)
@@ -155,7 +157,7 @@ public class FmQuoteService {
     }
 
     private void applyTotals(TenantId tenantId, FmQuote q, List<FmQuoteLine> lines) {
-        FmBillingSettings settings = FmBillingSettings.resolve(profileRepository.findByTenant(tenantId));
+        FmBillingSettings settings = FmBillingSettings.resolve(profileRepository.findByTenant(tenantId)).with(company.at(tenantId, FmTime.today()));
         FmQuoteRules.Totals t = FmQuoteRules.totals(lines, settings);
         q.setAmounts(t.subtotal(), t.vatRate(), t.vatAmount(), t.total());
     }

@@ -66,16 +66,20 @@ public class WhsePdfService {
     static List<WhseDocModels.SummaryLine> chargeLines(WhseBillingInvoice inv) {
         BigDecimal topUp = nz(inv.getStorageMinimumTopup()), positionFees = nz(inv.getStorageLocationFees());
         List<WhseDocModels.SummaryLine> lines = new ArrayList<>();
+        String s = without(inv.getStorageVatType());
         if (topUp.signum() > 0 || positionFees.signum() > 0) {
-            lines.add(new WhseDocModels.SummaryLine("Storage of goods held", goodsStorage(inv)));
-            if (positionFees.signum() > 0) lines.add(new WhseDocModels.SummaryLine("Pallet and bin position fees", positionFees));
-            if (topUp.signum() > 0) lines.add(new WhseDocModels.SummaryLine("Storage minimum charge top-up", topUp));
+            lines.add(new WhseDocModels.SummaryLine("Storage of goods held" + s, goodsStorage(inv)));
+            if (positionFees.signum() > 0) lines.add(new WhseDocModels.SummaryLine("Pallet and bin position fees" + s, positionFees));
+            if (topUp.signum() > 0) lines.add(new WhseDocModels.SummaryLine("Storage minimum charge top-up" + s, topUp));
         } else {
-            lines.add(new WhseDocModels.SummaryLine("Storage", nz(inv.getStorageFee())));
+            lines.add(new WhseDocModels.SummaryLine("Storage" + s, nz(inv.getStorageFee())));
         }
-        lines.add(new WhseDocModels.SummaryLine("Handling", nz(inv.getHandlingFee())));
+        lines.add(new WhseDocModels.SummaryLine("Handling" + without(inv.getHandlingVatType()), nz(inv.getHandlingFee())));
         return lines;
     }
+
+    /** Said behind a charge that carries no VAT on an invoice of a registered company. */
+    private static String without(String type) { return "ZERO_RATED".equals(type) ? " (zero-rated)" : "EXEMPT".equals(type) ? " (exempt from VAT)" : ""; }
 
     private static BigDecimal goodsStorage(WhseBillingInvoice inv) {
         return nz(inv.getStorageFee()).subtract(nz(inv.getStorageMinimumTopup())).subtract(nz(inv.getStorageLocationFees()));
@@ -96,7 +100,7 @@ public class WhsePdfService {
                 chargeLines(inv), inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(),
                 goodsStorage(inv), nz(inv.getStorageLocationFees()),
                 reader.storage(tenantId, inv.getId()), reader.positions(tenantId, inv.getId()), handling, note,
-                nz(inv.getStorageMinimumTopup()).signum() > 0);
+                nz(inv.getStorageMinimumTopup()).signum() > 0, inv.getVatType(), inv.getVatRate());
         return print(WhseDocuments.invoice(lh.brand(), lh.company(), model, now().toLocalDate(), issued()), "Invoice " + inv.getInvoiceNumber());
     }
 

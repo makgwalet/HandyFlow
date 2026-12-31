@@ -152,7 +152,7 @@ public class FmGlPostingService {
         UUID revenue = requireAccount(accounts, settings.revenueAccountCode(), "revenue");
 
         String clientName = clientName(tenantId, invoice.getClientId());
-        UUID vat = invoice.getVatAmount().signum() > 0 ? requireAccount(accounts, settings.vatAccountCode(), "output VAT") : null;
+        UUID vat = invoice.getVatAmount().signum() > 0 ? requireAccount(accounts, vatAccount(settings, invoice), "output VAT") : null;
         List<CreateJournalEntryRequest.JournalLineRequest> lines = FmGlJournals.invoiceLines(invoice, clientName, ar, revenue, vat);
 
         LocalDate date = invoice.getApprovedAt() != null
@@ -187,7 +187,7 @@ public class FmGlPostingService {
         UUID revenue = requireAccount(accounts, settings.revenueAccountCode(), "revenue");
 
         String clientName = clientName(tenantId, note.getClientId());
-        UUID vat = note.getVatAmount().signum() > 0 ? requireAccount(accounts, settings.vatAccountCode(), "output VAT") : null;
+        UUID vat = note.getVatAmount().signum() > 0 ? requireAccount(accounts, vatAccount(settings, invoice), "output VAT") : null;
         List<CreateJournalEntryRequest.JournalLineRequest> lines = FmGlJournals.creditNoteLines(note, invoice, clientName, ar, revenue, vat);
 
         LocalDate date = note.getApprovedAt() != null ? FmTime.toLocalDate(note.getApprovedAt()) : FmTime.today();
@@ -305,6 +305,12 @@ public class FmGlPostingService {
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /** The module's own VAT account; for an invoice made with the company's VAT setting the standard one when the module has none. */
+    private static String vatAccount(FmBillingSettings settings, FmInvoice invoice) {
+        String own = settings.vatAccountCode();
+        return (own == null || own.isBlank()) && invoice.getVatType() != null ? "2100" : own;
+    }
 
     private UUID requireAccount(List<AccountResponse> accounts, String code, String purpose) {
         if (code == null || code.isBlank()) {

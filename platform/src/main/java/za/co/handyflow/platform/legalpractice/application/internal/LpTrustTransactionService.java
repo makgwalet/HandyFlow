@@ -125,7 +125,7 @@ public class LpTrustTransactionService {
         invoice.applyPayment(req.amount());
         invoiceRepo.save(invoice);
 
-        accountingPoster.postInvoiceRevenue(tenantId, invoice.getInvoiceNumber(), req.amount());
+        accountingPoster.postPayment(tenantId, invoice, req.amount());
 
         log.info("Recorded trust TRANSFER_TO_BUSINESS={} client={} invoice={} amount={} tenant={}",
                 tx.getId(), clientId, req.invoiceId(), req.amount(), tenantId);

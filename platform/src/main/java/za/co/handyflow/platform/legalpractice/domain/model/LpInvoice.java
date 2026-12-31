@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.legalpractice.domain.model;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -88,9 +89,30 @@ public class LpInvoice {
     @Version
     private Long version;
 
+    /** STANDARD, ZERO_RATED, EXEMPT, NOT_REGISTERED or MIXED; null on an invoice made before the company's VAT setting counted in every module. */
+    @Column(name = "vat_type", length = 20) private String vatType;
+    @Column(name = "vat_rate", precision = 5, scale = 2) private BigDecimal vatRate;
+    /** Why a line is zero-rated or exempt. */
+    @Column(name = "vat_reason", length = 300) private String vatReason;
+
+    /** Keeps how the VAT was worked out. Set once, when the invoice is made. */
+    public void recordVat(InvoiceVat.Result vat) {
+        this.vatType = vat.type();
+        this.vatRate = vat.rate();
+        this.vatReason = vat.reason();
+    }
+
+    /** VAT at the platform's rate, for the callers that know no company setting. */
     public static LpInvoice create(TenantId tenantId, UUID clientId, UUID matterId, String invoiceNumber,
                                     String description, LocalDate issueDate, LocalDate dueDate,
                                     BigDecimal subtotal, String notes, BigDecimal vatRateFraction) {
+        BigDecimal vat = subtotal.multiply(vatRateFraction).setScale(2, RoundingMode.HALF_UP);
+        return create(tenantId, clientId, matterId, invoiceNumber, description, issueDate, dueDate, subtotal, notes,
+                new InvoiceVat.Result(subtotal, vat, subtotal.add(vat), java.util.List.of()));
+    }
+
+    public static LpInvoice create(TenantId tenantId, UUID clientId, UUID matterId, String invoiceNumber, String description, LocalDate issueDate, LocalDate dueDate,
+                                    BigDecimal subtotal, String notes, InvoiceVat.Result vat) {
         LpInvoice inv = new LpInvoice();
         inv.tenantId = tenantId;
         inv.clientId = clientId;
@@ -100,7 +122,8 @@ public class LpInvoice {
         inv.issueDate = issueDate != null ? issueDate : LocalDate.now();
         inv.dueDate = dueDate;
         inv.subtotal = subtotal;
-        inv.vatAmount = subtotal.multiply(vatRateFraction).setScale(2, RoundingMode.HALF_UP);
+        inv.vatAmount = vat.vat();
+        inv.recordVat(vat);
         inv.totalAmount = inv.subtotal.add(inv.vatAmount);
         inv.amountPaid = BigDecimal.ZERO;
         inv.notes = notes;

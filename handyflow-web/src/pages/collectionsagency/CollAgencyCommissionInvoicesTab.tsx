@@ -15,10 +15,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { X } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { CA_ACCENT, CA_ACCENT_TEXT } from "./constants"
+import { VatNote } from "../../components/vat/VatNotes"
 
 interface CommissionInvoiceResponse {
   id: string; clientId: string; invoiceNumber: string; description: string | null
-  invoiceDate: string; dueDate: string; subtotal: number; vatAmount: number; total: number
+  invoiceDate: string; dueDate: string; subtotal: number; vatAmount: number; vatType?: string | null; vatRate?: number | null; total: number
   amountPaid: number; balance: number; status: string; sentAt: string | null; paidAt: string | null
 }
 
@@ -94,6 +95,7 @@ export default function CollAgencyCommissionInvoicesTab({ clientId }: { clientId
                 <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
                   <div style={{ textAlign: "right" }}>
                     <p style={{ fontSize: 13.5, fontWeight: 700, color: "var(--hf-text)", margin: "0 0 2px" }}>{fmtMoney(inv.total)}</p>
+                    <VatNote invoice={inv} />
                     {inv.balance > 0 && <p style={{ fontSize: 11.5, color: "var(--hf-danger-text)", margin: 0 }}>{fmtMoney(inv.balance)} outstanding</p>}
                   </div>
                   {inv.balance > 0 && (

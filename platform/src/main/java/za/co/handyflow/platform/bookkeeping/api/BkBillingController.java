@@ -113,7 +113,7 @@ public class BkBillingController {
             @PathVariable UUID clientId, @Valid @RequestBody GenerateBkInvoiceRequest request) {
         featureGuard.requireModule("bookkeeping");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Invoice generated",
-                billingService.generateInvoice(TenantContext.getTenantIdAsObject(), clientId, request.periodStart(), request.periodEnd())));
+                billingService.generateInvoice(TenantContext.getTenantIdAsObject(), clientId, request.periodStart(), request.periodEnd(), request.lowerVat())));
     }
 
     @PostMapping("/invoices/{id}/send")

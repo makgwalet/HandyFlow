@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.collectionsagency.application.internal;
 
+import za.co.handyflow.platform.shared.InvoiceVat;
 import za.co.handyflow.platform.shared.ListRequest;
 import za.co.handyflow.platform.shared.ListQuery;
 import za.co.handyflow.platform.shared.ListPages;
@@ -73,6 +74,7 @@ public class CollAgencyTrustTransactionService {
     private final CollAgencyProfileService profileService;
     private final CollAgencyNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
+    private final InvoiceVat vat;
 
     // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
@@ -139,13 +141,14 @@ public class CollAgencyTrustTransactionService {
         String invoiceNumber = numberGenerator.nextCommissionInvoiceNumber(tenantId);
         String description = "Commission on remittance " + remittanceDate + " (" + commissionRatePct + "% of R"
                 + totalHeld + " collected)";
-        BigDecimal vatAmount = BigDecimal.ZERO; // VAT-on-commission treatment is a real question this session should not guess at — see status doc
+        InvoiceVat.Result tax = vat.one(tenantId, remittanceDate, InvoiceVat.Before.none(), null, InvoiceVat.Supply.COLLECTIONS_COMMISSION, commission);
         CollAgencyCommissionInvoice invoice = CollAgencyCommissionInvoice.create(tenantId.getValue(), clientId,
-                invoiceNumber, description, remittanceDate, remittanceDate.plusDays(30), commission, vatAmount);
+                invoiceNumber, description, remittanceDate, remittanceDate.plusDays(30), commission, tax.vat());
+        invoice.recordVat(tax);
         invoice = invoiceRepository.save(invoice);
         invoice.markSent();
         invoiceRepository.save(invoice);
-        postCommissionRevenueJournal(tenantId, invoice, commission, vatAmount);
+        postCommissionRevenueJournal(tenantId, invoice, commission, tax.vat());
 
         CollAgencyTrustTransaction remittance = CollAgencyTrustTransaction.remittance(tenantId.getValue(), clientId,
                 totalHeld, remittanceDate, invoiceNumber,

@@ -6,6 +6,8 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { ask } from "../../components/ui/ask"
+import type { CompanyVat } from "../../components/vat/companyVat"
 
 interface VatChange { id: string; vatRegistered: boolean; standardRate: number; effectiveFrom: string; reason: string | null; createdAt: string }
 interface VatOverview {
@@ -26,6 +28,39 @@ const btn = (primary = false): React.CSSProperties => ({
   background: primary ? "var(--hf-primary)" : "var(--hf-surface)",
   color: primary ? "var(--hf-text-on-solid)" : "var(--hf-text-secondary)",
 })
+
+/** The switch that lets the setting above count in every module that bills. Off until the company turns it on. */
+function EveryModule({ configured }: { configured: boolean }) {
+  const qc = useQueryClient()
+  const [err, setErr] = useState("")
+  const { data } = useQuery<CompanyVat>({
+    queryKey: ["vat-all-modules"], staleTime: 15_000,
+    queryFn: async () => { const r = await apiClient.get(`${URL}/all-modules`); return (r.data?.data ?? r.data) as CompanyVat },
+  })
+  const change = useMutation({
+    mutationFn: async (on: boolean) => { const r = await apiClient.post(`${URL}/all-modules`, { on }); return (r.data?.data ?? r.data) as CompanyVat },
+    onSuccess: v => { qc.setQueryData(["vat-all-modules"], v); setErr("") },
+    onError: e => setErr(apiMsg(e, "Could not change this")),
+  })
+  if (!data || typeof data.on !== "boolean") return null
+  const press = async () => {
+    if (data.on || await ask({ title: "Let this VAT setting count in every module?", yes: "Switch on",
+      text: "New invoices follow it from now on. Invoices that exist do not change. Tell your clients first if VAT is new for them." })) change.mutate(!data.on)
+  }
+  return (
+    <div style={{ borderTop: "1px solid var(--hf-border)", marginTop: 16, paddingTop: 14, fontSize: 13, color: "var(--hf-text)" }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>VAT in every module: {data.on ? "on" : "off"}</div>
+      <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginBottom: 8 }}>
+        {data.on ? "Bookkeeping, Training, Warehousing, the agencies, Payroll Bureau, Legal, Facilities and Insurance follow the setting above."
+          : "Some modules still bill without VAT, or with a tick on the screen. Switch this on to let them follow the setting above."}
+        {data.on && data.open.length > 0 && " Storage, collections commission, training fees and insurance commission stay as they were where a tax adviser still has to decide."}
+      </div>
+      <button style={btn(!data.on)} disabled={change.isPending || (!data.on && !configured)} onClick={() => void press()}>{data.on ? "Switch off" : "Switch on"}</button>
+      {!data.on && !configured && <span style={{ fontSize: 12, color: "var(--hf-text-muted)", marginLeft: 8 }}>First save above whether the company is registered, from today.</span>}
+      {err && <div role="alert" style={{ color: "var(--hf-danger-text)", marginTop: 8 }}>{err}</div>}
+    </div>
+  )
+}
 
 export default function VatSettingsSection() {
   const qc = useQueryClient()
@@ -104,6 +139,7 @@ export default function VatSettingsSection() {
           History: {data.history.map(c => `${c.effectiveFrom} ${c.vatRegistered ? `${c.standardRate}%` : "not registered"}`).join(" · ")}
         </div>
       )}
+      <EveryModule configured={data.configured} />
     </div>
   )
 }

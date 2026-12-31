@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.facilitiesmanagement.dto;
 
+import java.util.List;
+import za.co.handyflow.platform.shared.InvoiceVat;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDate;
@@ -12,5 +14,7 @@ import java.util.UUID;
  * for chargeable work — as before. A client with several retainers must say which.
  */
 public record GenerateFmInvoiceRequest(
-        @NotNull LocalDate periodStart, @NotNull LocalDate periodEnd, UUID agreementId, String basis
+        @NotNull LocalDate periodStart, @NotNull LocalDate periodEnd, UUID agreementId, String basis,
+        /** Zero-rate or exempt the invoice, with a reason. */
+        List<InvoiceVat.Lower> lowerVat
 ) {}

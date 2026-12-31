@@ -243,6 +243,10 @@ handyflow:
   # that is set for each module in hf_rls_modules, and starts with only noting what it would refuse.
   rls:
     session-tenant: ${RLS_SESSION_TENANT:true}
+  # What the tax adviser decided for the kinds of invoice that wait for an answer (docs/platform/VAT_IN_EVERY_MODULE.md), for example
+  # WAREHOUSE_STORAGE=STANDARD,COLLECTIONS_COMMISSION=STANDARD,TRAINING=EXEMPT. Empty: those invoices are made as before.
+  vat:
+    treatments: ${VAT_TREATMENTS:}
   # Free trial length in days, for a new company and for a module it adds later (owner decision D-03: 30). Running trials keep the date they have.
   billing:
     trial-days: ${BILLING_TRIAL_DAYS:30}

@@ -68,7 +68,7 @@ public class WhseBillingController {
     public ResponseEntity<ApiResponse<BillingInvoiceResponse>> generateInvoice(@PathVariable UUID clientId,
             @Valid @RequestBody GenerateInvoiceRequest req) {
         featureGuard.requireModule("warehousing");
-        WhseBillingInvoice invoice = billingService.generateInvoice(TenantContext.getTenantIdAsObject(), clientId, req.periodEnd(), TenantContext.getCurrentUserId());
+        WhseBillingInvoice invoice = billingService.generateInvoice(TenantContext.getTenantIdAsObject(), clientId, req.periodEnd(), TenantContext.getCurrentUserId(), req.lowerVat());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Invoice prepared and waiting for approval", toResponse(invoice)));
     }
 
@@ -139,6 +139,7 @@ public class WhseBillingController {
         return new BillingInvoiceResponse(i.getId(), i.getClientId(), i.getInvoiceNumber(), i.getPeriodStart(),
                 i.getPeriodEnd(), i.getInvoiceDate(), i.getDueDate(), i.getStorageFee(), i.getHandlingFee(),
                 i.getVatAmount(), i.getSubtotal(), i.getTotal(), i.getAmountPaid(), i.balance(), i.getStatus(),
-                i.getSentAt(), i.getPaidAt(), i.getStorageMinimumTopup(), i.getPreparedBy(), i.getStorageLocationFees());
+                i.getSentAt(), i.getPaidAt(), i.getStorageMinimumTopup(), i.getPreparedBy(), i.getStorageLocationFees(),
+                i.getVatType(), i.getVatRate(), i.getVatReason(), i.getStorageVatType(), i.getHandlingVatType());
     }
 }
