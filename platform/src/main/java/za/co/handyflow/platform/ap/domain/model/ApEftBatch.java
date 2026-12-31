@@ -3,6 +3,8 @@ package za.co.handyflow.platform.ap.domain.model;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
@@ -47,7 +49,7 @@ public class ApEftBatch {
     // The last bank file taken for this batch
     @Column(name = "exported_by")  private UUID    exportedBy;
     @Column(name = "exported_at")  private Instant exportedAt;
-    @Column(name = "export_sha256", columnDefinition = "char(64)") private String exportSha256;
+    @JdbcTypeCode(SqlTypes.CHAR) @Column(name = "export_sha256", length = 64) private String exportSha256;
     @Column(name = "export_count", nullable = false) private int exportCount = 0;
     @Column(name = "created_at")   private Instant createdAt;
     @Column(name = "updated_at")   private Instant updatedAt;
