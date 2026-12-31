@@ -46,14 +46,4 @@ class RecordDocumentTest {
         for (String w : List.of("One", "Two", "Three", "Plain text", "A note", "Closing", "Label", "Value", "Left", "Right", "Alone", "DUE", "R 5.00", "Sum", "R 2.00", "Mind this", "Scan me", "Yours,", "A Person", "Role"))
             assertTrue(text.contains(w), w + " in " + text);
     }
-
-    @Test void theSettingNamesEachDocumentAndRefusesATypingMistake() {
-        assertFalse(new ApprovedLook("").isNew(PrintedDocument.EVENT_TICKET));
-        assertFalse(new ApprovedLook(null).isNew(PrintedDocument.EVENT_TICKET));
-        ApprovedLook two = new ApprovedLook(" event-ticket , clinic-letter,");
-        assertTrue(two.isNew(PrintedDocument.EVENT_TICKET) && two.isNew(PrintedDocument.CLINIC_LETTER));
-        assertFalse(two.isNew(PrintedDocument.CLINIC_REFERRAL));
-        for (PrintedDocument d : PrintedDocument.values()) assertTrue(new ApprovedLook("all").isNew(d));
-        assertTrue(assertThrows(IllegalStateException.class, () -> new ApprovedLook("event-tickets")).getMessage().contains("event-ticket,"));
-    }
 }

@@ -145,9 +145,9 @@ class RefundSplitRulesTest {
         String st = read("ClinicStatementOfAccountService.java");
         assertThat(st.contains("StatementRefundRules.countedInPeriod(refunds.countedForPatient(tenantId.getValue(), patientId), from, to)")).isTrue();
         assertThat(st.contains("StatementRefundRules.balance(CreditNoteRules.net(totalPatientPortion, credited), totalPaid, handedBack)")).isTrue();
-        String pdf = read("ClinicStatementOfAccountPdfService.java");
+        String pdf = read("ClinicRecordPages.java");
         assertThat(pdf.contains("\"Less money handed back\"")).isTrue();
-        assertThat(pdf.contains("StatementRefundRules.note(StatementRefundRules.total(lines), counted)")).isTrue();
+        assertThat(pdf.contains("StatementRefundRules.note(StatementRefundRules.total(handedBack), s.handedBack())")).isTrue();
     }
 
     @Test void thePartsTableIsAppendOnlyAndRefundsBeforeItAreNotCounted() throws Exception {

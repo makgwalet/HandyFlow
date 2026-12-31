@@ -79,20 +79,16 @@ class StatementRefundRulesTest {
 
     @Test
     void theStatementListsRefundsAfterThePaymentsAndTakesOffOnlyWhatCounts() throws Exception {
+        var d = ClinicRecordPages.statement(za.co.handyflow.platform.shared.document.DocumentBranding.of("x", null, null, null, false), "x", ClinicSamples.statement(2),
+                List.of(new StatementRefundRules.Line(LocalDate.of(2026, 11, 2), new BigDecimal("50.00"))), LocalDate.of(2026, 12, 31));
+        String text = d.blocks().toString();
+        assertThat(text.indexOf("PAYMENTS RECEIVED") > 0 && text.indexOf("HANDED BACK TO YOU") > text.indexOf("PAYMENTS RECEIVED")).isTrue();
+        assertThat(text.contains(StatementRefundRules.note(new BigDecimal("50.00"), new BigDecimal("50.00")))).isTrue();
+        assertThat(text.indexOf("Less money handed back") > text.indexOf("Total paid") && text.indexOf("Less money handed back") < text.indexOf("Balance owing")).isTrue();
+        var none = ClinicRecordPages.statement(za.co.handyflow.platform.shared.document.DocumentBranding.of("x", null, null, null, false), "x", ClinicSamples.statement(2), List.of(), LocalDate.of(2026, 12, 31));
+        assertThat(none.blocks().toString().contains("HANDED BACK TO YOU")).isFalse();
         String s = read("ClinicStatementOfAccountPdfService.java");
-        int pay = s.indexOf("addPaymentsTable(document, statement, bold, regular);");
-        int back = s.indexOf("addHandedBack(document, StatementRefundRules.inPeriod(refundService.forPatient(tenantId, patientId), from, to), statement.handedBack(), bold, regular);");
-        assertThat(pay > 0 && back > pay).isTrue();
-        String m = s.substring(s.indexOf("private void addHandedBack("), s.indexOf("private void addTotalRow("));
-        assertThat(m.contains("if (lines.isEmpty()) return;")).isTrue();
-        assertThat(m.contains("StatementRefundRules.note(StatementRefundRules.total(lines), counted)")).isTrue();
-        assertThat(m.contains("reason")).isFalse();
-        assertThat(m.contains("totalPaid")).isFalse();
-        assertThat(m.contains("balance")).isFalse();
-        String totals = s.substring(s.indexOf("addTotalRow(totals, \"Total patient portion\""), s.indexOf("doc.add(totals);"));
-        assertThat(totals.contains("s.totalPaid()") && totals.contains("s.balance()")).isTrue();
-        assertThat(totals.contains("if (s.handedBack() != null && s.handedBack().signum() > 0) addTotalRow(totals, \"Less money handed back\", \"- \" + zar(s.handedBack()), regular);")).isTrue();
-        assertThat(totals.indexOf("Less money handed back") > totals.indexOf("Total paid") && totals.indexOf("Less money handed back") < totals.indexOf("Balance owing")).isTrue();
+        assertThat(s.contains("StatementRefundRules.inPeriod(refundService.forPatient(tenantId, patientId), from, to)")).isTrue();
     }
 
     private static ClinicPatientRefundService.Counted c(String instant, String amount) { return new ClinicPatientRefundService.Counted(UUID.randomUUID(), Instant.parse(instant), new BigDecimal(amount)); }

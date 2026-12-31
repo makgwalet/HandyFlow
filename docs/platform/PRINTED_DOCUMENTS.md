@@ -1,10 +1,10 @@
 # Printed documents: from iText to the shared templates
 
-iText 7 has the AGPL licence: a business that offers software over a network must publish its own source code or buy a licence. HandyFlow does neither, so iText goes. The shared engine is Thymeleaf (fills a template) and OpenHTMLtoPDF on PDFBox (prints it), free to use as a library (LGPL and Apache).
+iText 7 has the AGPL licence: a business that offers software over a network must publish its own source code or buy a licence. HandyFlow does neither, so iText is gone. The shared engine is Thymeleaf (fills a template) and OpenHTMLtoPDF on PDFBox (prints it), free to use as a library (LGPL and Apache).
 
 ## The fifteen documents
 
-| Name for the setting | Document | Class with the old drawing code | Who approves |
+| Name in the tests | Document | Class that used iText | Who approved |
 |---|---|---|---|
 | `clinic-medical-certificate` | Medical certificate | `ITextDocumentRenderer` | practitioner, then owner |
 | `clinic-referral` | Referral letter | `ITextDocumentRenderer` | practitioner, then owner |
@@ -24,11 +24,9 @@ iText 7 has the AGPL licence: a business that offers software over a network mus
 
 Security printed nothing with iText any more: `SecurityPdfBrandingHelper` was not used and is deleted. Capture only reads PDFs; it now reads them with PDFBox.
 
-## The switch
+## The switch (removed)
 
-`DOCUMENTS_NEW_LOOK` (setting `app.documents.new-look`) lists the approved ones, for example `clinic-referral,event-ticket`, or `all`. Empty means every document as before. A name that does not exist stops the start with the list of names. It is read at the start, so a change needs a restart.
-
-To undo one document: take its name out and restart. An issued clinical document is stored when it is issued and always read back from the store, so an old one never changes its look. The store also records which renderer made it.
+While the documents waited for approval each had its own switch, `DOCUMENTS_NEW_LOOK`. It is gone with the old drawing code; take it out of `.env`. An issued clinical document is stored when it is issued and always read back from the store, so an old one never changes its look.
 
 ## What changed
 
@@ -63,6 +61,6 @@ Two things to know when changing a template. `band`, `bor`, `shl` and the like a
 
 Measured on a development container, real engine, first page to last: statement of 107 pages 3.1 s, claim record of 123 pages 3.4 s, POPIA export of 101 pages 2.6 s; iText took 1.1 to 1.6 s. With 256 MB of memory it still works and takes twice as long.
 
-## The last step
+## iText cannot come back
 
-When all fifteen are approved, the patch `itext-removed` deletes the old drawing code, the switch and `itext7-core`, and adds the build rule that refuses `com.itextpdf`. `mvn dependency:tree` then shows no iText. After it, undo is the previous release, not the switch.
+`itext7-core` is out of `pom.xml`. The Maven enforcer rule `no-itext` stops the build when `com.itextpdf` appears, also when another library brings it, and `NoITextTest` stops an import. Check: `mvn dependency:tree -Dincludes=com.itextpdf` lists nothing.

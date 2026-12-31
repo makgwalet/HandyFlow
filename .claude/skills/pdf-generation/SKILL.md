@@ -21,7 +21,7 @@ larger. Before writing a line of PDF code:
 
 ## Library: the shared HTML engine. Never iText, no new OpenPDF
 
-iText 7 is AGPL and must not come back; the build refuses it once the last old document is approved (`docs/platform/PRINTED_DOCUMENTS.md`). OpenPDF
+iText 7 is AGPL and must not come back; the build refuses it (`docs/platform/PRINTED_DOCUMENTS.md`). OpenPDF
 (`com.lowagie.text.*`) draws some older documents and is being replaced module by module: do not start new work with it.
 
 New documents go through `za.co.handyflow.platform.shared.document.DocumentRenderer` (Thymeleaf + OpenHTMLtoPDF):

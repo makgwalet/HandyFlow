@@ -131,7 +131,7 @@ public class ClinicClinicalDocumentService {
         boolean ok = signed(s.visit());
         Built b = ClinicalDocumentRules.prescription(head.letterhead(), person(s.patient()), prescriber, visitDate(s.visit()), lines, ok,
                 LocalDate.now(AppointmentRules.CLINIC_ZONE));
-        if (!ok) return draft("PRESCRIPTION", b);
+        if (!ok) return draft(b);
         return issueOnce("PRESCRIPTION", consultationId.toString(), t, s, head, b, by, IssueOnceRules.WhenChanged.ASK_FOR_REASON, reissueReason);
     }
 
@@ -157,7 +157,7 @@ public class ClinicClinicalDocumentService {
         Built b = ClinicalDocumentRules.visitSummary(head.letterhead(), person(s.patient()), s.doctor() == null ? null : s.doctor().getFullName(),
                 visitDate(c), vitals, c.getChiefComplaint(), c.getDiagnosis(), c.getIcd10Codes(), c.getTreatmentPlan(), c.getFollowUpDays(),
                 addenda, ok, LocalDate.now(AppointmentRules.CLINIC_ZONE));
-        if (!ok) return draft("MEDICAL_REPORT", b);
+        if (!ok) return draft(b);
         return issueOnce("MEDICAL_REPORT", consultationId.toString(), t, s, head, b, by, IssueOnceRules.WhenChanged.SUPERSEDE, null);
     }
 
@@ -175,34 +175,31 @@ public class ClinicClinicalDocumentService {
                 event.getCreatedAt() == null ? null : when.format(event.getCreatedAt()), event.getNotes());
         Built b = ClinicalDocumentRules.consentRecord(head.letterhead(), person(p), fact, LocalDate.now(AppointmentRules.CLINIC_ZONE));
         DocumentModel m = b.model();
-        DocumentRenderer r = renderer.forType("CONSENT_FORM");
         return issued.issueOnce(t.getValue(), "CONSENT_FORM", consentEventId.toString(), patientId, null, head.id(),
-                head.letterhead().name() == null ? "" : head.letterhead().name(), r.name(), b.snapshot(), by,
-                IssueOnceRules.WhenChanged.SUPERSEDE, null, stamp -> r.render(ClinicLetterPdfService.withStamp(m, stamp)));
+                head.letterhead().name() == null ? "" : head.letterhead().name(), renderer.name(), b.snapshot(), by,
+                IssueOnceRules.WhenChanged.SUPERSEDE, null, stamp -> renderer.render(ClinicLetterPdfService.withStamp(m, stamp)));
     }
 
     private static String unit(java.math.BigDecimal v, String unit) { return v == null ? null : v.toPlainString() + unit; }
 
     /** An unsigned visit's copy: rendered, never numbered, never kept. */
-    private Issued draft(String type, Built b) {
+    private Issued draft(Built b) {
         DocumentModel m = b.model();
-        return new Issued(null, null, renderer.forType(type).render(new DocumentModel(m.title(), m.letterhead(), m.blocks(), "Not issued: the visit is not signed", true)));
+        return new Issued(null, null, renderer.render(new DocumentModel(m.title(), m.letterhead(), m.blocks(), "Not issued: the visit is not signed", true)));
     }
 
     private Issued issueOnce(String type, String sourceRef, TenantId t, Source s, ClinicLetterheadService.Resolved head, Built b, UUID by,
                              IssueOnceRules.WhenChanged policy, String reissueReason) {
         DocumentModel m = b.model();
-        DocumentRenderer r = renderer.forType(type);
         return issued.issueOnce(t.getValue(), type, sourceRef, s.patient().getId(), s.visit().getId(), head.id(),
-                head.letterhead().name() == null ? "" : head.letterhead().name(), r.name(), b.snapshot(), by, policy, reissueReason,
-                stamp -> r.render(ClinicLetterPdfService.withStamp(m, stamp)));
+                head.letterhead().name() == null ? "" : head.letterhead().name(), renderer.name(), b.snapshot(), by, policy, reissueReason,
+                stamp -> renderer.render(ClinicLetterPdfService.withStamp(m, stamp)));
     }
 
     private Issued issue(String type, TenantId t, Source s, ClinicLetterheadService.Resolved head, Built b, UUID by) {
         DocumentModel m = b.model();
-        DocumentRenderer r = renderer.forType(type);
         return issued.issue(t.getValue(), type, s.patient().getId(), s.visit().getId(), null, head.id(),
-                head.letterhead().name() == null ? "" : head.letterhead().name(), r.name(), b.snapshot(), by,
-                stamp -> r.render(ClinicLetterPdfService.withStamp(m, stamp)));
+                head.letterhead().name() == null ? "" : head.letterhead().name(), renderer.name(), b.snapshot(), by,
+                stamp -> renderer.render(ClinicLetterPdfService.withStamp(m, stamp)));
     }
 }

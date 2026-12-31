@@ -96,8 +96,8 @@ class CreditNoteRulesTest {
         assertThat(read("application/internal/ClinicPatientReceivableService.java").contains("- COALESCE((SELECT SUM(k.amount) FROM clinic_credit_notes k WHERE k.tenant_id = c.tenant_id AND k.claim_id = c.id), 0) AS owed")).isTrue();
         String st = read("application/internal/ClinicStatementOfAccountService.java");
         assertThat(st.contains("creditNotes.creditedForPatient(tenantId.getValue(), patientId)") && st.contains("CreditNoteRules.net(totalPatientPortion, credited)")).isTrue();
-        assertThat(read("application/internal/ClinicStatementOfAccountPdfService.java").contains("\"Less credit notes\"")).isTrue();
-        assertThat(read("application/internal/ClinicStatementOfAccountPdfService.java").contains("PCN")).isFalse(); // no reason or number is printed
+        assertThat(read("application/internal/ClinicRecordPages.java").contains("\"Less credit notes\"")).isTrue();
+        assertThat(read("application/internal/ClinicRecordPages.java").contains("PCN")).isFalse(); // no reason or number is printed
     }
 
     @Test void theRightIsGrantedOnlyToTheAdministratorTierAndNoneOfTheOthers() throws Exception {
@@ -119,10 +119,11 @@ class CreditNoteRulesTest {
         assertThat(c.contains("creditNotePdf.generate(TenantContext.getTenantIdAsObject(), patientId, id)")).isTrue();
         String p = read("application/internal/ClinicCreditNotePdfService.java");
         assertThat(p.contains("if (!note.patientId().equals(patientId)) throw new ResourceNotFoundException(\"Credit note\"")).isTrue();
-        assertThat(p.contains("note.reason()")).isFalse();
-        String low = p.toLowerCase();
+        String page = ClinicRecordPages.creditNote(za.co.handyflow.platform.shared.document.DocumentBranding.of("x", null, null, null, false), "x", ClinicSamples.creditNote(), ClinicSamples.patient(), ClinicSamples.claim(1)).blocks().toString();
+        assertThat(page.contains(ClinicSamples.creditNote().reason())).isFalse();
+        String low = page.toLowerCase();
         for (String w : new String[]{"vat", "tax", "sars", "legal", "popia", "compliant"}) assertThat(java.util.regex.Pattern.compile("\\b" + w + "\\b").matcher(low).find()).as(w).isFalse();
-        assertThat(p.contains("note.label()") && p.contains("note.amount()")).isTrue();
+        assertThat(page.contains("PCN-0007") && page.contains("R 1,250.00")).isTrue();
         String svc = read("application/internal/ClinicCreditNoteService.java");
         assertThat(svc.contains("FROM clinic_credit_notes WHERE tenant_id = ? AND id = ?")).isTrue();
     }

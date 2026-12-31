@@ -181,9 +181,6 @@ app:
         enabled: true
         cron: "0 40 2 * * *"         # Africa/Johannesburg
         batch-size: 1000             # files re-hashed per night, checked longest ago first
-    # Which documents print in the new look: names from docs/platform/PRINTED_DOCUMENTS.md with commas, or all. A name that is not a document stops
-    # the start. Empty = every document as before. Add a name only after its sample is approved (clinical papers: by a practitioner).
-    new-look: ${DOCUMENTS_NEW_LOOK:}
 
 
 # ==================== ACTUATOR ====================
