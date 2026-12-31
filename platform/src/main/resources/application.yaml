@@ -251,12 +251,6 @@ handyflow:
   # WAREHOUSE_STORAGE=STANDARD,COLLECTIONS_COMMISSION=STANDARD,TRAINING=EXEMPT. Empty: those invoices are made as before.
   vat:
     treatments: ${VAT_TREATMENTS:}
-  # Payments on invoices of modules that bill their own clients (docs/platform/INVOICE_PAYMENTS.md).
-  payments:
-    # The modules whose NEW payments are posted to the ledger: bookkeeping, trainingprovider, warehousing. Empty: none, as before.
-    post-modules: ${PAYMENTS_POST_MODULES:}
-    # A reversal of more than this many rand waits for a second person. 0: every reversal does.
-    reversal-second-person-above: ${PAYMENTS_REVERSAL_SECOND_PERSON_ABOVE:0}
   # Accounts Payable (docs/ap/PAYMENT_CONTROLS.md).
   ap:
     # The day from which the stricter payment checks are on for every company, for example 2027-01-18. Empty: only for companies that switched them on.
@@ -286,6 +280,11 @@ handyflow:
     paystack:
       secret-key: ${PAYSTACK_SECRET_KEY:}
       webhook-secrets: ${PAYSTACK_WEBHOOK_SECRETS:}
+    # Payments on invoices of modules that bill their own clients (docs/platform/INVOICE_PAYMENTS.md): the modules whose NEW payments are posted
+    # to the ledger: bookkeeping, trainingprovider, warehousing. Empty: none, as before.
+    post-modules: ${PAYMENTS_POST_MODULES:}
+    # A reversal of more than this many rand waits for a second person. 0: every reversal does.
+    reversal-second-person-above: ${PAYMENTS_REVERSAL_SECOND_PERSON_ABOVE:0}
   # First platform admin, created at start-up only when no active admin exists. See docs/platform/ADMIN_SIGN_IN.md. Remove the password afterwards.
   admin:
     bootstrap:
