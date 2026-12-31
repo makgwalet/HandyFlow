@@ -165,6 +165,7 @@ public class ApRecurringBillService {
                     t.getId(), possibleDuplicates.get(0).getId());
         }
 
+        ApBillNumbers.requireFree(billRepo, t.getTenantId(), t.getSupplierName(), billNumber, null);
         ApBill bill = ApBill.create(
                 t.getTenantId(), t.getSupplierId(), t.getSupplierName(),
                 billNumber, t.getNextDueDate().minusDays(t.getLeadDays()), t.getNextDueDate(),
@@ -233,6 +234,7 @@ public class ApRecurringBillService {
                 b.getFirstApprovedBy(), b.getFirstApprovedAt(),
                 b.getPaidAt(), b.getCreatedAt(), null, b.getRejectionReason(),
                 b.getPaidAmount(), b.getCreditedAmount(), b.getBalance(),
-                b.getProjectId(), b.getProjectBudgetLineId());
+                b.getProjectId(), b.getProjectBudgetLineId(),
+                b.getCancelReason(), b.isCancelWaiting(), b.getCancelAskedBy(), b.getCancelAskedAt(), b.getCancelledAt(), b.getCancelJournalId());
     }
 }

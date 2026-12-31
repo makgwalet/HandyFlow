@@ -450,6 +450,64 @@ public class AccountingService {
                 .map(AccBankAccount::getAccountId);
     }
 
+    /** See {@code AccountingFacade.reverseOnce}. A system journal: the check by a second person happened in the module that asks for it. */
+    @Transactional
+    public JournalEntryResponse reverseOnce(TenantId tenantId, UUID journalId, String sourceKey, String description, UUID by) {
+        String key = za.co.handyflow.platform.accounting.application.PostingKeys.check(sourceKey);
+        Map<UUID, AccAccount> accountMap = accountRepo.findAllIncludingInactive(tenantId).stream().collect(Collectors.toMap(AccAccount::getId, a -> a));
+        AccJournalEntry already = journalRepo.findLiveBySourceKey(tenantId, key).orElse(null);
+        if (already != null) return toJournalResponse(already, accountMap);
+
+        AccJournalEntry original = journalRepo.findActiveById(tenantId, journalId).orElseThrow(() -> new ResourceNotFoundException("JournalEntry", journalId.toString()));
+        AccJournalEntry other = journalRepo.findReversalOf(tenantId, journalId).orElse(null);
+        if (other != null && "REVERSED".equals(original.getStatus())) {
+            log.info("Entry={} was already reversed by={} tenant={}: nothing posted for source={}", original.getEntryNumber(), other.getEntryNumber(), tenantId, key);
+            return toJournalResponse(other, accountMap);
+        }
+        if (other != null)
+            throw new HandyFlowException("Reversal " + other.getEntryNumber() + " of journal " + original.getEntryNumber() + " is waiting under Accounting, Journal entries. Post or discard it first",
+                    HttpStatus.CONFLICT, "REVERSAL_WAITING");
+        if (!"POSTED".equals(original.getStatus()))
+            throw new HandyFlowException("Journal " + original.getEntryNumber() + " is not posted, so it cannot be reversed", HttpStatus.CONFLICT, "JOURNAL_NOT_POSTED");
+
+        LocalDate today = today(tenantId), date = original.getEntryDate().isAfter(today) ? original.getEntryDate() : today;
+        periodLock.requireOpen(tenantId, date);
+        AccJournalEntry reversal = AccJournalEntry.create(tenantId, numberGen.next(tenantId, date), date, description, "REV-" + original.getEntryNumber(), "ADJUSTMENT", null);
+        reversal.markAsReversalOf(original.getId());
+        reversal.markSource(key);
+        journalRepo.save(reversal);
+        mirrorLines(tenantId, original, reversal);
+        journalRepo.save(reversal);
+        return doPost(tenantId, reversal, by);
+    }
+
+    /** True when a VAT period that covers the day has been closed or submitted. */
+    @Transactional(readOnly = true)
+    public boolean vatDeclared(TenantId tenantId, LocalDate day) {
+        return vatPeriodRepo.findAll(tenantId).stream().anyMatch(p -> p.getPeriodStart() != null && p.getPeriodEnd() != null
+                && !day.isBefore(p.getPeriodStart()) && !day.isAfter(p.getPeriodEnd()) && !"OPEN".equals(p.getStatus()));
+    }
+
+    /** Every line of the original on the reversal, with debit and credit swapped and the same cost centre. */
+    private static void mirrorLines(TenantId tenantId, AccJournalEntry original, AccJournalEntry reversal) {
+        int i = 0;
+        for (AccJournalLine origLine : original.getLines()) {
+            AccJournalLine reversalLine;
+            if (origLine.getDebitAmount().compareTo(BigDecimal.ZERO) > 0) {
+                reversalLine = AccJournalLine.credit(tenantId.getValue(), reversal.getId(),
+                        origLine.getAccountId(), origLine.getDebitAmount(),
+                        "Reversal: " + origLine.getDescription(), i);
+            } else {
+                reversalLine = AccJournalLine.debit(tenantId.getValue(), reversal.getId(),
+                        origLine.getAccountId(), origLine.getCreditAmount(),
+                        "Reversal: " + origLine.getDescription(), i);
+            }
+            reversalLine.withCostCentre(origLine.getCostCentreId());
+            reversal.addLine(reversalLine);
+            i++;
+        }
+    }
+
     /**
      * Drafts the reversal of a posted journal (finance patch F2). Before this, the reversal was posted at once by whoever
      * clicked Reverse; now it is a draft made by {@code requestedBy} that a different person posts, and the original is
@@ -475,22 +533,7 @@ public class AccountingService {
         reversal.markAsReversalOf(original.getId());
         journalRepo.save(reversal);
 
-        int i = 0;
-        for (AccJournalLine origLine : original.getLines()) {
-            AccJournalLine reversalLine;
-            if (origLine.getDebitAmount().compareTo(BigDecimal.ZERO) > 0) {
-                reversalLine = AccJournalLine.credit(tenantId.getValue(), reversal.getId(),
-                        origLine.getAccountId(), origLine.getDebitAmount(),
-                        "Reversal: " + origLine.getDescription(), i);
-            } else {
-                reversalLine = AccJournalLine.debit(tenantId.getValue(), reversal.getId(),
-                        origLine.getAccountId(), origLine.getCreditAmount(),
-                        "Reversal: " + origLine.getDescription(), i);
-            }
-            reversalLine.withCostCentre(origLine.getCostCentreId());
-            reversal.addLine(reversalLine);
-            i++;
-        }
+        mirrorLines(tenantId, original, reversal);
         journalRepo.save(reversal);
 
         log.info("Drafted reversal={} of entry={} by={}", reversalNumber, original.getEntryNumber(), requestedBy);

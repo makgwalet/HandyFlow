@@ -130,11 +130,7 @@ public class ApService {
 
     @Transactional
     public BillResponse createBill(TenantId tenantId, UUID createdBy, CreateBillRequest req) {
-        if (billRepo.existsByTenantIdAndBillNumber(tenantId, req.billNumber())) {
-            throw new HandyFlowException(
-                    "Bill number '" + req.billNumber() + "' already exists",
-                    HttpStatus.BAD_REQUEST, "DUPLICATE_BILL");
-        }
+        ApBillNumbers.requireFree(billRepo, tenantId, req.supplierName(), req.billNumber(), null);
 
         // Possible-duplicate WARNING (not a block) — same supplier, same
         // total amount, within a tight date window. See
@@ -168,7 +164,11 @@ public class ApService {
             bill.assignProject(req.projectId(), req.projectBudgetLineId());
         }
 
-        billRepo.save(bill);
+        try { billRepo.saveAndFlush(bill); }
+        catch (org.springframework.dao.DataIntegrityViolationException e) {   // somebody captured the same bill a moment ago
+            if (String.valueOf(e.getMessage()).contains("uq_ap_bills_supplier_number")) throw ApBillNumbers.taken(req.supplierName(), req.billNumber(), null);
+            throw e;
+        }
         log.info("Created AP bill={} supplier={} amount={}", bill.getId(),
                 req.supplierName(), req.amount());
 
@@ -190,6 +190,7 @@ public class ApService {
             throw new HandyFlowException("Only DRAFT or REJECTED bills can be edited",
                     HttpStatus.BAD_REQUEST, "BILL_NOT_EDITABLE");
         }
+        ApBillNumbers.requireFree(billRepo, tenantId, req.supplierName() != null ? req.supplierName() : bill.getSupplierName(), req.billNumber() != null ? req.billNumber() : bill.getBillNumber(), id);
         // Use reflection-free approach via JPQL update or direct field access
         // Since domain model has no setters, use a new create pattern isn't ideal
         // Instead use JDBC for the update on draft bills
@@ -243,6 +244,7 @@ public class ApService {
     @Transactional
     public BillResponse approveBill(TenantId tenantId, UUID id, UUID approvedBy) {
         ApBill bill = findBill(tenantId, id);
+        if ("CANCELLED".equals(bill.getStatus())) throw new HandyFlowException("Bill " + bill.getBillNumber() + " is cancelled", HttpStatus.CONFLICT, "BILL_CANCELLED");
         duties.require(tenantId, ApDutyRules.Duty.APPROVE_OWN_BILL, "AP_APPROVE", bill.getCreatedBy(), approvedBy,
                 "bill=" + bill.getBillNumber());
         if ("SECOND_APPROVAL".equals(bill.getStatus())) {
@@ -349,6 +351,10 @@ public class ApService {
                 || "OVERDUE".equals(bill.getStatus())) {
             return; // already completed by the other call path
         }
+        if ("CANCELLED".equals(bill.getStatus())) {
+            log.info("[AP] Bill={} was cancelled while its approval waited in the Approvals inbox: nothing is posted", billId);
+            return;
+        }
         String expenseAccount = CATEGORY_ACCOUNT.getOrDefault(bill.getCategory(), "5100");
         UUID journalId = postApprovalJournal(tenantId, bill, expenseAccount);
         bill.approve(journalId);
@@ -411,7 +417,8 @@ public class ApService {
      */
     @Transactional
     public BillResponse payBill(TenantId tenantId, UUID id, PayBillRequest req, UUID paidBy) {
-        ApBill bill = findBill(tenantId, id);
+        ApBill bill = findBillForChange(tenantId, id);
+        requireNotBeingCancelled(bill);
         duties.require(tenantId, ApDutyRules.Duty.PAY_OWN_BILL, "AP_PAY", bill.getCreatedBy(), paidBy,
                 "bill=" + bill.getBillNumber());
         if (!ApPaymentRules.payable(bill.getStatus())) {
@@ -452,22 +459,107 @@ public class ApService {
                 .toList();
     }
 
+    // ── Cancelling ────────────────────────────────────────────────────────────
+
+    static final int MIN_CANCEL_REASON = 5, MAX_CANCEL_REASON = 500;
+
+    /**
+     * Cancels a bill that is not approved yet. For an approved bill this only asks: it is in the ledger, so a second person has to agree with
+     * {@link #confirmCancel} before anything changes. Meanwhile the bill is neither paid nor put in a batch.
+     */
     @Transactional
-    public BillResponse cancelBill(TenantId tenantId, UUID id) {
-        ApBill bill = findBill(tenantId, id);
-        if ("PAID".equals(bill.getStatus())) {
-            throw new HandyFlowException("Paid bills cannot be cancelled",
-                    HttpStatus.BAD_REQUEST, "BILL_PAID");
+    public BillResponse cancelBill(TenantId tenantId, UUID id, String reason, UUID by) {
+        ApBill bill = findBillForChange(tenantId, id);
+        String why = reason == null ? "" : reason.trim();
+        if (why.length() < MIN_CANCEL_REASON || why.length() > MAX_CANCEL_REASON)
+            throw new HandyFlowException("Say why the bill is cancelled (" + MIN_CANCEL_REASON + " to " + MAX_CANCEL_REASON + " characters)", HttpStatus.BAD_REQUEST, "CANCEL_REASON_REQUIRED");
+        requireCancellable(tenantId, bill);
+        if (!approved(bill)) {
+            bill.cancel(by, why, null);
+            billRepo.save(bill);
+            log.info("[AP] Bill={} cancelled before approval by={}", bill.getBillNumber(), by);
+            return toBillResponse(bill);
         }
-        if (ApPaymentRules.money(bill.getPaidAmount()).signum() > 0 || ApPaymentRules.money(bill.getCreditedAmount()).signum() > 0) {
-            throw new HandyFlowException("A bill that has been part paid or credited cannot be cancelled",
-                    HttpStatus.BAD_REQUEST, "BILL_PART_SETTLED");
-        }
-        boolean wasApproved = bill.getJournalEntryId() != null;
-        bill.cancel();
+        if (bill.isCancelWaiting())
+            throw new HandyFlowException("Somebody already asked to cancel this bill. A second person has to agree", HttpStatus.CONFLICT, "CANCEL_WAITING");
+        bill.askToCancel(by, why);
         billRepo.save(bill);
-        if (wasApproved) postToProject(tenantId, bill, bill.getAmount().negate(), "cancelled");
+        notifyCancelWaiting(tenantId, bill);
+        log.info("[AP] Cancelling approved bill={} asked by={}", bill.getBillNumber(), by);
         return toBillResponse(bill);
+    }
+
+    /** The second person agrees: the approval journal is reversed, the project gets its cost back, and the bill is cancelled, all together or not at all. */
+    @Transactional
+    public BillResponse confirmCancel(TenantId tenantId, UUID id, UUID by) {
+        ApBill bill = findBillForChange(tenantId, id);
+        requireCancellable(tenantId, bill);
+        if (!bill.isCancelWaiting()) throw new HandyFlowException("Nobody asked to cancel this bill", HttpStatus.CONFLICT, "CANCEL_NOT_ASKED");
+        duties.require(tenantId, ApDutyRules.Duty.CONFIRM_OWN_CANCELLATION, "AP_APPROVE", "AP_MANAGE", bill.getCancelAskedBy(), by, "bill=" + bill.getBillNumber());
+        UUID reversal = bill.getJournalEntryId() == null ? null
+                : accountingFacade.reverseOnce(tenantId, bill.getJournalEntryId(), PostingKeys.of("ap", "bill-cancelled", bill.getId()),
+                        "AP bill cancelled: " + bill.getBillNumber() + " — " + bill.getSupplierName() + ": " + bill.getCancelReason(), by).id();
+        bill.cancel(by, bill.getCancelReason(), reversal);
+        billRepo.save(bill);
+        postToProject(tenantId, bill, bill.getAmount().negate(), "cancelled");
+        log.info("[AP] Cancelled approved bill={} asked by={} agreed by={} reversal journal={}", bill.getBillNumber(), bill.getCancelAskedBy(), by, reversal);
+        return toBillResponse(bill);
+    }
+
+    /** The bill is not cancelled after all, and can be paid again. */
+    @Transactional
+    public BillResponse keepBill(TenantId tenantId, UUID id, UUID by) {
+        ApBill bill = findBillForChange(tenantId, id);
+        if (!bill.isCancelWaiting()) throw new HandyFlowException("Nobody asked to cancel this bill", HttpStatus.CONFLICT, "CANCEL_NOT_ASKED");
+        log.info("[AP] Bill={} is kept: by={}, asked by={}, reason={}", bill.getBillNumber(), by, bill.getCancelAskedBy(), bill.getCancelReason());
+        bill.keepAfterAll();
+        billRepo.save(bill);
+        return toBillResponse(bill);
+    }
+
+    /** Approved, so it counts: in the ledger, or only here when the company has no Accounting. */
+    private static boolean approved(ApBill bill) { return bill.getJournalEntryId() != null || ApPaymentRules.payable(bill.getStatus()); }
+
+    /** Asked when somebody wants to cancel and again when the second person agrees, because a payment or a credit note may have come in between. */
+    private void requireCancellable(TenantId tenantId, ApBill bill) {
+        String no = "Bill " + bill.getBillNumber();
+        if ("CANCELLED".equals(bill.getStatus())) throw new HandyFlowException(no + " is already cancelled", HttpStatus.CONFLICT, "BILL_CANCELLED");
+        if ("PAID".equals(bill.getStatus())) throw new HandyFlowException(no + " is paid and cannot be cancelled. Capture the supplier's credit note instead", HttpStatus.BAD_REQUEST, "BILL_PAID");
+        if (ApPaymentRules.money(bill.getPaidAmount()).signum() > 0 || ApPaymentRules.money(bill.getCreditedAmount()).signum() > 0)
+            throw new HandyFlowException(no + " has been part paid or credited and cannot be cancelled. Capture a credit note for the rest instead", HttpStatus.BAD_REQUEST, "BILL_PART_SETTLED");
+        List<String> batches = batchItemRepo.findOpenBatchesOf(bill.getId());
+        if (!batches.isEmpty()) throw new HandyFlowException(no + " is in payment batch " + batches.get(0) + ". Cancel that batch first", HttpStatus.CONFLICT, "BILL_IN_BATCH");
+        Integer credits = jdbc.queryForObject("SELECT count(*) FROM ap_credit_notes WHERE tenant_id = ? AND bill_id = ? AND status <> 'REJECTED'", Integer.class, tenantId.getValue(), bill.getId());
+        if (credits != null && credits > 0)
+            throw new HandyFlowException(no + " has a supplier credit note. Reject that first if it is still waiting, or credit the rest of the bill instead", HttpStatus.CONFLICT, "BILL_HAS_CREDIT");
+        // The input VAT was claimed in a return that is closed. Until the owner decides otherwise it is corrected with the supplier's credit note, which puts it right in an open period.
+        if (approved(bill) && bill.getJournalEntryId() != null && ApPaymentRules.money(bill.getVatAmount()).signum() > 0 && accountingFacade.vatDeclared(tenantId, bill.getBillDate()))
+            throw new HandyFlowException("The VAT of bill " + bill.getBillNumber() + " is in a VAT period that is closed, so it cannot be cancelled. Capture the supplier's credit note instead",
+                    HttpStatus.CONFLICT, "BILL_VAT_DECLARED");
+    }
+
+    private static void requireNotBeingCancelled(ApBill bill) {
+        if (bill.isCancelWaiting())
+            throw new HandyFlowException("Somebody asked to cancel bill " + bill.getBillNumber() + ". Agree to that, or keep the bill, before paying it", HttpStatus.CONFLICT, "CANCEL_WAITING");
+    }
+
+    private ApBill findBillForChange(TenantId tenantId, UUID id) {
+        return billRepo.findForChange(id, tenantId).orElseThrow(() -> new ResourceNotFoundException("Bill", id.toString()));
+    }
+
+    private void notifyCancelWaiting(TenantId tenantId, ApBill bill) {
+        List<Recipient> recipients = tenantAdminRecipients.resolveTenantAdmins(tenantId);
+        if (recipients.isEmpty()) return;
+        notificationService.send(NotificationRequest.builder()
+                .tenantId(tenantId)
+                .type(NotificationType.BILL_PENDING_APPROVAL)
+                .title("Cancel a bill? " + bill.getSupplierName())
+                .message("Somebody asked to cancel approved bill " + bill.getBillNumber() + " (R " + bill.getTotalAmount() + "): " + bill.getCancelReason() + ". A second person has to agree.")
+                .actionUrl("/ap/bills/" + bill.getId())
+                .sourceModule("ap")
+                .sourceEntityId(bill.getId().toString())
+                .recipients(recipients)
+                .build());
     }
 
     // ── Evidence upload ───────────────────────────────────────────────────────
@@ -584,6 +676,8 @@ public class ApService {
 
     @Transactional
     public BatchResponse createBatch(TenantId tenantId, UUID createdBy, CreateBatchRequest req) {
+        // One batch of a company at a time: the next number is the highest plus one, and a bill goes to whoever came first.
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtext(?))::text", String.class, "ap-batch:" + tenantId.getValue());
         // Generate batch number: EFT-0001, EFT-0002, ...
         int seq = batchRepo.findMaxBatchSequence(tenantId) + 1;
         String batchNumber = "EFT-%04d".formatted(seq);
@@ -593,19 +687,21 @@ public class ApService {
         batchRepo.save(batch);
 
         // Add bills to batch
-        for (UUID billId : req.billIds()) {
-            ApBill bill = billRepo.findByIdAndTenantId(billId, tenantId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Bill", billId.toString()));
+        // Always in the same order, so that two people with the same bills wait for each other instead of blocking each other.
+        for (UUID billId : req.billIds().stream().distinct().sorted().toList()) {
+            ApBill bill = findBillForChange(tenantId, billId);
+            requireNotBeingCancelled(bill);
 
             if (!ApPaymentRules.payable(bill.getStatus()) || bill.getBalance().signum() <= 0) {
                 throw new HandyFlowException(
                         "Bill " + bill.getBillNumber() + " is not approved",
                         HttpStatus.BAD_REQUEST, "BILL_NOT_APPROVED");
             }
-            if (batchItemRepo.existsByBillId(billId)) {
+            List<String> holding = batchItemRepo.findOpenBatchesOf(billId);
+            if (!holding.isEmpty()) {
                 throw new HandyFlowException(
-                        "Bill " + bill.getBillNumber() + " is already in another batch",
-                        HttpStatus.BAD_REQUEST, "BILL_IN_BATCH");
+                        "Bill " + bill.getBillNumber() + " is already in batch " + holding.get(0),
+                        HttpStatus.CONFLICT, "BILL_IN_BATCH");
             }
 
             // Finance patch F10: the batch pays what the bill still owes, not what it was first for.
@@ -673,9 +769,13 @@ public class ApService {
             throw new HandyFlowException("Paid batches cannot be cancelled",
                     HttpStatus.BAD_REQUEST, "BATCH_PAID");
         }
-        // Release bills from batch
+        if ("CANCELLED".equals(batch.getStatus())) {
+            throw new HandyFlowException("Batch " + batch.getBatchNumber() + " is already cancelled",
+                    HttpStatus.CONFLICT, "BATCH_CANCELLED");
+        }
+        // Release bills from batch. The items stay, as the record of what was in it.
         batchItemRepo.findByBatchId(id).forEach(item ->
-                billRepo.findByIdAndTenantId(item.getBillId(), tenantId)
+                billRepo.findByIdAndTenantId(item.getBillId(), tenantId).filter(bill -> id.equals(bill.getBatchId()))
                         .ifPresent(bill -> { bill.removeFromBatch(); billRepo.save(bill); }));
         batch.cancel();
         batchRepo.save(batch);
@@ -1006,7 +1106,7 @@ public class ApService {
         if (bill.getProjectId() == null || bill.getProjectBudgetLineId() == null || projectCosting == null) return;
         projectCosting.postActual(tenantId, bill.getProjectId(), bill.getProjectBudgetLineId(), amountExVat,
                 "AP_BILL", bill.getBillNumber(), bill.getSupplierName() + " — " + bill.getDescription(),
-                "cancelled".equals(event) ? java.time.LocalDate.now() : bill.getBillDate(),
+                "cancelled".equals(event) ? today(tenantId) : bill.getBillDate(),
                 "AP-BILL:" + bill.getId() + ":" + event, null, "Accounts payable");
     }
 
@@ -1038,7 +1138,8 @@ public class ApService {
                 b.getPaidAt(), b.getCreatedAt(), possibleDuplicateWarning,
                 b.getRejectionReason(),
                 b.getPaidAmount(), b.getCreditedAmount(), b.getBalance(),
-                b.getProjectId(), b.getProjectBudgetLineId());
+                b.getProjectId(), b.getProjectBudgetLineId(),
+                b.getCancelReason(), b.isCancelWaiting(), b.getCancelAskedBy(), b.getCancelAskedAt(), b.getCancelledAt(), b.getCancelJournalId());
     }
 
     private BatchResponse toBatchResponse(ApEftBatch b, List<BillResponse> bills) {

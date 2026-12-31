@@ -25,6 +25,7 @@ public class SubcontractBillingImpl implements SubcontractBilling {
                                    LocalDate billDate, LocalDate dueDate, BigDecimal amountExVat, BigDecimal vatAmount,
                                    UUID projectId, UUID budgetLineId, UUID createdBy) {
         ApBill bill = bills.findBySource(tenantId, "SUBCONTRACT", sourceReference).orElseGet(() -> {
+            ApBillNumbers.requireFree(bills, tenantId, supplierName, billNumber, null);
             ApBill b = ApBill.createFromSource(tenantId, "SUBCONTRACT", "OTHER", supplierName, billNumber, billDate, dueDate,
                     amountExVat, vatAmount == null ? BigDecimal.ZERO : vatAmount, description, sourceReference, createdBy);
             b.assignProject(projectId, budgetLineId);

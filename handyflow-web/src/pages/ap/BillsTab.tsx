@@ -8,6 +8,7 @@ import CaptureFromFile from "../../components/capture/CaptureFromFile"
 import { billFields } from "../../components/capture/capture.logic"
 import { Plus, X, CheckCircle, XCircle, Search, Download, FileText, Upload, AlertTriangle, ChevronRight, DollarSign, Edit3, Paperclip, Loader2, Mail } from "lucide-react"
 import { fetchBankAccounts } from "../../api/bankAccounts"
+import { CancelBillModal, CancelWaiting, CancelledWithJournal } from "./CancelBill"
 interface Bill {
   id: string; supplierId: string | null; supplierName: string
   billNumber: string; billDate: string; dueDate: string
@@ -25,6 +26,7 @@ interface Bill {
   rejectionReason: string | null
   // Finance patch F10: balance = total - paid - credited
   paidAmount?: number; creditedAmount?: number; balance?: number
+  cancelReason?: string | null; cancelWaiting?: boolean; cancelAskedAt?: string | null; cancelledAt?: string | null
 }
 interface Payment { id: string; amount: number; paidOn: string; reference: string | null; batchId: string | null }
 
@@ -92,6 +94,7 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
   // Finance patch F6: approving and paying are separate permissions; the server also refuses your own bill.
   const canApprove = usePermission("AP_APPROVE")
   const canPay = usePermission("AP_PAY")
+  const apManage = usePermission("AP_MANAGE"), billingManage = usePermission("BILLING_MANAGE"), canManage = apManage || billingManage
   const [showCancel,  setShowCancel]  = useState(false)
   const [showPayModal, setShowPayModal] = useState(false)
   const [showPopUpload, setShowPopUpload] = useState(false)
@@ -192,9 +195,8 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
   })
 
   const cancelBill = useMutation({
-    mutationFn: () => apiClient.post(`/api/v1/ap/bills/${selected?.id}/cancel`),
-    onSuccess: (r: any) => { invalidate(); setShowCancel(false); setSelected(r.data?.data ?? r.data) },
-    onError: (e: any) => setError(e.response?.data?.message || "Cancel failed"),
+    mutationFn: ({ step, reason }: { step: "" | "/confirm" | "/keep"; reason?: string }) => apiClient.post(`/api/v1/ap/bills/${selected?.id}/cancel${step}`, reason === undefined ? undefined : { reason }),
+    onSuccess: (r: any) => { invalidate(); qc.invalidateQueries({ queryKey: ["ap-cancelled-with-journal"] }); setShowCancel(false); setSelected(r.data?.data ?? r.data) },
   })
 
   const uploadPop = useMutation({
@@ -263,6 +265,8 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
           </button>
         </div>
       )}
+
+      <CancelledWithJournal />
 
       {/* Toolbar */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
@@ -513,7 +517,7 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
                   <CheckCircle size={14} /> Give second approval
                 </button>
               )}
-              {canPay && PAYABLE.includes(selected.status) && !selected.batchId && (
+              {canPay && PAYABLE.includes(selected.status) && !selected.batchId && !selected.cancelWaiting && (
                 <button onClick={() => setShowPayModal(true)}
                   style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px", background: "var(--hf-info-soft)", color: "var(--hf-info-text)", border: "1.5px solid var(--hf-info-border)", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
                   <DollarSign size={14} /> {selected.status === "PARTIALLY_PAID" ? "Pay balance" : "Pay bill"}
@@ -524,8 +528,10 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
                   Included in EFT batch — payment handled via batch
                 </div>
               )}
-              {!["PAID","CANCELLED"].includes(selected.status) && !(Number(selected.paidAmount ?? 0) > 0 || Number(selected.creditedAmount ?? 0) > 0) && (
-                <button onClick={() => setShowCancel(true)}
+              <CancelWaiting bill={selected} canAgree={canApprove && apManage} canKeep={canManage} busy={cancelBill.isPending} error={showCancel ? null : cancelBill.error}
+                onAgree={() => cancelBill.mutate({ step: "/confirm" })} onKeep={() => cancelBill.mutate({ step: "/keep" })} />
+              {canManage && !selected.cancelWaiting && !selected.batchId && !["PAID","CANCELLED"].includes(selected.status) && !(Number(selected.paidAmount ?? 0) > 0 || Number(selected.creditedAmount ?? 0) > 0) && (
+                <button onClick={() => { cancelBill.reset(); setShowCancel(true) }} aria-label="Cancel bill" title="Cancel bill"
                   style={{ padding: "10px 14px", background: "var(--hf-surface-muted)", color: "var(--hf-text-faint)", border: "1.5px solid var(--hf-border)", borderRadius: 9, fontSize: 13, cursor: "pointer" }}>
                   <XCircle size={14} />
                 </button>
@@ -708,7 +714,8 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
           loading={approveBill.isPending} onConfirm={() => approveBill.mutate()} onCancel={() => setShowApprove(false)} />
       )}
       {showCancel && selected && (
-        <ConfirmModal title="Cancel bill?" message={`Cancel bill #${selected.billNumber} from ${selected.supplierName}? This cannot be undone.`} confirmLabel="Cancel bill" danger loading={cancelBill.isPending} onConfirm={() => cancelBill.mutate()} onCancel={() => setShowCancel(false)} />
+        <CancelBillModal bill={selected} approved={PAYABLE.includes(selected.status)} busy={cancelBill.isPending} error={cancelBill.error}
+          onConfirm={reason => cancelBill.mutate({ step: "", reason })} onClose={() => setShowCancel(false)} />
       )}
     </div>
   )

@@ -1,8 +1,10 @@
 package za.co.handyflow.platform.ap.domain.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import za.co.handyflow.platform.ap.domain.model.ApBill;
 import za.co.handyflow.platform.shared.TenantId;
@@ -64,7 +66,21 @@ public interface ApBillRepository extends JpaRepository<ApBill, UUID> {
         """)
     List<ApBill> findDueSoonAcrossTenants(LocalDate today, LocalDate windowEnd);
 
-    boolean existsByTenantIdAndBillNumber(TenantId tenantId, String billNumber);
+    /** Bills of this supplier that hold this number, ignoring capitals and spaces: the same words as the unique index of V1549. A cancelled bill does not hold its number. */
+    @Query("""
+        SELECT b FROM ApBill b
+        WHERE b.tenantId = :tenantId
+        AND LOWER(REPLACE(b.supplierName, ' ', '')) = LOWER(REPLACE(:supplierName, ' ', ''))
+        AND LOWER(REPLACE(b.billNumber, ' ', '')) = LOWER(REPLACE(:billNumber, ' ', ''))
+        AND b.status <> 'CANCELLED'
+        AND b.deletedAt IS NULL
+        """)
+    List<ApBill> findLiveWithNumber(TenantId tenantId, String supplierName, String billNumber);
+
+    /** The bill, held until the transaction ends, so that two people cannot batch, pay or cancel it at the same time. Use it as the first read of the bill. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM ApBill b WHERE b.id = :id AND b.tenantId = :tenantId")
+    Optional<ApBill> findForChange(UUID id, TenantId tenantId);
 
     @Query("""
         SELECT COUNT(b) FROM ApBill b
@@ -98,7 +114,7 @@ public interface ApBillRepository extends JpaRepository<ApBill, UUID> {
      * Possible-duplicate check for createBill() — a WARNING signal, not a
      * hard block. Deliberately keyed on supplier + amount + a tight date
      * window (not exact bill number, which is already checked separately
-     * and hard-blocked via existsByTenantIdAndBillNumber). A ±10 day
+     * and hard-blocked via findLiveWithNumber). A ±10 day
      * window is meant to catch accidental double-entry (the same invoice
      * re-keyed under a typo'd reference) without flagging genuinely
      * recurring bills — monthly rent or salaries at the identical amount

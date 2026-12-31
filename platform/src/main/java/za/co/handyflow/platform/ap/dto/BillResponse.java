@@ -29,5 +29,7 @@ public record BillResponse(
         String rejectionReason,
         // Finance patch F10: balance = totalAmount - paidAmount - creditedAmount
         BigDecimal paidAmount, BigDecimal creditedAmount, BigDecimal balance,
-        UUID projectId, UUID projectBudgetLineId
+        UUID projectId, UUID projectBudgetLineId,
+        // V1548: cancelWaiting = somebody asked to cancel this approved bill and a second person has not decided yet
+        String cancelReason, boolean cancelWaiting, UUID cancelAskedBy, Instant cancelAskedAt, Instant cancelledAt, UUID cancelJournalId
 ) {}

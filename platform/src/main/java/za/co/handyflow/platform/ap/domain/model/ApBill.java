@@ -93,6 +93,14 @@ public class ApBill {
     @Column(name = "project_id")             private UUID projectId;
     @Column(name = "project_budget_line_id") private UUID projectBudgetLineId;
 
+    // V1548. For an approved bill two people: who asked and who agreed.
+    @Column(name = "cancel_reason")     private String  cancelReason;
+    @Column(name = "cancel_asked_by")   private UUID    cancelAskedBy;
+    @Column(name = "cancel_asked_at")   private Instant cancelAskedAt;
+    @Column(name = "cancelled_by")      private UUID    cancelledBy;
+    @Column(name = "cancelled_at")      private Instant cancelledAt;
+    @Column(name = "cancel_journal_id") private UUID    cancelJournalId;
+
     @Column(name = "created_by") private UUID    createdBy;
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
@@ -141,7 +149,7 @@ public class ApBill {
      * from here, matching the product owner's own "AP owns payment
      * lifecycle from here" instruction exactly.
      */
-    public static ApBill createFromSupplyChain(TenantId tenantId, UUID supplierId, String supplierName,
+    public static ApBill createFromSupplyChain(TenantId tenantId, String supplierName,
                                                String billNumber, LocalDate billDate, LocalDate dueDate,
                                                BigDecimal amount, BigDecimal vatAmount,
                                                String sourceReference, UUID createdBy) {
@@ -153,7 +161,9 @@ public class ApBill {
         // established, already-supported fallback — a dedicated
         // category can be added to that frontend list later if
         // hand-off volume ever warrants visually distinguishing these.
-        ApBill b = create(tenantId, supplierId, supplierName, billNumber, billDate, dueDate,
+        // No supplier id: ap_bills.supplier_id points at customers, so a Supply Chain supplier there was refused by the database and no bill was ever made.
+        // The supplier is found through the invoice that holds this bill (sc_supplier_invoices.ap_bill_id). See docs/ap/SUPPLIER_RECORDS.md.
+        ApBill b = create(tenantId, null, supplierName, billNumber, billDate, dueDate,
                 "OTHER", "Supplier invoice via Supply Chain — " + sourceReference,
                 amount, vatAmount, null, null, null, createdBy);
         b.sourceType      = "SUPPLY_CHAIN";
@@ -300,9 +310,32 @@ public class ApBill {
         this.updatedAt = Instant.now();
     }
 
-    public void cancel() {
-        this.status    = "CANCELLED";
-        this.updatedAt = Instant.now();
+    /** An approved bill is cancelled by two people: this is the first, with the reason. Until the second decides it is neither paid nor put in a batch. */
+    public void askToCancel(UUID by, String reason) {
+        this.cancelReason  = reason;
+        this.cancelAskedBy = by;
+        this.cancelAskedAt = Instant.now();
+        this.updatedAt     = Instant.now();
+    }
+
+    /** The bill stays as it is after all. */
+    public void keepAfterAll() {
+        this.cancelReason  = null;
+        this.cancelAskedBy = null;
+        this.cancelAskedAt = null;
+        this.updatedAt     = Instant.now();
+    }
+
+    public boolean isCancelWaiting() { return cancelAskedAt != null && !"CANCELLED".equals(status); }
+
+    /** @param reversalJournal the journal that took the approval back, or null when there was none */
+    public void cancel(UUID by, String reason, UUID reversalJournal) {
+        this.status          = "CANCELLED";
+        this.cancelReason    = reason;
+        this.cancelledBy     = by;
+        this.cancelledAt     = Instant.now();
+        this.cancelJournalId = reversalJournal;
+        this.updatedAt       = Instant.now();
     }
 
     public void assignToBatch(UUID batchId) {

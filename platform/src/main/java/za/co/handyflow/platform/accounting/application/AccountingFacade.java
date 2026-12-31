@@ -31,10 +31,9 @@ import java.util.UUID;
  * AccountingService; this class exists purely to expose it safely across
  * the module boundary.
  * <p>
- * Deliberately minimal — only what real callers actually need.
- * reverseJournalEntry() is not exposed here since nothing outside
- * Accounting has needed it yet; add it the same way (thin delegation)
- * if and when something does.
+ * Deliberately minimal — only what real callers actually need. Another
+ * module takes its own journal back with reverseOnce(); drafting a
+ * reversal by hand stays inside Accounting.
  * <p>
  * FIX: backlog 1.6/10.1 — added getAccounts(). POS's own batched
  * session-close posting needs to resolve account codes (1010/4000/2100)
@@ -92,6 +91,18 @@ public class AccountingFacade {
         return accountingService.findLiveEntryBySourceKey(tenantId, sourceKey)
                 .map(e -> new PostedEntry(e.getId(), e.getEntryNumber(), e.getEntryDate(), e.getStatus(), e.getTotalDebit()));
     }
+
+    /**
+     * Takes back the journal of a business event that was undone (a cancelled bill): posts its exact opposite, once for each {@code sourceKey}. Dated today, or on the
+     * day of the original when that is later, and refused (409 PERIOD_LOCKED, VAT_PERIOD_CLOSED) when that day is closed. The original is marked REVERSED and both stay in
+     * the books. When a person already reversed it in Accounting, that reversal is returned and nothing is posted; one that waits to be posted refuses (409 REVERSAL_WAITING).
+     */
+    public JournalEntryResponse reverseOnce(TenantId tenantId, UUID journalId, String sourceKey, String description, UUID by) {
+        return accountingService.reverseOnce(tenantId, journalId, sourceKey, description, by);
+    }
+
+    /** Whether the VAT of that day is in a VAT period that is no longer open. False when no period covers the day: nothing was declared. */
+    public boolean vatDeclared(TenantId tenantId, java.time.LocalDate day) { return accountingService.vatDeclared(tenantId, day); }
 
     public JournalEntryResponse postOnceOrRecord(TenantId tenantId, String sourceKey, CreateJournalEntryRequest req) {
         return ledgerPosting.postOnceOrRecord(tenantId, sourceKey, req);

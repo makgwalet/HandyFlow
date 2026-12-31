@@ -3,6 +3,7 @@ package za.co.handyflow.platform.ap.application;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.ap.application.internal.ApBillNumbers;
 import za.co.handyflow.platform.ap.application.internal.ApCreditNoteService;
 import za.co.handyflow.platform.ap.application.internal.ApService;
 import za.co.handyflow.platform.ap.dto.CreateApCreditNoteRequest;
@@ -69,7 +70,11 @@ public class ApFacade {
                 amount, vatAmount, createdBy, null, null);
     }
 
-    /** As above, and when the order was charged to a project the new bill is charged to the same project and budget line. */
+    /**
+     * As above, and when the order was charged to a project the new bill is charged to the same project and budget line.
+     *
+     * @param supplierId the Supply Chain supplier. Not kept on the bill, which has no place for it yet (docs/ap/SUPPLIER_RECORDS.md)
+     */
     @Transactional
     public ApBill createBillFromSupplyChainInvoice(TenantId tenantId, UUID supplierId, String supplierName,
                                                     String sourceReference, LocalDate billDate, LocalDate dueDate,
@@ -77,14 +82,10 @@ public class ApFacade {
                                                     UUID projectId, UUID projectBudgetLineId) {
         return billRepository.findBySource(tenantId, "SUPPLY_CHAIN", sourceReference)
                 .orElseGet(() -> {
-                    // FIX: ap_bills has a genuine UNIQUE(tenant_id, bill_number)
-                    // constraint (confirmed directly, V33) — reusing the SC
-                    // invoice's own invoiceNumber unprefixed risked a real
-                    // collision with a manually-entered AP bill that happens
-                    // to use the same string. "SC-" prefix makes it visually
-                    // distinct in AP's own bill list too, not just collision-safe.
+                    // "SC-" shows in AP's list where the bill came from, and keeps it apart from a bill of the same supplier typed in by hand.
                     String billNumber = "SC-" + sourceReference;
-                    ApBill created = ApBill.createFromSupplyChain(tenantId, supplierId, supplierName,
+                    ApBillNumbers.requireFree(billRepository, tenantId, supplierName, billNumber, null);
+                    ApBill created = ApBill.createFromSupplyChain(tenantId, supplierName,
                             billNumber, billDate, dueDate, amount, vatAmount, sourceReference, createdBy);
                     if (projectId != null && projectBudgetLineId != null) created.assignProject(projectId, projectBudgetLineId);
                     return billRepository.save(created);
@@ -100,20 +101,23 @@ public class ApFacade {
     public UUID createBillFromFuelInvoice(TenantId tenantId, String supplierName, String sourceReference, String billNumber,
                                           LocalDate billDate, LocalDate dueDate, BigDecimal amountExVat, BigDecimal vatAmount, UUID createdBy) {
         return billRepository.findBySource(tenantId, "FUEL", sourceReference)
-                .orElseGet(() -> billRepository.save(ApBill.createFromSource(tenantId, "FUEL", "FUEL", supplierName, billNumber, billDate, dueDate,
-                        amountExVat, vatAmount, "Fuel supplier invoice " + billNumber, sourceReference, createdBy)))
+                .orElseGet(() -> {
+                    ApBillNumbers.requireFree(billRepository, tenantId, supplierName, billNumber, null);
+                    return billRepository.save(ApBill.createFromSource(tenantId, "FUEL", "FUEL", supplierName, billNumber, billDate, dueDate,
+                            amountExVat, vatAmount, "Fuel supplier invoice " + billNumber, sourceReference, createdBy));
+                })
                 .getId();
     }
 
     /**
-     * Before Fuel hands an invoice over: is the same supplier invoice already in AP, typed in by hand? Looks for a bill with the
-     * invoice's own number, or one from the same supplier for the same total within ten days. A bill that came from Fuel is not a duplicate.
+     * Before Fuel hands an invoice over: is the same supplier invoice already in AP, typed in by hand? Looks for a bill of
+     * this supplier with the invoice's own number, or for the same total within ten days. A bill that came from Fuel is not a duplicate.
      * Returns that bill's number, or null when there is none.
      */
     @Transactional(readOnly = true)
     public String findPossibleDuplicateOfFuelInvoice(TenantId tenantId, String supplierName, String invoiceNumber,
                                                      LocalDate billDate, BigDecimal totalAmount) {
-        if (invoiceNumber != null && billRepository.existsByTenantIdAndBillNumber(tenantId, invoiceNumber)) return invoiceNumber;
+        if (invoiceNumber != null && !billRepository.findLiveWithNumber(tenantId, supplierName, invoiceNumber).isEmpty()) return invoiceNumber;
         return billRepository.findPossibleDuplicates(tenantId, supplierName, totalAmount, billDate.minusDays(10), billDate.plusDays(10)).stream()
                 .filter(b -> !"FUEL".equals(b.getSourceType()))
                 .map(ApBill::getBillNumber).findFirst().orElse(null);
@@ -148,8 +152,11 @@ public class ApFacade {
     public BillRef createBillFromInsurancePremium(TenantId tenantId, String insurerName, String sourceReference, String billNumber,
                                                   LocalDate billDate, LocalDate dueDate, BigDecimal amount, String description, UUID createdBy) {
         ApBill bill = billRepository.findBySource(tenantId, "INSURANCE", sourceReference)
-                .orElseGet(() -> billRepository.save(ApBill.createFromSource(tenantId, "INSURANCE", "INSURANCE", insurerName, billNumber, billDate, dueDate,
-                        amount, BigDecimal.ZERO, description, sourceReference, createdBy)));
+                .orElseGet(() -> {
+                    ApBillNumbers.requireFree(billRepository, tenantId, insurerName, billNumber, null);
+                    return billRepository.save(ApBill.createFromSource(tenantId, "INSURANCE", "INSURANCE", insurerName, billNumber, billDate, dueDate,
+                            amount, BigDecimal.ZERO, description, sourceReference, createdBy));
+                });
         return new BillRef(bill.getId(), bill.getBillNumber());
     }
 

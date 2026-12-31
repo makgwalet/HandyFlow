@@ -828,13 +828,17 @@ public class ScmService {
         ScSupplierInvoice inv = invoiceRepo.findByTenantIdAndId(tenantId.getValue(), id)
                 .orElseThrow(() -> new HandyFlowException("Invoice not found",
                         HttpStatus.NOT_FOUND, "NOT_FOUND"));
-        if (inv.getApBillId() != null) {
+        if (inv.getApBillId() != null && !"CANCELLED".equals(apFacade.billStatuses(tenantId, List.of(inv.getApBillId())).get(inv.getApBillId()))) {
             // The AP bill is already payable; cancelling here would leave it payable with no approved invoice behind it.
-            throw new HandyFlowException("Invoice " + inv.getInvoiceNumber() + " has been handed off to AP (bill "
-                    + inv.getApBillId() + ") — void the bill in Accounts Payable instead",
+            throw new HandyFlowException("Invoice " + inv.getInvoiceNumber() + " has been handed off to Accounts Payable. Cancel its bill there first, then this invoice",
                     HttpStatus.CONFLICT, "ALREADY_HANDED_OFF");
         }
         inv.cancel(reason);
+        if (inv.getApBillId() != null && inv.getPurchaseOrderId() != null) {
+            // The bill had taken over this part of the order; with both gone the order is a commitment again.
+            invoiceRepo.save(inv);
+            poRepo.findByTenantIdAndId(tenantId.getValue(), inv.getPurchaseOrderId()).ifPresent(po -> poCommitments.sync(tenantId, po));
+        }
         controlExceptionFacade.resolveForEntity(tenantId, "ScSupplierInvoice", id,
                 null, "System", "Invoice cancelled: " + reason);
         log.info("[SCM] Invoice {} cancelled: {}", inv.getInvoiceNumber(), reason);

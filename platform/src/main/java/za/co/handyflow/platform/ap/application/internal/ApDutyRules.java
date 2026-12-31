@@ -20,6 +20,7 @@ public final class ApDutyRules {
         APPROVE_OWN_BILL("You captured this bill, so someone else must approve it"),
         SECOND_APPROVAL("You gave the first approval, so someone else must give the second"),
         PAY_OWN_BILL("You captured this bill, so someone else must pay it"),
+        CONFIRM_OWN_CANCELLATION("You asked to cancel this bill, so someone else must agree"),
         RELEASE_OWN_BATCH("You made this payment batch, so someone else must release it"),
         VERIFY_OWN_BANKING("You entered these bank details, so someone else must check them");
 

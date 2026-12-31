@@ -39,6 +39,7 @@ public class ApController {
     private final ApRemittanceEmailService remittanceEmailService;
     private final ApPdfGenerator apPdfGenerator;
     private final ApCreditNoteService creditNoteService;
+    private final ApCancelledBillsReport cancelledBills;
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -136,10 +137,33 @@ public class ApController {
 
     @PostMapping("/bills/{id}/cancel")
     @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
-    @Operation(summary = "Cancel a bill")
-    public ResponseEntity<ApiResponse<BillResponse>> cancelBill(@PathVariable UUID id) {
+    @Operation(summary = "Cancel a bill, with the reason. A bill that is approved stays until a second person agrees (cancelWaiting)")
+    public ResponseEntity<ApiResponse<BillResponse>> cancelBill(@PathVariable UUID id, @RequestBody(required = false) CancelBillRequest req) {
+        BillResponse bill = apService.cancelBill(TenantContext.getTenantIdAsObject(), id, req != null ? req.reason() : null, TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success(bill.cancelWaiting() ? "A second person has to agree before the bill is cancelled" : "Bill cancelled", bill));
+    }
+
+    @PostMapping("/bills/{id}/cancel/confirm")
+    @PreAuthorize("hasAuthority('AP_APPROVE') and hasAuthority('AP_MANAGE')")
+    @Operation(summary = "Agree to cancel an approved bill: reverses its journal and its project cost. Not by whoever asked, unless nobody else can")
+    public ResponseEntity<ApiResponse<BillResponse>> confirmCancel(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Bill cancelled",
-                apService.cancelBill(TenantContext.getTenantIdAsObject(), id)));
+                apService.confirmCancel(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/bills/{id}/cancel/keep")
+    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @Operation(summary = "Keep a bill that somebody asked to cancel")
+    public ResponseEntity<ApiResponse<BillResponse>> keepBill(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("The bill stays",
+                apService.keepBill(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
+    @GetMapping("/reports/cancelled-with-journal")
+    @PreAuthorize("hasAnyAuthority('AP_READ','BILLING_READ')")
+    @Operation(summary = "Cancelled bills whose journal still counts in the ledger, with the correction for each. Posts nothing")
+    public ResponseEntity<ApiResponse<List<CancelledBillWithJournal>>> cancelledWithJournal() {
+        return ResponseEntity.ok(ApiResponse.success(cancelledBills.list(TenantContext.getTenantIdAsObject())));
     }
 
     @GetMapping("/bills/{id}/payments")
