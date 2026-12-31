@@ -112,7 +112,7 @@ class LpWallCoverageTest {
                         && (r.getMatterId() == null || !((List<UUID>) a[2]).contains(r.getMatterId()))).toList())));
         var settingRepo = fake(LpTrustSettingChangeRepository.class, Map.of("latest", a -> new ArrayList<LpTrustSettingChange>()));
         requestService = new LpTrustPaymentRequestService(requestRepo, clientRepo, trust, new LpTrustSettingsService(settingRepo), guard);
-        billing = new LpBillingService(invoiceRepo, null, null, clientRepo, poster, null, guard);
+        billing = new LpBillingService(invoiceRepo, null, null, clientRepo, poster, null, guard, null);
         clientService = new LpClientService(clientRepo, guard);
         var keyDateRepo = fake(LpMatterKeyDateRepository.class, Map.of(
                 "findAllForMatter", a -> List.of(),

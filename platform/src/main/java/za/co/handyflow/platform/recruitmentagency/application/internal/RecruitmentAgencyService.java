@@ -8,6 +8,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.identity.TenantNumberingFacade;
 import za.co.handyflow.platform.recruitmentagency.domain.model.*;
 import za.co.handyflow.platform.recruitmentagency.domain.repository.*;
 import za.co.handyflow.platform.recruitmentagency.dto.*;
@@ -74,6 +75,7 @@ public class RecruitmentAgencyService {
     private final RecAgencyCvAccessLogRepository cvAccessRepo;
     private final RecAgencySubmissionGate submissionGate;
     private final RecAgencyFeeResolver feeResolver;
+    private final TenantNumberingFacade numbering;
 
     private static final String AR_ACCOUNT_CODE      = "1100";
     private static final String REVENUE_ACCOUNT_CODE = "4000";
@@ -518,8 +520,7 @@ public class RecruitmentAgencyService {
                 ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
-        String invoiceNumber = "RAI" + String.format("%05d",
-                sequenceService.nextValue(tenantId, "RECRUITMENTAGENCY_INVOICE:" + placement.getClientId()));
+        String invoiceNumber = nextInvoiceNumber(tenantId);
 
         String description = "Placement fee — " + candidate.getFullName() + " for " + requisition.getTitle();
 
@@ -538,6 +539,9 @@ public class RecruitmentAgencyService {
         return toInvoiceResponse(invoice);
     }
 
+    /** One series for the whole agency (V1550). Each client had its own before, so two clients both got RAI00001 from the same seller. */
+    private String nextInvoiceNumber(TenantId tenantId) { return numbering.next(tenantId, "RECRUITMENTAGENCY_INVOICE", "RAI"); }
+
     /**
      * Creates the invoice for a batch of approved temp hours. The caller (the temp service) has already chosen and locked the weeks and
      * worked out the subtotal; this numbers the invoice, adds VAT, sets the due date and posts the revenue like any other invoice.
@@ -551,7 +555,7 @@ public class RecruitmentAgencyService {
         BigDecimal vatAmount = includeVat
                 ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
-        String invoiceNumber = "RAI" + String.format("%05d", sequenceService.nextValue(tenantId, "RECRUITMENTAGENCY_INVOICE:" + clientId));
+        String invoiceNumber = nextInvoiceNumber(tenantId);
         LocalDate due = RecAgencyFeeRules.dueDate(invoiceDate, dueDate,
                 dueDate == null ? feeResolver.paymentTermsDays(tenantId.getValue(), clientId, invoiceDate) : null);
         RecAgencyInvoice invoice = RecAgencyInvoice.createTemp(tenantId.getValue(), clientId, invoiceNumber, description, invoiceDate, due, subtotal, vatAmount);

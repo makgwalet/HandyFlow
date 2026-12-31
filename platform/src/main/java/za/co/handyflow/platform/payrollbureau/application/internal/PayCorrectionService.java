@@ -62,6 +62,7 @@ public class PayCorrectionService {
         if (!emp.getPayClientId().equals(clientId)) {
             throw new HandyFlowException("That employee does not belong to this client.", HttpStatus.BAD_REQUEST, "EMPLOYEE_NOT_IN_CLIENT");
         }
+        correctionRepo.holdNumbers("pay-correction:" + tid);   // corrections are never deleted, so the count cannot go back
         String number = String.format("COR-%04d", correctionRepo.countByTenant(tid) + 1);
         PayCorrection c = correctionRepo.save(PayCorrection.raise(tid, clientId, emp.getId(), emp.getFullName(), number, kind,
                 req.amount(), req.instalments(), req.reason(), req.agreementOnFile(), userId));

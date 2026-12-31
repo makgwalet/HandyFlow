@@ -26,17 +26,6 @@ public interface LpInvoiceRepository extends JpaRepository<LpInvoice, UUID> {
     @Query("SELECT i FROM LpInvoice i WHERE i.tenantId = :tenantId ORDER BY i.issueDate DESC")
     Page<LpInvoice> findAllForFirm(TenantId tenantId, Pageable pageable);
 
-    /**
-     * Backs {@code LpBillingService}'s own sequential invoice numbering.
-     * No dedicated {@code NumberGenerator} component (the pattern
-     * {@code AccountantService.feeNoteNumberGen}/{@code JournalNumberGenerator}
-     * use) was found or confirmed for this module — flagged as a
-     * simplification rather than silently reimplementing an unconfirmed
-     * shared generator.
-     */
-    @Query("SELECT COUNT(i) FROM LpInvoice i WHERE i.tenantId = :tenantId")
-    long countForTenant(TenantId tenantId);
-
     /** The firm's invoices, leaving out those on a matter or client the signed-in user is walled from. */
     @Query("""
         SELECT i FROM LpInvoice i

@@ -136,7 +136,7 @@ public class CollAgencyTrustTransactionService {
                 .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
         BigDecimal net = totalHeld.subtract(commission);
 
-        String invoiceNumber = numberGenerator.nextCommissionInvoiceNumber(tenantId, clientId);
+        String invoiceNumber = numberGenerator.nextCommissionInvoiceNumber(tenantId);
         String description = "Commission on remittance " + remittanceDate + " (" + commissionRatePct + "% of R"
                 + totalHeld + " collected)";
         BigDecimal vatAmount = BigDecimal.ZERO; // VAT-on-commission treatment is a real question this session should not guess at — see status doc

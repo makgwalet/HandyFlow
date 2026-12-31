@@ -24,4 +24,8 @@ public interface AuditInvestigationRepository extends JpaRepository<AuditInvesti
 
     @Query("select i from AuditInvestigation i where i.tenantId = :tenantId and i.id in :ids order by i.openedAt desc")
     List<AuditInvestigation> findAllByIds(@Param("tenantId") UUID tenantId, @Param("ids") List<UUID> ids);
+
+    /** Holds the company's numbers until the transaction ends, so that counting the rows and adding one gives each of two people their own. */
+    @Query(value = "SELECT CAST(pg_advisory_xact_lock(hashtextextended(:key, 0)) AS text)", nativeQuery = true)
+    String holdNumbers(@Param("key") String key);
 }

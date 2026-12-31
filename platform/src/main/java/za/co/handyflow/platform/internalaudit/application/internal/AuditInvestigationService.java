@@ -50,6 +50,7 @@ public class AuditInvestigationService {
     @Transactional
     public View open(TenantId tenant, Actor actor, String title, String summaryText) {
         UUID t = tenant.getValue();
+        cases.holdNumbers("audit-investigation:" + t);   // a counter would leave gaps, and a missing case number raises questions
         int n = (int) cases.countByTenantId(t) + 1;
         while (cases.existsByTenantIdAndNumber(t, AuditInvestigation.numberFor(n))) n++;
         final String number = AuditInvestigation.numberFor(n);   // n changes in the loop above, so the lambda takes a final copy

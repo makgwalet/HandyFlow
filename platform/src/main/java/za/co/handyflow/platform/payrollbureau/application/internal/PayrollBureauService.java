@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.payrollbureau.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.identity.TenantNumberingFacade;
 import za.co.handyflow.platform.payrollbureau.domain.rules.NotificationRules;
 import za.co.handyflow.platform.payrollbureau.domain.rules.PayeAveragingRules;
 import lombok.extern.slf4j.Slf4j;
@@ -91,6 +92,7 @@ public class PayrollBureauService {
     private final PayComponentService componentService;
     private final PayslipLineRepository payslipLineRepo;
     private final PayClientChargeRepository chargeRepo;
+    private final TenantNumberingFacade numbering;
 
     @Value("${app.frontend.url:http://localhost:5173}")
     private String frontendUrl;
@@ -699,8 +701,8 @@ public class PayrollBureauService {
                 ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, java.math.RoundingMode.HALF_UP)
                 : java.math.BigDecimal.ZERO;
 
-        String invoiceNumber = "PFN" + String.format("%05d",
-                sequenceService.nextValue(tenantId, "PAYROLLBUREAU_FEENOTE:" + payClientId));
+        // One series for the whole bureau (V1550). Each client had its own before, so two clients both got PFN00001 from the same seller.
+        String invoiceNumber = numbering.next(tenantId, "PAYROLLBUREAU_FEENOTE", "PFN");
         PayFeeNote feeNote = PayFeeNote.create(tenantId.getValue(), payClientId, invoiceNumber,
                 req.invoiceDate(), req.dueDate(), subtotal, vatAmount);
         feeNote.linkToRun(run.getId());

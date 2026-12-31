@@ -50,7 +50,8 @@ class RecruitmentAgencyHardeningTest {
                 mock(TenantSequenceService.class), mock(FileStorageService.class), invoices, payments, mock(EmailService.class),
                 mock(RecPortalAccessGrantRepository.class), evidence, mock(AccountingFacade.class), mock(VatRateProvider.class), cvTrail, gate,
                 new za.co.handyflow.platform.recruitmentagency.application.internal.RecAgencyFeeResolver(
-                        mock(za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyClientAgreementRepository.class)));
+                        mock(za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyClientAgreementRepository.class)),
+                mock(za.co.handyflow.platform.identity.TenantNumberingFacade.class));
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────

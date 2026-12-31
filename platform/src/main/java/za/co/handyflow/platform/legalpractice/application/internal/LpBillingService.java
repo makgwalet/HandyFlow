@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.identity.TenantNumberingFacade;
 import za.co.handyflow.platform.legalpractice.domain.model.LpClient;
 import za.co.handyflow.platform.legalpractice.domain.model.LpDisbursement;
 import za.co.handyflow.platform.legalpractice.domain.model.LpInvoice;
@@ -54,6 +55,7 @@ public class LpBillingService {
     // own Javadoc for the fuller reasoning.
     private final VatRateProvider vatRateProvider;
     private final LpWallGuard walls;
+    private final TenantNumberingFacade numbering;
 
     @Transactional(readOnly = true)
     public Page<LpInvoiceResponse> listForClient(TenantId tenantId, UUID clientId, Pageable pageable) {
@@ -191,10 +193,8 @@ public class LpBillingService {
         return disbursement;
     }
 
-    private String nextInvoiceNumber(TenantId tenantId) {
-        long seq = invoiceRepo.countForTenant(tenantId) + 1;
-        return "INV-%d-%05d".formatted(LocalDate.now().getYear(), seq);
-    }
+    /** The platform's own counter (V1550). Counting the invoices gave two people who billed at the same moment the same number. LPINV, because INV is the company's general invoicing. */
+    private String nextInvoiceNumber(TenantId tenantId) { return numbering.next(tenantId, "LEGALPRACTICE_INVOICE", "LPINV"); }
 
     private LpInvoice findOwn(TenantId tenantId, UUID invoiceId) {
         LpInvoice invoice = invoiceRepo.findActiveById(tenantId, invoiceId)

@@ -45,6 +45,10 @@ class TenantDocumentCodeResolver {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     String resolveDocumentCode(TenantId tenantId) {
+        String known = tenantRepository.findDocumentCode(tenantId.getValue()).orElse(null);
+        if (known != null) return known;
+        tenantRepository.holdDocumentCodes();   // two first documents at the same moment: the second waits here and then finds the code
+
         Tenant tenant = tenantRepository.findById(tenantId.getValue())
                 .orElseThrow(() -> new IllegalStateException("Tenant not found: " + tenantId.getValue()));
 

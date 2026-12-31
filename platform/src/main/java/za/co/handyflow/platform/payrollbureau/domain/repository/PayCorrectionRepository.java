@@ -19,4 +19,8 @@ public interface PayCorrectionRepository extends JpaRepository<PayCorrection, UU
 
     @Query("SELECT COUNT(c) FROM PayCorrection c WHERE c.tenantId = :tenantId")
     long countByTenant(@Param("tenantId") UUID tenantId);
+
+    /** Holds the company's numbers until the transaction ends, so that counting the rows and adding one gives each of two people their own. */
+    @Query(value = "SELECT CAST(pg_advisory_xact_lock(hashtextextended(:key, 0)) AS text)", nativeQuery = true)
+    String holdNumbers(@Param("key") String key);
 }

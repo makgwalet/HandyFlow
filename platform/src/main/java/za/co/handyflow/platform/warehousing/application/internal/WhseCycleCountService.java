@@ -64,6 +64,7 @@ public class WhseCycleCountService {
         if (positions > MAX_LINES) throw new IllegalArgumentException("That scope has " + positions + " positions; count at most " + MAX_LINES + " at a time. Narrow it by client or location.");
 
         UUID id = UUID.randomUUID();
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))::text", String.class, "whse-count:" + t);   // two people starting a count together each get their own number
         long seq = count("SELECT count(*) FROM whse_count_sessions WHERE tenant_id = ?", t) + 1;
         String number = "CC-" + String.format("%05d", seq);
         jdbc.update("INSERT INTO whse_count_sessions (id, tenant_id, count_number, client_id, location_id, blind, note, created_by) VALUES (?,?,?,?,?,?,?,?)",
