@@ -193,7 +193,7 @@ public class WhseBillingService {
         }
         BigDecimal vatAmount = BigDecimal.ZERO; // VAT-on-invoice treatment is a real question this session should not guess at — see module status doc
 
-        String invoiceNumber = numberGenerator.nextInvoiceNumber(tenantId, clientId);
+        String invoiceNumber = numberGenerator.nextInvoiceNumber(tenantId);
         LocalDate invoiceDate = LocalDate.now();
         WhseBillingInvoice invoice = WhseBillingInvoice.create(tenantId.getValue(), clientId, invoiceNumber,
                 periodStart, periodEnd, invoiceDate, invoiceDate.plusDays(30), storageFee, handlingFee, vatAmount);

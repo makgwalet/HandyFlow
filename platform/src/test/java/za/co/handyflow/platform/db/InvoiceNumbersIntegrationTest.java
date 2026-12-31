@@ -26,6 +26,7 @@ import za.co.handyflow.platform.payrollbureau.dto.PayCorrectionDtos.RaiseRequest
 import za.co.handyflow.platform.recruitmentagency.application.internal.RecruitmentAgencyService;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.warehousing.application.internal.WhseBillingService;
 import za.co.handyflow.platform.warehousing.application.internal.WhseCycleCountService;
 
 import java.math.BigDecimal;
@@ -68,6 +69,7 @@ class InvoiceNumbersIntegrationTest {
     @Autowired PayCorrectionService corrections;
     @Autowired AuditInvestigationService investigations;
     @Autowired WhseCycleCountService counts;
+    @Autowired WhseBillingService warehouse;
     @Autowired AccountingFacade accounting;
 
     final LocalDate today = LocalDate.now();
@@ -130,6 +132,12 @@ class InvoiceNumbersIntegrationTest {
         return id;
     }
 
+    private String warehouseInvoice() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO whse_clients (id, tenant_id, trading_name, created_at, updated_at) VALUES (?, ?, 'Owner', now(), now())", id, t);
+        return warehouse.generateInvoice(TenantId.of(t), id, today).getInvoiceNumber();
+    }
+
     private String remit(UUID client) { return collectors.processRemittance(TenantId.of(t), client, today, null, null).invoice().getInvoiceNumber(); }
 
     // ── the rules ────────────────────────────────────────────────────────────────
@@ -141,6 +149,7 @@ class InvoiceNumbersIntegrationTest {
         assertEquals(List.of("ZETA-PFN-00001", "ZETA-PFN-00002"), List.of(feeNote(a, finalisedRun(a)), feeNote(b, finalisedRun(b))));
         assertEquals(List.of("ZETA-LPINV-00001", "ZETA-LPINV-00002"), List.of(firmInvoice(firmClient()), firmInvoice(firmClient())));
         assertEquals(List.of("ZETA-CI-00001", "ZETA-CI-00002"), List.of(remit(creditor()), remit(creditor())));
+        assertEquals(List.of("ZETA-WHI-00001", "ZETA-WHI-00002"), List.of(warehouseInvoice(), warehouseInvoice()));
     }
 
     @Test @DisplayName("Two companies with the same prefix each keep their own numbers, and both can use the same one")

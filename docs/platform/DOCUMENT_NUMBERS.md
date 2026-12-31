@@ -11,6 +11,7 @@ A company gives each of its invoices a number, and each number once. The rule ho
 | Recruitment Agency | `RECRUITMENTAGENCY_INVOICE` | `RAI00012` | `ACME-RAI-00013` | a counter for each client, so two clients both got `RAI00001` |
 | Payroll Bureau | `PAYROLLBUREAU_FEENOTE` | `PFN00012` | `ACME-PFN-00013` | the same |
 | Collections Agency | `COLLECTIONSAGENCY_INVOICE` | `CI00012` | `ACME-CI-00013` | the same; here the database had a key already, so the first remittance of a second client failed |
+| Warehousing (V1552) | `WAREHOUSING_INVOICE` | `WHI00012` | `ACME-WHI-00013` | the same as Collections Agency: the first invoice of a second client failed |
 | Legal Practice | `LEGALPRACTICE_INVOICE` | `INV-2026-00012` | `ACME-LPINV-00013` | counted the invoices and added one, so two people at once got the same. `LPINV`, because `INV` is the company's general invoicing |
 | Insurance Brokerage | `IB_INV` | `IB-CI-00012` | the same | one counter for the company already; only the key was missing |
 | Property | tax invoice and credit note | `TI-2026-00012` | the same | the same |
