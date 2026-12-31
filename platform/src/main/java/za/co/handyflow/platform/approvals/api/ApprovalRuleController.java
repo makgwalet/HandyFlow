@@ -9,8 +9,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.approvals.application.internal.ApprovalEngineService;
+import za.co.handyflow.platform.approvals.application.internal.AutomaticApprovals;
 import za.co.handyflow.platform.approvals.dto.ApprovalRuleRequest;
 import za.co.handyflow.platform.approvals.dto.ApprovalRuleResponse;
+import za.co.handyflow.platform.approvals.dto.AutomaticApproval;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 
@@ -36,6 +38,14 @@ import java.util.UUID;
 public class ApprovalRuleController {
 
     private final ApprovalEngineService approvalEngineService;
+    private final AutomaticApprovals automaticApprovals;
+
+    @GetMapping("/automatic")
+    @PreAuthorize("hasAuthority('APPROVALS_MANAGE')")
+    @Operation(summary = "Kinds of documents that are approved automatically, because no rule says who must approve them")
+    public ResponseEntity<ApiResponse<List<AutomaticApproval>>> automatic() {
+        return ResponseEntity.ok(ApiResponse.success(automaticApprovals.of(TenantContext.getTenantIdAsObject())));
+    }
 
     @GetMapping
     @PreAuthorize("hasAuthority('APPROVALS_MANAGE')")

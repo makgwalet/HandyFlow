@@ -85,6 +85,10 @@ public class ApprovalStep {
 
     @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
 
+    /** Null until it is saved. Kept by the database layer: a change made on old data is refused. */
+    @Version
+    private Long version;
+
     public enum ApproverType { USER, ROLE, MANAGER_OF_SUBMITTER, EXTERNAL_CONTACT }
     public enum Status { PENDING, APPROVED, REJECTED, SKIPPED, DELEGATED }
 

@@ -71,6 +71,10 @@ public class ApprovalRequest {
     @Column(columnDefinition = "jsonb")
     private String metadata;
 
+    /** Null until it is saved. Kept by the database layer: a change made on old data is refused. */
+    @Version
+    private Long version;
+
     public enum Status {
         SUBMITTED, IN_PROGRESS, APPROVED, REJECTED, RETURNED_FOR_CORRECTION, RESUBMITTED, CANCELLED
     }
@@ -101,6 +105,8 @@ public class ApprovalRequest {
         if (outcome != Status.APPROVED && outcome != Status.REJECTED && outcome != Status.RETURNED_FOR_CORRECTION) {
             throw new IllegalArgumentException("complete() only accepts a terminal outcome");
         }
+        // Completion is published right after this, so it can happen once only.
+        if (isTerminal()) throw new IllegalStateException("This approval request is already " + status);
         this.status = outcome;
         this.completedAt = Instant.now();
     }

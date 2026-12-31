@@ -2,6 +2,11 @@ package za.co.handyflow.platform.approvals.application.internal;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.PessimisticLockException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -77,6 +82,11 @@ public class ApprovalEngineService implements ApprovalFacade {
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    private static final String LOCK_WAIT = "5s";
+
+    @PersistenceContext
+    private EntityManager em;
+
     // ══════════════════════════════════════════════════════════════════════
     // Rule management — this module's own tenant-facing configuration
     // surface, NOT part of ApprovalFacade (see that interface's own note).
@@ -138,6 +148,7 @@ public class ApprovalEngineService implements ApprovalFacade {
                 throw new HandyFlowException("approverChain must be a non-empty JSON array",
                         HttpStatus.BAD_REQUEST, "INVALID_RULE_JSON");
             }
+            for (JsonNode entry : chain) requireUsableApprover(entry);
         } catch (HandyFlowException e) {
             throw e;
         } catch (Exception e) {
@@ -145,6 +156,59 @@ public class ApprovalEngineService implements ApprovalFacade {
                     HttpStatus.BAD_REQUEST, "INVALID_RULE_JSON");
         }
     }
+
+    /** A rule with an approver that nobody can act for leaves every request waiting for ever; one that cannot be read is skipped, and then everything is approved automatically. */
+    private static void requireUsableApprover(JsonNode entry) {
+        String type = entry.path("type").asText(""), value = entry.path("value").asText("").trim();
+        String problem = switch (type) {
+            case "ROLE" -> value.isEmpty() ? "Name the permission that may approve." : null;
+            case "USER" -> isUuid(value) ? null : "Choose the person who must approve.";
+            case "MANAGER_OF_SUBMITTER" -> "Approval by the manager of the person who submits is not available yet. Choose a permission or a person.";
+            case "EXTERNAL_CONTACT" -> "An approval rule cannot ask somebody outside the company. Choose a permission or a person.";
+            default -> "Unknown approver type \"" + type + "\". Use ROLE or USER.";
+        };
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "APPROVER_NOT_AVAILABLE");
+    }
+
+    private static boolean isUuid(String s) {
+        try { return UUID.fromString(s).toString().equalsIgnoreCase(s); } catch (IllegalArgumentException e) { return false; }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // One at a time
+    // ══════════════════════════════════════════════════════════════════════
+
+    /**
+     * Holds the request until the transaction ends, and reads it again: whoever acted meanwhile is through, and what this transaction read before is old. Everything about the outcome is
+     * decided after this. The lock is waited for a few seconds only, so that one slow request does not hold up others for ever; callers make no calls to the outside while they hold it
+     * (emails are queued or sent on another thread).
+     */
+    private ApprovalRequest lock(TenantId tenantId, UUID requestId, String what, UUID whatId) {
+        ApprovalRequest request = requestRepo.findById(requestId)
+                .filter(r -> tenantId == null || r.getTenantId().getValue().equals(tenantId.getValue()))
+                .orElseThrow(() -> new ResourceNotFoundException(what, whatId.toString()));
+        em.flush();   // what this transaction changed itself must not be lost by reading again
+        String before = String.valueOf(em.createNativeQuery("SELECT current_setting('lock_timeout')").getSingleResult());
+        lockTimeout(LOCK_WAIT);
+        try {
+            em.refresh(request, LockModeType.PESSIMISTIC_WRITE);
+        } catch (LockTimeoutException | PessimisticLockException e) {
+            throw new HandyFlowException("Someone else is busy with this approval. Try again in a moment.", HttpStatus.CONFLICT, "APPROVAL_BUSY");
+        }
+        lockTimeout(before);
+        return request;
+    }
+
+    private void lockTimeout(String value) { em.createNativeQuery("SELECT set_config('lock_timeout', :value, true)").setParameter("value", value).getSingleResult(); }
+
+    /** All steps of a locked request, as they are now. */
+    private List<ApprovalStep> stepsNow(ApprovalRequest locked) {
+        List<ApprovalStep> steps = stepRepo.findByApprovalRequest(locked.getId());
+        steps.forEach(em::refresh);
+        return steps;
+    }
+
+    private static HandyFlowException clash() { return new HandyFlowException("Someone else just acted on this", HttpStatus.CONFLICT, "APPROVAL_CLASH"); }
 
     // ══════════════════════════════════════════════════════════════════════
     // ApprovalFacade — the cross-module contract
@@ -190,8 +254,8 @@ public class ApprovalEngineService implements ApprovalFacade {
     @Transactional
     public ApprovalRequestResponse resubmit(TenantId tenantId, UUID originalRequestId,
                                             UUID submittedBy, Map<String, Object> metadata) {
-        ApprovalRequest original = requestRepo.findById(originalRequestId)
-                .orElseThrow(() -> new ResourceNotFoundException("ApprovalRequest", originalRequestId.toString()));
+        ApprovalRequest original = lock(tenantId, originalRequestId, "ApprovalRequest", originalRequestId);
+        if (original.getStatus() == ApprovalRequest.Status.RESUBMITTED) throw clash();
         // FIX: backlog 1.1b — widened to also accept REJECTED, not just
         // RETURNED_FOR_CORRECTION. AP's rejected-bill resubmission flow
         // needs this: an ApprovalRequest that completed as REJECTED has
@@ -268,13 +332,10 @@ public class ApprovalEngineService implements ApprovalFacade {
                                              String decision, String comment, String actorIp) {
         ApprovalStep step = stepRepo.findById(stepId)
                 .orElseThrow(() -> new ResourceNotFoundException("ApprovalStep", stepId.toString()));
-        ApprovalRequest request = requestRepo.findById(step.getApprovalRequestId())
-                .orElseThrow(() -> new ResourceNotFoundException("ApprovalRequest", step.getApprovalRequestId().toString()));
-        if (!request.getTenantId().getValue().equals(tenantId.getValue())) {
-            throw new ResourceNotFoundException("ApprovalStep", stepId.toString());
-        }
+        ApprovalRequest request = lock(tenantId, step.getApprovalRequestId(), "ApprovalStep", stepId);
+        List<ApprovalStep> steps = stepsNow(request);
         requireAuthorizedActor(tenantId, step, actingUserId, actingUserAuthorities, request.getModule());
-        return performAction(request, step, actingUserId, comment, actorIp, decision);
+        return performAction(request, step, steps, actingUserId, comment, actorIp, decision);
     }
 
     @Override
@@ -295,9 +356,9 @@ public class ApprovalEngineService implements ApprovalFacade {
                             : "This approval link has expired",
                     HttpStatus.BAD_REQUEST, "TOKEN_EXPIRED");
         }
-        ApprovalRequest request = requestRepo.findById(step.getApprovalRequestId())
-                .orElseThrow(() -> new ResourceNotFoundException("ApprovalRequest", step.getApprovalRequestId().toString()));
-        return performAction(request, step, null, comment, actorIp, decision);
+        // The link was good a moment ago. If somebody used it while this waited for the lock, performAction says so.
+        ApprovalRequest request = lock(null, step.getApprovalRequestId(), "ApprovalStep", step.getId());
+        return performAction(request, step, stepsNow(request), null, comment, actorIp, decision);
     }
 
     /**
@@ -307,16 +368,13 @@ public class ApprovalEngineService implements ApprovalFacade {
      * about PENDING/ordering/exclude-previous-actor/outcome-resolution
      * is identical regardless of who or what is acting.
      */
-    private ApprovalRequestResponse performAction(ApprovalRequest request, ApprovalStep step,
+    private ApprovalRequestResponse performAction(ApprovalRequest request, ApprovalStep step, List<ApprovalStep> allSteps,
                                                   UUID actingUserId, String comment, String actorIp,
                                                   String decision) {
-        if (step.getStatus() != ApprovalStep.Status.PENDING) {
-            throw new HandyFlowException("This approval step has already been actioned",
-                    HttpStatus.BAD_REQUEST, "STEP_NOT_PENDING");
-        }
-        if (request.isTerminal()) {
-            throw new HandyFlowException("This approval request has already reached a final outcome",
-                    HttpStatus.BAD_REQUEST, "REQUEST_ALREADY_TERMINAL");
+        if (step.getStatus() != ApprovalStep.Status.PENDING || request.isTerminal()) {
+            if (actingUserId != null && actingUserId.equals(step.getActedBy()))
+                throw new HandyFlowException("You already acted on this", HttpStatus.CONFLICT, "ALREADY_ACTED");
+            throw clash();
         }
 
         // Finance patch F6: the submitting module can name people who must not act on any step of this request (AP names
@@ -325,8 +383,6 @@ public class ApprovalEngineService implements ApprovalFacade {
             throw new HandyFlowException("You prepared this item, so someone else must approve it",
                     HttpStatus.FORBIDDEN, "EXCLUDED_ACTOR");
         }
-
-        List<ApprovalStep> allSteps = stepRepo.findByApprovalRequest(request.getId());
 
         if (step.isExcludeActorOfPreviousStep()) {
             allSteps.stream()
@@ -369,7 +425,6 @@ public class ApprovalEngineService implements ApprovalFacade {
                 request.getTenantId(), request.getModule(), request.getEntityType(), request.getEntityId(),
                 request.getId(), step.getId(), step.getStepOrder(), approve ? "APPROVED" : "REJECTED"));
 
-        allSteps = stepRepo.findByApprovalRequest(request.getId()); // reload post-action
         resolveRequestOutcome(request, allSteps);
         requestRepo.save(request);
 
@@ -451,7 +506,7 @@ public class ApprovalEngineService implements ApprovalFacade {
     @Override
     @Transactional(readOnly = true)
     public List<ApprovalStepResponse> getMyPendingSteps(TenantId tenantId, UUID userId, List<String> authorities) {
-        return stepRepo.findPendingForApprover(userId.toString(), authorities == null ? List.of() : authorities)
+        return stepRepo.findPendingForApprover(tenantId, userId.toString(), authorities == null ? List.of() : authorities)
                 .stream().map(this::toStepResponse).toList();
     }
 

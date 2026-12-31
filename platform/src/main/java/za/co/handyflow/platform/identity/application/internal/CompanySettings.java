@@ -69,6 +69,7 @@ class CompanySettings implements SettingsContributor {
         return List.of(
                 new Panel("company.logo", "business", "Logo", "Printed on your quotes and invoices.", "LOGO", Set.of(WRITE)),
                 new Panel("company.entities", "structure", "Legal entities and business units", null, "ENTITIES", Set.of("ENTITY_READ")),
+                new Panel("company.automatic_approvals", "security", "Documents without an approval rule", null, "AUTOMATIC_APPROVALS", Set.of("APPROVALS_MANAGE")),
                 new Panel("company.api_keys", "integrations", "API keys for other systems", null, "API_KEYS", Set.of("PLATFORM_API_KEYS_MANAGE")),
                 new Panel("company.payment_events", "integrations", "Payment notifications", null, "PAYMENT_EVENTS", Set.of("PAYMENT_EVENTS_MANAGE")));
     }

@@ -35,6 +35,7 @@ const SCREENS: Record<string, React.ComponentType> = {
   ACCOUNTING_EXPORT: lazyPage(() => import("./AccountingExportSection"), "default"),
   OPENING_DEBTORS: lazyPage(() => import("./OpeningDebtorsSection"), "default"),
   ENTITIES: lazyPage(() => import("./EntitiesSection"), "default"),
+  AUTOMATIC_APPROVALS: lazyPage(() => import("./AutomaticApprovalsSection"), "default"),
   API_KEYS: lazyPage(() => import("./ApiKeysSection"), "default"),
   PAYMENT_EVENTS: lazyPage(() => import("./PaymentEventsSection"), "default"),
 }

@@ -3,6 +3,7 @@ package za.co.handyflow.platform.approvals.domain.repository;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.approvals.domain.model.ApprovalStep;
 
 import java.util.List;
@@ -22,6 +23,7 @@ public interface ApprovalStepRepository extends JpaRepository<ApprovalStep, UUID
      * held authorities — the "my pending approvals" list. authorities is
      * passed in by the controller from the acting user's own JWT, per
      * this module's own no-identity-dependency design (see package-info).
+     * Only this company's open requests: a role name such as AP_APPROVE is the same in every company.
      * <p>
      * Status/ApproverType compared as plain string literals ('PENDING',
      * 'USER', 'ROLE') rather than a fully-qualified nested-enum JPQL path
@@ -34,12 +36,13 @@ public interface ApprovalStepRepository extends JpaRepository<ApprovalStep, UUID
     @Query("""
             SELECT s FROM ApprovalStep s
             WHERE s.status = 'PENDING'
+              AND s.approvalRequestId IN (SELECT r.id FROM ApprovalRequest r WHERE r.tenantId = :tenantId AND r.status IN ('SUBMITTED', 'IN_PROGRESS'))
               AND (
                 (s.approverType = 'USER' AND s.approverValue = :userId)
                 OR (s.approverType = 'ROLE' AND s.approverValue IN :authorities)
               )
             ORDER BY s.createdAt ASC
             """)
-    List<ApprovalStep> findPendingForApprover(@Param("userId") String userId,
+    List<ApprovalStep> findPendingForApprover(@Param("tenantId") TenantId tenantId, @Param("userId") String userId,
                                               @Param("authorities") List<String> authorities);
 }
