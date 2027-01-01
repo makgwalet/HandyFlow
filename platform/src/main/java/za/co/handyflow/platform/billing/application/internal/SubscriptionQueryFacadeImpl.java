@@ -57,6 +57,12 @@ class SubscriptionQueryFacadeImpl implements SubscriptionQueryFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public java.util.Optional<String> findStatus(TenantId tenantId) {
+        return subscriptionRepository.findByTenantId(tenantId).map(s -> s.getStatus().toString());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<PlanResponse> getAvailablePlans() {
         return planRepository.findAllByActiveTrueOrderBySortOrderAsc()
                 .stream()

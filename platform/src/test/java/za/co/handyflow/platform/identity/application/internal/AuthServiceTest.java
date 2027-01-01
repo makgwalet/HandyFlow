@@ -8,7 +8,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import za.co.handyflow.platform.billing.api.SubscriptionResponse;
 import za.co.handyflow.platform.billing.application.SubscriptionQueryFacade;
 import za.co.handyflow.platform.identity.domain.model.Role;
 import za.co.handyflow.platform.identity.domain.model.Tenant;
@@ -159,8 +158,8 @@ class AuthServiceTest {
             ArgumentCaptor<Tenant> tenantCaptor = ArgumentCaptor.forClass(Tenant.class);
             when(roleService.createOwnerRole(any())).thenAnswer(inv ->
                     adminRole(inv.getArgument(0)));
-            when(subscriptionQueryFacade.getSubscription(any()))
-                    .thenReturn(subscription("PILOT"));
+            when(subscriptionQueryFacade.findStatus(any()))
+                    .thenReturn(Optional.of("PILOT"));
 
             AuthResponse response = service.register(req);
 
@@ -193,12 +192,37 @@ class AuthServiceTest {
             when(jwtService.getExpirationSeconds()).thenReturn(86400L);
             when(emailVerificationService.createToken(any(), any())).thenReturn("verify-token");
             when(roleService.createOwnerRole(any())).thenAnswer(inv -> adminRole(inv.getArgument(0)));
-            when(subscriptionQueryFacade.getSubscription(any()))
+            when(subscriptionQueryFacade.findStatus(any()))
                     .thenThrow(new RuntimeException("billing service unavailable"));
 
             AuthResponse response = service.register(req);
 
             assertThat(response.subscriptionStatus()).isNull();
+        }
+
+        @Test
+        @DisplayName("a new company has no subscription yet: that is an answer, and the welcome waits until the company is saved")
+        void nothingIsSentBeforeTheCompanyIsSaved() {
+            service = newService();
+            RegisterRequest req = registerRequest("owner@zeta.co.za");
+            when(passwordEncoder.encode(req.password())).thenReturn("hashed");
+            when(jwtService.generateToken(any(), any(), any(), any(), any(), any())).thenReturn("token");
+            when(emailVerificationService.createToken(any(), any())).thenReturn("verify-token");
+            when(roleService.createOwnerRole(any())).thenAnswer(inv -> adminRole(inv.getArgument(0)));
+            when(subscriptionQueryFacade.findStatus(any())).thenReturn(Optional.empty());
+
+            org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+            try {
+                assertThat(service.register(req).subscriptionStatus()).isNull();
+                // An exception from this facade would cancel the sign-up, also when it is caught.
+                verify(subscriptionQueryFacade, never()).getSubscription(any());
+                verify(emailService, never()).send(anyString(), anyString(), anyString());
+                org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
+                        .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+                verify(emailService).send(anyString(), anyString(), anyString());
+            } finally {
+                org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+            }
         }
     }
 
@@ -299,8 +323,8 @@ class AuthServiceTest {
             // SubscriptionQueryFacade (which can report PAST_DUE), not
             // Tenant.status (which cannot) — see AuthService's own
             // comment on exactly this point.
-            when(subscriptionQueryFacade.getSubscription(tenant.getTenantId()))
-                    .thenReturn(subscription("PAST_DUE"));
+            when(subscriptionQueryFacade.findStatus(tenant.getTenantId()))
+                    .thenReturn(Optional.of("PAST_DUE"));
 
             AuthResponse response = service.login(req);
 
@@ -319,8 +343,4 @@ class AuthServiceTest {
         return tenant;
     }
 
-    private static SubscriptionResponse subscription(String status) {
-        return new SubscriptionResponse(UUID.randomUUID(), "starter", "Starter",
-                status, null, null, null, 0, null, null, "SUSPENDED".equals(status));
-    }
 }

@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import za.co.handyflow.platform.identity.domain.model.Role;
 import za.co.handyflow.platform.identity.domain.model.Tenant;
 import za.co.handyflow.platform.identity.domain.model.User;
@@ -165,16 +167,29 @@ public class AuthService {
         try {
             String verifyToken = emailVerificationService.createToken(owner.getId(), tenant.getId());
             String verifyLink = FrontendLinks.to(frontendUrl, "/verify-email?token=" + verifyToken);
-            emailService.send(owner.getEmail(),
-                    "Welcome to HandyFlow — your account is ready",
-                    EmailTemplates.registrationConfirmation(
-                            owner.getFirstName(), tenant.getName(), tenant.getSlug(),
-                            request.moduleKeys(), verifyLink, subscriptionQueryFacade.getTrialDays()));
+            String welcome = EmailTemplates.registrationConfirmation(
+                    owner.getFirstName(), tenant.getName(), tenant.getSlug(),
+                    request.moduleKeys(), verifyLink, subscriptionQueryFacade.getTrialDays());
+            // Only when the company is really saved: a sign-up that fails must not be welcomed, with a link that does not work.
+            afterCommit(() -> {
+                try {
+                    emailService.send(owner.getEmail(), "Welcome to HandyFlow — your account is ready", welcome);
+                } catch (RuntimeException e) {
+                    log.error("Failed to send registration confirmation to={}: {}", owner.getEmail(), e.getMessage());
+                }
+            });
         } catch (Exception e) {
             log.error("Failed to send registration confirmation to={}: {}", owner.getEmail(), e.getMessage());
         }
 
         return buildAuthResponse(owner, tenant);
+    }
+
+    private static void afterCommit(Runnable task) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) { task.run(); return; }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() { task.run(); }
+        });
     }
 
     /** A company to choose from when one email address and password fit more than one. */
@@ -404,13 +419,11 @@ public class AuthService {
         // includes PAST_DUE, which TenantStatus has no way to represent
         // at all.
         //
-        // Wrapped defensively — a missing subscription (extremely
-        // unlikely given BillingEventHandlers creates one immediately on
-        // TenantCreatedEvent, but not impossible) must never block login
-        // itself.
+        // At a sign-up there is no subscription yet: BillingEventHandlers makes it after the company is saved. So a missing one is an
+        // ordinary answer (null) and not an exception, which would cancel the whole sign-up even when it is caught here.
         String subscriptionStatus;
         try {
-            subscriptionStatus = subscriptionQueryFacade.getSubscription(tenant.getTenantId()).status();
+            subscriptionStatus = subscriptionQueryFacade.findStatus(tenant.getTenantId()).orElse(null);
         } catch (Exception e) {
             log.warn("Could not resolve subscription status for tenant={}: {}", tenant.getId(), e.getMessage());
             subscriptionStatus = null;

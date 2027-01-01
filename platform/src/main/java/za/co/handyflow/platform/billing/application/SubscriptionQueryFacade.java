@@ -5,12 +5,21 @@ import za.co.handyflow.platform.billing.api.SubscriptionResponse;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface SubscriptionQueryFacade {
     /** How many days a new company's free trial lasts. */
     int getTrialDays();
 
     SubscriptionResponse getSubscription(TenantId tenantId);
+
+    /**
+     * The state of the company's subscription, or empty while it has none: at a sign-up it is made only after the company is saved.
+     * Use this, not {@link #getSubscription} in a try and catch, inside another transaction: an exception that crosses this service marks the
+     * caller's transaction for rollback, and catching it does not take that back.
+     */
+    Optional<String> findStatus(TenantId tenantId);
+
     List<PlanResponse> getAvailablePlans();
     int getMaxUsers(TenantId tenantId);
 }

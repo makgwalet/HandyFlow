@@ -30,7 +30,9 @@ public class TenantAccessService {
         if (c != null && now - c.at() < TTL_MS) return c.access();
         TenantAccessRules.Access access;
         try {
-            access = TenantAccessRules.accessFor(subscriptions.getSubscription(TenantId.of(tenantId)).status());
+            String status = subscriptions.findStatus(TenantId.of(tenantId)).orElse(null);
+            if (status == null) return c != null ? c.access() : TenantAccessRules.Access.FULL;   // no subscription yet: not remembered
+            access = TenantAccessRules.accessFor(status);
         } catch (Exception e) {
             // Never lock guards out because billing could not be read; keep the last known answer if there is one.
             log.warn("Could not read subscription for tenant={}: {}", tenantId, e.getMessage());
