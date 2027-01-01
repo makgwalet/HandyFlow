@@ -1,7 +1,7 @@
 // src/pages/auth/VerifyEmailPage.tsx — where the link "Verify your email address" lands. It confirms by itself and says what came of it.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { ATTENTION_KEY, CHECKLIST_KEY } from '../../api/account.api'
 import { useAuthStore } from '../../store/auth.store'
@@ -13,11 +13,17 @@ export function VerifyEmailPage() {
   const signedIn = useAuthStore(s => s.isAuthenticated)
   const qc = useQueryClient()
   const asked = useRef(false)
-  const { mutate, isSuccess, isError, error } = useMutation({
-    mutationFn: () => apiClient.post('/api/v1/auth/verify-email', { token }),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ATTENTION_KEY }); void qc.invalidateQueries({ queryKey: CHECKLIST_KEY }) },
-  })
-  useEffect(() => { if (token && !asked.current) { asked.current = true; mutate() } }, [token, mutate])
+  const [result, setResult] = useState<{ ok: boolean; error?: unknown } | null>(null)
+  const isSuccess = result?.ok === true, isError = result?.ok === false, error = result?.error
+  // Not useMutation: in development React starts an effect twice, and a mutation started in the first run never reports back to the page.
+  useEffect(() => {
+    if (!token || asked.current) return
+    asked.current = true
+    apiClient.post('/api/v1/auth/verify-email', { token }).then(
+      () => { setResult({ ok: true }); void qc.invalidateQueries({ queryKey: ATTENTION_KEY }); void qc.invalidateQueries({ queryKey: CHECKLIST_KEY }) },
+      (e: unknown) => setResult({ ok: false, error: e }),
+    )
+  }, [token, qc])
 
   return (
     <AuthPage>
