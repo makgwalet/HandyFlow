@@ -210,6 +210,7 @@ class AuthServiceTest {
             when(emailVerificationService.createToken(any(), any())).thenReturn("verify-token");
             when(roleService.createOwnerRole(any())).thenAnswer(inv -> adminRole(inv.getArgument(0)));
             when(subscriptionQueryFacade.findStatus(any())).thenReturn(Optional.empty());
+            when(subscriptionQueryFacade.moduleNames(any())).thenReturn(java.util.List.of("HR & Payroll"));   // names, not keys such as "hr"
 
             org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
             try {
@@ -219,7 +220,7 @@ class AuthServiceTest {
                 verify(emailService, never()).send(anyString(), anyString(), anyString());
                 org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
                         .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
-                verify(emailService).send(anyString(), anyString(), anyString());
+                verify(emailService).send(anyString(), anyString(), contains("HR &amp; Payroll"));
             } finally {
                 org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
             }

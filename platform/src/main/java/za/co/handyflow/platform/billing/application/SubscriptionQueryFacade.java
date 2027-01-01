@@ -20,6 +20,9 @@ public interface SubscriptionQueryFacade {
      */
     Optional<String> findStatus(TenantId tenantId);
 
+    /** What people call these modules, in the order given. A key the catalogue does not know stays as it is. */
+    List<String> moduleNames(List<String> keys);
+
     List<PlanResponse> getAvailablePlans();
     int getMaxUsers(TenantId tenantId);
 }

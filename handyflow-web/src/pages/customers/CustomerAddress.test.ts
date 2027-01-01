@@ -10,7 +10,7 @@ describe('the open customer is in the address', () => {
     expect(src).toContain("else if (!viewingId && openId && loadingId.current !== openId) setUrlParams({}, { replace: true })")
   })
   it('only follows the address for a record that is not already open', () => {
-    expect(src).toContain('if (!openId || openId === viewingId) return')
+    expect(src).toContain('if (!openId || openId === viewingId) { shownId.current = openId; return }')   // what it does is tested in CustomersAddress.test.tsx
   })
   it('drops the id when the record cannot be loaded', () => {
     expect(src).toMatch(/\.catch\(\(\) => \{ if \(!cancelled\) setUrlParams\(\{\}, \{ replace: true \}\) \}\)/)

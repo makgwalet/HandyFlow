@@ -39,6 +39,9 @@ class DocumentModelsTest {
         assertEquals("20 November 2026", m.dateText());
         assertEquals("20 December 2026", m.validUntilText());
         assertEquals("R" + NB + "10" + NB + "292.50", m.totalText());
+        assertEquals("Quote total (ZAR)", m.totalLabel());
+        var usd = za.co.handyflow.platform.shared.document.DocumentFormat.inCurrency("USD", () -> QuoteDocumentModel.build(quote(false), tenant(null), null, LocalDate.of(2026, 11, 20), null));
+        assertEquals("Quote total (USD)", usd.totalLabel());
         assertTrue(m.showVat());
         assertTrue(m.hasContactEmail());
         assertTrue(m.hasTerms());

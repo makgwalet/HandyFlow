@@ -96,9 +96,9 @@ public class InvoiceService {
             String clientEmail = resolveClientEmail(invoice, tenantId);
             if (clientEmail != null && !clientEmail.isBlank()) {
                 String clientName = resolveClientName(invoice, tenantId);
-                String amountPaidStr = "R " + String.format(java.util.Locale.US, "%,.2f", req.amountPaid());
-                String totalPaidStr  = "R " + String.format(java.util.Locale.US, "%,.2f", invoice.getAmountPaid());
-                String totalStr      = "R " + String.format(java.util.Locale.US, "%,.2f", invoice.getTotal());
+                String amountPaidStr = za.co.handyflow.platform.shared.document.DocumentFormat.money(req.amountPaid());
+                String totalPaidStr  = za.co.handyflow.platform.shared.document.DocumentFormat.money(invoice.getAmountPaid());
+                String totalStr      = za.co.handyflow.platform.shared.document.DocumentFormat.money(invoice.getTotal());
 
                 byte[] receiptBytes = receiptPdfService.generateReceiptPdf(
                         invoice.getId(), tenantId, req.amountPaid(), paidAt,
@@ -110,7 +110,7 @@ public class InvoiceService {
                     mailer.send(tenantId, EmailOutboxService.DocRef.invoice(invoice.getId(), "RECEIPT"), clientEmail,
                             "Payment received for invoice " + invoice.getInvoiceNumber(),
                             InvoiceEmails.paymentReceipt(company, clientName, invoice.getInvoiceNumber(), amountPaidStr, totalPaidStr, totalStr,
-                                    "R " + String.format(java.util.Locale.US, "%,.2f", owing), owing.signum() <= 0,
+                                    za.co.handyflow.platform.shared.document.DocumentFormat.money(owing), owing.signum() <= 0,
                                     req.paymentMethod(), req.reference()),
                             java.util.List.of(new EmailService.Attachment("Receipt-" + invoice.getInvoiceNumber() + ".pdf", receiptBytes, "application/pdf")));
                 }
@@ -121,7 +121,7 @@ public class InvoiceService {
 
         staffNotifier.notify(tenantId, NotificationType.INVOICE_PAYMENT_RECEIVED,
                 "Payment received: " + invoice.getInvoiceNumber(),
-                "R " + String.format(java.util.Locale.US, "%,.2f", req.amountPaid())
+                za.co.handyflow.platform.shared.document.DocumentFormat.money(req.amountPaid())
                         + " recorded against invoice " + invoice.getInvoiceNumber() + ".",
                 "/invoices", id.toString());
 

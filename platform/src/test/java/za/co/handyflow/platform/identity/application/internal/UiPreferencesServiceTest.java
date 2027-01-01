@@ -82,7 +82,9 @@ class UiPreferencesServiceTest {
             assertThat(r.effective().brandColor()).isEqualTo("NAVY");
             assertThat(r.effective().brandLocked()).isFalse();
             assertThat(r.effective().pinnedModules()).isEmpty();
-            assertThat(r.user()).isNull();
+            // Not null: the app reads null as a support session, and told every new user that changes are not saved.
+            assertThat(r.user()).isEqualTo(new UiPreferencesResponse.UserOverrides(null, null, null, null, List.of()));
+            verify(userRepository, never()).save(any());
         }
 
         @Test

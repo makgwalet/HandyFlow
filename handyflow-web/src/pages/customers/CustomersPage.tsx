@@ -423,8 +423,11 @@ export function CustomersPage({ only }: { only?: 'LEAD' } = {}) {
   const openId = urlParams.get('open')
   const viewingId = (modal === 'view' || modal === 'timeline') && selectedCustomer ? selectedCustomer.id : null
   const loadingId = useRef<string | null>(null)
+  // The id that has been on the screen. While it is still in the address just after closing, it must not open again.
+  const shownId = useRef<string | null>(null)
   useEffect(() => {
-    if (!openId || openId === viewingId) return
+    if (!openId || openId === viewingId) { shownId.current = openId; return }
+    if (openId === shownId.current) return
     let cancelled = false
     loadingId.current = openId
     apiClient.get(`/api/v1/crm/customers/${openId}`)

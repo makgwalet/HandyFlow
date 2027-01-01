@@ -169,7 +169,7 @@ public class AuthService {
             String verifyLink = FrontendLinks.to(frontendUrl, "/verify-email?token=" + verifyToken);
             String welcome = EmailTemplates.registrationConfirmation(
                     owner.getFirstName(), tenant.getName(), tenant.getSlug(),
-                    request.moduleKeys(), verifyLink, subscriptionQueryFacade.getTrialDays());
+                    subscriptionQueryFacade.moduleNames(request.moduleKeys()), verifyLink, subscriptionQueryFacade.getTrialDays());
             // Only when the company is really saved: a sign-up that fails must not be welcomed, with a link that does not work.
             afterCommit(() -> {
                 try {

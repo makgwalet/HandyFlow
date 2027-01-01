@@ -93,7 +93,7 @@
       <table class="totals">
         <tr th:each="r : ${doc.totalRows()}"><td class="muted" th:text="${r.label()}">Subtotal</td><td class="num" th:text="${r.value()}">R 0.00</td></tr>
       </table>
-      <table class="due-box accent-bg"><tr><td>Quote total (ZAR)</td><td class="amt" th:text="${doc.totalText()}">R 0.00</td></tr></table>
+      <table class="due-box accent-bg"><tr><td th:text="${doc.totalLabel()}">Quote total (ZAR)</td><td class="amt" th:text="${doc.totalText()}">R 0.00</td></tr></table>
     </td>
   </tr>
 </table>

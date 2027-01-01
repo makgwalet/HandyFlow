@@ -221,7 +221,7 @@ public class QuoteService {
                 String clientName = resolveClientName(quote, tenantId);
                 tenantFacade.findTenantDetails(tenantId).ifPresent(tenant -> {
                     byte[] pdfBytes = quotePdfService.generateQuotePdf(quote.getId(), tenantId);
-                    String amount = "R " + String.format(java.util.Locale.US, "%,.2f", quote.getTotal());
+                    String amount = za.co.handyflow.platform.shared.document.DocumentFormat.money(quote.getTotal());
                     String acceptUrl = frontendUrl + "/q/" + quote.getPublicAccessToken();
                     mailer.send(tenantId, EmailOutboxService.DocRef.quote(quote.getId(), "QUOTE"), clientEmail,
                             "Quote " + quote.getQuoteNumber() + " from " + tenant.companyName(),
@@ -431,8 +431,7 @@ public class QuoteService {
                 String customerName = resolveClientName(quote, tenantId);
                 tenantFacade.findTenantDetails(tenantId).ifPresent(tenant -> {
 
-                    String amount = "R " + String.format(
-                            java.util.Locale.US, "%,.2f", invoice.getTotal());
+                    String amount = za.co.handyflow.platform.shared.document.DocumentFormat.money(invoice.getTotal());
 
                     byte[] pdfBytes = invoicePdfService.generateInvoicePdf(
                             invoice.getId(), tenantId);
@@ -505,7 +504,7 @@ public class QuoteService {
             if (clientEmail != null && !clientEmail.isBlank()) {
                 tenantFacade.findTenantDetails(quote.getTenantId()).ifPresent(tenant -> {
                     String clientName = resolveClientName(quote, quote.getTenantId());
-                    String amount = "R " + String.format(java.util.Locale.US, "%,.2f", quote.getTotal());
+                    String amount = za.co.handyflow.platform.shared.document.DocumentFormat.money(quote.getTotal());
                     String acceptUrl = frontendUrl + "/q/" + quote.getPublicAccessToken();
                     mailer.send(quote.getTenantId(), EmailOutboxService.DocRef.quote(quote.getId(), "QUOTE_EXPIRING"), clientEmail,
                             "Quote " + quote.getQuoteNumber() + " from " + tenant.companyName() + " is expiring soon",

@@ -8,6 +8,7 @@ import za.co.handyflow.platform.billing.api.SubscriptionResponse;
 import za.co.handyflow.platform.billing.application.SubscriptionQueryFacade;
 import za.co.handyflow.platform.billing.domain.model.Plan;
 import za.co.handyflow.platform.billing.domain.model.Subscription;
+import za.co.handyflow.platform.billing.domain.repository.ModuleCatalogueRepository;
 import za.co.handyflow.platform.billing.domain.repository.PlanRepository;
 import za.co.handyflow.platform.billing.domain.repository.SubscriptionRepository;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
@@ -22,6 +23,7 @@ class SubscriptionQueryFacadeImpl implements SubscriptionQueryFacade {
     private final TrialSettings trial;
     private final SubscriptionRepository subscriptionRepository;
     private final PlanRepository planRepository;
+    private final ModuleCatalogueRepository moduleCatalogue;
     /** Optional so a service built by hand in a test still works. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.shared.SeatCount seatCount;
@@ -59,6 +61,12 @@ class SubscriptionQueryFacadeImpl implements SubscriptionQueryFacade {
     @Transactional(readOnly = true)
     public java.util.Optional<String> findStatus(TenantId tenantId) {
         return subscriptionRepository.findByTenantId(tenantId).map(s -> s.getStatus().toString());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> moduleNames(List<String> keys) {
+        return keys == null ? List.of() : keys.stream().map(k -> moduleCatalogue.findByKey(k).map(m -> m.menuName()).orElse(k)).toList();
     }
 
     @Override

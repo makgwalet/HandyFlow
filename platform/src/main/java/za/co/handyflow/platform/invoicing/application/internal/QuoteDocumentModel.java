@@ -19,7 +19,7 @@ public record QuoteDocumentModel(
         String title, String notes,
         boolean showVat,
         Party supplier, Party customer,
-        List<Line> lines, List<Row> totalRows, String totalText,
+        List<Line> lines, List<Row> totalRows, String totalLabel, String totalText,
         String acceptText, String contactEmail, String terms,
         String footerLine) {
 
@@ -51,7 +51,7 @@ public record QuoteDocumentModel(
                 q.title(), q.notes(), showVat,
                 InvoiceDocumentModel.supplier(tenant), InvoiceDocumentModel.customer(shape, customer),
                 InvoiceDocumentModel.lines(q.items()), InvoiceDocumentModel.totalRows(shape, showVat),
-                DocumentFormat.money(q.total()),
+                "Quote total (" + DocumentFormat.currencyCode() + ")", DocumentFormat.money(q.total()),
                 "Reply to this quote by email or contact us to go ahead. Once accepted, an invoice will be issued.",
                 tenant.email(), tenant.paymentTerms(),
                 InvoiceDocumentModel.footer(tenant));

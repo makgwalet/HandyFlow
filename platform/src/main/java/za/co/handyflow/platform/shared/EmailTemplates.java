@@ -230,10 +230,10 @@ public class EmailTemplates {
     // Deliberately phrased as a nice-to-have, not a requirement — see
     // V_email_verification.sql for why this is non-blocking.
     public static String registrationConfirmation(String firstName, String companyName,
-                                                  String slug, java.util.List<String> moduleKeys,
+                                                  String slug, java.util.List<String> moduleNames,
                                                   String verifyLink, int trialDays) {
-        String modulesList = (moduleKeys != null && !moduleKeys.isEmpty())
-                ? moduleKeys.stream().map(m -> "&bull; " + m).collect(java.util.stream.Collectors.joining("<br/>"))
+        String modulesList = (moduleNames != null && !moduleNames.isEmpty())
+                ? moduleNames.stream().map(m -> "&bull; " + org.springframework.web.util.HtmlUtils.htmlEscape(m)).collect(java.util.stream.Collectors.joining("<br/>"))
                 : "&bull; Core CRM &amp; Invoicing";
         return wrap("""
             <p>Hi %s,</p>

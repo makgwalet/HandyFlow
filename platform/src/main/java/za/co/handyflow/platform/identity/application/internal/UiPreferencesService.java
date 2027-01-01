@@ -36,9 +36,7 @@ public class UiPreferencesService {
     public UiPreferencesResponse get(UUID tenantId, UUID userId, boolean canEditTenant) {
         Objects.requireNonNull(tenantId, "tenantId");
         TenantUiPreferences tenant = loadTenant(tenantId);
-        UserUiPreferences user = userId == null ? null
-                : userRepository.findByUserIdAndTenantId(userId, tenantId).orElse(null);
-        return UiPreferencesResolver.resolve(tenant, user, canEditTenant);
+        return UiPreferencesResolver.resolve(tenant, loadUser(tenantId, userId), canEditTenant);
     }
 
     @Transactional
@@ -55,9 +53,7 @@ public class UiPreferencesService {
         tenant.update(brand, locked, theme, sidebar, container, actingUserId);
         TenantUiPreferences saved = tenantRepository.save(tenant);
 
-        UserUiPreferences user = actingUserId == null ? null
-                : userRepository.findByUserIdAndTenantId(actingUserId, tenantId).orElse(null);
-        return UiPreferencesResolver.resolve(saved, user, true);
+        return UiPreferencesResolver.resolve(saved, loadUser(tenantId, actingUserId), true);
     }
 
     @Transactional
@@ -91,6 +87,12 @@ public class UiPreferencesService {
         user.update(theme, sidebar, container, brand, pinned);
         UserUiPreferences saved = userRepository.save(user);
         return UiPreferencesResolver.resolve(tenant, saved, canEditTenant);
+    }
+
+    /** Null only in a support session: the app reads null as one. A user who never saved a choice has an empty set, which is not stored. */
+    private UserUiPreferences loadUser(UUID tenantId, UUID userId) {
+        return userId == null ? null
+                : userRepository.findByUserIdAndTenantId(userId, tenantId).orElseGet(() -> UserUiPreferences.create(userId, tenantId));
     }
 
     private TenantUiPreferences loadTenant(UUID tenantId) {

@@ -165,8 +165,7 @@ class InvoicingScheduler {
                 log.info("Invoice={} reminder step {}d not emailed: reminders are off for this company or customer", invoice.getInvoiceNumber(), threshold);
             } else if (clientEmail != null && !clientEmail.isBlank()) {
                 String clientName = resolveClientName(invoice);
-                String amount = "R " + String.format(java.util.Locale.US, "%,.2f",
-                        invoice.getBalanceDue());   // finance patch F8: credit notes count
+                String amount = za.co.handyflow.platform.shared.document.DocumentFormat.money(invoice.getBalanceDue());   // finance patch F8: credit notes count
                 // FIX: same "PDF and the email that should carry it exist
                 // independently" gap as ClinicBillingService's claim-status
                 // email — this fires an escalating collections email
@@ -424,7 +423,7 @@ class InvoicingScheduler {
                 String clientName = resolveClientName(invoice);
                 tenantFacade.findTenantDetails(tenantId).ifPresent(tenant -> {
                     byte[] pdfBytes = invoicePdfService.generateInvoicePdf(invoice.getId(), tenantId);
-                    String amount = "R " + String.format(java.util.Locale.US, "%,.2f", invoice.getTotal());
+                    String amount = za.co.handyflow.platform.shared.document.DocumentFormat.money(invoice.getTotal());
                     // FIXED: was reusing invoiceGeneratedWithPdf, whose copy
                     // says "generated from your accepted quote" — factually
                     // wrong for a recurring/scheduled invoice, which has no

@@ -61,7 +61,7 @@ public class StatementBatchService {
                 byte[] pdf = pdfService.generateStatementPdf(tenantId, l.customerId(), null, periodTo);
                 boolean ok = mailer.send(tenantId, new EmailOutboxService.DocRef("CUSTOMER", l.customerId(), "STATEMENT"), l.email(),
                         StatementBatchRules.subject(company, periodTo),
-                        InvoiceEmails.statement(company, l.name(), periodTo.toString(), "R " + String.format(java.util.Locale.US, "%,.2f", l.balance())),
+                        InvoiceEmails.statement(company, l.name(), periodTo.toString(), za.co.handyflow.platform.shared.document.DocumentFormat.money(l.balance())),
                         List.of(new za.co.handyflow.platform.shared.EmailService.Attachment("statement-" + periodTo + ".pdf", pdf, "application/pdf")));
                 if (ok) {
                     jdbc.update("INSERT INTO inv_statement_sent (tenant_id, customer_id, period_to, queued_by) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",

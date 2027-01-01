@@ -9,6 +9,9 @@ const get = vi.fn()
 vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(...a) } }))
 const lead = (id: string, stage: PipelineLead["pipelineStage"], value: number | null, close: string | null): PipelineLead => ({ id, name: `Lead ${id}`, ownerId: null, dealValue: value, expectedCloseDate: close, pipelineStage: stage })
 const TODAY = "2026-10-21"
+// The screen uses the real date, and these deals are late once their month is over.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${TODAY}T10:00:00`) }) })
+afterEach(() => { vi.useRealTimers() })
 const leads = [
   lead("a", "QUALIFIED", 100000, "2026-11-15"), lead("b", "NEW", 50000, "2026-11-30"), lead("c", "CONTACTED", 40000, "2026-12-01"),
   lead("d", "QUALIFIED", 20000, "2026-09-30"), lead("e", "NEW", null, null), lead("f", "WON", 99999, "2026-11-01"), lead("g", "LOST", 99999, "2026-11-01"),

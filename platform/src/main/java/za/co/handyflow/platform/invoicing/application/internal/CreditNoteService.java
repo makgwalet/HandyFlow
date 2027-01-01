@@ -29,7 +29,6 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Locale;
 import java.util.UUID;
 
 /** FIX: "no credit note PDF" gap. See CreditNote for the design rationale. */
@@ -234,7 +233,7 @@ public class CreditNoteService {
             if (clientEmail != null && !clientEmail.isBlank()) {
                 String clientName = resolveClientName(invoice, tenantId);
                 byte[] pdfBytes = pdfService.generateCreditNotePdf(creditNote.getId(), tenantId);
-                String amountStr = "R " + String.format(Locale.US, "%,.2f", creditNote.getTotal());
+                String amountStr = za.co.handyflow.platform.shared.document.DocumentFormat.money(creditNote.getTotal());
                 String company = mailer.companyName(tenantId).orElse(null);
                 if (company != null) {
                     mailer.send(tenantId, EmailOutboxService.DocRef.creditNote(creditNote.getId(), "CREDIT_NOTE"), clientEmail,
